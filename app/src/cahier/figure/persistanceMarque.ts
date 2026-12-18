@@ -5,7 +5,7 @@ import { persistanceBarres } from './barres/persistance'
 import { persistanceCourbe } from './courbe/persistance'
 import { persistanceAnneau } from './anneau/persistance'
 
-/** Contexte optionnel de normalisation à la lecture (découverte pour résoudre les unités). */
+/** Contexte optionnel de normalisation de la part d'une marque (découverte pour résoudre les unités). */
 export interface ContexteNormalisationFigure {
   discovery?: readonly FigureDiscoveryResource[]
 }
@@ -84,15 +84,11 @@ export function descripteurPersistancePourValidation(mark: FigureMark): Descript
  * préserver la normalisation des parts présentes même sur une spec invalide,
  * comme avant. Chaque normaliserSpec de facette doit rester gardé par la présence de sa part et idempotent (il s'exécute sur toute spec).
  */
-export function normaliserSpecFigure(
-  spec: Record<string, unknown>,
-  discovery?: readonly FigureDiscoveryResource[],
-): Record<string, unknown> {
+export function normaliserSpecFigure(spec: Record<string, unknown>): Record<string, unknown> {
   let courant = spec
-  const contexte: ContexteNormalisationFigure = { ...(discovery ? { discovery } : {}) }
   for (const facet of Object.values(REGISTRE_PERSISTANCE_MARQUES)) {
     if (!facet) continue
-    courant = facet.normaliserSpec(courant, contexte)
+    courant = facet.normaliserSpec(courant)
   }
   return courant
 }

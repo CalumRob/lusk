@@ -5,6 +5,7 @@
  * de la toile (sélection, brouillons de filtre) vit dans son panneau.
  */
 import { alphaStockee } from '../core/alpha'
+import { cellKey } from '@/atelier/state'
 import type { FiltreSpecData } from '../core/filtreNotions'
 import {
   copieBinding, copierSource, memeTerritoireBinding, segmentDe as segmentPartage, sourceDeBinding,
@@ -251,6 +252,16 @@ export function replierPartAnneau(
   })
 }
 
+/** Deux tours complets portent-ils la même valeur ? */
+function memeTourComplet(a: FigureAnneauTourComplet, b: FigureAnneauTourComplet): boolean {
+  if (a.kind !== b.kind) return false
+  if (a.kind === 'nombre' && b.kind === 'nombre') return a.valeur === b.valeur
+  if (a.kind === 'cellule' && b.kind === 'cellule') {
+    return cellKey(a.cell) === cellKey(b.cell) && memeTerritoireBinding(a.territory, b.territory)
+  }
+  return true
+}
+
 /**
  * Fixe le tour complet d'un anneau (somme, 100 %, tout un indicateur, nombre).
  * « 100 % » n'est écrit que sur une unité en pourcentage ; sur toute autre
@@ -265,7 +276,7 @@ export function definirTourComplet(
   return avecAnneau(spec, anneauId, (anneau) => {
     const unit = unitePremierSegment(anneau.parts, discovery)
     const effectif = tourCompletEffectif(tourComplet, unit)
-    if (JSON.stringify(anneau.tourComplet) === JSON.stringify(effectif)) return anneau
+    if (memeTourComplet(anneau.tourComplet, effectif)) return anneau
     return { ...anneau, tourComplet: effectif }
   })
 }

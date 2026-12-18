@@ -41,7 +41,7 @@ import {
   definirAlphaPart, definirLibelleAnneau, definirTerritoirePart, definirTourComplet,
   definirDispositionAnneau, definirEchelleAnneau, definirTriAnneau, idAnneau,
   retirerAnneau, retirerFiltrePart, retirerPartAnneau, tourCompletEffectif,
-  uniteVerrouilleeAnneau, unitesPartageesAnneau, parserClePartAnneau,
+  uniteVerrouilleeAnneau, unitesPartageesAnneau, parserClePartAnneau, clePartAnneau,
 } from './brouillon'
 import {
   FIGURE_ANNEAU_MAX_CONCENTRIQUES,
@@ -104,7 +104,7 @@ function partModele(anneauId: string, sourceKey: string): FigureAnneauPartModel 
 }
 
 function sourceKeyDe(anneauId: string, partIndex: number): string {
-  return `${anneauId}::${partIndex}`
+  return clePartAnneau(anneauId, partIndex)
 }
 
 function nomPart(part: FigureAnneauSpec['rings'][number]['parts'][number], modelePart: FigureAnneauPartModel | null): string {

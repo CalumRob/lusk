@@ -68,7 +68,6 @@ const ringsDessines = computed<CahierDonutRing[]>(() => props.anneau.rings
         label: part.cellLabel || part.label,
         value: part.value!,
         color: part.fill,
-        ...(part.missing ? { missing: true } : {}),
       })),
   })))
 

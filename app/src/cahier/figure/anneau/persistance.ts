@@ -10,7 +10,6 @@ import type { ContexteNormalisationFigure, ContexteValidationFigure, Descripteur
 import { assurerIdsAnneau, coherencerAnneau } from './brouillon'
 import {
   FIGURE_ANNEAU_DISPOSITIONS, FIGURE_ANNEAU_ECHELLES, FIGURE_ANNEAU_TOURS,
-  type FigureAnneauSpec,
 } from './types'
 import type { CahierFigureSpec } from '../types'
 
@@ -72,6 +71,30 @@ function anneauInvalidPath(value: unknown, ctx: ContexteValidationFigure): strin
   return null
 }
 
+/** Une normalisation typée de la spec Anneau, sans repasser par un dictionnaire non typé. */
+function normaliserSpecAnneau(
+  spec: CahierFigureSpec,
+  contexte: ContexteNormalisationFigure,
+): CahierFigureSpec {
+  let courant = spec
+  if (typeof courant.anneau !== 'object' || courant.anneau === null) return courant
+  // Compatibilité #1539 : sans encodage couleur, défaut historique (source cellule).
+  const enc = typeof courant.encodings === 'object' && courant.encodings !== null
+    ? courant.encodings : null
+  if (!enc || enc.colour === undefined) {
+    courant = { ...courant, encodings: { ...(enc ?? {}), colour: { kind: 'source', par: 'cellule' } } }
+  }
+  if (courant.anneau !== undefined && Array.isArray(courant.anneau.rings)) {
+    try {
+      const brut = courant.anneau
+      let normalise = assurerIdsAnneau(brut)
+      if (contexte.discovery) normalise = coherencerAnneau(normalise, contexte.discovery)
+      if (normalise !== brut) courant = { ...courant, anneau: normalise }
+    } catch { /* laisse le validateur refuser la forme invalide */ }
+  }
+  return courant
+}
+
 /** Facette de persistance de l'Anneau (mark arc) : part `anneau`, sans repères d'axes. */
 export const persistanceAnneau: DescripteurPersistanceMarque = {
   mark: 'arc',
@@ -94,25 +117,9 @@ export const persistanceAnneau: DescripteurPersistanceMarque = {
   },
 
   normaliserSpec(spec, contexte: ContexteNormalisationFigure = {}) {
-    let courant = spec
-    if (courant.anneau !== undefined && typeof courant.anneau === 'object' && courant.anneau !== null) {
-      // Compatibilité #1539 : sans encodage couleur, défaut historique (source cellule).
-      const enc = (typeof courant.encodings === 'object' && courant.encodings !== null)
-        ? (courant.encodings as Record<string, unknown>) : null
-      if (!enc || enc.colour === undefined) {
-        courant = { ...courant, encodings: { ...(enc ?? {}), colour: { kind: 'source', par: 'cellule' } } }
-      }
-      const anneauCourant = courant.anneau as Record<string, unknown>
-      if (Array.isArray(anneauCourant.rings)) {
-        try {
-          const brut = courant.anneau as unknown as FigureAnneauSpec
-          let normalise = assurerIdsAnneau(brut)
-          if (contexte.discovery) normalise = coherencerAnneau(normalise, contexte.discovery)
-          if (normalise !== brut) courant = { ...courant, anneau: normalise }
-        } catch { /* laisse le validateur refuser la forme invalide */ }
-      }
-    }
-    return courant
+    const brut = spec as unknown as CahierFigureSpec
+    const normalise = normaliserSpecAnneau(brut, contexte)
+    return normalise === brut ? spec : { ...normalise }
   },
 }
 
@@ -125,8 +132,5 @@ export function normaliserPartieAnneau(
   spec: CahierFigureSpec,
   discovery?: readonly FigureDiscoveryResource[],
 ): CahierFigureSpec {
-  return persistanceAnneau.normaliserSpec(
-    spec as unknown as Record<string, unknown>,
-    { ...(discovery ? { discovery } : {}) },
-  ) as unknown as CahierFigureSpec
+  return normaliserSpecAnneau(spec, { ...(discovery ? { discovery } : {}) })
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Le dessin en anneaux partagé de l'Anneau (#1575), repris du prototype HLM
+ * Le dessin en anneaux partagé (#1575), repris du prototype HLM
  * (#1039) et généralisé de deux bandes codées en dur à 1–3 bandes
  * concentriques, plus l'arrangement « côte à côte ».
  *
@@ -20,7 +20,6 @@ import { cahierChartTooltipXShare } from '@/fiche/cahierFigureGrammaire'
 import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
 import CahierFigureTooltip from '@/fiche/prototype/CahierFigureTooltip.vue'
 import {
-  FIGURE_ANNEAU_LEGENDE_ANNEAUX_LABEL, FIGURE_ANNEAU_LEGENDE_PARTS_LABEL,
   figureDonutPartAriaLabel, figurePourcentageLabel,
 } from '@/cahier/content'
 import {
@@ -36,8 +35,6 @@ const props = withDefaults(defineProps<{
   describe: (partKey: string) => CahierDonutReading | null
   /** Légendes déjà préparées par la marque ; sinon construites depuis les anneaux. */
   legends?: readonly CahierDonutLegend[]
-  legendLabel?: string
-  ringLegendLabel?: string
   /** Diamètre maximal rendu, en longueur CSS. Défaut du composant : 19rem. */
   size?: string
   /** Anneaux concentriques (défaut, 3 au plus) ou côte à côte (sans plafond). */
@@ -56,7 +53,6 @@ const emit = defineEmits<{
   selectSegment: [key: string, modifs: { ctrl: boolean; shift: boolean }]
   toucheSegment: [key: string, touche: ' ' | 'Enter' | 'ArrowUp' | 'ArrowDown', modifs: { shift: boolean }]
   clicAilleurs: []
-  geometry: [box: { width: number; height: number }]
 }>()
 
 /** Instance-unique id prefix: two charts with the same title must not collide on one page. */
@@ -94,7 +90,6 @@ interface Arc {
   d: string
   mid: { x: number; y: number }
   share: number
-  dimmed: boolean
   ariaLabel: string
 }
 
@@ -162,7 +157,6 @@ function arcsDeZone(
       d: sectorPath(r0, r1, start * TAU, end * TAU),
       mid: { x: CENTER + rMid * Math.sin(mid), y: CENTER - rMid * Math.cos(mid) },
       share,
-      dimmed: ring.dimmed === true,
       ariaLabel: figureDonutPartAriaLabel(ring.label, segment.label, figurePourcentageLabel(percent.format(share))),
     })
   }
@@ -231,12 +225,11 @@ function isSelected(arc: Arc): boolean {
 /**
  * La règle unique d'opacité : la part mise en avant (survolée ou focusée,
  * dans n'importe quel anneau) garde sa pleine couleur ; toute autre part
- * pendant qu'une part est montrée, et un anneau `dimmed` au repos, prennent
- * l'opacité atténuée.
+ * pendant qu'une part est montrée prend l'opacité atténuée.
  */
 function opacityOf(arc: Arc): number {
   if (isEmphasised(arc)) return 1
-  return active.value !== null || arc.dimmed ? CAHIER_DONUT_DIM_OPACITY : 1
+  return active.value !== null ? CAHIER_DONUT_DIM_OPACITY : 1
 }
 
 function arcAt(x: number, y: number, zone: Zone): Arc | null {
@@ -358,7 +351,7 @@ function onArcKeydown(arc: Arc, event: KeyboardEvent): void {
   }
 }
 
-/* Légendes : celles préparées par la marque, sinon construites depuis les anneaux (comme le prototype). */
+/* Légendes : celles préparées par la marque, sinon construites depuis les anneaux. */
 const legendsParDefaut = computed<CahierDonutLegend[]>(() => {
   if (!props.rings.length) return []
   const legendes: CahierDonutLegend[] = []
@@ -366,20 +359,17 @@ const legendsParDefaut = computed<CahierDonutLegend[]>(() => {
     const entries: FigureLegendEntry[] = props.rings.map((ring) => ({
       key: ring.key, label: ring.label, marker: 'dot' as const,
     }))
-    const markColors: Record<string, string> = Object.fromEntries(props.rings.map((ring) => [
-      ring.key,
-      ring.dimmed ? `color-mix(in srgb, ${INK} ${CAHIER_DONUT_DIM_OPACITY * 100}%, transparent)` : INK,
-    ]))
-    legendes.push({ entries, markColors, label: props.ringLegendLabel ?? FIGURE_ANNEAU_LEGENDE_ANNEAUX_LABEL })
+    const markColors: Record<string, string> = Object.fromEntries(props.rings.map((ring) => [ring.key, INK]))
+    legendes.push({ entries, markColors })
   }
-  const premier = props.rings.find((ring) => !ring.dimmed) ?? props.rings[0]!
+  const premier = props.rings[0]!
   const parts = premier.segments.filter((segment) => segment.value > 0)
   if (parts.length) {
     const entries: FigureLegendEntry[] = parts.map((segment) => ({
       key: segment.key, label: segment.label, marker: 'square' as const,
     }))
     const markColors: Record<string, string> = Object.fromEntries(parts.map((segment) => [segment.key, segment.color]))
-    legendes.push({ entries, markColors, label: props.legendLabel ?? FIGURE_ANNEAU_LEGENDE_PARTS_LABEL })
+    legendes.push({ entries, markColors })
   }
   return legendes
 })
