@@ -29,6 +29,7 @@ import {
 
 import FigureNodeView from './FigureNodeView.vue'
 import FigureLegendEntryNodeView from './FigureLegendEntryNodeView.vue'
+import { figureSelectionTactilePlugin } from './figureSelection'
 
 const NIVEAUX_TITRE = NIVEAUX_TITRE_DOC
 
@@ -389,6 +390,13 @@ export const META_FIGURE_AUTO_SUPPRESS = 'cahierFigureAutoSuppress'
 const isSuppressedFigureAuto = (tr: Transaction): boolean =>
   Boolean(tr.getMeta(META_FIGURE_AUTO_SUPPRESS) || tr.getMeta('cahierFigureAutoSync') || tr.getMeta('cahierLoad'))
 
+const FigureSelectionTactileExt = Extension.create({
+  name: 'figureSelectionTactile',
+  addProseMirrorPlugins() {
+    return [figureSelectionTactilePlugin()]
+  },
+})
+
 const FigureTextAutoExt = Extension.create({
   name: 'figureTextAuto',
   addStorage() {
@@ -494,6 +502,7 @@ export function extensionsCahier(): Extensions {
     TextStyleCommands,
     TextAlignExt,
     FigureTextAutoExt,
+    FigureSelectionTactileExt,
     FigureTitleNode,
     FigureSubtitleNode,
     FigureAxisXNode,
