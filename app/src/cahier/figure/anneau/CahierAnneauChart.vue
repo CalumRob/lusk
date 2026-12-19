@@ -35,12 +35,15 @@ const props = withDefaults(defineProps<{
   size?: string
   selectable?: boolean
   selectedKeys?: readonly string[]
+  /** La figure de la page en Modifier : le nom d'un groupe s'édite en place, comme les Barres (#1598). */
+  editableLabels?: boolean
 }>(), {
   title: '',
   loading: false,
   height: 'normal',
   selectable: false,
   selectedKeys: () => [],
+  editableLabels: false,
 })
 
 const diametre = computed(() => props.size ?? CAHIER_DONUT_DIAMETERS[props.height])
@@ -49,6 +52,8 @@ const emit = defineEmits<{
   selectSegment: [key: string, modifs: { ctrl: boolean; shift: boolean }]
   toucheSegment: [key: string, touche: ' ' | 'Enter' | 'ArrowUp' | 'ArrowDown', modifs: { shift: boolean }]
   clicAilleurs: []
+  /** Le nom d'un groupe d'anneaux commité sur le dessin (#1598) : `null` rend le nom automatique. */
+  editGroupLabel: [groupeId: string, label: string | null]
 }>()
 
 const decimal = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
@@ -65,6 +70,8 @@ const groupesDessines = computed<CahierDonutGroupe[]>(() => props.anneau.groupes
   .map((groupe) => ({
     key: groupe.id,
     label: groupe.name,
+    ...(groupe.defaultName !== undefined ? { defaultLabel: groupe.defaultName } : {}),
+    ...(groupe.customLabel ? { customLabel: true } : {}),
     rings: groupe.rings
       .filter((ring) => ring.drawn)
       .map((ring): CahierDonutRing => ({
@@ -164,9 +171,11 @@ const ariaLabel = computed(() => figureAnneauDescriptionLabel(
       :size="diametre"
       :selectable="props.selectable"
       :selected-keys="props.selectedKeys"
+      :editable-labels="props.editableLabels"
       @select-segment="(key, modifs) => emit('selectSegment', key, modifs)"
       @touche-segment="(key, touche, modifs) => emit('toucheSegment', key, touche, modifs)"
       @clic-ailleurs="emit('clicAilleurs')"
+      @edit-group-label="(groupeId, libelle) => emit('editGroupLabel', groupeId, libelle)"
     />
     <p v-if="vide && !props.loading && props.anneau.emptyText" class="cahier-anneau__vide" role="status">
       {{ props.anneau.emptyText }}

@@ -19,11 +19,12 @@
  * d'une bande atteint la plus proche, traverser un écart ne fait pas clignoter
  * l'infobulle — seule une vraie sortie la ferme.
  */
-import { computed, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId } from 'vue'
 import type { CahierFigureTooltipAnchor } from '@/fiche/cahierFigureGrammaire'
 import { cahierChartTooltipXShare } from '@/fiche/cahierFigureGrammaire'
 import CahierFigureTooltip from '@/fiche/prototype/CahierFigureTooltip.vue'
 import {
+  FIGURE_ANNEAU_MODIFIER_NOM_LABEL, FIGURE_ANNEAU_NOM_AUTO_LABEL,
   figureDonutPartAriaLabel, figurePourcentageLabel,
 } from '@/cahier/content'
 import {
@@ -43,15 +44,20 @@ const props = withDefaults(defineProps<{
   selectable?: boolean
   /** Les clés des parts sélectionnées dans la toile (clé propre de l'arc). */
   selectedKeys?: readonly string[]
+  /** La figure de la page en Modifier : le nom d'un groupe s'édite sur le dessin, comme les Barres (#1598). */
+  editableLabels?: boolean
 }>(), {
   selectable: false,
   selectedKeys: () => [],
+  editableLabels: false,
 })
 
 const emit = defineEmits<{
   selectSegment: [key: string, modifs: { ctrl: boolean; shift: boolean }]
   toucheSegment: [key: string, touche: ' ' | 'Enter' | 'ArrowUp' | 'ArrowDown', modifs: { shift: boolean }]
   clicAilleurs: []
+  /** Le nom d'un groupe commité sur le dessin (#1598) : `null` rend le nom automatique. */
+  editGroupLabel: [groupeId: string, label: string | null]
 }>()
 
 /** Le diamètre appliqué : le `size` explicite, sinon la Normale dérivée de la base partagée (#1598). */
@@ -390,10 +396,60 @@ function onArcKeydown(arc: Arc, event: KeyboardEvent): void {
     emit('toucheSegment', arc.key, touche as ' ' | 'Enter' | 'ArrowUp' | 'ArrowDown', { shift: event.shiftKey })
   }
 }
+
+/* ------------------------------------------ édition du nom d'un groupe (#1598) */
+/** Le nom ne s'édite que quand le rendu de la page l'autorise (Modifier, jamais l'Aperçu ni la toile). */
+const peutEditerNom = computed(() => props.editableLabels)
+const edition = ref<{ index: number; zoneKey: string; texte: string } | null>(null)
+const groupeEdite = computed(() => (edition.value ? props.groupes[edition.value.index] ?? null : null))
+const root = ref<HTMLElement | null>(null)
+
+function focusEdition(): void {
+  void nextTick(() => {
+    const champ = root.value?.querySelector<HTMLInputElement>('[data-edition-nom]')
+    champ?.focus()
+    champ?.select()
+  })
+}
+
+function debuterEditionGroupe(zone: Zone): void {
+  if (!peutEditerNom.value) return
+  const groupe = props.groupes[zone.index]
+  if (!groupe) return
+  edition.value = { index: zone.index, zoneKey: zone.key, texte: groupe.label }
+  focusEdition()
+}
+
+/** Un appui sur l'étiquette n'atteint pas le dessin : l'édition reste le seul geste. */
+function onTickPointerDown(e: PointerEvent): void {
+  if (peutEditerNom.value) e.stopPropagation()
+}
+
+function validerEdition(): void {
+  const enCours = edition.value
+  if (!enCours) return
+  const texte = enCours.texte.trim()
+  const groupe = props.groupes[enCours.index]
+  const automatique = (groupe?.defaultLabel ?? groupe?.label ?? texte).trim()
+  edition.value = null
+  emit('editGroupLabel', enCours.zoneKey, !texte || texte === automatique ? null : texte)
+}
+
+function annulerEdition(): void {
+  edition.value = null
+}
+
+function reinitialiserEdition(): void {
+  const enCours = edition.value
+  if (!enCours) return
+  edition.value = null
+  emit('editGroupLabel', enCours.zoneKey, null)
+}
 </script>
 
 <template>
   <figure
+    ref="root"
     class="cahier-donut"
     :style="{ '--cahier-donut-max-size': taille }"
   >
@@ -467,8 +523,40 @@ function onArcKeydown(arc: Arc, event: KeyboardEvent): void {
         <p
           v-if="zone.label"
           class="cahier-donut__groupe-nom cahier-figure-tick-label"
+          :class="{ 'cahier-donut__groupe-nom--editable': peutEditerNom }"
           :data-donut-groupe-nom="zone.key"
+          :tabindex="peutEditerNom ? 0 : undefined"
+          :role="peutEditerNom ? 'button' : undefined"
+          :aria-label="peutEditerNom ? `${FIGURE_ANNEAU_MODIFIER_NOM_LABEL} : ${zone.label}` : zone.label"
+          @pointerdown="onTickPointerDown"
+          @click.stop="debuterEditionGroupe(zone)"
+          @keydown.stop.enter.prevent="debuterEditionGroupe(zone)"
+          @keydown.stop.space.prevent="debuterEditionGroupe(zone)"
         >{{ zone.label }}</p>
+        <div
+          v-if="peutEditerNom && edition && edition.zoneKey === zone.key"
+          class="cahier-donut__edition"
+          data-edition-nom-boite
+        >
+          <input
+            v-model="edition.texte"
+            data-edition-nom
+            type="text"
+            maxlength="120"
+            :aria-label="`${FIGURE_ANNEAU_MODIFIER_NOM_LABEL} : ${groupeEdite?.defaultLabel ?? groupeEdite?.label ?? ''}`"
+            @keydown.stop.enter.prevent="validerEdition"
+            @keydown.stop.esc.prevent="annulerEdition"
+            @blur="validerEdition"
+          />
+          <button
+            v-if="groupeEdite?.customLabel"
+            type="button"
+            class="cahier-donut__edition-auto"
+            data-edition-auto
+            @pointerdown.prevent="reinitialiserEdition"
+            @click.stop.prevent="reinitialiserEdition"
+          >{{ FIGURE_ANNEAU_NOM_AUTO_LABEL }}</button>
+        </div>
       </div>
     </div>
   </figure>
@@ -477,10 +565,28 @@ function onArcKeydown(arc: Arc, event: KeyboardEvent): void {
 <style scoped>
 .cahier-donut { display: grid; gap: var(--space-3); margin: 0; min-width: 0; }
 .cahier-donut__plots { display: grid; gap: var(--space-4); min-width: 0; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); align-items: start; }
-.cahier-donut__groupe-plot { display: grid; gap: var(--space-1, 4px); min-width: 0; }
+.cahier-donut__groupe-plot { position: relative; display: grid; gap: var(--space-1, 4px); min-width: 0; }
 .cahier-donut__plot { position: relative; width: 100%; min-width: 0; }
 .cahier-donut__svg { display: block; width: min(var(--cahier-donut-max-size), 100%); height: auto; margin-inline: auto; overflow: visible; }
 .cahier-donut__groupe-nom { margin: 0; text-align: center; color: var(--cahier-default, var(--text-secondary)); }
+.cahier-donut__groupe-nom--editable { cursor: text; }
+.cahier-donut__groupe-nom--editable:hover { text-decoration: underline; }
+.cahier-donut__edition {
+  position: absolute; z-index: 3; bottom: 0; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 4px; max-width: 240px; padding: 3px;
+  background: var(--paper, #fff); border: 1px solid var(--red, var(--accent-primary));
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.cahier-donut__edition input {
+  min-width: 0; width: 160px; min-height: 1.7rem; padding: 0.1rem 0.3rem;
+  border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent);
+  background: var(--paper, #fff); color: var(--ink, var(--cahier-default));
+  font: 500 0.82rem/1.3 var(--font-body);
+}
+.cahier-donut__edition-auto {
+  min-height: 1.7rem; padding: 0 0.45rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent);
+  background: transparent; color: var(--text-secondary); font: 500 0.75rem/1.2 var(--font-body); cursor: pointer; white-space: nowrap;
+}
 .cahier-donut__track { fill: color-mix(in srgb, var(--ink, var(--editorial-ink)) 8%, transparent); stroke: none; pointer-events: none; }
 .cahier-donut__arc { stroke: none; pointer-events: none; }
 .cahier-donut__arc:focus { outline: none; }

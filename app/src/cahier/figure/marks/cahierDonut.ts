@@ -65,10 +65,14 @@ export interface CahierDonutRing {
   total?: number | null
 }
 
-/** Un groupe d'anneaux (#1581) : son nom affiché et ses anneaux concentriques (3 au plus). */
+/** Un groupe d'anneaux (#1581, nom éditable #1598) : son nom affiché et ses anneaux concentriques (3 au plus). */
 export interface CahierDonutGroupe {
   key: string
   label: string
+  /** Le nom automatique que « Automatique » restaure ; défaut : `label`. */
+  defaultLabel?: string
+  /** Vrai quand `label` est un libellé écrit qui surcharge le nom automatique. */
+  customLabel?: boolean
   rings: readonly CahierDonutRing[]
 }
 

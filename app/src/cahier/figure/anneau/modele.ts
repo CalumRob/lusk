@@ -368,7 +368,14 @@ export function composeFigureAnneau(input: ComposeFigureInput): FigureModel {
     const groupeId = idGroupeAnneau(groupe, indexGroupe)
     const rings = ringsModel.filter((ring) => ring.groupeId === groupeId)
     const nom = nomGroupeAnneau(groupe, indexGroupe, rings[0]?.label)
-    groupesModel.push({ id: groupeId, name: nom, rings })
+    const nomAuto = nomGroupeAnneau({}, indexGroupe, rings[0]?.label)
+    groupesModel.push({
+      id: groupeId,
+      name: nom,
+      defaultName: nomAuto,
+      customLabel: Boolean(groupe.libelle?.trim()),
+      rings,
+    })
   })
 
   // Légende des parts : même règle que Barres (source ou référence), jamais pour une échelle numérique.
