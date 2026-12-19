@@ -49,10 +49,6 @@ import { FIGURE_ANNEAU_MAX_CONCENTRIQUES, type FigureAnneauSpec } from './types'
 export interface ControleurPanneauAnneau extends ControleurPanneau {
   readonly cibleAnneau: CibleAnneau
   definirCibleAnneau(cible: CibleAnneau): void
-  definirCibleGroupe(groupeId: string): void
-  definirCibleNouvelle(): void
-  cibleGroupe(): string | null
-  cibleNouvelle(): boolean
   retourAjoutRefuse(): string | null
   readonly partieAnneau: FigureAnneauSpec
   surPartieAnneau(anneau: FigureAnneauSpec): void
@@ -458,10 +454,6 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     get selectionMultiple() { return selection },
     get cibleAnneau() { return cibleAnneau.value },
     definirCibleAnneau(cible: CibleAnneau): void { cibleAnneau.value = cible; refusAjout.value = null },
-    definirCibleGroupe(groupeId: string): void { cibleAnneau.value = { kind: 'groupe', groupeId }; refusAjout.value = null },
-    definirCibleNouvelle(): void { cibleAnneau.value = { kind: 'nouvelle' }; refusAjout.value = null },
-    cibleGroupe(): string | null { return cibleAnneau.value.kind === 'groupe' ? cibleAnneau.value.groupeId : null },
-    cibleNouvelle(): boolean { return cibleAnneau.value.kind === 'nouvelle' },
     retourAjoutRefuse(): string | null { return refusAjout.value },
     get partieAnneau() { return anneauActif() },
     surPartieAnneau(anneau: FigureAnneauSpec): void {
@@ -556,7 +548,7 @@ const ctl = computed(() => props.controleur as ControleurPanneauAnneau)
 <template>
   <div class="panneau-marque" data-panneau-marque="anneau">
     <AnneauCanvas
-      v-if="props.activeEncoding !== 'colour'"
+      v-if="props.onglet === 'donnees' && props.activeEncoding !== 'colour'"
       class="choix-donnees__anneau"
       :spec="ctl.partieAnneau"
       :modele="props.modele?.anneau ?? null"
@@ -569,7 +561,7 @@ const ctl = computed(() => props.controleur as ControleurPanneauAnneau)
       @update:spec="ctl.surPartieAnneau($event)"
       @cibler-anneau="(anneauId: string) => ctl.definirCibleAnneau({ kind: 'anneau', anneauId })"
       @cibler-groupe="(groupeId: string) => ctl.definirCibleAnneau({ kind: 'groupe', groupeId })"
-      @cibler-nouvelle="ctl.definirCibleNouvelle()"
+      @cibler-nouvelle="ctl.definirCibleAnneau({ kind: 'nouvelle' })"
       @selection="ctl.surSelectionToile($event)"
     />
   </div>

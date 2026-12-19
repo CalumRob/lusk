@@ -319,8 +319,6 @@ const partieBarsActive = computed<FigureBarsSpec>(() => controleurActif.value.pa
 const partieCourbeActive = computed<FigureCourbeSpec>(() => controleurActif.value.partieCourbe ?? partieCourbeVide())
 const partieAnneauActive = computed<FigureAnneauSpec>(() => controleurActif.value.partieAnneau ?? partieAnneauVide())
 const celluleCouranteTerritoire = computed<FigureCell | null>(() => controleurActif.value.celluleCourante?.() ?? null)
-const cibleGroupeTerritoire = computed<string | null>(() => controleurActif.value.cibleGroupe?.() ?? null)
-const cibleNouvelleTerritoire = computed<boolean>(() => controleurActif.value.cibleNouvelle?.() ?? false)
 const sourcesCouleur = computed(() => controleurActif.value.sourcesCouleur ?? [])
 const couleurEstDefautMarque = computed(() => controleurActif.value.couleurEstDefaut ?? false)
 const panneauComposantActif = computed(() => PANNEAUX[panelActif.value].composant)
@@ -343,12 +341,6 @@ function surCourbe(courbe: FigureCourbeSpec): void {
 }
 function surAnneau(anneau: FigureAnneauSpec): void {
   controleurActif.value.surPartieAnneau?.(anneau)
-}
-function surCiblerGroupe(groupeId: string): void {
-  controleurActif.value.definirCibleGroupe?.(groupeId)
-}
-function surCiblerNouvelle(): void {
-  controleurActif.value.definirCibleNouvelle?.()
 }
 
 /* ---------------------------------------------- indicateurs (navigation) */
@@ -1339,15 +1331,11 @@ watch(() => props.open, (open) => {
           :contexte-filtre="contexteFiltreTerritoire"
           :loading="valeursChargement"
           :cellule-courante="celluleCouranteTerritoire"
-          :cible-groupe="cibleGroupeTerritoire"
-          :cible-nouvelle="cibleNouvelleTerritoire"
           @update:bars="surBars"
           @update:courbe="surCourbe"
           @update:anneau="surAnneau"
           @maj-filtre="surDraftFiltre"
           @maj-portee-filtre="surSelectionTerritoireFiltre"
-          @cibler-groupe="surCiblerGroupe"
-          @cibler-nouvelle="surCiblerNouvelle"
         />
       </template>
       <div v-else-if="isInsertStart" class="choix-donnees__debut">

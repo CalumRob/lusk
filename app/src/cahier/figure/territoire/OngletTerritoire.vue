@@ -114,7 +114,6 @@ import {
 import type { FigureCell, FigureLevel } from '@/cahier/figure/types'
 import type { FigureCourbeModel, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
 import {
-  FIGURE_ANNEAU_MAX_CONCENTRIQUES,
   type FigureAnneauModel, type FigureAnneauRing, type FigureAnneauSpec,
 } from '@/cahier/figure/anneau/types'
 import {
@@ -170,14 +169,8 @@ const props = withDefaults(defineProps<{
   loading: boolean
   /** La Cellule de l'indicateur choisi dans le catalogue, pour « Utiliser l'indicateur choisi ». */
   celluleCourante?: FigureCell | null
-  /** Le groupe actuellement ciblé pour un ajout (Barres, Anneaux), ou null. */
-  cibleGroupe?: string | null
-  /** La cible « nouveau groupe » est-elle active (Anneaux) ? */
-  cibleNouvelle?: boolean
 }>(), {
   celluleCourante: null,
-  cibleGroupe: null,
-  cibleNouvelle: false,
 })
 
 const emit = defineEmits<{
@@ -186,8 +179,6 @@ const emit = defineEmits<{
   'update:anneau': [spec: FigureAnneauSpec]
   'maj-filtre': [filtre: FiltreSpecData]
   'maj-portee-filtre': [clesSegments: string[]]
-  'cibler-groupe': [groupeId: string]
-  'cibler-nouvelle': []
 }>()
 
 /* --------------------------------------------------- sélection */
@@ -242,12 +233,6 @@ interface GroupeLignesTerritoire {
   id: string
   nom: string
   lignes: LigneTerritoireVue[]
-  /** Le groupe est-il la cible d'ajout courante ? */
-  actif: boolean
-  /** Le groupe est-il plein (3 anneaux) : la cible offerte est un nouveau groupe. */
-  plein: boolean
-  /** La cible « nouveau groupe » est-elle active ? */
-  actifNouveau: boolean
 }
 
 function bindingCommunDe(items: readonly LigneTerritoireItem[]): FigureTerritoryBinding | null {
@@ -298,9 +283,6 @@ const lignesBarres = computed<GroupeLignesTerritoire[]>(() => {
         id: groupeId,
         nom,
         lignes: [],
-        actif: props.cibleGroupe === groupeId,
-        plein: false,
-        actifNouveau: false,
       }
       groupes.set(groupeId, entree)
     }
@@ -331,9 +313,6 @@ const lignesAnneau = computed<GroupeLignesTerritoire[]>(() => {
       id: groupeId,
       nom,
       lignes: [],
-      actif: props.cibleGroupe === groupeId,
-      plein: groupe.rings.length >= FIGURE_ANNEAU_MAX_CONCENTRIQUES,
-      actifNouveau: props.cibleNouvelle,
     }
     groupes.push(entree)
     parGroupe.set(groupeId, entree)
@@ -1024,11 +1003,6 @@ function confirmerDialogue(): void {
           <EnteteGroupeTerritoire
             :nom="groupe.nom"
             :groupe-id="groupe.id"
-            :actif="groupe.actif"
-            :plein="groupe.plein"
-            :actif-nouveau="groupe.actifNouveau"
-            @cibler="emit('cibler-groupe', groupe.id)"
-            @cibler-nouvelle="emit('cibler-nouvelle')"
           />
           <LigneTerritoire
             v-for="ligne in groupe.lignes"
