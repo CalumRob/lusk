@@ -16,27 +16,34 @@ import {
   figureAnneauDescriptionLabel, figureAnneauPartDuTourLabel,
   figurePourcentageLabel, figureValeurIndisponibleLabel,
 } from '@/cahier/content'
+import type { HauteurFigure } from '@/cahier/document'
 import type {
   FigureAnneauModel, FigureAnneauPartModel, FigureAnneauRingModel,
 } from './types'
 import CahierDonutChart from '../marks/CahierDonutChart.vue'
-import type {
-  CahierDonutGroupe, CahierDonutReading, CahierDonutRing,
+import {
+  CAHIER_DONUT_DIAMETERS, type CahierDonutGroupe, type CahierDonutReading, type CahierDonutRing,
 } from '../marks/cahierDonut'
 
 const props = withDefaults(defineProps<{
   anneau: FigureAnneauModel
   title?: string
   loading?: boolean
+  /** Hauteur de la Figure (Compacte / Normale / Haute) : règle le diamètre de l'anneau (#1595). */
+  height?: HauteurFigure
+  /** Diamètre explicite ; sans lui, la Hauteur de la Figure donne le diamètre. */
   size?: string
   selectable?: boolean
   selectedKeys?: readonly string[]
 }>(), {
   title: '',
   loading: false,
+  height: 'normal',
   selectable: false,
   selectedKeys: () => [],
 })
+
+const diametre = computed(() => props.size ?? CAHIER_DONUT_DIAMETERS[props.height])
 
 const emit = defineEmits<{
   selectSegment: [key: string, modifs: { ctrl: boolean; shift: boolean }]
@@ -154,7 +161,7 @@ const ariaLabel = computed(() => figureAnneauDescriptionLabel(
       :title="ariaLabel"
       :groupes="groupesDessines"
       :describe="describe"
-      :size="props.size"
+      :size="diametre"
       :selectable="props.selectable"
       :selected-keys="props.selectedKeys"
       @select-segment="(key, modifs) => emit('selectSegment', key, modifs)"

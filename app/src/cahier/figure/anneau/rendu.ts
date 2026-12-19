@@ -14,6 +14,7 @@ export const renduAnneau: DescripteurRenduMarque = {
       contenteditable: 'false',
       anneau: ctx.modele.anneau,
       title: ctx.modele.title,
+      height: ctx.height,
       loading: ctx.loading,
     }
   },
@@ -22,6 +23,7 @@ export const renduAnneau: DescripteurRenduMarque = {
       class: 'cahier-figure__anneau',
       anneau: ctx.modele.anneau,
       title: ctx.modele.title,
+      height: ctx.height,
       loading: ctx.loading,
     }
   },

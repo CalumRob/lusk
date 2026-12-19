@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { renduNuage } from '@/cahier/figure/nuage/rendu'
 import { renduBarres } from '@/cahier/figure/barres/rendu'
 import { renduCourbe } from '@/cahier/figure/courbe/rendu'
+import { renduAnneau } from '@/cahier/figure/anneau/rendu'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import CahierLineChart from '@/cahier/figure/marks/CahierLineChart.vue'
+import CahierAnneauChart from '@/cahier/figure/anneau/CahierAnneauChart.vue'
 import { styleVariablesGlyphesLegende } from '@/cahier/figure/renduMarque'
 import type { FigureModel } from '@/cahier/figure/core/types'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
@@ -44,6 +46,23 @@ const modeleCourbe = {
   courbe: {
     colourSource: 'territoire',
     legend: [{ key: 's1', label: 'S1', color: '#0f0', categoryKey: 'c1', missing: false }],
+  },
+} as unknown as FigureModel
+
+const modeleAnneau = {
+  mark: 'arc',
+  title: 'Anneau',
+  anneau: {
+    echelle: 'chacun-le-sien',
+    tri: 'manuel',
+    unit: null,
+    colourSource: null,
+    groupes: [],
+    rings: [],
+    legend: [],
+    tourCommun: null,
+    emptyText: null,
+    toutesIndisponibles: false,
   },
 } as unknown as FigureModel
 
@@ -197,6 +216,37 @@ describe('facette de rendu — Courbe (line)', () => {
     expect(legende?.sourceCouleur).toBe('territoire')
     expect(legende?.entrees[0]).toMatchObject({ key: 's1', color: '#0f0' })
     expect(legende?.repli[0]).toMatchObject({ key: 's1' })
+  })
+})
+
+describe('facette de rendu — Anneau (arc)', () => {
+  it('expose la marque et le composant', () => {
+    expect(renduAnneau.mark).toBe('arc')
+    expect(renduAnneau.composant).toBe(CahierAnneauChart)
+    expect(renduAnneau.slotTitreY).toBe(false)
+  })
+
+  it('peutRendre reflète la présence des anneaux', () => {
+    expect(renduAnneau.peutRendre(modeleAnneau)).toBe(true)
+    expect(renduAnneau.peutRendre(modeleNuage)).toBe(false)
+  })
+
+  it('propsEditeur fournit les props de l’anneau, dont la Hauteur de la Figure (#1595)', () => {
+    for (const height of ['compact', 'normal', 'tall'] as const) {
+      const props = renduAnneau.propsEditeur({ ...ctxEditeurNuage, modele: modeleAnneau, height })
+      expect(props.class).toBe('cahier-figure__anneau')
+      expect(props.anneau).toBe((modeleAnneau as any).anneau)
+      expect(props.height).toBe(height)
+    }
+  })
+
+  it('propsLecteur fournit les props de l’anneau, dont la Hauteur de la Figure (#1595)', () => {
+    for (const height of ['compact', 'normal', 'tall'] as const) {
+      const props = renduAnneau.propsLecteur({ ...ctxLecteurNuage, modele: modeleAnneau, height })
+      expect(props.class).toBe('cahier-figure__anneau')
+      expect(props.anneau).toBe((modeleAnneau as any).anneau)
+      expect(props.height).toBe(height)
+    }
   })
 })
 
