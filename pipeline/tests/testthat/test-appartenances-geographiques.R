@@ -97,7 +97,7 @@ test_that("le manifeste dérivé porte la forme standard à onze colonnes", {
   expect_identical(names(MANIFEST_APPARTENANCES),
                    c("id", "source", "url", "fichier", "vintage",
                      "date_reference", "date_publication", "licence",
-                     "sha256", "note", "mode", "type"))
+                     "sha256", "note", "type"))
   expect_equal(nrow(MANIFEST_APPARTENANCES), 4L)
   expect_identical(MANIFEST_APPARTENANCES$id,
                    ids_sources_reference_v2()[6:9])
@@ -106,7 +106,6 @@ test_that("le manifeste dérivé porte la forme standard à onze colonnes", {
     expect_equal(nrow(ligne), 1L)
     expect_identical(ligne$fichier[[1]], d$fichier)
     expect_identical(ligne$sha256[[1]], d$sha256)
-    expect_identical(ligne$mode[[1]], "cron")
     expect_identical(ligne$type[[1]], "fichier")
   }
 })

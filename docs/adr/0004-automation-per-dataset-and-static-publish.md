@@ -1,5 +1,7 @@
 # The automation runs per-dataset, publishes to `public/data/`, and notifies only when it needs the human
 
+> **Statut : superseded by ADR-0049 (2026-11-23)** — the cron never ran; freshness is watched locally, publication is deliberate.
+
 Issue #7 scoped the automation follow-up: a GitHub Actions weekly cron running `run_pipeline()`, plus the `publish(backend = "static")` seam stubbed in issue #6 (ADR-0003). Grilling (2026-08-03) surfaced two facts that force the shape: (1) **GitHub Actions cannot handle every dataset** — OSM extracts (`bretagne-latest.osm.pbf`, ~311 MB), OCS GE GeoPackages (~1.5 Go/dép), BDNB (~700–950 MB/dép) are too big, need desktop tooling, or need an API key; the Démographie manifest's four INSEE files (all keyless HTTP downloads, verified live) are cron-able today. (2) The payload needs a **committed home**, and `pipeline/data/` is gitignored by design ("données téléchargées et produites — jamais versionnées").
 
 **Decision (user, 2026-08-03):**

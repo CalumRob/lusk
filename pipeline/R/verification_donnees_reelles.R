@@ -17,7 +17,7 @@
 # jamais affaiblis — une dérive de la donnée réelle ou du lecteur fait
 # ÉCHOUER la fonction (stop()), le target passe en erreur (error =
 # "continue" laisse le rapport de run s'écrire — l'alerte est le câblage
-# cron #343), jamais un silence.
+# #343), jamais un silence.
 #
 # TOUTES les entrées arrivent en ARGUMENTS — les chemins sont résolus par le
 # GRAPHE depuis le registre plat des verrous (registre_verrous(), #1424 S5 ;

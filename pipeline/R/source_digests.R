@@ -126,7 +126,7 @@ filtrer_digests_ids <- function(digests, ids) {
 # Les statuts renvoyés par chaque `download_sources()` du graphe portent en
 # attribut les digests calculés par le résolveur. Un id au statut « frais » est
 # une source LUE : son empreinte doit figurer dans le fichier publié. Les
-# sources « à traiter à la main » (mode cron) ne sont pas lues et n'attendent
+# sources non téléchargées ne sont pas lues et n'attendent
 # donc pas d'empreinte.
 statuts_liste <- function(statuts) {
   if (is.null(statuts)) return(list())
@@ -185,7 +185,7 @@ publier_digests_run <- function(statuts = list(), cache = "data/raw",
 
 # verifier_digests_couvrent -----------------------------------------------------
 # A source read by the run but absent from the digests fails the contract.
-# "Read" = a positive statut (frais / à traiter à la main); a failed download
+# "Read" = a positive statut (frais); a failed download
 # has no bytes and is not expected to carry a digest.
 verifier_digests_couvrent <- function(statuts, digests) {
   if (is.null(statuts) || !is.data.frame(statuts) || !"id" %in% names(statuts)) {

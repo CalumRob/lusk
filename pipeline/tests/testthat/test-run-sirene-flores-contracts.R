@@ -127,7 +127,7 @@ fabriquer_telechargement_contrats <- function(corrompre = NULL) {
 
       utils::zip(cible, list.files(d, full.names = TRUE), flags = "-jq")
     }
-    tibble::tibble(id = manifest$id, mode = manifest$mode, status = "frais")
+    tibble::tibble(id = manifest$id, status = "frais")
   }
 }
 
@@ -141,8 +141,8 @@ fabriquer_telechargement_contrats <- function(corrompre = NULL) {
 # sortie — tout ce que le contrat doit vérifier. #1360 PR3 : le fragment
 # RP Emploi et son builder ont quitté le run (décision Q-E5).
 executer_phase_sources <- function(cache, sortie) {
-  download_sources(MANIFEST_SIRENE, cache = cache, mode = "full")
-  download_sources(MANIFEST_FLORES, cache = cache, mode = "full")
+  download_sources(MANIFEST_SIRENE, cache = cache)
+  download_sources(MANIFEST_FLORES, cache = cache)
 
   sirene <- construire_sirene_normalise(
     cache = cache, sortie = file.path(sortie, "sirene_snapshot.rds"),

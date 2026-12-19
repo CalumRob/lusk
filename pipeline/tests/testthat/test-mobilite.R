@@ -497,7 +497,6 @@ test_that("MANIFEST_KORRIGO : la base GTFS Korrigo — les arrêts (stops.txt), 
   expect_equal(frag$id, "korrigo")
   expect_equal(frag$fichier, "korrigo-gtfs.zip")
   expect_equal(frag$licence, "odbl")
-  expect_equal(frag$mode, "cron")
   expect_equal(frag$type, "fichier")
   # la note documente la décision de source : le stops.txt GTFS est autoritaire
   # sur mobibreizh-stops (l'absence STAR)

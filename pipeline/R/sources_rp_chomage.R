@@ -20,7 +20,7 @@
 # source rp_emploi — a quitté le thème avec la chaîne dortoir, Q-E5.)
 #
 # C'est un FRAGMENT de manifeste « par source » (convention vague 2, issue #13),
-# même squelette que les autres fragments Économie : une seule source, mode « cron »
+# même squelette que les autres fragments Économie : une seule source
 # (téléchargement direct sans clé — même famille melodi que Démographie), type
 # « fichier » (URL -> fichier, intégrité vérifiée).
 #
@@ -34,13 +34,13 @@
 # collecte sur cinq années : la valeur 2023 est une moyenne quinquennale.
 # La clé commune est GEO (GEO_OBJECT=COM), filtrée Bretagne via DEPT_BRETAGNE.
 MANIFEST_RP_CHOMAGE <- tibble::tribble(
-  ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~type,
   "rp_chomage",
   "INSEE — Population active et chômage (dossier complet, principaux indicateurs, exploitation principale)",
   "https://api.insee.fr/melodi/file/DS_RP_EMPLOI_LR_PRINC/DS_RP_EMPLOI_LR_PRINC_2023_CSV_FR",
   "DS_RP_EMPLOI_LR_PRINC_2023_CSV_FR.zip", "2023", "2023-01-01", "2026-07-15", "lov2",
   "Chômage au sens du recensement (dossier complet, principaux indicateurs, exploitation principale — table EMP T4 des 15-64 ans) : part de la population active résidente au chômage, par commune ; concept CENSITAIRE (recensement — PAS la mesure BIT de l'enquête Emploi, PAS la mesure administrative France Travail/DARES, PAS les taux localisés) ; taux INSEE = chômeurs (EMPSTA_ENQ==\"2\") / population active (EMPSTA_ENQ==\"1T2\"), actifs occupés = \"1\" ; filtres exacts GEO_OBJECT=COM × RP_MEASURE=POP (mesure résidente — l'emploi au lieu de travail est exclu, jamais relabellé) × SEX=_T × OBS_STATUS=A × TIME_PERIOD=2023 × EDUC=_T × AGE=Y15T64 ; clé commune GEO, filtre Bretagne DEPT_BRETAGNE ; ces tables EMP T4 ne portent que le chômage censitaire — jamais fusionnées avec l'emploi au lieu de résidence",
-  "cron", "fichier"
+  "fichier"
 )
 
 # verifier_contrat_rp_chomage ----------------------------------------------------
@@ -57,7 +57,7 @@ verifier_contrat_rp_chomage <- function(contrat) {
 
   attendues <- c("id", "source", "url", "fichier", "vintage",
                  "date_reference", "date_publication", "licence", "note",
-                 "mode", "type")
+                 "type")
   if (!all(attendues %in% names(contrat))) {
     problemes <- c(problemes, "colonnes du contrat manquantes")
   }
@@ -142,8 +142,8 @@ verifier_contrat_rp_chomage <- function(contrat) {
   if (!all(contrat$licence == "lov2")) {
     problemes <- c(problemes, "licence différente de lov2")
   }
-  if (!all(contrat$mode == "cron") || !all(contrat$type == "fichier")) {
-    problemes <- c(problemes, "mode/type hors contrat (cron + fichier attendus)")
+  if (!all(contrat$type == "fichier")) {
+    problemes <- c(problemes, "type hors contrat (fichier attendu)")
   }
 
   problemes

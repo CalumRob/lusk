@@ -22,12 +22,11 @@ test_that("Sources ANCT (registre) : les cinq sources du thème, les 11 colonnes
 
   expect_true(all(c("id", "source", "url", "fichier", "vintage",
                     "date_reference", "date_publication", "licence",
-                    "note", "mode", "type") %in% names(m)))
+                    "note", "type") %in% names(m)))
 
-  # les cinq sources sont des fichiers téléchargeables en cron (des jeux
+  # les cinq sources sont des fichiers téléchargeables (des jeux
   # officiels ouverts — jamais un portage à la main), Licence Ouverte 2.0
   expect_true(all(m$type == "fichier"))
-  expect_true(all(m$mode == "cron"))
   expect_true(all(m$licence == "lov2"))
 
   # chaque source garde SON vintage : aucune colonne d'alignement de date
@@ -102,10 +101,9 @@ test_that("Sources du run programmes (registre) : le run couvre les SIX sources 
   expect_equal(nrow(complet), 6L)
   expect_equal(nrow(complet), length(unique(complet$id)))
   expect_true("subventions_scdl" %in% complet$id)
-  # la source SCDL est un fichier cron hebdomadaire (l'export data.bretagne.bzh)
+  # la source SCDL est un fichier hebdomadaire (l'export data.bretagne.bzh)
   scdl <- complet[complet$id == "subventions_scdl", ]
   expect_equal(scdl$fichier, MANIFEST_SUBVENTIONS$fichier)
-  expect_equal(scdl$mode, "cron")
   # le fragment SCDL passe son propre contrat
   expect_true(verifier_contrat_subventions(MANIFEST_SUBVENTIONS))
 })
@@ -131,11 +129,6 @@ test_that("verifier_contrat_programmes : un manifeste corrompu échoue bruyammen
   defectueux <- sources_pour(c("acv", "pvd", "crte", "territoires_industrie", "ort"))
   defectueux$licence[defectueux$id == "acv"] <- "odbl"
   manquer(defectueux, "lov2")
-
-  # une source qui n'est pas un fichier téléchargeable
-  defectueux <- sources_pour(c("acv", "pvd", "crte", "territoires_industrie", "ort"))
-  defectueux$mode[defectueux$id == "pvd"] <- "manuel"
-  manquer(defectueux, "cron")
 
   # une date de publication antérieure à la référence (ACV)
   defectueux <- sources_pour(c("acv", "pvd", "crte", "territoires_industrie", "ort"))

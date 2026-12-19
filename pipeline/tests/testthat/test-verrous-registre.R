@@ -522,29 +522,6 @@ test_that("le graphe complet câble les 21 verrous aux commandes épinglées (mo
   }
 })
 
-test_that("les verrous du run léger sont ceux dont tout l'amont est défini (S6)", {
-  # L'ancien run restreint ne câblait que les verrous de ses blocs ; la
-  # sélection vit désormais dans cibles_cron() (graphe_cron.R) : les verrous
-  # du run léger sont exactement ceux dont les dépendances déclarées sont
-  # définies par les agrégats légers et le référentiel partagé (les quatre
-  # verrous de bloc depuis #1424 S7 P3, economie_e2e supprimé).
-  verrous_legers <- grep("^verif_", cibles_cron(), value = TRUE)
-  expect_setequal(verrous_legers,
-                  c("verif_chomage", "verif_eco_activites",
-                    "verif_effectifs_salaries",
-                    "verif_structure_etablissements",
-                    "verif_serie_historique"))
-  # les verrous ex-programmes restent hors du run léger, comme avant.
-  expect_false(any(c("verif_membres_programmes", "verif_subventions") %in%
-                       verrous_legers))
-  # les verrous ex-milieux restent hors du run léger (leurs bruts ne sont
-  # pas définis par les agrégats légers) — seul verif_serie_historique y
-  # entre, par sa seule dépendance d'extraction (#1450 PR2).
-  expect_false(any(c("verif_consoenaf", "verif_enaf",
-                     "verif_artificialisation", "verif_aedar") %in%
-                     verrous_legers))
-})
-
 test_that("verif_serie_historique ne dépend que de fichier_serie_historique_extrait (revue #1436 N-4, S6 ; #1450 PR2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
@@ -553,7 +530,7 @@ test_that("verif_serie_historique ne dépend que de fichier_serie_historique_ext
   # population/ex-milieux et ce verrou ne lit que le membre extrait
   # (cible d'extraction, #1450 PR2) — sa sélection se dérive de ses
   # dépendances déclarées, sans étiquette de thème ; il est donc aussi dans
-  # la liste du run léger.
+  # la dérivation du graphe.
   reseau <- reseau_graphe()
   aretes <- reseau$edges
   stems <- reseau$vertices$name[reseau$vertices$type == "stem"]
@@ -561,5 +538,4 @@ test_that("verif_serie_historique ne dépend que de fichier_serie_historique_ext
     unique(aretes$from[aretes$to == "verif_serie_historique"]),
     stems)
   expect_setequal(deps, "fichier_serie_historique_extrait")
-  expect_true("verif_serie_historique" %in% cibles_cron())
 })

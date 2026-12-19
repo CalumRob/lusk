@@ -55,7 +55,7 @@
 # le remplissage standard de dplyr::bind_rows lors de l'union.
 COLONNES_SOURCES <- c(
   "id", "source", "url", "fichier", "vintage", "date_reference",
-  "date_publication", "licence", "note", "mode", "type", "pull",
+  "date_publication", "licence", "note", "type", "pull",
   "naf_version", "date_extraction", "champ_commune", "champ_actif",
   "champ_naf", "champ_libelle", "champ_traitement", "regle_selection",
   "classification", "mesures", "tranches_effectifs", "geographie",
@@ -214,12 +214,10 @@ suffixe_source_cible <- function(id) {
 # sources du référentiel partagé (base EPCI + les deux classifications + les
 # quatre appartenances — les ids des fragments MANIFEST_* correspondants) et
 # les noms des cibles partagées toujours câblées (la chaîne de référence
-# territoriale). Consommateurs : _targets.R (grappe par source : ces ids ;
+# territoriale). Consommateur unique : `_targets.R` (grappe par source : ces ids ;
 # garde de construction : les noms des cibles partagées assemblées doivent
-# égaler `cibles`, sinon la construction refuse bruyamment) et cibles_cron()
-# (graphe_cron.R : l'ensemble « défini par le run léger »). Jamais recopié à
-# la main ailleurs — une dérive de nommage doit casser aux DEUX sites par la
-# même constante, jamais laisser un verrou tomber en silence.
+# égaler `cibles`, sinon la construction refuse bruyamment). Jamais recopié à
+# la main ailleurs.
 noms_referentiel_partage <- function() {
   list(
     ids_sources = c(

@@ -24,7 +24,7 @@
 # testée (test-consoenaf.R).
 MANIFEST_CONSOENAF <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~date_publication, ~licence, ~note, ~type,
   "consoenaf",
   "Cerema — Consommation d'espaces naturels, agricoles et forestiers (CONSOENAF) 2011-2025 : indicateurs communaux (Fichiers Fonciers)",
   "https://static.data.gouv.fr/resources/consommation-despaces-naturels-agricoles-et-forestiers-du-1er-janvier-2011-au-1er-janvier-2025/20260724-142909/conso-com.csv",
@@ -55,5 +55,5 @@ MANIFEST_CONSOENAF <- tibble::tribble(
     "2025) — le rapport des rythmes (÷ 10 contre ÷ 4) est documenté dans ",
     "consoenaf.R et vérifié à la main dans le fixture."
   ),
-  "cron", "fichier"
+  "fichier"
 )

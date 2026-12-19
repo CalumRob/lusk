@@ -37,7 +37,7 @@ manifestes_run_1122 <- function() {
 }
 
 statut_1122 <- function(ids) {
-  s <- tibble::tibble(id = ids, mode = "cron", status = "frais")
+  s <- tibble::tibble(id = ids, status = "frais")
   attr(s, "digests") <- stats::setNames(lapply(ids, digest_pour_1122), ids)
   s
 }

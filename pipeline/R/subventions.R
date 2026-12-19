@@ -70,13 +70,13 @@ DATE_PUBLICATION_SUBVENTIONS <- "2026-08-05"
 # Le fragment de manifeste de la source SCDL : UNE ligne, les 11 colonnes
 # standard (la même forme que les fragments des autres thèmes, issue #13).
 # `url` pointe l'export CSV de l'API data.bretagne.bzh (le délimiteur « ; »,
-# les noms de champs bruts — use_labels=false). Mode « cron » : l'export est
+# les noms de champs bruts — use_labels=false). L'export est
 # rafraîchi chaque semaine, le run programmé le télécharge comme les autres
-# sources cron. Licence Ouverte v2.0 (Etalab). Validé par
+# sources. Licence Ouverte v2.0 (Etalab). Validé par
 # verifier_contrat_subventions.
 MANIFEST_SUBVENTIONS <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~date_publication, ~licence, ~note, ~type,
   "subventions_scdl",
   "Région Bretagne — subventions attribuées (SCDL), data.bretagne.bzh, rafraîchi chaque semaine",
   "https://data.bretagne.bzh/api/explore/v2.1/catalog/datasets/subventions_attribuees_scdl0/exports/csv?limit=-1&timezone=UTC&use_labels=false&delimiter=%3B",
@@ -99,7 +99,7 @@ MANIFEST_SUBVENTIONS <- tibble::tribble(
     "l'année de DÉCISION (`dateconvention`), l'année complète la plus ",
     "récente seulement — annuel, jamais cumulatif."
   ),
-  "cron", "fichier"
+  "fichier"
 )
 
 # verifier_contrat_subventions --------------------------------------------------
@@ -132,8 +132,8 @@ verifier_contrat_subventions <- function(manifest) {
   if (manifest$licence != "lov2") {
     manquer("licence", "licence attendue : 'lov2' (Licence Ouverte v2.0 — Etalab)")
   }
-  if (manifest$mode != "cron" || manifest$type != "fichier") {
-    manquer("mode/type", "mode 'cron' (l'export est hebdomadaire) et type 'fichier'")
+  if (manifest$type != "fichier") {
+    manquer("type", "type 'fichier' attendu")
   }
   toutes <- c(manifest$vintage, manifest$date_reference,
               manifest$date_publication)

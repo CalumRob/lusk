@@ -42,12 +42,11 @@ test_that("Sources ENAF/artificialisation (registre) : les QUATORZE sources, les
 
   expect_true(all(c("id", "source", "url", "fichier", "vintage",
                     "date_reference", "date_publication", "licence",
-                    "note", "mode", "type") %in% names(m)))
+                    "note", "type") %in% names(m)))
 
-  # les quatorze sources sont des fichiers téléchargeables en cron (des jeux
+  # les quatorze sources sont des fichiers téléchargeables (des jeux
   # officiels ouverts — jamais un portage à la main), Licence Ouverte 2.0
   expect_true(all(m$type == "fichier"))
-  expect_true(all(m$mode == "cron"))
   expect_true(all(m$licence == "lov2"))
   # chaque source garde SON vintage : aucune colonne d'alignement de date
   expect_false(any(grepl("align", tolower(names(m)))))
@@ -124,7 +123,6 @@ test_that("Sources ENAF/artificialisation (registre) : les HUIT archives d'état
     expect_true(grepl("data.geopf.fr/telechargement/download/OCSGE-ARTIFICIALISATION/",
                       ligne$url), info = id)
     expect_equal(ligne$licence, "lov2", info = id)
-    expect_equal(ligne$mode, "cron", info = id)
     expect_equal(ligne$type, "fichier", info = id)
     expect_true(grepl("[.]7z$", ligne$fichier), info = id)
     expect_false(is.na(ligne$date_reference), info = id)
@@ -189,7 +187,6 @@ test_that("Sources ENAF/artificialisation (registre) : les TROIS patchs correcti
     expect_true(grepl("data.geopf.fr/telechargement/download/OCSGE/",
                       ligne$url), info = id)
     expect_equal(ligne$licence, "lov2", info = id)
-    expect_equal(ligne$mode, "cron", info = id)
     expect_equal(ligne$type, "fichier", info = id)
     expect_false(is.na(ligne$date_reference), info = id)
     expect_false(is.na(ligne$date_publication), info = id)
@@ -250,11 +247,6 @@ test_that("verifier_contrat_enaf_artificialisation : un manifeste corrompu écho
   defectueux <- sources_ex_milieux()
   defectueux$licence[defectueux$id == "ocsge_artificialisation_22_2021"] <- "odbl"
   manquer(defectueux, "lov2")
-
-  # une source qui n'est pas un fichier téléchargeable
-  defectueux <- sources_ex_milieux()
-  defectueux$mode[defectueux$id == "consoenaf"] <- "manuel"
-  manquer(defectueux, "cron")
 
   # le fichier CONSOENAF épinglé ne peut PAS être remplacé (le CSV est LA base)
   defectueux <- sources_ex_milieux()

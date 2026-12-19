@@ -20,10 +20,8 @@
 #   - date_reference   : la période couverte par le millésime (fin d'année).
 #   - date_publication : la livraison qui a régénéré les fichiers départementaux
 #     géolocalisées (vérifié le 2026-08-03, docs/research/dvf.md §5).
-# Mode et type (issues #8/#13) : « manuel » — premiers runs lourds, le cron les
-# saute et les enregistre « à traiter à la main » (ADR-0004) — et « fichier » —
-# URL -> fichier, intégrité vérifiée (verifier_fichier traite le .gz comme un
-# non-zip : existe + non vide).
+# Type (issue #13) : « fichier » — URL -> fichier, intégrité vérifiée
+# (verifier_fichier traite le .gz comme un non-zip : existe + non vide).
 
 NOMS_DEPARTEMENTS_DVF <- c(
   "22" = "Côtes-d'Armor", "29" = "Finistère",
@@ -60,11 +58,10 @@ construire_manifest_dvf <- function(annees = ANNEE_DVF,
         ", département ", dep, " (", NOMS_DEPARTEMENTS_DVF[dep],
         "), 40 colonnes dont latitude/longitude (centre de parcelle)"
       ),
-      mode = "manuel",
       type = "fichier"
     ) %>%
     dplyr::select(id, source, url, fichier, vintage, date_reference,
-                  date_publication, licence, note, mode, type)
+                  date_publication, licence, note, type)
 }
 
 MANIFEST_DVF <- construire_manifest_dvf()

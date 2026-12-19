@@ -45,7 +45,7 @@ test_that("le manifeste Habitat DPE liste les 4 départements bretons en api man
   expect_s3_class(MANIFEST_DPE, "tbl_df")
   expect_true(all(c("id", "source", "url", "fichier", "vintage",
                     "date_reference", "date_publication", "licence", "note",
-                    "mode", "type", "pull") %in% names(MANIFEST_DPE)))
+                    "type", "pull") %in% names(MANIFEST_DPE)))
 
   expect_equal(nrow(MANIFEST_DPE), 4)
   expect_setequal(MANIFEST_DPE$id, c("dpe_22", "dpe_29", "dpe_35", "dpe_56"))
@@ -53,10 +53,7 @@ test_that("le manifeste Habitat DPE liste les 4 départements bretons en api man
                c("dpe_22.rds", "dpe_29.rds", "dpe_35.rds", "dpe_56.rds"))
 
   # type api, mode manuel — les premiers runs sont lourds (ADR-0004), jamais
-  # touchés par le cron
   expect_true(all(MANIFEST_DPE$type == "api"))
-  expect_true(all(MANIFEST_DPE$mode == "manuel"))
-
   expect_true(all(startsWith(MANIFEST_DPE$url, "https://")))
   expect_true(all(MANIFEST_DPE$licence == "lov2"))
   expect_true(all(!is.na(MANIFEST_DPE$note)))
@@ -81,7 +78,6 @@ test_that("download_sources : les pulls DPE sont appelés, mis en cache (.rds), 
   expect_true(all(file.exists(file.path(cache, manifest$fichier))))
   expect_equal(readRDS(file.path(cache, "dpe_22.rds"))$code_departement_ban, "22")
   expect_equal(statuts$id, manifest$id)
-  expect_equal(statuts$mode, rep("manuel", 4))
   expect_equal(statuts$status, rep("frais", 4))
 
   # idempotent : un second run ne re-tire rien (les caches sont intacts)
@@ -91,18 +87,7 @@ test_that("download_sources : les pulls DPE sont appelés, mis en cache (.rds), 
   expect_equal(statuts2$status, rep("frais", 4))
 })
 
-test_that("en mode cron, les sources DPE manuel sont sautées sans être touchées", {
-  cache <- tempfile("cache-")
-  dir.create(cache)
-  on.exit(unlink(cache, recursive = TRUE))
 
-  tire <- new.env()
-  statuts <- download_sources(manifeste_dpe_factice(tire), cache, mode = "cron")
-
-  expect_null(tire$vu)  # aucun pull n'a jamais été appelé
-  expect_false(any(file.exists(file.path(cache, "dpe_22.rds"))))
-  expect_equal(statuts$status, rep("à traiter à la main", 4))
-})
 
 test_that("la closure de pull du manifeste capture le département de sa ligne", {
   vu <- character(0)

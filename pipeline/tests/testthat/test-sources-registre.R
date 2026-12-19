@@ -120,7 +120,7 @@ test_that("sources_registre() : 72 lignes, id et fichier uniques, schéma union 
   expect_identical(
     names(registre),
     c("id", "source", "url", "fichier", "vintage", "date_reference",
-      "date_publication", "licence", "note", "mode", "type", "pull",
+      "date_publication", "licence", "note", "type", "pull",
       "naf_version", "date_extraction", "champ_commune", "champ_actif",
       "champ_naf", "champ_libelle", "champ_traitement", "regle_selection",
       "classification", "mesures", "tranches_effectifs", "geographie",
@@ -165,7 +165,6 @@ test_that("sources_registre() : les ids canoniques Q1 sont là, les doublons ret
   ligne_serie <- ligne_par_id_registre(registre, "serie_historique")
   expect_equal(ligne_serie$source, "INSEE — Série historique du recensement")
   expect_equal(ligne_serie$licence, "lov2")
-  expect_equal(ligne_serie$mode, "cron")
   expect_equal(ligne_serie$type, "fichier")
   expect_equal(ligne_serie$url,
                "https://api.insee.fr/melodi/file/DS_RP_SERIE_HISTORIQUE/DS_RP_SERIE_HISTORIQUE_2023_CSV_FR")

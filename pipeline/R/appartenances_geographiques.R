@@ -262,8 +262,7 @@ MANIFEST_APPARTENANCES <- tibble::tibble(
   licence = vapply(ZONAGES_APPARTENANCE, `[[`, "", "licence"),
   sha256 = vapply(ZONAGES_APPARTENANCE, `[[`, "", "sha256"),
   note = vapply(ZONAGES_APPARTENANCE, `[[`, "", "note"),
-  mode = rep("cron", length(ZONAGES_APPARTENANCE)),
-  type = rep("fichier", length(ZONAGES_APPARTENANCE))
+    type = rep("fichier", length(ZONAGES_APPARTENANCE))
 )
 
 # lire_appartenance --------------------------------------------------------------

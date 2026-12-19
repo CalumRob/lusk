@@ -316,7 +316,7 @@ verifier_format_sha256 <- function(valeur, champ = "pin SHA-256", contexte = "",
 # épinglée), utils::download.file n'a PAS d'argument `timeout` — le seul levier
 # est l'option globale options(timeout=), par défaut 60 s. Mesuré en réel :
 # l'export SIRENE prend ~112 s et le zip chômage fait ~121 Mo — un run froid
-# (mode full ou cron) dépassait le plafond de 60 s et échouait avec
+# dépassait le plafond de 60 s et échouait avec
 # « Timeout of 60 seconds ». 600 s couvre les deux avec de la marge.
 
 TELECHARGEMENT_TIMEOUT <- 600
@@ -419,28 +419,19 @@ erreur_telechargement <- function(statuts, url) {
 }
 
 # download_sources ------------------------------------------------------------
-# Télécharge les sources du manifeste vers le cache brut, selon le mode du run
-# (issue #8, ADR-0004) :
-#   - mode = "full" (défaut, local) : tout est téléchargé, manuel compris ; un
-#     échec après les retries arrête le run bruyamment — comportement
-#     historique inchangé.
-#   - mode = "cron" (runner GitHub Actions) : seules les sources « cron » sont
-#     téléchargées ; les sources « manuel » sont sautées sans échec et
-#     enregistrées « à traiter à la main ». Un échec cron après les retries est
-#     enregistré « échec » puis le run s'arrête bruyamment.
+# Télécharge les sources du manifeste vers le cache brut. Toutes les sources
+# déclarées sont résolues de la même façon (full, cache-first) ; il n'y a
+# plus de mode de run ni de source « à traiter à la main » (#1129 / ADR-0049).
 # Idempotent MAIS pas naïf (point 3) et, depuis #1103, content-addressed : le
 # résolveur resoudre_source() décide, pour chaque source, d'utiliser les octets
 # du cache, de la télécharger ou de dériver son vintage ; il enregistre le digest
 # du run. La dérive n'est pas une erreur de pin : elle est attribuée aux verrous
 # et refusée à la publication si le lockfile n'a pas été relocké.
-# Retour : le tableau des statuts par source (id, mode, status) — une ligne par
+# Retour : le tableau des statuts par source (id, status) — une ligne par
 # source traitée, dans l'ordre du manifeste. En cas d'échec, le run s'arrête et
 # les statuts sont portés par l'erreur de classe « erreur_telechargement »
-# (champ $statuts). Un manifeste sans colonne `mode` est traité tout en « cron »
-# (comportement historique).
-download_sources <- function(manifest, cache = "data/raw",
-                             mode = c("full", "cron"), horloge = NULL) {
-  mode <- match.arg(mode)
+# (champ $statuts).
+download_sources <- function(manifest, cache = "data/raw", horloge = NULL) {
   if (!dir.exists(cache)) dir.create(cache, recursive = TRUE)
 
   # Issue #1103 : chaque source déclare EXPLICITEMENT sa base de vintage (le
@@ -448,13 +439,6 @@ download_sources <- function(manifest, cache = "data/raw",
   # resoudre_source(), le résolveur unique.
   manifest <- declarer_bases(manifest)
 
-  # le mode de chaque source : la colonne `mode` du manifeste, ou « cron » par
-  # défaut si le manifeste ne la porte pas (manifestes antérieurs à l'issue #8)
-  mode_source <- if ("mode" %in% names(manifest)) {
-    manifest$mode
-  } else {
-    rep("cron", nrow(manifest))
-  }
 
   # le type de chaque source : la colonne `type` du manifeste, ou « fichier »
   # par défaut si le manifeste ne la porte pas (manifestes antérieurs à l'issue #13)
@@ -483,23 +467,13 @@ download_sources <- function(manifest, cache = "data/raw",
   # porte les statuts déjà acquis dans l'erreur (le rapport de run les lit).
   etat <- new.env(parent = emptyenv())
   etat$statuts <- tibble::tibble(
-    id = character(0), mode = character(0), status = character(0)
+    id = character(0), status = character(0)
   )
   # Le résolveur a déjà haché chaque fichier : on RÉUTILISE son digest, jamais
   # un second hachage (le PBF fait 330 Mo).
   digests <- list()
 
   for (i in seq_len(nrow(manifest))) {
-    # en mode cron, une source « manuel » est sautée sans être touchée : jamais
-    # de réseau, jamais d'échec — enregistrée « à traiter à la main ». (%in%
-    # plutôt que == : une valeur NA est traitée comme « cron », pas en erreur)
-    if (mode == "cron" && mode_source[i] %in% "manuel") {
-      etat$statuts <- tibble::add_row(
-        etat$statuts, id = manifest$id[i], mode = "manuel",
-        status = "à traiter à la main"
-      )
-      next
-    }
 
     # une erreur de MANIFESTE n'est pas retentée : une source « api » sans
     # fonction de pull s'arrête immédiatement, avant la boucle de retry — elle
@@ -513,7 +487,7 @@ download_sources <- function(manifest, cache = "data/raw",
       id = manifest$id[i], url = manifest$url[i], fichier = manifest$fichier[i],
       cache = cache, type = type_source[i],
       pull = if ("pull" %in% names(manifest)) manifest$pull[[i]] else NULL,
-      mode_source = mode_source[i], sha256_manifeste = sha256_source[i],
+      sha256_manifeste = sha256_source[i],
       vintage_basis = manifest$vintage_basis[i],
       vintage_declare = vintage_source[i],
       reference_declaree = reference_source[i],
@@ -521,7 +495,7 @@ download_sources <- function(manifest, cache = "data/raw",
     )
     digests[[manifest$id[i]]] <- resolu$digest
     etat$statuts <- tibble::add_row(
-      etat$statuts, id = manifest$id[i], mode = mode_source[i], status = "frais"
+      etat$statuts, id = manifest$id[i], status = "frais"
     )
   }
 

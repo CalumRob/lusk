@@ -9,8 +9,8 @@
 #   /lines?size=1000&qs=code_departement_ban:<dd>&select=<champs>&after=<curseur>
 # Pagination par le curseur `after` renvoyé dans `next` ; limites :
 # ~600 requêtes/min anonyme — on dort delai = 0,2 s entre les pages.
-# Un pull par département breton (4 lignes, mode « manuel » — premiers runs
-# lourds, ADR-0004), une closure qui capture le code du département, un cache
+# Un pull par département breton (4 lignes — premiers runs lourds, ADR-0004),
+# une closure qui capture le code du département, un cache
 # .rds par département (dpe_<dd>.rds). La vue publique exclut déjà les DPE
 # désactivés (dpe_desactive = 0, filtre virtuel) — le pull ne sélectionne donc
 # pas cette colonne ; le nettoyage (nettoyer_dpe.R) filtre défensivement si
@@ -156,7 +156,6 @@ pull_departement <- function(departement, base = URL_BASE_DPE, taille = 1000L,
 # date du pull (spec #12, « DPE (rolling base — date_reference NA,
 # date_publication = pull date, version = pull date) ») par le module du thème,
 # ticket ultérieur.
-# Mode « manuel » (ADR-0004) : le premier run est lourd (~664 k DPE), le cron
 # ne doit jamais tenter le pull tout seul (issue #12, user story 8).
 MANIFEST_DPE <- tibble::tibble(
   id = c("dpe_22", "dpe_29", "dpe_35", "dpe_56"),
@@ -179,7 +178,6 @@ MANIFEST_DPE <- tibble::tibble(
     ),
     4
   ),
-  mode = rep("manuel", 4),
   type = rep("api", 4),
   pull = list(
     function() pull_departement("22"),

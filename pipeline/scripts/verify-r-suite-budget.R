@@ -15,7 +15,6 @@ EXCEPTIONS_BUDGET <- data.frame(
   fichier = c(
     "test-lock-attribution.R",
     "test-targets-raccordement.R",
-    "test-targets-raccordement.R",
     "test-targets-graphe-complet.R",
     "test-targets-graphe-complet.R",
     "test-wfs-digest.R",
@@ -26,7 +25,6 @@ EXCEPTIONS_BUDGET <- data.frame(
   test = c(
     NA_character_,
     "discipline de cue : un second appel SAUTE tout, une entrée touchée n'invalide que la chaîne",
-    "LE CRON SAUTE LA CHAÎNE : après l'amorçage, plus JAMAIS un recalcul",
     "les étapes de données d'un producteur ne dépendent jamais de celles d'un autre (skip par producteur, S2)",
     NA_character_,
     "aucun site ne hache une enveloppe WFS brute (#1119)",
@@ -37,7 +35,6 @@ EXCEPTIONS_BUDGET <- data.frame(
   raison = c(
     "one full targets network construction; later files reuse it",
     "execution is the contract: cue discipline across repeated makes; expires with #1129",
-    "execution is the contract: cron never recomputes after bootstrap; expires with #1129",
     "one full targets network construction for the per-producer isolation proof",
     "one full targets network construction for the per-producer isolation proof",
     "one whole-repo structural audit parse; later structural audits reuse the cache",
@@ -45,7 +42,7 @@ EXCEPTIONS_BUDGET <- data.frame(
     "PowerShell process startup dominates the isolated-lock execution",
     "measured 5.5 s serial on the final-head run: icacls process startup dominates; the temp-folder ACL proof is the contract (#1381)"
   ),
-  expiration = c(NA_character_, "#1129", "#1129", NA_character_, NA_character_, NA_character_, NA_character_, NA_character_, NA_character_),
+  expiration = c(NA_character_, "#1129", NA_character_, NA_character_, NA_character_, NA_character_, NA_character_, NA_character_),
   stringsAsFactors = FALSE
 )
 

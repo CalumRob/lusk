@@ -39,11 +39,9 @@ tar_option_set(
   error = "continue"         # un échec aval n'arrête pas le rapport de run (US 7)
 )
 
-# La configuration du run (ADR-0004) : le mode (full = local, cron = runner)
-# et les chemins sont lus dans l'environnement — le cron les câblera
-# explicitement (étape 5 du port), les tests pointent des répertoires
-# temporaires. Défauts : full, cache du dépôt, home public du payload.
-MODE_RUN <- Sys.getenv("LUSK_MODE", unset = "full")
+# La configuration du run : les chemins sont lus
+# dans l'environnement ; les tests pointent des répertoires temporaires.
+# Défauts : cache du dépôt, home public du payload.
 CACHE_RUN <- Sys.getenv("LUSK_CACHE", unset = "data/raw")
 SORTIE_RUN <- Sys.getenv("LUSK_SORTIE", unset = "../public/data")
 
@@ -58,8 +56,7 @@ SORTIE_RUN <- Sys.getenv("LUSK_SORTIE", unset = "../public/data")
 # `grappe_couche1` fige leurs faits du registre en littéraux
 # (`faits_registre_brut()`) pour qu'une ligne ajoutée ailleurs ne les
 # invalide jamais. L'appelant restreint le build par les noms
-# (`tar_make(names = …)`) ; le cron nomme sa liste en code (graphe_cron.R,
-# `cibles_cron()`).
+# (`tar_make(names = …)`).
 
 # Les symboles PAR SOURCE (issue #1424 S2). Le nom d'une cible est
 # `source_<id>` / `fichier_<id>` ; la conversion id -> suffixe de cible vit
@@ -77,8 +74,8 @@ symbole_fichier <- function(id) {
 # grappe_sources ------------------------------------------------------------------
 # UNE boucle sur le registre (issue #1424 S2, design §3.2) : par id,
 # `source_<id>` télécharge la ligne unique (`download_sources` sur le
-# sous-ensemble à une ligne, le mode cron/full d'ADR-0004 est transmis tel
-# quel — `download_sources` saute les sources « manuel » en cron, comme
+# sous-ensemble à une ligne) et `fichier_<id>` (format = "file", fraîcheur
+# PAR CONTENU) rend le
 # avant) et `fichier_<id>` (format = "file", fraîcheur PAR CONTENU) rend le
 # chemin du fichier du cache, ordonné après son téléchargement. Le
 # sous-ensemble est résolu à l'EXÉCUTION par `sources_pour(<id>)` (appel par
@@ -87,7 +84,7 @@ symbole_fichier <- function(id) {
 # du graphe, jamais un run). Remplace les ex-`sources_<thème>` /
 # `fichiers_<thème>`, les téléchargements des blocs Programmes et les
 # téléchargements bespoke des classifications/appartenances partagées.
-grappe_sources <- function(ids, mode = MODE_RUN, cache = CACHE_RUN) {
+grappe_sources <- function(ids, cache = CACHE_RUN) {
   registre <- sources_pour(ids)
   cibles <- list()
   for (id in registre$id) {
@@ -95,8 +92,7 @@ grappe_sources <- function(ids, mode = MODE_RUN, cache = CACHE_RUN) {
     cibles <- c(cibles, list(
       tar_target_raw(
         as.character(source_sym),
-        bquote(download_sources(sources_pour(.(id)), cache = .(cache),
-                                mode = .(mode)))
+        bquote(download_sources(sources_pour(.(id)), cache = .(cache)))
       ),
       tar_target_raw(
         as.character(symbole_fichier(id)),
@@ -284,7 +280,7 @@ forme_reference_cible <- tar_target_raw(
 # du cache) — dispatch sur formals(), jamais sur les noms. Les builders sont
 # appelés PAR SYMBOLE (le nom du registre inséré par as.name() — le suivi
 # d'imports hashe leur corps) : plus aucune résolution inverse d'objet.
-grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
+grappe_couche1 <- function(entree, cache = CACHE_RUN) {
   if (!is.list(entree) || is.null(entree$slug) || is.null(entree$brut) ||
       is.null(entree$vintages) || is.null(entree$brut_builder) ||
       !("vintages_builder" %in% names(entree)) ||
@@ -433,13 +429,7 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
   # routage n'est reconstruit à l'exécution. La cible aval calcule les courbes
   # depuis les seuls octets épinglés.
   #
-  # LE CRON SAUTE LA CHAÎNE (le même mode que les sources « manuel »,
-  # ADR-0004) : en mode cron la cible porte cue mode = "never" — jamais
-  # évaluée, jamais payée par l'horloge légère ; sa valeur (et celle de tout
-  # l'aval qui en dépend) reste celle du dernier run manuel. Le corpus épinglé
-  # est BYTE-VÉRIFIÉ par lire_artefact_raccordement_national (empreintes de
-  # l'enveloppe et de la matrice) : une épingle altérée est refusée par ce
-  # contrat, jamais republiée en silence depuis une autre matrice.
+
   if (isTRUE(entree$raccordement)) {
     pin_enveloppe <- as.name(paste0("pin_raccordement_national_enveloppe_", nom))
     pin_matrice <- as.name(paste0("pin_raccordement_national_matrice_", nom))
@@ -482,12 +472,7 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
       tar_target_raw(
         as.character(cible_raccordement),
         corps_raccordement,
-        format = "file",
-        cue = if (identical(mode, "cron")) {
-          tar_cue(mode = "never")
-        } else {
-          tar_cue()
-        }
+        format = "file"
       )
     ))
   }
@@ -734,7 +719,7 @@ entrees_agregats_mobilite <- function(cache = CACHE_RUN) {
 # Les blocs « données réelles » de la suite testthat (les verrous de FORMAT
 # sur les vrais fichiers du cache, gitignorés) deviennent des targets PILOTÉS
 # PAR LEURS ENTRÉES ; LUSK_RUN_REAL est supprimé (variable, helper de skip,
-# câblage cron). Chaque verrou = UN target LEAF `verif_<slug>` :
+# câblage). Chaque verrou = UN target LEAF `verif_<slug>` :
 #   - RIEN en aval : l'identité byte-identique du payload est préservée
 #     (un verrou n'écrit rien) ;
 #   - il rejoue quand (a) SES fichiers bruts changent (les cibles
@@ -749,7 +734,7 @@ entrees_agregats_mobilite <- function(cache = CACHE_RUN) {
 #     retenir, elle suit la frontière des entrées du graphe ;
 #   - un verrou cassé fait ÉCHOUER son target (stop()) — avec error =
 #     "continue", le rapport de run s'écrit quand même et le run reste rouge
-#     (l'alerte est le câblage cron #343) : une dérive de la donnée réelle est
+#     (l'alerte est le câblage #343) : une dérive de la donnée réelle est
 #     BRUYANTE, jamais un silence.
 # La précision du skip suit la forme du verrou (le registre plat ci-dessous) :
 #   - sur les fichiers bruts directs (table de passage COG, snapshot Geovelo,
@@ -934,7 +919,7 @@ grappes_couche1 <- grappes_couche1[
 # La source UNIQUE des noms partagés (noms_referentiel_partage,
 # sources_registre.R — revue #1437 S-1) : les ids du référentiel utilisés ici
 # ET les noms des cibles partagées (garde ci-dessous sur cibles_partagees)
-# sont lus de la même constante que cibles_cron() (graphe_cron.R).
+# sont lus de la même constante de référentiel partagé.
 referentiel_partage <- noms_referentiel_partage()
 # Les sources atteintes via une extraction (#1450 PR1) entrent dans
 # l'union comme les lues directes : leur `fichier_<id>` doit exister pour
@@ -1037,9 +1022,8 @@ if (length(cibles_extraction_manquantes)) {
 }
 # Les cibles partagées du graphe, assemblées UNE fois (revue #1437 S-1) : la
 # garde vérifie que leurs noms égalent la constante partagée
-# (noms_referentiel_partage) lue aussi par cibles_cron() — une dérive de
-# nommage refuse ICI, à la construction du graphe, jamais un verrou tombé en
-# silence dans le run léger.
+# (noms_referentiel_partage) — une dérive de
+# nommage refuse ICI, à la construction du graphe, jamais un verrou tombé en silence.
 cibles_partagees <- list(
   fichier_epci_geo_api_cible, base_epci_cible, squelette_canonique_cible,
   classes_densite_cible, classes_littoral_cible, appartenances_cible,

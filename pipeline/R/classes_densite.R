@@ -7,7 +7,7 @@ CLASSES_DENSITE_FICHIER <- "grille_densite_communale_2025.xlsx"
 
 MANIFEST_CLASSES_DENSITE <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication,
-  ~licence, ~sha256, ~note, ~mode, ~type,
+  ~licence, ~sha256, ~note, ~type,
   "classe_densite_communale",
   "INSEE — Grille de densité 2025, maille communale",
   "https://www.insee.fr/fr/statistiques/fichier/8571524/fichier_diffusion_2026.xlsx",
@@ -18,7 +18,6 @@ MANIFEST_CLASSES_DENSITE <- tibble::tribble(
   "lov2",
   "8ebf3011743db45ab94c4ffb74d1bcb06929f0076ecd5b8247011bca861ca978",
   "Feuille Maille communale : CODGEO, DENS7, LIBDENS7",
-  "cron",
   "fichier"
 )
 
