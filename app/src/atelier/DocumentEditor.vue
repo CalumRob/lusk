@@ -10,7 +10,7 @@ import { EditorContent, useEditor } from '@tiptap/vue-3'
 import type { Editor, JSONContent } from '@tiptap/core'
 import { Fragment } from '@tiptap/pm/model'
 import type { Mark, Node as PMNode, Slice } from '@tiptap/pm/model'
-import { NodeSelection } from '@tiptap/pm/state'
+import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 
 import EditorToolbar from './EditorToolbar.vue'
 import { extensionsCahier, dansTableau, META_FIGURE_AUTO_SUPPRESS } from './editorSchema'
@@ -91,6 +91,17 @@ function filterSlice(slice: Slice): Slice {
 const emisRecemment: string[] = []
 
 /**
+ * Une page dont le dernier bloc est une Figure garde une suite atteignable
+ * (#1582) : un paragraphe vide après elle, pour y poser le curseur (toucher
+ * sous la Figure, ou insertion). Sans lui la sélection tombe dans la Figure.
+ */
+function avecSuiteApresFigure(doc: CahierDocument): CahierDocument {
+  const content = Array.isArray(doc?.content) ? doc.content : []
+  if (content[content.length - 1]?.type !== 'figure') return doc
+  return { ...doc, content: [...content, { type: 'paragraph' }] }
+}
+
+/**
  * Tick synchrone de sélection (#1400 r3) : chaque transaction l'incrémente, et
  * chaque computed d'état de boîte le lit. Sans lui, ces computed ne dépendent
  * que du `reactiveState` de Tiptap/Vue, invalidé par un débounce en double
@@ -100,7 +111,7 @@ const emisRecemment: string[] = []
 const selTick = ref(0)
 
 const editor = useEditor({
-  content: props.modelValue as JSONContent,
+  content: avecSuiteApresFigure(props.modelValue) as JSONContent,
   extensions: extensionsCahier(),
   editable: props.editable,
   autofocus: props.editable ? 'end' : false,
@@ -136,7 +147,7 @@ watch(() => props.modelValue, (v) => {
   if (current !== next && !emisRecemment.includes(next)) {
     ;(ed.storage as any).figureTextAuto.suppress = true
     try {
-      ed.commands.setContent(v as JSONContent, { emitUpdate: false })
+      ed.commands.setContent(avecSuiteApresFigure(v) as JSONContent, { emitUpdate: false })
     } finally {
       ;(ed.storage as any).figureTextAuto.suppress = false
     }
@@ -669,11 +680,12 @@ function ecrireFigure(
 ): void {
   if (cible === 'insertion') {
     const specFinale = specCommise(null, apres)
+    const id = nextFigureId()
     ;(ed.storage as any).figureTextAuto.suppress = true
     try {
       ed.chain().focus().insertContent({
         type: 'figure',
-        attrs: { spec: specFinale, id: nextFigureId() },
+        attrs: { spec: specFinale, id },
         content: [
           { type: 'figureTitle', attrs: { auto: true } },
           { type: 'figureSubtitle', attrs: { auto: true } },
@@ -682,6 +694,25 @@ function ecrireFigure(
           { type: 'figureLegend', attrs: { auto: true } },
           { type: 'figureSource', attrs: { auto: true } },
         ],
+      }).command(({ tr }) => {
+        // Le curseur va dans le paragraphe juste APRÈS la Figure insérée
+        // (#1582) : s'il n'y en a pas, il est créé dans la même transaction
+        // (un seul annuler retire la Figure et son paragraphe).
+        let posFigure = -1
+        tr.doc.descendants((node, pos) => {
+          if (posFigure >= 0) return false
+          if (node.type.name === 'figure' && (node.attrs as { id?: string | null }).id === id) { posFigure = pos; return false }
+          return true
+        })
+        if (posFigure < 0) return true
+        const figure = tr.doc.nodeAt(posFigure)
+        if (!figure) return true
+        const apresFigure = posFigure + figure.nodeSize
+        if (tr.doc.resolve(apresFigure).nodeAfter?.type.name !== 'paragraph') {
+          tr.insert(apresFigure, ed.schema.nodes.paragraph.create())
+        }
+        tr.setSelection(TextSelection.create(tr.doc, apresFigure + 1))
+        return true
       }).run()
     } finally {
       ;(ed.storage as any).figureTextAuto.suppress = false
