@@ -13,11 +13,11 @@
 # reprend la ligne de publication AEDAR (observation non connue, publication
 # 2026-09-30, licence odbl — Q-A4), avec une note honnête sur l'origine
 # inconnue. Le pin a été calculé sur le fichier réel du PC
-# (aedar-address-origins-2026v1.parquet, 34 122 684 octets). Mode « manuel » :
-# le spine est un pin, jamais un téléchargement de cron.
+# (aedar-address-origins-2026v1.parquet, 34 122 684 octets). Le spine est un
+# pin, jamais un téléchargement automatique.
 MANIFEST_AEDAR_ADRESSES <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type, ~sha256,
+  ~date_publication, ~licence, ~note, ~type, ~sha256,
   "aedar_adresses",
   paste0(
     "INSEE / AEDAR — spine des adresses résidentielles bretonnes ",
@@ -37,15 +37,15 @@ MANIFEST_AEDAR_ADRESSES <- tibble::tribble(
     "2026-09-30, licence odbl). Pin SHA-256 porté par la colonne sha256 de ",
     "cette ligne (fichier réel du PC : 34 122 684 octets) et vérifié à chaque ",
     "lecture : toute divergence d'octets arrête la lecture. Mode manuel : ",
-    "jamais un cron."
+    "jamais un téléchargement automatique."
   ),
-  "manuel", "fichier",
+  "fichier",
   "9f41d38f5ab3e33ef6da40a33d752ed82e0f31e2f19903c2882094025486f71a"
 )
 
 # verifier_contrat_mobilite_aedar_adresses ----------------------------------------
 # Le contrat du fragment `aedar_adresses` : une ligne, le fichier enregistré du
-# spine, vintage 2026-v1, licence odbl, mode manuel, dates cohérentes (la
+# spine, vintage 2026-v1, licence odbl, dates cohérentes (la
 # publication ne précède jamais une référence renseignée — la référence est NA
 # car l'origine du spine est inconnue, Q-A4). Le pin SHA-256 est REQUIS et
 # doit être une empreinte hexadécimale complète (64 caractères) — pas de NA ni
@@ -63,10 +63,10 @@ MANIFEST_AEDAR_ADRESSES <- tibble::tribble(
 # pin sha1 historiques restent dans `AEDAR_SOURCE_RESOURCES` (scripts hors
 # graphe) ; les pins sha256 ci-dessous ont été calculés sur les fichiers réels
 # du PC (commune 33 863 399 o, epci 4 461 684 o, departement 583 378 o,
-# region 271 815 o). Mode « manuel » : jamais un téléchargement de cron.
+# region 271 815 o). Jamais un téléchargement automatique.
 MANIFEST_AEDAR <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type, ~sha256,
+  ~date_publication, ~licence, ~note, ~type, ~sha256,
   "aedar_aggregate_commune",
   "INSEE / AEDAR — agrégats territoriaux commune, 2026-v1",
   "https://static.data.gouv.fr/resources/acces-aux-equipements-depuis-les-adresses-residentielles-bretagne/20260930-152133/aggregates-commune-53-2026v1.parquet",
@@ -79,9 +79,9 @@ MANIFEST_AEDAR <- tibble::tribble(
     "mesures par coordonnée. Source dérivée épinglée par octets : le pin ",
     "SHA-256 de cette ligne est vérifié à chaque lecture par le brut ",
     "brut_aedar_agregats ; toute divergence d'octets arrête la lecture. Mode ",
-    "manuel : jamais un cron."
+    "manuel : jamais un téléchargement automatique."
   ),
-  "manuel", "fichier",
+  "fichier",
   "66333a73f126861bd5ba58c25b133b39ae6db35c8d901c5c5de7574d4368ef57",
   "aedar_aggregate_epci",
   "INSEE / AEDAR — agrégats territoriaux epci, 2026-v1",
@@ -95,9 +95,9 @@ MANIFEST_AEDAR <- tibble::tribble(
     "mesures par coordonnée. Source dérivée épinglée par octets : le pin ",
     "SHA-256 de cette ligne est vérifié à chaque lecture par le brut ",
     "brut_aedar_agregats ; toute divergence d'octets arrête la lecture. Mode ",
-    "manuel : jamais un cron."
+    "manuel : jamais un téléchargement automatique."
   ),
-  "manuel", "fichier",
+  "fichier",
   "c06b9ff3087bfb07f92abad52453a976ccbc7315adeec23cc7599b5c372ecb33",
   "aedar_aggregate_departement",
   "INSEE / AEDAR — agrégats territoriaux departement, 2026-v1",
@@ -111,9 +111,9 @@ MANIFEST_AEDAR <- tibble::tribble(
     "312 mesures par coordonnée. Source dérivée épinglée par octets : le pin ",
     "SHA-256 de cette ligne est vérifié à chaque lecture par le brut ",
     "brut_aedar_agregats ; toute divergence d'octets arrête la lecture. Mode ",
-    "manuel : jamais un cron."
+    "manuel : jamais un téléchargement automatique."
   ),
-  "manuel", "fichier",
+  "fichier",
   "cafbbcf7295d5909230b4ddc12c3bf16ded8a952d42f116475bb0c13183ce557",
   "aedar_aggregate_region",
   "INSEE / AEDAR — agrégats territoriaux region, 2026-v1",
@@ -127,16 +127,16 @@ MANIFEST_AEDAR <- tibble::tribble(
     "mesures par coordonnée. Source dérivée épinglée par octets : le pin ",
     "SHA-256 de cette ligne est vérifié à chaque lecture par le brut ",
     "brut_aedar_agregats ; toute divergence d'octets arrête la lecture. Mode ",
-    "manuel : jamais un cron."
+    "manuel : jamais un téléchargement automatique."
   ),
-  "manuel", "fichier",
+  "fichier",
   "86a8c67d01ca0a6eba4969f1a1f515e9deb200f4f7cfbef2e9026f18de3dc090"
 )
 
 # verifier_contrat_mobilite_aedar_agregats ----------------------------------------
 # Le contrat du fragment `MANIFEST_AEDAR` : exactement les quatre agrégats
 # territoriaux dans l'ordre des niveaux AEDAR, fichiers et URLs de
-# `AEDAR_SOURCE_RESOURCES`, vintage 2026-v1, licence odbl, mode manuel,
+# `AEDAR_SOURCE_RESOURCES`, vintage 2026-v1, licence odbl,
 # type fichier, observation inconnue (NA) et publication 2026-09-30 — et un
 # pin SHA-256 hexadécimal de 64 caractères sur CHAQUE ligne (le pin voyage en
 # argument du brut, figé par le graphe).
@@ -170,8 +170,8 @@ verifier_contrat_mobilite_aedar_agregats <- function(fragment) {
   if (any(fragment$licence != "odbl")) {
     manquer("licence", "licence attendue : odbl")
   }
-  if (any(fragment$mode != "manuel") || any(fragment$type != "fichier")) {
-    manquer("mode/type", "mode 'manuel' et type 'fichier'")
+  if (any(fragment$type != "fichier")) {
+    manquer("type", "type 'fichier' attendu")
   }
   if (!all(is.na(fragment$date_reference)) ||
       any(fragment$date_publication != "2026-09-30")) {
@@ -205,8 +205,8 @@ verifier_contrat_mobilite_aedar_adresses <- function(fragment) {
   if (fragment$licence != "odbl") {
     manquer("licence", "licence attendue : odbl")
   }
-  if (fragment$mode != "manuel" || fragment$type != "fichier") {
-    manquer("mode/type", "mode 'manuel' et type 'fichier'")
+  if (fragment$type != "fichier") {
+    manquer("type", "type 'fichier' attendu")
   }
   if (!is.na(fragment$date_reference) ||
       fragment$date_publication != "2026-09-30") {

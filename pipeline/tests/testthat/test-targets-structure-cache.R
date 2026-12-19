@@ -7,7 +7,7 @@ test_that("one memoised manifest serves each effective graph environment", {
   writeLines("list()", file.path(projet, "_targets.R"))
   withr::local_dir(projet)
   withr::local_envvar(
-    LUSK_MODE = "full", LUSK_PUBLISH_DB = "",
+    LUSK_PUBLISH_DB = "",
     LUSK_PUBLISH_PROFILE = "", LUSK_SCALAR_SCOPE = "",
     LUSK_CACHE = tempfile("cache-appelant-"),
     LUSK_SORTIE = tempfile("sortie-appelant-")
@@ -54,7 +54,7 @@ test_that("editing a tracked pipeline source invalidates the memoised graph", {
   writeLines("f <- function() 1", source_file)
   withr::local_dir(projet)
   withr::local_envvar(
-    LUSK_MODE = "full", LUSK_PUBLISH_DB = "",
+    LUSK_PUBLISH_DB = "",
     LUSK_PUBLISH_PROFILE = "", LUSK_SCALAR_SCOPE = ""
   )
 
@@ -82,7 +82,7 @@ test_that("a structural read restores targets options changed by _targets.R", {
   writeLines("list()", file.path(projet, "_targets.R"))
   withr::local_dir(projet)
   withr::local_envvar(
-    LUSK_MODE = "full", LUSK_PUBLISH_DB = "",
+    LUSK_PUBLISH_DB = "",
     LUSK_PUBLISH_PROFILE = "", LUSK_SCALAR_SCOPE = ""
   )
   targets::tar_option_with({
@@ -106,7 +106,7 @@ test_that("one memoised network uses an isolated store and reuses it", {
   writeLines("list()", file.path(projet, "_targets.R"))
   withr::local_dir(projet)
   withr::local_envvar(
-    LUSK_MODE = "full", LUSK_PUBLISH_DB = "",
+    LUSK_PUBLISH_DB = "",
     LUSK_PUBLISH_PROFILE = "", LUSK_SCALAR_SCOPE = ""
   )
 

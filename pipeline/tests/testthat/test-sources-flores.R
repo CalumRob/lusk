@@ -55,7 +55,7 @@ test_that("le manifeste liste deux sources Flores distinctes (A38 et A88)", {
   # l'enveloppe commune du manifeste (mêmes colonnes que Démographie/Habitat)
   expect_true(all(c("id", "source", "url", "fichier", "vintage",
                     "date_reference", "date_publication", "licence", "note",
-                    "mode", "type") %in%
+                    "type") %in%
                     names(MANIFEST_FLORES)))
 
   # deux contrats distincts, jamais une seule ligne « Flores »
@@ -124,7 +124,6 @@ test_that("chaque source porte SON vintage, SA licence, sans croisement ni align
   expect_true(all(!is.na(MANIFEST_FLORES$note)))
 
   # mode et type : téléchargement direct sans clé, URL -> fichier (issue #8/#13)
-  expect_true(all(MANIFEST_FLORES$mode == "cron"))
   expect_true(all(MANIFEST_FLORES$type == "fichier"))
 
   # AUCUN champ de croisement (NAF) ni d'alignement de date — ni colonne, ni
@@ -192,7 +191,7 @@ test_that("les deux cibles de cache téléchargent distinctement (mock, sans ré
     .package = "lusk"
   )
 
-  statuts <- download_sources(MANIFEST_FLORES, cache, mode = "cron")
+  statuts <- download_sources(MANIFEST_FLORES, cache)
 
   expect_setequal(statuts$id, c("flores_a38", "flores_a88"))
   expect_true(all(statuts$status == "frais"))

@@ -30,7 +30,7 @@ CLASSES_LITTORAL_URL <- paste0(
 
 MANIFEST_CLASSES_LITTORAL <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication,
-  ~licence, ~sha256, ~note, ~mode, ~type,
+  ~licence, ~sha256, ~note, ~type,
   "classe_littorale_communale",
   "DREAL Bretagne — communes littorales au titre de la loi Littoral (1986, décret 2004-311)",
   CLASSES_LITTORAL_URL,
@@ -41,7 +41,6 @@ MANIFEST_CLASSES_LITTORAL <- tibble::tribble(
   "lov2",
   "d68f20e7ea2928ac36e104201fdd81327b610a384c1a3a6d6c33521fe61153cc",
   "WFS dreal_b:l_communes_littorales, CSV UTF-8, Classement Mer/Estuaire ; liste positive exhaustive pour la Bretagne administrative",
-  "cron",
   "fichier"
 )
 

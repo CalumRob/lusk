@@ -3,7 +3,7 @@
 # épinglée), utils::download.file n'a PAS d'argument `timeout` — le seul levier
 # est l'option globale options(timeout=), par défaut 60 s. Mesuré en réel :
 # l'export SIRENE prend ~112 s (un run froid mode full échoue avec
-# « Timeout of 60 seconds ») et le zip chômage (~121 Mo, mode cron, type
+# « Timeout of 60 seconds ») et le zip chômage (~121 Mo, type
 # fichier) frôle le même plafond.
 # Le fix vit AU SEAM : telecharger_fichier applique une constante nommée
 # (TELECHARGEMENT_TIMEOUT) autour de l'appel et la restaure avec on.exit() —

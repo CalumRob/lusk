@@ -27,7 +27,7 @@
 # Chaque source garde SON vintage (2024), SA date de référence (fin 2024) et SA
 # date de publication (27/08/2026) — AUCUN alignement de date entre sources,
 # AUCUNE table de passage vers NAF (la classification native A38/A88 n'est pas
-# un code NAF ; pas de croisement dans cette phase). Mode « cron »
+# un code NAF ; pas de croisement dans cette phase)
 # (téléchargement direct sans clé), type « fichier » (URL -> fichier, intégrité
 # vérifiée).
 #
@@ -41,20 +41,20 @@
 #                          pour A38, absentes pour A88) ;
 #   - geographie         : le grain géographique natif (communes).
 MANIFEST_FLORES <- tibble::tribble(
-  ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~mode, ~type, ~classification, ~mesures, ~tranches_effectifs, ~geographie,
+  ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~type, ~classification, ~mesures, ~tranches_effectifs, ~geographie,
   "flores_a38",
   "INSEE — Flores : nombre d'établissements et effectifs salariés par secteur d'activité (A38)",
   "https://api.insee.fr/melodi/file/DS_FLORES_A38/DS_FLORES_A38_2024_CSV_FR",
   "DS_FLORES_A38_2024_CSV_FR.zip", "2024", "2024-12-31", "2026-08-27", "lov2",
   "Nombre d'établissements (UNIT_LOC) et effectifs salariés (EMPL3112) par secteur d'activité A38 et tranche d'effectifs ; géographie communale au 01/01/2026 ; données communales non validées par des experts (avertissement INSEE)",
-  "cron", "fichier",
+  "fichier",
   "A38", "etablissements;effectifs_salaries", "9 tranches", "communes (COG 2026)",
   "flores_a88",
   "INSEE — Flores : nombre d'établissements et effectifs salariés par secteur d'activité (A88)",
   "https://api.insee.fr/melodi/file/DS_FLORES_A88/DS_FLORES_A88_2024_CSV_FR",
   "DS_FLORES_A88_2024_CSV_FR.zip", "2024", "2024-12-31", "2026-08-27", "lov2",
   "Nombre d'établissements (UNIT_LOC) et effectifs salariés (EMPL3112) par secteur d'activité A88 — sans tranche d'effectifs (les fichiers A88 ne sont pas déclinés par tranche) ; géographie communale au 01/01/2026 ; données communales non validées par des experts (avertissement INSEE)",
-  "cron", "fichier",
+  "fichier",
   "A88", "etablissements;effectifs_salaries", "sans tranche", "communes (COG 2026)"
 )
 
@@ -69,7 +69,7 @@ MANIFEST_FLORES <- tibble::tribble(
 # manquante, donnée étiquetée SIRENE/NAF).
 verifier_contrat_flores <- function(manifest = MANIFEST_FLORES) {
   colonnes <- c("id", "source", "url", "fichier", "vintage", "date_reference",
-                "date_publication", "licence", "note", "mode", "type",
+                "date_publication", "licence", "note", "type",
                 "classification", "mesures", "tranches_effectifs", "geographie")
   manquantes <- setdiff(colonnes, names(manifest))
   if (length(manquantes) > 0) {
@@ -141,8 +141,8 @@ verifier_contrat_flores <- function(manifest = MANIFEST_FLORES) {
   if (!all(startsWith(manifest$url, "https://"))) {
     stop("Manifeste Flores : URL non HTTPS.", call. = FALSE)
   }
-  if (!all(manifest$mode == "cron") || !all(manifest$type == "fichier")) {
-    stop("Manifeste Flores : mode ou type inattendus.", call. = FALSE)
+  if (!all(manifest$type == "fichier")) {
+    stop("Manifeste Flores : type inattendu.", call. = FALSE)
   }
 
   # AUCUN champ de croisement (NAF) ni d'alignement de date — ni colonne, ni

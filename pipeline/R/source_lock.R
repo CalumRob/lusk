@@ -7,7 +7,7 @@
 #  date_reference}. It works like renv.lock.
 #
 # `resoudre_source()` remains the single resolver for every manifest fetch. It
-# NEVER hard-fails on an upstream byte change (cron adopts the new bytes). When
+# NEVER hard-fails on an upstream byte change (the run adopts the new bytes). When
 # the resolved bytes hash to the lockfile record, it uses the record's
 # acquired_at/vintage verbatim — deterministic, clock-free. Otherwise it
 # derives the vintage from the declared basis. A source absent from the
@@ -345,7 +345,7 @@ deriver_vintage <- function(chemin, jour, vintage_basis = "telechargement",
 # the lockfile (tests use a temporary one). Drift is never fatal here: the
 # resolver records the run's digest and lets attribution/publication decide.
 resoudre_source <- function(id, url = NULL, fichier = NULL, cache = "data/raw",
-                            type = "fichier", pull = NULL, mode_source = "cron",
+                            type = "fichier", pull = NULL,
                             sha256_manifeste = NULL, vintage_basis = "declaree",
                             vintage_declare = NULL, reference_declaree = NULL,
                             tirer = NULL, horloge = NULL, etat = NULL,
@@ -366,7 +366,7 @@ resoudre_source <- function(id, url = NULL, fichier = NULL, cache = "data/raw",
       return(invisible(NULL))
     }
     ligne <- tibble::tibble(
-      id = id, url = url, fichier = fichier, mode = mode_source,
+      id = id, url = url, fichier = fichier,
       type = type, pull = list(pull)
     )
     # #1381 : tout fetch du cache passe par le staging hors de raw, dérivé du
@@ -381,10 +381,10 @@ resoudre_source <- function(id, url = NULL, fichier = NULL, cache = "data/raw",
     statuts <- etat$statuts
     if (is.null(statuts)) {
       statuts <- tibble::tibble(
-        id = character(0), mode = character(0), status = character(0)
+        id = character(0), status = character(0)
       )
     }
-    statuts <- tibble::add_row(statuts, id = id, mode = mode_source, status = "échec")
+    statuts <- tibble::add_row(statuts, id = id, status = "échec")
     stop(erreur_telechargement(statuts, etiquette))
   }
 

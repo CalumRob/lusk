@@ -76,7 +76,7 @@ test_that("MANIFEST_RP_CHOMAGE : une seule source, mêmes colonnes que les autre
   expect_equal(
     names(MANIFEST_RP_CHOMAGE),
     c("id", "source", "url", "fichier", "vintage", "date_reference",
-      "date_publication", "licence", "note", "mode", "type")
+      "date_publication", "licence", "note", "type")
   )
   expect_equal(nrow(MANIFEST_RP_CHOMAGE), 1)
   expect_equal(MANIFEST_RP_CHOMAGE$id, "rp_chomage")
@@ -99,7 +99,6 @@ test_that("MANIFEST_RP_CHOMAGE : source officielle INSEE, fichier et dates épin
   expect_equal(MANIFEST_RP_CHOMAGE$date_reference, "2023-01-01")
   expect_equal(MANIFEST_RP_CHOMAGE$date_publication, "2026-07-15")
   expect_true(all(MANIFEST_RP_CHOMAGE$licence == "lov2"))
-  expect_true(all(MANIFEST_RP_CHOMAGE$mode == "cron"))
   expect_true(all(MANIFEST_RP_CHOMAGE$type == "fichier"))
 })
 

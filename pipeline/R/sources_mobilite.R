@@ -63,7 +63,7 @@
 # t/b/c, le timestamp d'extraction comme référence (jamais « aujourd'hui »).
 MANIFEST_OSM_RESEAUX <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type, ~vintage_basis,
+  ~date_publication, ~licence, ~note, ~type, ~vintage_basis,
   # ————————————————————————————————————————————————————————————————————————
   # osm_reseaux — les réseaux t/b/c (issue #139)
   # L'extrait Geofabrik Bretagne (bretagne-latest.osm.pbf, ~312 Mo, reconstruit
@@ -74,7 +74,7 @@ MANIFEST_OSM_RESEAUX <- tibble::tribble(
   # jusqu'au 2026-08-05T20:21:23Z, vérifié sur la page Geofabrik), publication
   # 2026-08-06 (le portage). ODbL (ADR-0001) : attribution « © OpenStreetMap
   # contributors » + lien ODbL portée par la note, le code d'extraction publié
-  # avec la Méthodes (ODbL §4.6). Mode « manuel » (312 Mo, jamais un cron).
+  # avec la Méthodes (ODbL §4.6) (312 Mo, jamais de téléchargement automatique).
   "osm_reseaux",
   "OpenStreetMap — réseaux routier/cyclable/piéton (extrait Geofabrik Bretagne) — © OpenStreetMap contributors, licence ODbL 1.0 (ADR-0001)",
   "https://download.geofabrik.de/europe/france/bretagne-latest.osm.pbf",
@@ -99,7 +99,7 @@ MANIFEST_OSM_RESEAUX <- tibble::tribble(
     "l'extrait verrouillé (sinon de la date d'acquisition enregistrée), ",
     "jamais du littéral 2026-08-05/2026-08-06 du manifeste."
   ),
-  "manuel", "fichier", "contenu_timestamp"
+  "fichier", "contenu_timestamp"
 )
 
 # OCS-GE COURANTS (fragment MANIFEST_OCSGE, lié par le registre) ----------------
@@ -130,7 +130,7 @@ MANIFEST_OSM_RESEAUX <- tibble::tribble(
 # Le VINTAGE est la date du snapshot (2026-08), jamais « aujourd'hui ».
 MANIFEST_AMENAGEMENTS_CYCLABLES <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~date_publication, ~licence, ~note, ~type,
   "amenagements_cyclables",
   "Geovelo — Aménagements cyclables France Métropolitaine (schéma national v0.3.5, ODbL — © OpenStreetMap contributors, ADR-0001)",
   "https://static.data.gouv.fr/resources/amenagements-cyclables-france-metropolitaine/20260807-093413/france-20260807.parquet",
@@ -151,7 +151,7 @@ MANIFEST_AMENAGEMENTS_CYCLABLES <- tibble::tribble(
     "Geofabrik (osm_reseaux) reste la source des modes t/c et du dénominateur ",
     "routier de la figure « L'offre cyclable »."
   ),
-  "cron", "fichier"
+  "fichier"
 )
 
 # MANIFEST_COMMUNES_LIMITES -------------------------------------------
@@ -169,7 +169,7 @@ URL_COMMUNES_LIMITES_WFS <- "https://data.geopf.fr/wfs/ows?service=WFS&version=2
 
 MANIFEST_COMMUNES_LIMITES <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~date_publication, ~licence, ~note, ~type,
   # ————————————————————————————————————————————————————————————————————————
   # communes_limites — le référentiel géométrique des réseaux (issue #139)
   # Les limites communales Admin Express COG (WFS data.geopf.fr, Licence
@@ -192,7 +192,7 @@ MANIFEST_COMMUNES_LIMITES <- tibble::tribble(
     "le filtre breton (département 22/29/35/56) se fait au chargement. La ",
     "publication du WFS n'est pas exposée (NA, à compléter par le watchdog)."
   ),
-  "cron", "fichier"
+  "fichier"
 )
 
 # MANIFEST_KORRIGO ----------------------------------------------------
@@ -239,7 +239,7 @@ MANIFEST_COMMUNES_LIMITES <- tibble::tribble(
 #     l'indicateur et la Méthodes.
 MANIFEST_KORRIGO <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type, ~vintage_basis,
+  ~date_publication, ~licence, ~note, ~type, ~vintage_basis,
   "korrigo",
   "Bretagne Mobilité — Korrigo : base multimodale GTFS des transports publics en Bretagne (les 24+ réseaux : BreizhGo TER/car/maritime + les réseaux urbains STAR, Bibus, QUB, TUB, MAT, Izilo, TBK, Kicéo…)",
   "https://data.bretagne.bzh/api/explore/v2.1/catalog/datasets/korrigo/alternative_exports/korrigo",
@@ -274,7 +274,7 @@ MANIFEST_KORRIGO <- tibble::tribble(
     "porte pas de date de publication exploitable — le vintage publié est ",
     "la date d'acquisition du run (base `telechargement`), pas un littéral."
   ),
-  "cron", "fichier", "telechargement"
+  "fichier", "telechargement"
 )
 
 # MANIFEST_BORNES -----------------------------------------------------
@@ -293,7 +293,7 @@ MANIFEST_KORRIGO <- tibble::tribble(
 # 2026-08-04, la référence du contrat reste le rafraîchissement déclaré).
 MANIFEST_BORNES <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type, ~vintage_basis,
+  ~date_publication, ~licence, ~note, ~type, ~vintage_basis,
   "bornes-recharges",
   "Etalab / data.bretagne.bzh — Fichier consolidé des Bornes de Recharge pour Véhicules Électriques (IRVE), schéma 2.2.0",
   "https://data.bretagne.bzh/api/explore/v2.1/catalog/datasets/bornes-recharges/exports/csv?limit=-1&timezone=UTC&use_labels=false&delimiter=%3B",
@@ -318,7 +318,7 @@ MANIFEST_BORNES <- tibble::tribble(
     "maximale de `date_maj` dans le fichier verrouillé (sinon sa date de ",
     "téléchargement), jamais le littéral du contrat."
   ),
-  "cron", "fichier", "contenu_date"
+  "fichier", "contenu_date"
 )
 
 # MANIFEST_STATIONNEMENT_VELO -----------------------------------------
@@ -342,7 +342,7 @@ MANIFEST_BORNES <- tibble::tribble(
 # (resource last_modified 2026-02-03).
 MANIFEST_STATIONNEMENT_VELO <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~date_publication, ~licence, ~note, ~type,
   "stationnement-velo",
   "Ecolab — Nombre de places de stationnement vélo pour 1 000 hab. (hub d'indicateurs territoriaux de transition écologique ; source OSM : Base Nationale du Stationnement Cyclable)",
   "https://static.data.gouv.fr/resources/nombre-de-places-de-stationnement-velo-pour-1000-hab/20260203-170506/nombre-de-places-de-stationnement-velo-pour-1000-hab-commune.csv",
@@ -365,17 +365,17 @@ MANIFEST_STATIONNEMENT_VELO <- tibble::tribble(
     "2022-2025 est le vintage. ODbL (producteur OSM, ADR-0001) : attribution ",
     "« © OpenStreetMap contributors » portée par l'indicateur et la Méthodes."
   ),
-  "cron", "fichier"
+  "fichier"
 )
 
 MANIFEST_BPE_B316 <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~date_publication, ~licence, ~note, ~type,
   "bpe_b316", "INSEE — Base permanente des équipements (BPE25), fichier détail géolocalisé, filtre analytique B316 stations-service",
   "https://www.insee.fr/fr/statistiques/fichier/8217525/BPE25.parquet", "BPE25.parquet", "2025",
   "2025-01-01", "2026-08-04", "lov2",
   "Le fichier détail géolocalisé BPE 2025 est lu directement en Parquet. Chaque ligne d'équipement TYPEQU = B316 et DEPCOM valide compte pour une station-service ; les lignes agrégées/non communales sont exclues. Les lignes sont comptées par commune puis normalisées en FACILITIES/NB_EQUIP. Les communes absentes restent indisponibles, tandis qu'une observation valide de zéro reste zéro. Données diffusées en géographie au 1er janvier 2025. Licence Ouverte 2.0 (INSEE).",
-  "manuel", "fichier"
+  "fichier"
 )
 
 verifier_contrat_mobilite_bpe_b316 <- function(fragment, contenu = NULL) {
@@ -388,7 +388,7 @@ verifier_contrat_mobilite_bpe_b316 <- function(fragment, contenu = NULL) {
   if (fragment$url != "https://www.insee.fr/fr/statistiques/fichier/8217525/BPE25.parquet")
     manquer("url", "artefact Parquet BPE25 téléchargeable, pas une page HTML ni un chemin local")
   if (fragment$licence != "lov2") manquer("licence", "lov2")
-  if (fragment$mode != "manuel" || fragment$type != "fichier") manquer("mode/type", "manuel/fichier")
+  if (fragment$type != "fichier") manquer("type", "fichier attendu")
   if (!is.null(contenu)) {
     tryCatch(verifier_contenu_bpe_b316(contenu), error = function(e) manquer("contenu", conditionMessage(e)))
   }
@@ -422,7 +422,7 @@ verifier_contrat_mobilite_bpe_b316 <- function(fragment, contenu = NULL) {
 # (les helpers partagés du référentiel), pas dans le thème.
 MANIFEST_COG_PASSAGE <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~date_publication, ~licence, ~note, ~type,
   "cog_passage",
   "INSEE — Table de passage annuelle des communes (COG 2025) : la correspondance des codes communaux entre les millésimes 2003-2025",
   "https://www.insee.fr/fr/statistiques/fichier/7671867/table_passage_annuelle_2025.zip",
@@ -444,7 +444,7 @@ MANIFEST_COG_PASSAGE <- tibble::tribble(
     "Référence : le millésime (2025-01-01) ; publication : la mise en ligne de ",
     "la version corrigée du 06/05/2025 (3 lignes incohérentes supprimées)."
   ),
-  "cron", "fichier"
+  "fichier"
 )
 
 # MANIFEST_SNCF_VOYAGEURS -----------------------------------------------
@@ -470,10 +470,10 @@ MANIFEST_COG_PASSAGE <- tibble::tribble(
 # Pin-on-acquisition (research §3a) : un export roulant ~quotidien (horizon
 # 151 jours, refresh quasi journalier au fil de l'eau) n'a PAS de promesse de
 # fraîcheur automatique — chaque millésime est acquis et ré-épinglé à la main,
-# sha256 à l'acquisition, estampillé dans les vintages ; mode « manuel ».
+# sha256 à l'acquisition, estampillé dans les vintages.
 MANIFEST_SNCF_VOYAGEURS <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~date_publication, ~licence, ~note, ~type,
   "sncf_voyageurs",
   "SNCF Voyageurs — export GTFS national « Réseau SNCF TGV, Intercités et TER » (l'autorité ferroviaire seule du raccordement : TER + Intercités + TGV)",
   "https://eu.ftp.opendatasoft.com/sncf/plandata/Export_OpenData_SNCF_GTFS_NewTripId.zip",
@@ -505,7 +505,7 @@ MANIFEST_SNCF_VOYAGEURS <- tibble::tribble(
     "une production SNCF Voyageurs qui ne remplace pas les données des AOM — ",
     "des « petites divergences » possibles avec les feeds régionaux."
   ),
-  "manuel", "fichier"
+  "fichier"
 )
 
 # MANIFEST_DILA_BDL -------------------------------------------------------
@@ -522,12 +522,12 @@ MANIFEST_SNCF_VOYAGEURS <- tibble::tribble(
 # discipline d'attribution explicite : paternité Service-Public.gouv.fr/DILA +
 # URL de téléchargement + nom du fichier + date du fichier.
 #
-# ~348 Mo reconstruits presque chaque jour : horloge lente, mode « manuel »
-# (jamais un cron) — l'édition épinglée est celle du 2026-08-25 (last-modified
+# ~348 Mo reconstruits presque chaque jour : horloge lente (jamais de
+# téléchargement automatique) — l'édition épinglée est celle du 2026-08-25 (last-modified
 # serveur), celle vérifiée pendant la recherche (sha256 54da4f0bd418c59a…).
 MANIFEST_DILA_BDL <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~date_publication, ~licence, ~note, ~type,
   "dila_bdl",
   "DILA — « Base de données locales » de Service-public.gouv.fr (Annuaire de l'administration, v4) : l'annuaire des guichets publics locaux, dont l'entrée « Mairie » de chaque commune (géocodage lat/lon)",
   "https://lecomarquage.service-public.gouv.fr/donnees_locales_v4/all_latest.tar.bz2",
@@ -545,7 +545,7 @@ MANIFEST_DILA_BDL <- tibble::tribble(
     "2026-08-25 (last-modified serveur, l'édition téléchargée et vérifiée ",
     "pendant la recherche — sha256 de l'archive 54da4f0bd418c59a…) ; l'archive ",
     "(~348 Mo) est reconstruite presque chaque jour : horloge lente, mode ",
-    "manuel, jamais un cron. CAVEATS documentés (jamais corrigés en silence, ",
+    "manuel, jamais de téléchargement automatique. CAVEATS documentés (jamais corrigés en silence, ",
     "voir artefact_raccordement.R) : 13 entrées portent un géocode aberrant à ",
     "l'est de la Bretagne (un défaut de géocodage DILA) — exactement les 13 ",
     "communes non routées de la matrice figée ; 11 entrées portent un code ",
@@ -555,7 +555,7 @@ MANIFEST_DILA_BDL <- tibble::tribble(
     "« Service-Public.gouv.fr / DILA » + URL de téléchargement + nom du ",
     "fichier + date du fichier — la Méthodes les portera."
   ),
-  "manuel", "fichier"
+  "fichier"
 )
 
 # (Issue #1424 S7 P0 : la concaténation MANIFEST_MOBILITE est supprimée — les
@@ -607,7 +607,7 @@ verifier_contrat_mobilite_demande_reseaux <- function(manifest) {
 
   # — logements : le cube RP exploitation principale épinglé (le code
   # de table LOG T12 — jamais un autre fichier MELODI du dossier complet, qui
-  # ne porte pas les voitures), licence Ouverte, mode cron (fichier melodi).
+  # ne porte pas les voitures), licence Ouverte, fichier melodi.
   # L'id canonique du registre (issue #1424 S2) — l'ex-`rp_logement_princ`
   # de Mobilité était la même ligne sous un doublon d'id.
   rp <- fragment("logements")
@@ -622,16 +622,13 @@ verifier_contrat_mobilite_demande_reseaux <- function(manifest) {
   if (valeur(rp, "licence") != "lov2") {
     manquer("licence", "licence attendue : 'lov2' (INSEE, Licence Ouverte)")
   }
-  if (valeur(rp, "mode") != "cron") {
-    manquer("mode", "mode attendu : 'cron' (un fichier melodi standard)")
-  }
   if (valeur(rp, "vintage") != "2023") {
     manquer("vintage", "vintage attendu : '2023' (le millésime RP 2023)")
   }
   dates_iso(rp)
 
   # — osm_reseaux : le pbf Geofabrik Bretagne épinglé, ODbL (ADR-0001), mode
-  # manuel (312 Mo, jamais un cron), et la RÉFÉRENCE est le timestamp
+  # manuel (312 Mo, jamais de téléchargement automatique), et la RÉFÉRENCE est le timestamp
   # d'EXTRACTION (le vintage n'est JAMAIS « aujourd'hui » : la référence doit
   # précéder strictement la publication — l'extrait est antérieur au portage).
   # Depuis l'issue #222 (ticket #228) : la source des modes `t`/`c` (à pied /
@@ -648,9 +645,6 @@ verifier_contrat_mobilite_demande_reseaux <- function(manifest) {
   if (valeur(osm, "licence") != "odbl") {
     manquer("licence", "licence attendue : 'odbl' (OSM, ADR-0001)")
   }
-  if (valeur(osm, "mode") != "manuel") {
-    manquer("mode", "mode attendu : 'manuel' (l'extrait ~312 Mo, horloge lente)")
-  }
   dates_iso(osm)
   if (!grepl("^[0-9]{4}-[0-9]{2}$", valeur(osm, "vintage"))) {
     manquer("vintage", "vintage attendu : le mois d'extraction (AAAA-MM)")
@@ -664,7 +658,7 @@ verifier_contrat_mobilite_demande_reseaux <- function(manifest) {
   }
 
   # — amenagements_cyclables : le jeu Geovelo épinglé (issue #222, ticket #228),
-  # ODbL (ADR-0001), mode cron mensuel (jamais manuel — c'est le point du swap :
+  # ODbL (ADR-0001), mensuel (jamais manuel — c'est le point du swap :
   # la fraîcheur mensuelle du jeu), le vintage est le MOIS du snapshot
   # (AAAA-MM, jamais « aujourd'hui »). La référence est la date du snapshot,
   # la publication sa mise en ligne.
@@ -678,9 +672,6 @@ verifier_contrat_mobilite_demande_reseaux <- function(manifest) {
   }
   if (valeur(amen, "licence") != "odbl") {
     manquer("licence", "licence attendue : 'odbl' (Geovelo/OSM, ADR-0001)")
-  }
-  if (valeur(amen, "mode") != "cron") {
-    manquer("mode", "mode attendu : 'cron' (le snapshot mensuel du jeu — le swap promet la fraîcheur mensuelle)")
   }
   dates_iso(amen)
   if (!grepl("^[0-9]{4}-[0-9]{2}$", valeur(amen, "vintage"))) {
@@ -711,7 +702,7 @@ verifier_contrat_mobilite_demande_reseaux <- function(manifest) {
 # Le contrat du fragment KORRIGO (issue #140) : UNE source — korrigo, la base
 # GTFS (odbl). La DÉCISION DE SOURCE y est verrouillée : le fichier de cache
 # est le zip GTFS (jamais mobibreizh-stops — le constat STAR y est documenté,
-# plus une source du thème). Mode cron, type fichier, dates ISO bien formées
+# plus une source du thème). Type fichier, dates ISO bien formées
 # (publication ≥ référence), licence odbl.
 # Depuis l'issue #485 (le re-pin), le contrat épingle AUSSI le millésime frais
 # v80335 : un retour en arrière vers le cache périmé est un échec — un nouveau
@@ -734,8 +725,8 @@ verifier_contrat_mobilite_korrigo <- function(fragment) {
   if (fragment$licence != "odbl") {
     manquer("licence", "licence attendue : 'odbl' (ADR-0001 — OSM)")
   }
-  if (fragment$mode != "cron" || fragment$type != "fichier") {
-    manquer("mode/type", "mode 'cron' et type 'fichier'")
+  if (fragment$type != "fichier") {
+    manquer("type", "type 'fichier' attendu")
   }
   if (fragment$vintage != "2026-08") {
     manquer("vintage", paste0(
@@ -755,7 +746,7 @@ verifier_contrat_mobilite_korrigo <- function(fragment) {
 # Le contrat du fragment COG PASSAGE (issue #222, ticket #227) : UNE source —
 # cog_passage, le zip INSEE « table_passage_annuelle_2025 » (le composant
 # partagé, le même pattern que la base EPCI de Milieux). Licence Ouverte 2.0
-# (lov2), vintage 2025 (le millésime), mode cron, type fichier, dates ISO bien
+# (lov2), vintage 2025 (le millésime), type fichier, dates ISO bien
 # formées (publication ≥ référence).
 verifier_contrat_mobilite_cog_passage <- function(fragment) {
   manquer <- function(champ, detail) {
@@ -778,8 +769,8 @@ verifier_contrat_mobilite_cog_passage <- function(fragment) {
   if (fragment$licence != "lov2") {
     manquer("licence", "licence attendue : 'lov2' (INSEE, Licence Ouverte)")
   }
-  if (fragment$mode != "cron" || fragment$type != "fichier") {
-    manquer("mode/type", "mode 'cron' et type 'fichier'")
+  if (fragment$type != "fichier") {
+    manquer("type", "type 'fichier' attendu")
   }
   if (fragment$vintage != "2025") {
     manquer("vintage", "vintage attendu : '2025' (le millésime COG 2025)")
@@ -796,9 +787,8 @@ verifier_contrat_mobilite_cog_passage <- function(fragment) {
 # Le contrat du fragment SNCF VOYAGEURS (issue #485) : UNE source —
 # sncf_voyageurs, l'export GTFS national épinglé. La licence ODbL est le
 # CONSTAT des portails (la LO-2.0 attendue par la recherche est réfutée — un
-# « lov2 » ici serait une licence devinée, refusée). Le mode « manuel » est la
-# règle du pin-on-acquisition : un export roulant quasi quotidien ne se
-# ré-télécharge JAMAIS tout seul.
+# « lov2 » ici serait une licence devinée, refusée). Règle du pin-on-acquisition :
+# un export roulant quasi quotidien ne se ré-télécharge JAMAIS tout seul.
 verifier_contrat_mobilite_sncf_voyageurs <- function(fragment) {
   manquer <- function(champ, detail) {
     stop(sprintf("Contrat Mobilité SNCF Voyageurs violé — %s : %s.", champ,
@@ -826,10 +816,8 @@ verifier_contrat_mobilite_sncf_voyageurs <- function(fragment) {
       "licence attendue : 'odbl' (le CONSTAT des portails transport.data.gouv.fr ",
       "/ data.gouv.fr / SNCF Open Data — jamais une licence devinée)"))
   }
-  if (fragment$mode != "manuel" || fragment$type != "fichier") {
-    manquer("mode/type", paste0(
-      "mode 'manuel' et type 'fichier' (pin-on-acquisition : un export roulant ",
-      "~quotidien ne se ré-télécharge pas tout seul)"))
+  if (fragment$type != "fichier") {
+    manquer("type", "type 'fichier' attendu (pin-on-acquisition).")
   }
   if (fragment$vintage != "2026-08") {
     manquer("vintage", paste0(
@@ -848,8 +836,8 @@ verifier_contrat_mobilite_sncf_voyageurs <- function(fragment) {
 # Le contrat du fragment DILA BDL (issue #485) : UNE source — dila_bdl,
 # l'archive v4 « all_latest.tar.bz2 » de la Base de données locales (jamais
 # l'extraction CSV « Base de données locales - Service-public.fr », un autre
-# jeu). Licence Ouverte 2.0 (lov2), mode manuel (~348 Mo reconstruits presque
-# chaque jour — horloge lente, jamais un cron).
+# jeu). Licence Ouverte 2.0 (lov2), ~348 Mo reconstruits presque chaque jour
+# (horloge lente, jamais de téléchargement automatique).
 verifier_contrat_mobilite_dila_bdl <- function(fragment) {
   manquer <- function(champ, detail) {
     stop(sprintf("Contrat Mobilité DILA BDL violé — %s : %s.", champ, detail),
@@ -875,10 +863,8 @@ verifier_contrat_mobilite_dila_bdl <- function(fragment) {
   if (fragment$licence != "lov2") {
     manquer("licence", "licence attendue : 'lov2' (Licence Ouverte 2.0, constatée sur la page data.gouv)")
   }
-  if (fragment$mode != "manuel" || fragment$type != "fichier") {
-    manquer("mode/type", paste0(
-      "mode 'manuel' et type 'fichier' (~348 Mo reconstruits presque chaque ",
-      "jour — horloge lente, jamais un cron)"))
+  if (fragment$type != "fichier") {
+    manquer("type", "type 'fichier' attendu (pin-on-acquisition).")
   }
   if (!grepl("^[0-9]{4}-[0-9]{2}(-[0-9]{2})?$", fragment$date_reference) ||
       !grepl("^[0-9]{4}-[0-9]{2}(-[0-9]{2})?$", fragment$date_publication) ||
@@ -911,8 +897,8 @@ verifier_contrat_mobilite_bornes <- function(fragment) {
   if (fragment$licence != "lov2") {
     manquer("licence", "licence attendue : 'lov2' (Licence Ouverte v2.0)")
   }
-  if (fragment$mode != "cron" || fragment$type != "fichier") {
-    manquer("mode/type", "mode 'cron' et type 'fichier'")
+  if (fragment$type != "fichier") {
+    manquer("type", "type 'fichier' attendu")
   }
   if (!grepl("^[0-9]{4}-[0-9]{2}(-[0-9]{2})?$", fragment$date_reference) ||
       !grepl("^[0-9]{4}-[0-9]{2}(-[0-9]{2})?$", fragment$date_publication) ||
@@ -945,8 +931,8 @@ verifier_contrat_mobilite_stationnement_velo <- function(fragment) {
   if (fragment$licence != "odbl") {
     manquer("licence", "licence attendue : 'odbl' (producteur OSM, ADR-0001)")
   }
-  if (fragment$mode != "cron" || fragment$type != "fichier") {
-    manquer("mode/type", "mode 'cron' et type 'fichier'")
+  if (fragment$type != "fichier") {
+    manquer("type", "type 'fichier' attendu")
   }
   if (fragment$vintage != "2022-2025") {
     manquer("vintage", "vintage attendu : '2022-2025' (l'annuel du hub)")
@@ -971,9 +957,8 @@ verifier_contrat_mobilite_ocsge_reseaux <- function(manifest) {
     stop("Contrat Mobilité OCS-GE violé — les quatre états routiers attendus ",
          "sont absents ou dupliqués.", call. = FALSE)
   }
-  if (any(lignes$licence != "lov2") || any(lignes$mode != "cron") ||
-      any(lignes$type != "fichier")) {
-    stop("Contrat Mobilité OCS-GE violé — licence lov2, mode cron et type ",
+  if (any(lignes$licence != "lov2") || any(lignes$type != "fichier")) {
+    stop("Contrat Mobilité OCS-GE violé — licence lov2 et type ",
          "fichier attendus.", call. = FALSE)
   }
   if (any(!grepl(

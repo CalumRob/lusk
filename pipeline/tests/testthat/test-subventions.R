@@ -106,13 +106,12 @@ test_that("MANIFEST_SUBVENTIONS : la source SCDL, une ligne, son contrat", {
   expect_equal(nrow(m), length(unique(m$id)))
   expect_true(all(c("id", "source", "url", "fichier", "vintage",
                     "date_reference", "date_publication", "licence",
-                    "note", "mode", "type") %in% names(m)))
+                    "note", "type") %in% names(m)))
 
-  # le contrat de la source : l'export hebdomadaire, Licence Ouverte, cron
+  # le contrat de la source : l'export hebdomadaire, Licence Ouverte
   expect_equal(m$id, "subventions_scdl")
   expect_equal(m$fichier, "subventions_attribuees_scdl0.csv")
   expect_equal(m$licence, "lov2")
-  expect_equal(m$mode, "cron")
   expect_equal(m$type, "fichier")
   # l'estampille HEBDOMADAIRE : la référence (le traitement du jeu) précède ou
   # égale la publication — le vintage n'est JAMAIS « aujourd'hui »
@@ -138,11 +137,6 @@ test_that("verifier_contrat_subventions : une dérive de la source échoue bruya
   defectueux <- MANIFEST_SUBVENTIONS
   defectueux$licence <- "odbl"
   expect_error(verifier_contrat_subventions(defectueux), "lov2")
-
-  # un mode non-cron (l'export est hebdomadaire — jamais un portage à la main)
-  defectueux <- MANIFEST_SUBVENTIONS
-  defectueux$mode <- "manuel"
-  expect_error(verifier_contrat_subventions(defectueux), "cron")
 
   # une publication antérieure à la référence
   defectueux <- MANIFEST_SUBVENTIONS

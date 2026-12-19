@@ -95,14 +95,14 @@ DATE_PUBLICATION_SIRENE_SNAPSHOT <- "2026-11-18"
 #     todo 9 — la diffusion partielle compte comme les autres tant que commune
 #     et code APE restent exploitables) ;
 #   - regle_selection   : la règle de sélection documentée du snapshot.
-# Mode : « manuel » — pas de cron : la fraîcheur du jeu régional dépend des
+# Mode : « manuel » — la fraîcheur du jeu régional dépend des
 # rafraîchissements ODS (suspendus depuis février 2026), le téléchargement se
 # fait à la main (ADR-0004, même famille que OSM/BDNB/OCS GE). Type :
 # « fichier » — URL -> fichier, le cache est le CSV d'export (intégrité
 # vérifiée par verifier_fichier ; issue #13).
 MANIFEST_SIRENE <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~date_publication, ~licence, ~note, ~type,
   "sirene_snapshot",
   "data.bretagne.bzh — Base SIRENE — Région Bretagne",
   URL_SIRENE_REGIONAL,
@@ -134,7 +134,7 @@ MANIFEST_SIRENE <- tibble::tribble(
     "comptent quand leur commune et leur code APE restent exploitables. Jeu ",
     "data.bretagne.bzh, producteur INSEE, Licence Ouverte 2.0."
   ),
-  "manuel", "fichier"
+  "fichier"
 ) %>%
   dplyr::mutate(
     naf_version = paste0(
@@ -239,11 +239,8 @@ verifier_contrat_sirene_snapshot <- function(manifest) {
   }
   if (is.na(valeur("note"))) manquer("note", "note absente")
 
-  # mode (ADR-0004) et type (issue #13)
-  mode <- valeur("mode")
-  if (is.na(mode) || !mode %in% c("cron", "manuel")) {
-    manquer("mode", "mode inconnu (cron|manuel, ADR-0004)")
-  }
+  # type (issue #13)
+
   type <- valeur("type")
   if (is.na(type) || !type %in% c("fichier", "api")) {
     manquer("type", "type inconnu (fichier|api)")

@@ -61,11 +61,8 @@ verifier_contrat_enaf_artificialisation <- function(manifest) {
     manquer("id", paste0("ids attendus : ", paste(attendus, collapse = " / ")))
   }
 
-  # le contrat commun : fichier téléchargeable en cron (les jeux officiels
+  # le contrat commun : fichier téléchargeable (les jeux officiels
   # ouverts — jamais un portage à la main), Licence Ouverte 2.0
-  if (any(manifest$mode != "cron")) {
-    manquer("mode", "mode attendu : 'cron' pour les quatorze sources")
-  }
   if (any(manifest$type != "fichier")) {
     manquer("type", "type attendu : 'fichier'")
   }

@@ -2,14 +2,14 @@
 # testée (jamais exécutée contre le réseau — le téléchargement est mocké quand
 # download_sources est exercé). La source : INSEE RP Logements (dossier
 # complet), fichier résolu DS_RP_LOGEMENT_PRINC_2023_CSV_FR
-# (docs/research/rp-logements.md). Mode « cron » (téléchargement direct sans
+# (docs/research/rp-logements.md). Téléchargement direct (téléchargement direct sans
 # clé), type « fichier » (URL -> fichier, intégrité vérifiée).
 
 test_that("MANIFEST_RP_LOGEMENT : les colonnes du contrat, une source", {
   expect_s3_class(MANIFEST_RP_LOGEMENT, "tbl_df")
   expect_true(all(c("id", "source", "url", "fichier", "vintage",
                     "date_reference", "date_publication", "licence", "note",
-                    "mode", "type") %in%
+                    "type") %in%
                     names(MANIFEST_RP_LOGEMENT)))
   expect_false(any(duplicated(MANIFEST_RP_LOGEMENT$id)))
   expect_true(all(startsWith(MANIFEST_RP_LOGEMENT$url, "https://")))
@@ -31,13 +31,7 @@ test_that("MANIFEST_RP_LOGEMENT : la source RP Logements résolue", {
   expect_equal(MANIFEST_RP_LOGEMENT$date_reference, "2023-01-01")
   # la ressource 2023 a été créée sur data.gouv le 2026-06-30 (vérifié 2026-08-03)
   expect_equal(MANIFEST_RP_LOGEMENT$date_publication, "2026-06-30")
-})
-
-test_that("MANIFEST_RP_LOGEMENT : mode cron, type fichier", {
-  # mode de récupération (issue #8, ADR-0004) : téléchargement direct sans clé
-  expect_true(all(MANIFEST_RP_LOGEMENT$mode == "cron"))
   # type de récupération (issue #13) : URL -> fichier, intégrité vérifiée
-  # (le type « api » arrive avec le pull DPE)
   expect_true(all(MANIFEST_RP_LOGEMENT$type == "fichier"))
 })
 
@@ -74,7 +68,7 @@ mini_zip_habitat <- function(nom = "a.txt") {
   c(lh, cd, eocd)
 }
 
-test_that("MANIFEST_RP_LOGEMENT passe par download_sources en mode cron (mock)", {
+test_that("MANIFEST_RP_LOGEMENT passe par download_sources (mock)", {
   cache <- tempfile("cache-")
   dir.create(cache)
   on.exit(unlink(cache, recursive = TRUE))
@@ -85,10 +79,9 @@ test_that("MANIFEST_RP_LOGEMENT passe par download_sources en mode cron (mock)",
     .package = "lusk"
   )
 
-  statuts <- download_sources(MANIFEST_RP_LOGEMENT, cache, mode = "cron")
+  statuts <- download_sources(MANIFEST_RP_LOGEMENT, cache)
 
   expect_equal(statuts$id, "logements")
-  expect_equal(statuts$mode, "cron")
   expect_equal(statuts$status, "frais")
   expect_true(verifier_fichier(file.path(cache, MANIFEST_RP_LOGEMENT$fichier)))
 })
@@ -110,7 +103,7 @@ test_that("MANIFEST_RP_LOGEMENT : idempotent — un fichier intact n'est pas re-
     .package = "lusk"
   )
 
-  statuts <- download_sources(MANIFEST_RP_LOGEMENT, cache, mode = "cron")
+  statuts <- download_sources(MANIFEST_RP_LOGEMENT, cache)
 
   expect_false(tire)  # jamais re-téléchargé
   expect_true(verifier_fichier(cible))
@@ -140,7 +133,7 @@ test_that("MANIFEST_RP_LOGEMENT : un téléchargement corrompu existant arrête 
   )
 
   expect_error(
-    download_sources(MANIFEST_RP_LOGEMENT, cache, mode = "cron"),
+    download_sources(MANIFEST_RP_LOGEMENT, cache),
     "set-data-acl.ps1 -Remove", fixed = TRUE
   )
   expect_false(tire)

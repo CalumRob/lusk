@@ -32,7 +32,6 @@ test_that("Sources Mobilité (registre) : le fragment cog_passage — la table d
   expect_equal(cog$fichier, "table_passage_annuelle_2025.zip")
   expect_equal(cog$vintage, "2025")
   expect_equal(cog$licence, "lov2")
-  expect_equal(cog$mode, "cron")
   expect_equal(cog$type, "fichier")
   # la référence est le millésime (2025-01-01) ; la publication postérieure ou
   # égale à la référence — la discipline des dates du manifeste

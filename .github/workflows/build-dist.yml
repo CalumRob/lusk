@@ -8,7 +8,7 @@
 # est coupé à HEAD de main : « git tag vX.Y && git push --tags »).
 #
 # - Tests d'abord : la suite Vitest tourne AVANT le build ; une suite rouge
-#   arrête le run (rien n'est committé) — même discipline que pipeline-cron.
+#   arrête le run (rien n'est committé).
 # - app/dist est gitignoré (app/.gitignore) pour rester hors de l'arbre de
 #   développement ; le workflow force l'ajout (git add -f). Le commentaire
 #   d'app/.gitignore anticipe ce mécanisme.

@@ -2,7 +2,7 @@
 # Contrats testés sans réseau ni données réelles :
 #   - des octets verrouillés publient un vintage DÉTERMINISTE (sans horloge) ;
 #   - une source absente du lockfile est résolue mais signalée « sans référence »;
-#   - une dérive d'octets est ADOPTÉE (cron), jamais une erreur de pin ;
+#   - une dérive d'octets est ADOPTÉE, jamais une erreur de pin ;
 #   - le vintage vient de la base déclarée (date_maj, timestamp PBF, achat) ;
 #   - le digest du run est écrit une fois et réutilisé.
 

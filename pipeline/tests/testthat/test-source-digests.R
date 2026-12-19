@@ -73,7 +73,7 @@ test_that("aucune commande du graphe ne contient de splice bquote non résolu (#
   # commande : le target échoue alors avec `could not find function ".."`.
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_MODE = "full",
+  withr::local_envvar(
                       LUSK_SORTIE = tempfile("sortie-splice-"),
                       LUSK_CACHE = tempfile("cache-splice-"))
   manifeste <- manifeste_graphe()
@@ -116,7 +116,7 @@ test_that("le fichier publié couvre chaque source réellement lue du run (#1109
   ids_classes <- c(MANIFEST_CLASSES_DENSITE$id, MANIFEST_CLASSES_LITTORAL$id)
   ids <- c("serie_historique", ids_programmes, ids_classes)
   statut <- function(id) {
-    s <- tibble::tibble(id = id, mode = "cron", status = "frais")
+    s <- tibble::tibble(id = id, status = "frais")
     attr(s, "digests") <- stats::setNames(list(enregistrement(id, paste0("sha-", id))), id)
     s
   }
@@ -160,7 +160,7 @@ test_that("les classifications et Programmes sont hachés puis publiés (#1109)"
   local_mocked_bindings(
     telecharger_fichier = function(url, cible, ...) writeLines("octets synthetiques", cible)
   )
-  statuts <- download_sources(manifest, cache = cache, mode = "full",
+  statuts <- download_sources(manifest, cache = cache,
                               horloge = as.Date("2026-11-22"))
   digests <- attr(statuts, "digests")
   expect_setequal(names(digests), ids)
@@ -183,7 +183,7 @@ test_that("une source lue sans empreinte publiée fait échouer digests_run (#11
   on.exit(unlink(racine, recursive = TRUE), add = TRUE)
   on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
   s <- tibble::tibble(id = c("acv", "classe_densite_communale"),
-                      mode = "cron", status = "frais")
+                      status = "frais")
   # `acv` est lue mais son digest n'a pas été enregistré : le contrat échoue.
   attr(s, "digests") <- list(classe_densite_communale = enregistrement("classe_densite_communale", "c"))
   erreur <- tryCatch(publier_digests_run(list(s), cache = cache, sortie = sortie),

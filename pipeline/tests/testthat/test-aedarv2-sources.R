@@ -16,7 +16,6 @@ test_that("MANIFEST_AEDAR : les quatre agrégats territoriaux, pins, mode et con
     paste0("aggregates-", c("commune", "epci", "departement", "region"),
            "-53-2026v1.parquet"))
   expect_true(verifier_contrat_mobilite_aedar_agregats(frag))
-  expect_true(all(frag$mode == "manuel"))
   expect_true(all(frag$type == "fichier"))
   expect_true(all(frag$vintage == "2026-v1"))
   expect_true(all(frag$licence == "odbl"))
@@ -55,8 +54,6 @@ test_that("verifier_contrat_mobilite_aedar_agregats refuse chaque champ altéré
   expect_error(verifier_contrat_mobilite_aedar_agregats(faux), "vintage")
   faux <- frag; faux$licence[1] <- "lov2"
   expect_error(verifier_contrat_mobilite_aedar_agregats(faux), "licence")
-  faux <- frag; faux$mode[1] <- "cron"
-  expect_error(verifier_contrat_mobilite_aedar_agregats(faux), "mode")
   faux <- frag; faux$date_publication[1] <- "2026-01-01"
   expect_error(verifier_contrat_mobilite_aedar_agregats(faux), "dates")
   faux <- frag; faux$sha256[1] <- NA_character_

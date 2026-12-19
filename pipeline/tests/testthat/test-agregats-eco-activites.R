@@ -33,7 +33,7 @@ test_that("les quatre entrées déclarent les fragments, union = ancien bundle, 
   expect_equal(anyDuplicated(m$fichier), 0L)
   expect_true(all(c("id", "source", "url", "fichier", "vintage",
                     "date_reference", "date_publication", "licence",
-                    "note", "mode", "type") %in% names(m)))
+                    "note", "type") %in% names(m)))
   expect_false(any(grepl("align", tolower(names(m)))))
   attendu <- dplyr::bind_rows(MANIFEST_SIRENE, MANIFEST_FLORES,
                               MANIFEST_RP_CHOMAGE)

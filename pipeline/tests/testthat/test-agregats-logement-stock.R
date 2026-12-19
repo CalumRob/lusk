@@ -36,13 +36,10 @@ test_that("les trois entrées logement/prix/dpe déclarent les fragments, union 
   ref_epci <- ref_epci[ref_epci$id == "epci", ]
   expect_equal(ligne_epci$url, ref_epci$url)
   expect_equal(ligne_epci$fichier, ref_epci$fichier)
-  # les types et modes des sources sont portés (fichier/api, cron/manuel)
+  # les types des sources sont portés (fichier/api)
   expect_true(all(m_stock$type[m_stock$id == "epci"] == "fichier"))
   expect_true(all(m_prix$type == "fichier"))
   expect_true(all(m_dpe$type == "api"))
-  expect_true(all(m_prix$mode == "manuel"))
-  expect_true(all(m_dpe$mode == "manuel"))
-  expect_equal(m_stock$mode[m_stock$id == "logements"], "cron")
 })
 
 test_that("vintages directes du stock et du prix : une ligne par source déclarée", {

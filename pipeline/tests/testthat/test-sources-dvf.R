@@ -14,7 +14,7 @@ test_that("le manifeste couvre 5 années x 4 départements, mêmes colonnes que 
   expect_equal(
     names(MANIFEST_DVF),
     c("id", "source", "url", "fichier", "vintage", "date_reference",
-      "date_publication", "licence", "note", "mode", "type")
+      "date_publication", "licence", "note", "type")
   )
   # 20 lignes : 5 années (2021-2025) x 4 départements bretons
   expect_equal(nrow(MANIFEST_DVF), 20)
@@ -70,10 +70,9 @@ test_that("chaque source a un id et un fichier uniques, une URL au motif stable"
   expect_equal(MANIFEST_DVF$url, attendues)
 })
 
-test_that("le manifeste déclare mode manuel et type fichier partout", {
+test_that("le manifeste déclare le type fichier partout", {
   # issue #8 / ADR-0004 : premiers runs lourds -> « manuel », jamais tiré par le
-  # cron ; issue #13 : URL -> fichier, intégrité vérifiée
-  expect_true(all(MANIFEST_DVF$mode == "manuel"))
+  # issue #13 : URL -> fichier, intégrité vérifiée
   expect_true(all(MANIFEST_DVF$type == "fichier"))
   expect_true(all(MANIFEST_DVF$licence == "lov2"))
   expect_true(all(!is.na(MANIFEST_DVF$note)))
@@ -92,24 +91,7 @@ test_that("les dates du manifeste : référence par année, publication de la li
   expect_setequal(MANIFEST_DVF$vintage, as.character(2021:2025))
 })
 
-test_that("le manifeste est le seam du téléchargement : mode cron, rien n'est tiré", {
-  # en mode cron, une source « manuel » est sautée SANS toucher le réseau et
-  # enregistrée « à traiter à la main » — le comportement partagé de
-  # download_sources (issue #8). Aucun mock nécessaire : le saut a lieu avant
-  # tout appel réseau.
-  cache <- tempfile("cache-dvf-")
-  on.exit(unlink(cache, recursive = TRUE))
 
-  statuts <- download_sources(MANIFEST_DVF, cache = cache,
-                              mode = "cron")
-
-  expect_equal(nrow(statuts), 20)
-  expect_true(all(statuts$status == "à traiter à la main"))
-  expect_true(all(statuts$mode == "manuel"))
-  expect_equal(statuts$id, MANIFEST_DVF$id)
-  # aucun fichier posé dans le cache
-  expect_length(list.files(cache), 0)
-})
 
 test_that("en mode full, les 20 fichiers se téléchargent sans collision de cache", {
   cache <- tempfile("cache-dvf-")

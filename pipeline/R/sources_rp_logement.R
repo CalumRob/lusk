@@ -15,14 +15,14 @@
 # #13) : T3 concaténait MANIFEST_RP_LOGEMENT avec les fragments DVF (issue #15)
 # et DPE (issue #16) dans le manifeste du thème Habitat — concaténation
 # supprimée en #1424 S7 P0, le registre lie ce fragment directement. Une source, mode
-# « cron » (téléchargement direct sans clé — vérifié en direct le 2026-08-03),
+# téléchargement direct sans clé (vérifié en direct le 2026-08-03),
 # type « fichier » (URL -> fichier, intégrité vérifiée).
 MANIFEST_RP_LOGEMENT <- tibble::tribble(
-  ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~type,
   "logements",
   "INSEE — Logements (dossier complet)",
   "https://api.insee.fr/melodi/file/DS_RP_LOGEMENT_PRINC/DS_RP_LOGEMENT_PRINC_2023_CSV_FR",
   "DS_RP_LOGEMENT_PRINC_2023_CSV_FR.zip", "2023", "2023-01-01", "2026-06-30", "lov2",
   "Nombre de logements (DWELLINGS) par catégorie OCS (RP/RS+occ/vacants), statut TSH, ancienneté L_STAY, pièces NOR",
-  "cron", "fichier"
+  "fichier"
 )

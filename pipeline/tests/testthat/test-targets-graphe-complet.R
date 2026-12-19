@@ -635,86 +635,7 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
   }
 })
 
-test_that("la clôture du run léger égale l'ancien run restreint (148 cibles, #1424 S6 + S7 P2 : +6 habitat, S7 P3 : +8 blocs économie, S7 P5 : inchangée, #1450 PR2 : +11 cibles d'extraction légères)", {
-  racine <- pkgload::pkg_path()
-  withr::local_dir(racine)
 
-  # la clôture amont de la liste cron (cibles_cron(), graphe_cron.R) dans le
-  # graphe COMPLET : c'est exactement l'ensemble que construisait l'ancien
-  # run restreint aux trois producteurs légers — formes, verrous, sources,
-  # bruts, agrégats, relais économie et chaîne du référentiel partagé, rien
-  # de Mobilité, ex-Milieux (hors verif_serie_historique) ni Programmes.
-  reseau <- reseau_graphe()
-  aretes <- reseau$edges
-  stems <- reseau$vertices$name[reseau$vertices$type == "stem"]
-  amont <- function(cibles) {
-    vus <- cibles
-    file <- cibles
-    while (length(file)) {
-      suivants <- setdiff(unique(aretes$from[aretes$to %in% file]), vus)
-      vus <- c(vus, suivants)
-      file <- suivants
-    }
-    intersect(vus, stems)
-  }
-  cloture <- amont(cibles_cron())
-  # 137 = 129 (S7 P2) + 8 net de la scission économie S7 P3 : +18 cibles
-  # (4 agrégats, 3 bruts, 3 vintages, 4 verrous de bloc, 4 relais renommés)
-  # − 10 retirées (bundle + verrous economie_* + relais renommés), toutes
-  # dans la clôture légère puisque le cron build les quatre formes.
-  # 148 = 137 + 11 cibles d'extraction du run léger (#1450 PR2 : série/
-  # menages/age_detail/logements/flores_a38/flores_a88/rp_chomage + les
-  # quatre appartenances du référentiel — epci_extrait était déjà comptée).
-  expect_length(cloture, 148L)
-  expect_true(all(cibles_cron() %in% cloture))
-  # La scission programmes (#1424 S7 P4) ne touche pas le run léger :
-  # clôture toujours 148, aucun des deux blocs ex-programmes n'y entre.
-  # Idem ex-milieux (#1424 S7 P5) : seul verif_serie_historique (renommé)
-  # y entre — aucun brut/agrégat/vintages des deux blocs, ni le bracket.
-  expect_false(any(c("brut_milieux", "agregats_milieux",
-                     "vintages_table_milieux",
-                     "brut_enaf", "agregats_enaf", "vintages_table_enaf",
-                     "brut_artificialisation", "agregats_artificialisation",
-                     "vintages_table_artificialisation",
-                     "brut_population_bracket", "brut_mobilite",
-                     "vintages_table_mobilite", "raccordement_mobilite",
-                     "brut_membres_programmes", "agregats_membres_programmes",
-                     "vintages_table_membres_programmes",
-                     "brut_subventions", "agregats_subventions",
-                     "vintages_table_subventions",
-                     "source_cog_passage", "fichier_cog_passage",
-                     "source_consoenaf", "fichier_consoenaf",
-                     "source_acv", "fichier_acv") %in% cloture))
-  expect_false(any(grepl("^pin_", cloture)))
-  expect_setequal(grep("^verif_", cloture, value = TRUE),
-                  c("verif_serie_historique",
-                    "verif_chomage", "verif_eco_activites",
-                    "verif_effectifs_salaries",
-                    "verif_structure_etablissements"))
-  # les sources tirées sont exactement celles des trois agrégats légers et du
-  # référentiel partagé (plus les fichiers épinglés des relais économie et du
-  # référentiel lui-même).
-  agregats <- registre_agregats()
-  ids_legers <- unique(c(
-    agregats$population$sources, agregats$logement_stock$sources,
-    agregats$prix_dvf$sources, agregats$dpe$sources,
-    agregats$eco_activites$sources,
-    agregats$structure_etablissements$sources,
-    agregats$effectifs_salaries$sources, agregats$chomage$sources,
-    "epci", MANIFEST_CLASSES_DENSITE$id,
-    MANIFEST_CLASSES_LITTORAL$id, MANIFEST_APPARTENANCES$id))
-  sources_attendues <- unique(c(
-    paste0("source_", suffixe_cible_source(ids_legers)),
-    paste0("fichier_", suffixe_cible_source(ids_legers)),
-    "fichier_epci_geo_api", "fichier_epci_extrait",
-    "fichier_egss", "fichier_naf_a17",
-    paste0("fichier_",
-           suffixe_cible_source(intersect(ids_legers,
-                                          names(membres_extraction()))),
-           "_extrait")))
-  expect_setequal(grep("^(source_|fichier_)", cloture, value = TRUE),
-                  sources_attendues)
-})
 
 test_that("les commandes forme logement/prix/dpe du graphe s'exécutent — builder par symbole, écrivain unique (#1361 PR2, #1424 S7 P2)", {
   racine <- pkgload::pkg_path()
@@ -2058,7 +1979,7 @@ test_that("la fabrique réelle construit la famille de cibles d'une entrée arbi
     raccordement = FALSE
   )
 
-  grappe <- env$grappe_couche1(jetable, mode = "full", cache = "data/raw")
+  grappe <- env$grappe_couche1(jetable, cache = "data/raw")
   noms <- vapply(grappe, function(t) t$settings$name, character(1))
   # Issue #1424 S2 : la fabrique ne crée plus de téléchargement par thème —
   # seuls le brut et les vintages restent ; leurs commandes nomment les
@@ -2074,7 +1995,7 @@ test_that("la fabrique réelle construit la famille de cibles d'une entrée arbi
   # cible d'extraction en dépendance du brut et la passe au builder en
   # argument nommé de même nom — jamais le zip en direct.
   grappe_pop <- env$grappe_couche1(registre_agregats()$population,
-                                   mode = "full", cache = "data/raw")
+                                   cache = "data/raw")
   noms_pop <- vapply(grappe_pop, function(t) t$settings$name, character(1))
   cmd_pop <- paste(
     deparse(grappe_pop[[which(noms_pop == "brut_population")]]$command$expr),
@@ -2419,37 +2340,7 @@ test_that("graphe complet : dépendances exactes des nouveaux agrégats et bruts
   }
 })
 
-test_that("cron : la clôture du run léger n'inclut aucun target de la scission mobilité", {
-  racine <- pkgload::pkg_path()
-  withr::local_dir(racine)
-  reseau <- reseau_graphe()
-  aretes <- reseau$edges
-  stems <- reseau$vertices$name[reseau$vertices$type == "stem"]
-  amont <- function(cibles) {
-    vus <- cibles; file <- cibles
-    while (length(file)) {
-      suivants <- setdiff(unique(aretes$from[aretes$to %in% file]), vus)
-      vus <- c(vus, suivants); file <- suivants
-    }
-    intersect(vus, stems)
-  }
-  cloture <- amont(cibles_cron())
-  expect_length(cloture, 148L)
-  exclus <- c("brut_voitures_menage", "brut_reseaux_osm",
-              "brut_amenagements_cyclables", "brut_surface_routiere",
-              "brut_offre_tc", "brut_stationnement", "brut_bornes",
-              "brut_raccordement", "brut_communes_limites",
-              "brut_parkings_osm", "brut_stations_service",
-              paste0("agregats_", c("voitures_menage", "reseaux",
-                "surface_routiere", "offre_tc", "offre_cyclable",
-                "stationnement", "ravitaillement", "raccordement")),
-              paste0("vintages_table_", c("voitures_menage", "reseaux",
-                "surface_routiere", "offre_tc", "offre_cyclable",
-                "stationnement", "ravitaillement", "raccordement")),
-              "raccordement_raccordement", "fichier_aedar_adresses",
-              "source_aedar_adresses")
-  expect_false(any(exclus %in% cloture))
-})
+
 
 
 test_that("les 16 formes mobilité PR3 ont leurs amonts exacts (égalité d'ensemble, design §1/§2)", {
@@ -2573,21 +2464,6 @@ test_that("graphe complet : chaîne AEDAR PR4 (brut épinglé, agrégat, vintage
       paste0("ressource_", id, "(agregats_aedar,jeu,vintages_table_aedar)"),
       commande(paste0("forme_", id)), fixed = TRUE), info = id)
   }
-  # Le run léger ne tire aucun target AEDAR (sources manuelles hors cron light).
-  amont <- function(cibles) {
-    vus <- cibles; file <- cibles
-    while (length(file)) {
-      suivants <- setdiff(unique(aretes$from[aretes$to %in% file]), vus)
-      vus <- c(vus, suivants); file <- suivants
-    }
-    intersect(vus, stems)
-  }
-  cloture <- amont(cibles_cron())
-  expect_length(cloture, 148L)
-  exclus_aedar <- c("brut_aedar_agregats", "agregats_aedar",
-                    "vintages_table_aedar", ids_formes,
-                    paste0("source_", ids), paste0("fichier_", ids))
-  expect_false(any(exclus_aedar %in% cloture))
 })
 
 test_that("les noms historiques retirés restent absents du paquet et du dépôt (#1363 PR5)", {

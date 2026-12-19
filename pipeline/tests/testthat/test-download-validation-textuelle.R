@@ -260,7 +260,7 @@ test_that("download_sources refuse bruyamment de remplacer un CSV tronqué du ca
   manifeste <- tibble::tibble(
     id = "test_csv_tronque", source = "test",
     url = "https://example.invalid/exports/csv/liste-ti-communes.csv",
-    fichier = "liste-ti-communes.csv", mode = "cron", type = "fichier",
+    fichier = "liste-ti-communes.csv", type = "fichier",
     vintage = "2025", date_reference = "2025-01-01", vintage_basis = "declaree"
   )
   appels <- 0L
@@ -273,7 +273,7 @@ test_that("download_sources refuse bruyamment de remplacer un CSV tronqué du ca
   )
 
   expect_error(
-    download_sources(manifeste, cache, mode = "cron"),
+    download_sources(manifeste, cache),
     "set-data-acl.ps1 -Remove", fixed = TRUE
   )
   expect_equal(appels, 0L)

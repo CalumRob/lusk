@@ -124,7 +124,7 @@ env_graphe_brut <- function() {
 grappes_brut_commandes <- function(cache = "data/raw", env = env_graphe_brut()) {
   commandes <- character(0)
   for (entree in registre_agregats()) {
-    grappe <- env$grappe_couche1(entree, mode = "full", cache = cache)
+    grappe <- env$grappe_couche1(entree, cache = cache)
     brut <- grappe[[1L]]
     commandes[[brut$settings$name]] <-
       paste(deparse(brut$command$expr), collapse = "\n")
@@ -311,7 +311,7 @@ test_that("un fait manquant refuse à la construction, grappe comme relais parta
   # 3) grappe_couche1 : le même refus nommé
   env$faits_registre_brut <- function(entree, cache = "data/raw") list()
   expect_error(
-    env$grappe_couche1(registre_agregats()$reseaux, mode = "full",
+    env$grappe_couche1(registre_agregats()$reseaux,
                        cache = "data/raw"),
     "construire_brut_reseaux_osm.*fichier_osm_reseaux")
 })

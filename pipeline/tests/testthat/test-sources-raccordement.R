@@ -25,7 +25,6 @@ test_that("MANIFEST_KORRIGO : re-pinné sur le millésime frais v80335", {
   expect_equal(frag$id, "korrigo")
   expect_equal(frag$fichier, "korrigo-gtfs.zip")
   expect_equal(frag$licence, "odbl")
-  expect_equal(frag$mode, "cron")
   expect_equal(frag$type, "fichier")
 
   # LE re-pin (#485) : le millésime frais de la recherche (feed_version
@@ -66,7 +65,6 @@ test_that("MANIFEST_SNCF_VOYAGEURS : l'autorité ferroviaire seule, ODbL constat
   expect_equal(frag$licence, "odbl")
   # pin-on-acquisition (research §3a) : un export roulant ~quotidien ne se
   # ré-télécharge PAS tout seul — chaque millésime est ré-épinglé à la main
-  expect_equal(frag$mode, "manuel")
   expect_equal(frag$type, "fichier")
   # la note porte la décision de source (l'autorité ferroviaire seule, le TGV
   # absent de Korrigo) et le constat de licence
@@ -89,8 +87,7 @@ test_that("MANIFEST_DILA_BDL : l'archive des mairies, Licence Ouverte 2.0", {
   expect_equal(frag$date_reference, "2026-08-25") # l'édition téléchargée (last-modified serveur)
   expect_equal(frag$date_publication, "2026-08-25")
   expect_equal(frag$licence, "lov2")   # constatée sur la page data.gouv du jeu
-  # ~348 Mo, reconstruite presque chaque jour : horloge lente, jamais un cron
-  expect_equal(frag$mode, "manuel")
+  # ~348 Mo, reconstruite presque chaque jour : horloge lente, jamais de téléchargement automatique
   expect_equal(frag$type, "fichier")
   # la note porte la discipline d'attribution (paternité DILA + URL + nom du
   # fichier + date) et la couverture empirique (1 213 entrées bretonnes,
@@ -113,13 +110,10 @@ test_that("TRIPWIRE — les contrats des nouvelles sources refusent les corrupti
   expect_error(verifier_contrat_mobilite_korrigo(perime), "vintage")
 
   # sncf : la licence attendue est ODbL — une autre licence est refusée, et le
-  # mode cron aussi (pin-on-acquisition : jamais de re-téléchargement muet)
+  # pin-on-acquisition : jamais de re-téléchargement muet
   faux_sncf <- MANIFEST_SNCF_VOYAGEURS
   faux_sncf$licence <- "lov2"
   expect_error(verifier_contrat_mobilite_sncf_voyageurs(faux_sncf), "licence")
-  faux_sncf <- MANIFEST_SNCF_VOYAGEURS
-  faux_sncf$mode <- "cron"
-  expect_error(verifier_contrat_mobilite_sncf_voyageurs(faux_sncf), "mode")
 
   # dila : publication antérieure à la référence — dates incohérentes refusées
   faux_dila <- MANIFEST_DILA_BDL

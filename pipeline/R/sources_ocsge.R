@@ -75,7 +75,6 @@ ligne_ocsge_etat <- function(departement, nom_departement, millesime,
       "-01-01) ; publication : la mise en ligne du fichier (", date_publication,
       ")."
     ),
-    mode = "cron",
     type = "fichier"
   )
 }
@@ -122,7 +121,7 @@ IDS_OCSGE_ARTIFICIALISATION_COURANTS <- c(
 # millésime qu'il corrige. La ressource Géoplateforme est le produit OCS GE
 # brut (`OCSGE` — le motif `OCS-GE_2-0_PATCHCORRECTIF_GPKG_LAMB93_D0{XX}_{YYYY}
 # -01-01.7z`, vérifié 2026-08-10), jamais un téléchargement ad-hoc : les trois
-# sources sont PINNÉES dans le manifeste (Licence Ouverte 2.0, mode cron).
+# sources sont PINNÉES dans le manifeste (Licence Ouverte 2.0).
 ligne_ocsge_patch <- function(departement, nom_departement, millesime,
                               date_publication) {
   base <- paste0("OCS-GE_2-0_PATCHCORRECTIF_GPKG_LAMB93_D0", departement,
@@ -157,7 +156,6 @@ ligne_ocsge_patch <- function(departement, nom_departement, millesime,
       "publication : la livraison avec le millésime suivant (",
       date_publication, ")."
     ),
-    mode = "cron",
     type = "fichier"
   )
 }

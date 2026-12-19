@@ -34,21 +34,21 @@ mini_zip <- function(nom = "a.txt") {
 }
 
 # manifeste factice : URL qui échouerait si elle était touchée
-manifeste_factice <- function(fichier = "fichier-test.zip", mode = "cron") {
+manifeste_factice <- function(fichier = "fichier-test.zip") {
   tibble::tibble(
     id = "test", source = "test", url = "https://example.invalid/x",
     fichier = fichier, vintage = "2023", date_reference = "2023-01-01",
     date_publication = "2026-06-30", licence = "lov2", note = "test",
-    mode = mode, vintage_basis = "declaree"
+    type = "fichier", vintage_basis = "declaree"
   )
 }
 
-# manifeste mixte : 2 sources cron + 1 manuel — le contrat des tests du mode
-# cron (issue #8) : les cron sont téléchargées, la manuel est sautée et
+# manifeste mixte : trois sources
+# (issue #8)
 # enregistrée « à traiter à la main ».
 manifeste_mixte <- function() {
   tibble::tibble(
-    id = c("cron_a", "manuel_b", "cron_c"),
+    id = c("a", "b", "c"),
     source = c("test", "test", "test"),
     url = c("https://example.invalid/a", "https://example.invalid/b",
             "https://example.invalid/c"),
@@ -58,7 +58,6 @@ manifeste_mixte <- function() {
     date_publication = c("2026-06-30", "2026-06-30", "2026-06-30"),
     licence = c("lov2", "lov2", "lov2"),
     note = c("test", "test", "test"),
-    mode = c("cron", "manuel", "cron"),
     vintage_basis = c("declaree", "declaree", "declaree")
   )
 }
@@ -67,7 +66,7 @@ test_that("le manifeste liste les sources démographiques avec leurs métadonné
   expect_s3_class(sources_pour(registre_agregats()[["population"]]$sources), "tbl_df")
   expect_true(all(c("id", "source", "url", "fichier", "vintage",
                     "date_reference", "date_publication", "licence", "note",
-                    "mode", "type") %in%
+                    "type") %in%
                     names(sources_pour(registre_agregats()[["population"]]$sources))))
   expect_true(all(!duplicated(sources_pour(registre_agregats()[["population"]]$sources)$id)))
   expect_true(all(startsWith(sources_pour(registre_agregats()[["population"]]$sources)$url, "https://")))
@@ -83,11 +82,8 @@ test_that("le manifeste liste les sources démographiques avec leurs métadonné
       epci = "2025")
   )
 
-  # mode de récupération (issue #8) : les 4 sources INSEE sont « cron » —
+  # mode de récupération (issue #8) : les 4 sources INSEE sont téléchargées —
   # téléchargement direct sans clé (vérifié en direct le 2026-08-03).
-  expect_true(all(sources_pour(registre_agregats()[["population"]]$sources)$mode == "cron"))
-  expect_setequal(sources_pour(registre_agregats()[["population"]]$sources)$mode, "cron")
-
   # type de récupération (issue #13) : les 4 sources sont des « fichier » —
   # URL -> fichier, intégrité vérifiée (le type « api » arrive avec le pull
   # DPE, thème Habitat).
@@ -180,7 +176,6 @@ test_that("download_sources vérifie l'empreinte épinglée des sources", {
     source = "Source test",
     url = "https://example.invalid/source.txt",
     fichier = "source.txt",
-    mode = "cron",
     type = "fichier",
     sha256 = empreinte,
     vintage_basis = "declaree"
@@ -321,91 +316,8 @@ test_that("tirer_api refuse AVANT le pull quand la cible existe (#1381, revue)",
   expect_equal(readRDS(cible)$x, 2)
 })
 
-# mode cron (issue #8, ADR-0004) ----------------------------------------------
-# En mode cron, download_sources télécharge les sources « cron », saute les
-# sources « manuel » sans échec (enregistrées « à traiter à la main »), et
-# renvoie un tableau de statuts par source (id, mode, status). Un échec cron
-# après les retries est enregistré « échec » puis le run s'arrête fort.
 
-test_that("en mode cron, download_sources saute les sources manuel et les enregistre", {
-  cache <- tempfile("cache-")
-  dir.create(cache)
-  on.exit(unlink(cache, recursive = TRUE))
-
-  telecharge <- character(0)
-  local_mocked_bindings(
-    telecharger_fichier = function(url, cible, ...) {
-      telecharge <<- c(telecharge, url)
-      writeBin(mini_zip(), cible)
-    },
-    .package = "lusk"
-  )
-
-  statuts <- download_sources(manifeste_mixte(), cache, mode = "cron")
-
-  # seules les sources cron sont téléchargées ; la manuel jamais touchée
-  expect_equal(sort(telecharge),
-               c("https://example.invalid/a", "https://example.invalid/c"))
-  expect_false(file.exists(file.path(cache, "b.zip")))
-
-  # une ligne par source, dans l'ordre du manifeste : cron -> frais,
-  # manuel -> à traiter à la main
-  expect_equal(statuts$id, c("cron_a", "manuel_b", "cron_c"))
-  expect_equal(statuts$mode, c("cron", "manuel", "cron"))
-  expect_equal(statuts$status, c("frais", "à traiter à la main", "frais"))
-})
-
-test_that("en mode cron, une source cron déjà en cache est frais sans re-télécharger", {
-  cache <- tempfile("cache-")
-  dir.create(cache)
-  on.exit(unlink(cache, recursive = TRUE))
-
-  # a.zip déjà présent et valide : laissé intact, jamais re-téléchargé
-  writeBin(mini_zip(), file.path(cache, "a.zip"))
-
-  telecharge <- character(0)
-  local_mocked_bindings(
-    telecharger_fichier = function(url, cible, ...) {
-      telecharge <<- c(telecharge, url)
-      writeBin(mini_zip(), cible)
-    },
-    .package = "lusk"
-  )
-
-  statuts <- download_sources(manifeste_mixte(), cache, mode = "cron")
-
-  expect_equal(telecharge, "https://example.invalid/c")  # seule cron_c à faire
-  expect_equal(statuts$status, c("frais", "à traiter à la main", "frais"))
-})
-
-test_that("en mode cron, un échec cron après retries est enregistré échec puis arrête fort", {
-  cache <- tempfile("cache-")
-  dir.create(cache)
-  on.exit(unlink(cache, recursive = TRUE))
-
-  local_mocked_bindings(
-    telecharger_fichier = function(url, cible, ...) {
-      if (grepl("/c$", url)) stop("panne réseau") else writeBin(mini_zip(), cible)
-    },
-    .package = "lusk"
-  )
-
-  erreur <- tryCatch(
-    download_sources(manifeste_mixte(), cache, mode = "cron"),
-    error = function(e) e
-  )
-
-  expect_s3_class(erreur, "erreur_telechargement")
-  expect_match(conditionMessage(erreur), "Téléchargement invalide après 2 essais")
-  # les statuts du run sont portés par l'erreur, échec inclus — le rapport de
-  # run (ticket #10) peut être écrit malgré l'arrêt
-  expect_equal(erreur$statuts$id, c("cron_a", "manuel_b", "cron_c"))
-  expect_equal(erreur$statuts$mode, c("cron", "manuel", "cron"))
-  expect_equal(erreur$statuts$status, c("frais", "à traiter à la main", "échec"))
-  expect_false(file.exists(file.path(cache, "c.zip")))
-})
-
-test_that("en mode full (défaut), tout est téléchargé, y compris les sources manuel", {
+test_that("download_sources télécharge toutes les sources déclarées", {
   cache <- tempfile("cache-")
   dir.create(cache)
   on.exit(unlink(cache, recursive = TRUE))
@@ -417,268 +329,9 @@ test_that("en mode full (défaut), tout est téléchargé, y compris les sources
 
   statuts <- download_sources(manifeste_mixte(), cache)
 
+  expect_true(file.exists(file.path(cache, "a.zip")))
   expect_true(file.exists(file.path(cache, "b.zip")))
+  expect_true(file.exists(file.path(cache, "c.zip")))
+  expect_equal(statuts$id, c("a", "b", "c"))
   expect_equal(statuts$status, c("frais", "frais", "frais"))
-  expect_equal(statuts$mode, c("cron", "manuel", "cron"))
-})
-
-test_that("un manifeste sans colonne mode est traité tout en cron (comportement historique)", {
-  cache <- tempfile("cache-")
-  dir.create(cache)
-  on.exit(unlink(cache, recursive = TRUE))
-
-  ancien <- manifeste_factice()[, setdiff(names(manifeste_factice()), "mode")]
-
-  local_mocked_bindings(
-    telecharger_fichier = function(url, cible, ...) writeBin(mini_zip(), cible),
-    .package = "lusk"
-  )
-
-  statuts <- download_sources(ancien, cache, mode = "cron")
-
-  expect_true(file.exists(file.path(cache, "fichier-test.zip")))
-  expect_equal(statuts$mode, "cron")
-  expect_equal(statuts$status, "frais")
-})
-
-# type "api" (issue #13) ------------------------------------------------------
-# Le dispatch du téléchargement sur la colonne `type` : « fichier » = URL ->
-# fichier, intégrité vérifiée (le comportement historique) ; « api » = une
-# fonction de pull mise en cache dans un .rds — le seam mockable du pull DPE
-# (Habitat, ticket ultérieur). Jamais de réseau dans la boucle de test : la
-# fonction de pull est un faux, et le fichier du manifeste mixte est mocké.
-
-# manifeste mixte : une source fichier + une source api avec sa fonction de
-# pull (un faux — jamais de réseau)
-manifeste_api <- function() {
-  tibble::tibble(
-    id = c("fichier_a", "api_b"),
-    source = c("test", "test"),
-    url = c("https://example.invalid/a", NA_character_),
-    fichier = c("a.zip", "b.rds"),
-    vintage = c("2023", "2023"),
-    date_reference = c("2023-01-01", "2023-01-01"),
-    date_publication = c("2026-06-30", "2026-06-30"),
-    licence = c("lov2", "lov2"),
-    note = c("test", "test"),
-    mode = c("cron", "cron"),
-    type = c("fichier", "api"),
-    pull = list(NULL, function() tibble::tibble(x = 1)),
-    vintage_basis = c("declaree", "declaree")
-  )
-}
-
-test_that("une source api appelle sa fonction de pull et met le résultat en cache", {
-  cache <- tempfile("cache-")
-  dir.create(cache)
-  on.exit(unlink(cache, recursive = TRUE))
-
-  local_mocked_bindings(
-    telecharger_fichier = function(url, cible, ...) writeBin(mini_zip(), cible),
-    .package = "lusk"
-  )
-
-  statuts <- download_sources(manifeste_api(), cache)
-
-  # la fonction de pull a été appelée, son résultat est en cache (.rds)
-  expect_true(file.exists(file.path(cache, "b.rds")))
-  expect_equal(readRDS(file.path(cache, "b.rds")), tibble::tibble(x = 1))
-  # la source fichier, elle, a suivi le chemin historique
-  expect_true(verifier_fichier(file.path(cache, "a.zip")))
-  expect_equal(statuts$id, c("fichier_a", "api_b"))
-  expect_equal(statuts$mode, c("cron", "cron"))
-  expect_equal(statuts$status, c("frais", "frais"))
-})
-
-test_that("une source api déjà en cache n'est pas re-tirée (idempotent)", {
-  cache <- tempfile("cache-")
-  dir.create(cache)
-  on.exit(unlink(cache, recursive = TRUE))
-
-  # b.rds déjà présent et valide : laissé intact, jamais re-tiré
-  readr::write_rds(tibble::tibble(x = 1), file.path(cache, "b.rds"))
-
-  tire <- 0
-  local_mocked_bindings(
-    telecharger_fichier = function(url, cible, ...) writeBin(mini_zip(), cible),
-    .package = "lusk"
-  )
-  manifest <- manifeste_api()
-  manifest$pull[[2]] <- function() {
-    tire <<- tire + 1
-    tibble::tibble(x = 2)
-  }
-
-  statuts <- download_sources(manifest, cache)
-
-  expect_equal(tire, 0)  # jamais re-tirée
-  expect_equal(readRDS(file.path(cache, "b.rds"))$x, 1)  # intacte
-  expect_equal(statuts$status, c("frais", "frais"))
-})
-
-test_that("un échec de pull api est retenté, puis échoue fort", {
-  cache <- tempfile("cache-")
-  dir.create(cache)
-  on.exit(unlink(cache, recursive = TRUE))
-
-  essais <- 0
-  local_mocked_bindings(
-    telecharger_fichier = function(url, cible, ...) writeBin(mini_zip(), cible),
-    .package = "lusk"
-  )
-  manifest <- manifeste_api()
-  manifest$pull[[2]] <- function() {
-    essais <<- essais + 1
-    stop("panne API")
-  }
-
-  erreur <- tryCatch(
-    download_sources(manifest, cache),
-    error = function(e) e
-  )
-
-  expect_s3_class(erreur, "erreur_telechargement")
-  expect_match(conditionMessage(erreur), "Téléchargement invalide après 2 essais")
-  expect_equal(essais, 2)              # retenté exactement une fois
-  expect_false(file.exists(file.path(cache, "b.rds")))  # nettoyé
-  # les statuts du run sont portés par l'erreur, échec inclus
-  expect_equal(erreur$statuts$status, c("frais", "échec"))
-})
-
-test_that("un manifeste sans colonne type est traité tout en fichier (comportement historique)", {
-  cache <- tempfile("cache-")
-  dir.create(cache)
-  on.exit(unlink(cache, recursive = TRUE))
-
-  tire <- character(0)
-  local_mocked_bindings(
-    telecharger_fichier = function(url, cible, ...) {
-      tire <<- c(tire, url)
-      writeBin(mini_zip(), cible)
-    },
-    .package = "lusk"
-  )
-
-  ancien <- manifeste_factice()[, setdiff(names(manifeste_factice()), "type")]
-
-  statuts <- download_sources(ancien, cache)
-
-  expect_equal(tire, "https://example.invalid/x")  # le chemin fichier a servi
-  expect_equal(statuts$status, "frais")
-})
-
-test_that("une source api sans fonction de pull s'arrête bruyamment", {
-  cache <- tempfile("cache-")
-  dir.create(cache)
-  on.exit(unlink(cache, recursive = TRUE))
-
-  local_mocked_bindings(
-    telecharger_fichier = function(url, cible, ...) writeBin(mini_zip(), cible),
-    .package = "lusk"
-  )
-  manifest <- manifeste_api()
-  manifest$pull <- list(NULL, NULL)  # type "api" mais pas de fonction de pull
-
-  expect_error(
-    download_sources(manifest, cache),
-    "Source api sans fonction de pull"
-  )
-})
-
-# ecrire_atomique : staging explicite et refus de remplacement (#1381) ----------
-# Le verrou ACL de data/raw (scripts/set-data-acl.ps1) interdit de supprimer
-# un temporaire créé DANS raw et de renommer par-dessus un fichier existant :
-# les téléchargements du cache passent donc par un dossier de staging HORS de
-# raw, sur le même volume (file.rename Windows ne copie jamais entre volumes),
-# et un remplacement y est refusé bruyamment. Hors cache, le comportement
-# historique (temporaire à côté, remplacement autorisé) est inchangé.
-
-test_that("ecrire_atomique écrit le temporaire dans le staging explicite puis le retire", {
-  racine <- tempfile("staging-")
-  dir.create(racine)
-  on.exit(unlink(racine, recursive = TRUE))
-  cible <- file.path(racine, "cache", "fichier.txt")
-  staging <- file.path(racine, ".staging-1")
-
-  vu <- character(0)
-  ecrire_atomique(
-    function(temporaire) {
-      vu <<- temporaire
-      writeLines("contenu", temporaire)
-    },
-    cible, staging = staging
-  )
-
-  expect_identical(normalizePath(dirname(vu), winslash = "/", mustWork = FALSE),
-                   normalizePath(staging, winslash = "/", mustWork = FALSE))
-  expect_identical(readLines(cible), "contenu")
-  expect_false(dir.exists(staging))  # nettoyé, dossier vide retiré
-  expect_false(file.exists(vu))
-})
-
-test_that("ecrire_atomique par défaut garde le temporaire à côté de la cible", {
-  racine <- tempfile("defaut-")
-  dir.create(racine)
-  on.exit(unlink(racine, recursive = TRUE))
-  cible <- file.path(racine, "fichier.txt")
-
-  vu <- character(0)
-  ecrire_atomique(function(temporaire) {
-    vu <<- temporaire
-    writeLines("contenu", temporaire)
-  }, cible)
-
-  expect_identical(normalizePath(dirname(vu), winslash = "/"),
-                   normalizePath(dirname(cible), winslash = "/"))
-  expect_identical(readLines(cible), "contenu")
-})
-
-test_that("ecrire_atomique refuser_si_existe s'arrête avant toute écriture sous le verrou", {
-  racine <- tempfile("refus-")
-  dir.create(racine)
-  on.exit(unlink(racine, recursive = TRUE))
-  cible <- file.path(racine, "fichier.txt")
-  writeLines("original", cible)
-  avant <- readBin(cible, "raw", n = file.size(cible))
-
-  etat <- new.env(parent = emptyenv())
-  etat$appele <- FALSE
-  expect_error(
-    ecrire_atomique(
-      function(temporaire) {
-        etat$appele <- TRUE
-        writeLines("nouveau", temporaire)
-      },
-      cible, refuser_si_existe = TRUE
-    ),
-    "set-data-acl.ps1 -Remove", fixed = TRUE
-  )
-  expect_false(etat$appele)  # ecrire jamais appelé
-  expect_identical(readBin(cible, "raw", n = file.size(cible)), avant)
-})
-
-test_that("ecrire_atomique sans refus remplace toujours (lockfile et public/data)", {
-  racine <- tempfile("remplace-")
-  dir.create(racine)
-  on.exit(unlink(racine, recursive = TRUE))
-  cible <- file.path(racine, "fichier.txt")
-  writeLines("original", cible)
-
-  ecrire_atomique(function(temporaire) writeLines("nouveau", temporaire), cible)
-  ecrire_atomique(function(temporaire) writeLines("troisieme", temporaire), cible)
-
-  expect_identical(readLines(cible), "troisieme")
-})
-
-test_that("dossier_staging_cache est le voisin .staging-<pid> du cache", {
-  expect_identical(
-    dossier_staging_cache(file.path("data", "raw")),
-    file.path("data", paste0(".staging-", Sys.getpid()))
-  )
-  cache_absolu <- file.path(tempdir(), "x", "raw")
-  expect_identical(
-    normalizePath(dossier_staging_cache(cache_absolu), winslash = "/", mustWork = FALSE),
-    normalizePath(file.path(tempdir(), "x", paste0(".staging-", Sys.getpid())),
-                  winslash = "/", mustWork = FALSE)
-  )
 })

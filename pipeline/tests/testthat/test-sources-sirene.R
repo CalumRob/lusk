@@ -17,12 +17,12 @@
 
 test_that("le manifeste a la forme du contrat : une source, colonnes standard + snapshot", {
   expect_s3_class(MANIFEST_SIRENE, "tbl_df")
-  # les 11 colonnes standard du manifeste (Démographie / DVF), dans l'ordre,
+  # les 10 colonnes standard du manifeste (Démographie / DVF), dans l'ordre,
   # puis les champs spécifiques au snapshot SIRENE régional
   expect_equal(
-    names(MANIFEST_SIRENE)[1:11],
+    names(MANIFEST_SIRENE)[1:10],
     c("id", "source", "url", "fichier", "vintage", "date_reference",
-      "date_publication", "licence", "note", "mode", "type")
+      "date_publication", "licence", "note", "type")
   )
   expect_true(all(c(
     "naf_version", "date_extraction", "champ_commune", "champ_actif",
@@ -85,13 +85,12 @@ test_that("les dates : référence = dernier jour du mois précédant le millés
                 as.Date(MANIFEST_SIRENE$date_extraction))
 })
 
-test_that("licence, NAF, mode/type et champs de filtrage exacts du vocabulaire ODS", {
+test_that("licence, NAF, type et champs de filtrage exacts du vocabulaire ODS", {
   # Licence Ouverte 2.0 (même code « lov2 » que Démographie et DVF)
   expect_true(all(MANIFEST_SIRENE$licence == "lov2"))
-  # mode « manuel » (pas de cron : la fraîcheur du jeu régional est liée aux
+  # la fraîcheur du jeu régional est liée aux
   # rafraîchissements ODS, suspendus depuis février 2026 — ADR-0004) ; type
   # « fichier » : URL -> fichier, le cache est le CSV d'export
-  expect_true(all(MANIFEST_SIRENE$mode == "manuel"))
   expect_true(all(MANIFEST_SIRENE$type == "fichier"))
   # version NAF déclarée : rév. 2, APET 5 chiffres (docs/research/relatedness.md §3.1)
   expect_match(MANIFEST_SIRENE$naf_version, "NAF")
@@ -175,24 +174,7 @@ test_that("le contrat refuse un id dupliqué ou une URL absente", {
   expect_error(verifier_contrat_sirene_snapshot(sans_url), "URL")
 })
 
-test_that("le manifeste est le seam du téléchargement : mode manuel, rien n'est tiré en cron", {
-  # en mode cron, une source « manuel » est sautée SANS toucher le réseau et
-  # enregistrée « à traiter à la main » — le comportement partagé de
-  # download_sources (issue #8, ADR-0004). Aucun mock nécessaire : le saut a
-  # lieu avant tout appel réseau.
-  cache <- tempfile("cache-sirene-")
-  on.exit(unlink(cache, recursive = TRUE))
 
-  statuts <- download_sources(MANIFEST_SIRENE, cache = cache,
-                              mode = "cron")
-
-  expect_equal(nrow(statuts), 1)
-  expect_true(all(statuts$status == "à traiter à la main"))
-  expect_true(all(statuts$mode == "manuel"))
-  expect_equal(statuts$id, MANIFEST_SIRENE$id)
-  # aucun fichier posé dans le cache
-  expect_length(list.files(cache), 0)
-})
 
 test_that("le manifeste alimente la table des vintages partagée", {
   # vintages_depuis_manifest est la machinerie partagée (vintage.R) : le

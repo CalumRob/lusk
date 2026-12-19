@@ -21,7 +21,7 @@
 # elle glisse quand l'INSEE publie un nouveau recensement).
 MANIFEST_SERIE_HISTORIQUE <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~date_publication, ~licence, ~note, ~type,
   "serie_historique",
   "INSEE — Série historique du recensement",
   "https://api.insee.fr/melodi/file/DS_RP_SERIE_HISTORIQUE/DS_RP_SERIE_HISTORIQUE_2023_CSV_FR",
@@ -39,7 +39,7 @@ MANIFEST_SERIE_HISTORIQUE <- tibble::tribble(
     "dur — elle glisse quand l'INSEE publie un nouveau recensement, les ",
     "annuels CONSOENAF se re-somment sur la fenêtre dérivée."
   ),
-  "cron", "fichier"
+  "fichier"
 )
 
 # MANIFEST_MENAGES ----------------------------------------------------------------------
@@ -47,13 +47,13 @@ MANIFEST_SERIE_HISTORIQUE <- tibble::tribble(
 # population des ménages (DWELLINGS_POPSIZE) — ex-ligne inline de
 # MANIFEST_DEMOGRAPHIE (l'ancien module de la population), déclarée ici depuis S7.
 MANIFEST_MENAGES <- tibble::tribble(
-  ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~type,
   "menages",
   "INSEE — Ménages (dossier complet)",
   "https://api.insee.fr/melodi/file/DS_RP_MENAGES_COMP/DS_RP_MENAGES_COMP_2023_CSV_FR",
   "DS_RP_MENAGES_COMP_2023_CSV_FR.zip", "2023", "2023-01-01", "2026-06-30", "lov2",
   "Nombre de ménages (DWELLINGS) et population des ménages (DWELLINGS_POPSIZE)",
-  "cron", "fichier"
+  "fichier"
 )
 
 # MANIFEST_AGE_DETAIL -----------------------------------------------------------------
@@ -61,11 +61,11 @@ MANIFEST_MENAGES <- tibble::tribble(
 # tranches exhaustives, par sexe (F / M) — ex-ligne inline de
 # MANIFEST_DEMOGRAPHIE (l'ancien module de la population), déclarée ici depuis S7.
 MANIFEST_AGE_DETAIL <- tibble::tribble(
-  ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~type,
   "age_detail",
   "INSEE — Population par sexe et âge (PRINC)",
   "https://api.insee.fr/melodi/file/DS_RP_POPULATION_PRINC/DS_RP_POPULATION_PRINC_2023_CSV_FR",
   "DS_RP_POPULATION_PRINC_2023_CSV_FR.zip", "2023", "2023-01-01", "2026-06-30", "lov2",
   "Structure par âge : 7 tranches exhaustives, par sexe (F / M)",
-  "cron", "fichier"
+  "fichier"
 )

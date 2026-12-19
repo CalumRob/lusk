@@ -42,7 +42,7 @@
 # 2025-09-24). Colonnes : insee_com, lib_com, id_acv, lib_acv, date_signature.
 MANIFEST_ACV <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~date_publication, ~licence, ~note, ~type,
   "acv",
   "ANCT — Programme Action cœur de ville : liste des communes sélectionnées (COG 2025)",
   "https://static.data.gouv.fr/resources/programme-action-coeur-de-ville/20250924-154200/liste-acv-com2025-20250704.csv",
@@ -58,7 +58,7 @@ MANIFEST_ACV <- tibble::tribble(
     "Saint-Malo, Vitré, Lorient, Pontivy, Vannes). Référence : le cadre COG ",
     "2025 (2025-01-01) ; publication : la mise en ligne du fichier (2025-09-24)."
   ),
-  "cron", "fichier"
+  "fichier"
 )
 
 # MANIFEST_PVD -------------------------------------------------------
@@ -68,7 +68,7 @@ MANIFEST_ACV <- tibble::tribble(
 # 2026-04-27). Colonnes : insee_com, lib_com, id_pvd, date_signature.
 MANIFEST_PVD <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~date_publication, ~licence, ~note, ~type,
   "pvd",
   "ANCT — Programme Petites villes de demain : liste des communes sélectionnées (COG 2025)",
   "https://static.data.gouv.fr/resources/programme-petites-villes-de-demain/20260427-160836/liste-pvd-com2025-20260427.csv",
@@ -84,7 +84,7 @@ MANIFEST_PVD <- tibble::tribble(
     "dispositifs). Référence : le cadre COG 2025 (2025-01-01) ; publication : la ",
     "mise en ligne du fichier (2026-04-27)."
   ),
-  "cron", "fichier"
+  "fichier"
 )
 
 # MANIFEST_CRTE ------------------------------------------------------
@@ -99,7 +99,7 @@ MANIFEST_PVD <- tibble::tribble(
 # des contrats sans les intercommunalités signataires.
 MANIFEST_CRTE <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~date_publication, ~licence, ~note, ~type,
   "crte",
   "ANCT — Contrat de relance et de transition écologique : suivi du périmètre (COG 2025), les groupements couverts par CRTE",
   "https://static.data.gouv.fr/resources/contrat-de-relance-et-de-transition-ecologique/20250924-161900/liste-crte-grpt2025-20250717.csv",
@@ -123,7 +123,7 @@ MANIFEST_CRTE <- tibble::tribble(
     "EPCI. Référence : les données du périmètre au 17/07/2025 ; publication : ",
     "la mise en ligne (2025-09-24)."
   ),
-  "cron", "fichier"
+  "fichier"
 )
 
 # MANIFEST_TI --------------------------------------------------------
@@ -135,7 +135,7 @@ MANIFEST_CRTE <- tibble::tribble(
 # l'EPCI. 10 territoires bretons, 32 EPCIs.
 MANIFEST_TI <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~date_publication, ~licence, ~note, ~type,
   "territoires_industrie",
   "ANCT/Banque des Territoires — liste des Territoires d'industrie et des communes concernées (les territoires arrêtés fin 2022)",
   "https://opendata.caissedesdepots.fr/api/explore/v2.1/catalog/datasets/liste-des-territoires-dindustrie-et-des-communes-concernees/exports/csv?use_labels=true",
@@ -155,7 +155,7 @@ MANIFEST_TI <- tibble::tribble(
     "Référence : les territoires arrêtés fin 2022 (2022-12-31) ; publication : ",
     "le moissonnage du jeu (2025-09-30)."
   ),
-  "cron", "fichier"
+  "fichier"
 )
 
 # MANIFEST_ORT -------------------------------------------------------
@@ -175,7 +175,7 @@ MANIFEST_TI <- tibble::tribble(
 # maximale des lignes (le manifeste ne déclare aucun vintage — NA).
 MANIFEST_ORT <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~date_publication, ~licence, ~note, ~type,
   "ort",
   "DGALN/ANCT — Liste des communes couvertes par des opérations de revitalisation de territoire (ORT) : conventions signées (classeur XLSX, feuille « Suivi conventions »)",
   "https://grist.numerique.gouv.fr/o/dgaln/api/docs/j4i9oKD3jzFtgEUuM9sXnL/download/xlsx?",
@@ -204,7 +204,7 @@ MANIFEST_ORT <- tibble::tribble(
     "maximale des lignes lues (jamais un libellé figé), sans date de publication ",
     "inventée."
   ),
-  "cron", "fichier"
+  "fichier"
 )
 
 # (Issue #1424 S7 P0 : la concaténation MANIFEST_PROGRAMMES est supprimée —
@@ -216,7 +216,7 @@ MANIFEST_ORT <- tibble::tribble(
 # La validation du contrat du manifeste (la discipline des fragments, comme
 # verifier_contrat_manifest_mobilite) : CINQ sources, cinq ids uniques et
 # exacts, chaque fragment sur SON contrat — le fichier épinglé, la licence
-# Ouverte, le mode cron, le type fichier, les dates bien formées (la
+# Ouverte, le type fichier, les dates bien formées (la
 # publication jamais antérieure à la référence), et la règle ORT : la
 # fraîcheur PAR LIGNE, la référence et la publication NA — le contrat refuse
 # d'inventer une date de page périmée. Un manifeste corrompu échoue
@@ -240,11 +240,8 @@ verifier_contrat_programmes <- function(manifest) {
     manquer("id", paste0("ids attendus : ", paste(attendus, collapse = " / ")))
   }
 
-  # le contrat commun des fragments : fichier téléchargeable en cron (les
+  # le contrat commun des fragments : fichier téléchargeable (les
   # jeux officiels ouverts — jamais un portage à la main), Licence Ouverte 2.0
-  if (any(manifest$mode != "cron")) {
-    manquer("mode", "mode attendu : 'cron' pour les cinq sources (jeux officiels)")
-  }
   if (any(manifest$type != "fichier")) {
     manquer("type", "type attendu : 'fichier'")
   }
