@@ -9,6 +9,7 @@
  */
 
 import type { CellRef } from '@/cellules/identite'
+import { randomUuid } from '@/uuid'
 
 export type { CellRef } from '@/cellules/identite'
 export { cellKey } from '@/cellules/identite'
@@ -113,7 +114,7 @@ export function nextBlockId(blocks: readonly AtelierBlock[]): string {
     const candidat = `b${suivant}`
     if (!blocks.some((bloc) => bloc.id === candidat)) return candidat
   }
-  return `b-${crypto.randomUUID()}`
+  return `b-${randomUuid()}`
 }
 
 /* ------------------------------------------------------------- validation */
