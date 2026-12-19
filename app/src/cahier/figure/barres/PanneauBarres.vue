@@ -55,6 +55,9 @@ export interface ControleurPanneauBarres extends ControleurPanneau {
   readonly cibleBarre: CibleBarre
   definirCibleBarre(cible: CibleBarre): void
   definirCibleGroupe(groupeId: string): void
+  cibleGroupe(): string | null
+  cibleNouvelle(): boolean
+  celluleCourante(): FigureCell | null
   readonly uniteBarres: string | null
   readonly porteeFiltre: 'figure' | 'segments'
   readonly segmentsFiltreChoisis: readonly string[]
@@ -531,6 +534,18 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     return libelleAjout(cellulesBarresEnCours().length)
   }
 
+  function celluleCourante(): FigureCell | null {
+    const res = env.selectedResource()
+    if (!res) return null
+    const coords = env.draftCoords()
+    const declarees = res.cellule?.coordinates ?? []
+    if (!declarees.every((coord) => Boolean(coords[coord.name]))) return null
+    return {
+      resource: res.resource_id,
+      coordinates: Object.fromEntries(declarees.map((coord) => [coord.name, coords[coord.name]!])),
+    }
+  }
+
   function reinitialiser(): void {
     cibleBarre.value = { kind: 'nouvelle' }
     draftFiltreFigure.value = filtreVide()
@@ -563,6 +578,9 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     get cibleBarre() { return cibleBarre.value },
     definirCibleBarre(cible: CibleBarre): void { cibleBarre.value = cible },
     definirCibleGroupe(groupeId: string): void { cibleBarre.value = { kind: 'groupe', groupeId } },
+    cibleGroupe(): string | null { return cibleBarre.value.kind === 'groupe' ? cibleBarre.value.groupeId : null },
+    cibleNouvelle(): boolean { return cibleBarre.value.kind === 'nouvelle' },
+    celluleCourante,
     get uniteBarres() { return uniteVerrouillee(barsActives(), env.discovery()) },
     get porteeFiltre() { return porteeFiltre.value },
     get segmentsFiltreChoisis() { return segmentsFiltreChoisis.value },

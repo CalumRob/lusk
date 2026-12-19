@@ -2,27 +2,49 @@
 /**
  * L'en-tête d'un groupe (créneau de Barres ou groupe d'Anneaux) dans l'onglet
  * Territoire(s) (#1581) : son nom et la cible « Ajouter dans le groupe »,
- * partagés par les deux marques.
+ * partagés par les deux marques. Un groupe d'Anneaux plein (3 anneaux) n'offre
+ * plus la cible du groupe mais celle d'un nouveau groupe, comme la toile.
  */
-import { FIGURE_TOILE_AJOUTER_DANS_GROUPE_LABEL } from '@/cahier/content'
+import {
+  FIGURE_ANNEAU_AJOUTER_NOUVEAU_GROUPE_LABEL, FIGURE_ANNEAU_GROUPE_PLEIN_TEXT,
+  FIGURE_TOILE_AJOUTER_DANS_GROUPE_LABEL,
+} from '@/cahier/content'
 
-defineProps<{
+withDefaults(defineProps<{
   nom: string
   groupeId: string
   actif?: boolean
-}>()
+  plein?: boolean
+  actifNouveau?: boolean
+}>(), {
+  actif: false,
+  plein: false,
+  actifNouveau: false,
+})
 
 const emit = defineEmits<{
   cibler: []
+  ciblerNouvelle: []
 }>()
 </script>
 
 <template>
-  <header class="territoire-groupe" :data-groupe-territoire="groupeId">
+  <header class="territoire-groupe toile-entete" :data-groupe-territoire="groupeId">
     <span class="territoire-groupe__nom" data-groupe-nom>{{ nom }}</span>
+    <template v-if="plein">
+      <button
+        type="button"
+        class="toile-bouton"
+        data-ajouter-nouveau-groupe-territoire
+        :aria-pressed="actifNouveau === true"
+        @click="emit('ciblerNouvelle')"
+      >{{ FIGURE_ANNEAU_AJOUTER_NOUVEAU_GROUPE_LABEL }}</button>
+      <span class="toile-aide" data-groupe-plein>{{ FIGURE_ANNEAU_GROUPE_PLEIN_TEXT }}</span>
+    </template>
     <button
+      v-else
       type="button"
-      class="territoire-groupe__cible"
+      class="toile-bouton"
       data-ajouter-dans-groupe-territoire
       :aria-pressed="actif === true"
       @click="emit('cibler')"
@@ -31,8 +53,6 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
-.territoire-groupe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 4px 0 2px; border-bottom: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); }
+.territoire-groupe { gap: 6px 10px; padding: 4px 0 2px; border-bottom: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); }
 .territoire-groupe__nom { font: 600 0.88rem/1.3 var(--font-body); min-width: 0; flex: 1 1 8rem; }
-.territoire-groupe__cible { min-height: 1.8rem; padding: 0 0.5rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: var(--text-secondary); font: 500 0.78rem/1.2 var(--font-body); cursor: pointer; }
-.territoire-groupe__cible[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 </style>

@@ -278,21 +278,23 @@ function anchorFromFractions(fx: number, fy: number, renderedWidth: number): Cah
   }
 }
 
-/** La boîte du `<svg>` (géométrie de visée) et celle du tracé (ancrage d'infobulle). */
+/**
+ * La boîte du `<svg>` (géométrie de visée) et celle du tracé (ancrage d'infobulle).
+ * Ces tableaux vivent dans `<script setup>` : chaque instance du composant a
+ * les siens (deux graphiques montés ensemble ne partagent jamais leurs boîtes).
+ */
 const plotElements: Array<HTMLElement | null> = []
 const svgElements: Array<SVGSVGElement | null> = []
+function noeudDe(el: Element | { $el?: Element } | null): Element | null {
+  if (el instanceof Element) return el
+  return el?.$el instanceof Element ? el.$el : null
+}
 function setPlotElement(index: number, el: Element | { $el?: Element } | null): void {
-  const node = el instanceof HTMLElement ? el : ((el as { $el?: Element } | null)?.$el instanceof HTMLElement ? (el as { $el: HTMLElement }).$el : null)
-  plotElements[index] = node
+  const node = noeudDe(el)
+  plotElements[index] = node instanceof HTMLElement ? node : null
 }
 function setSvgElement(index: number, el: Element | { $el?: Element } | null): void {
-  let node: SVGSVGElement | null = null
-  if (el && typeof el === 'object' && '$el' in el) {
-    if (el.$el instanceof Element) node = el.$el as SVGSVGElement
-  } else if (el instanceof Element) {
-    node = el as SVGSVGElement
-  }
-  svgElements[index] = node
+  svgElements[index] = noeudDe(el) as SVGSVGElement | null
 }
 function rectValide(rect: DOMRect | null): DOMRect | null {
   return rect && rect.width > 0 && rect.height > 0 ? rect : null

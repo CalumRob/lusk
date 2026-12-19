@@ -425,6 +425,45 @@ describe('PanneauAnneau monté seul (#1575)', () => {
     const refus = controleur.raisonIndisponible(ressource('simple'))
     expect(refus).toContain('cette figure affiche')
   })
+
+  it('un groupe plein (3 anneaux) refuse l’ajout sans perdre la sélection ni la cible, avec un retour lisible', () => {
+    const spec = figurePourPrereglage('anneau', 'commune')!
+    spec.anneau = {
+      groupes: [{
+        id: 'g1',
+        rings: [1, 2, 3].map((n) => ({
+          id: `r${n}`,
+          parts: [{ cell: { resource: 'autre_unite', coordinates: {} }, territory: { kind: 'cahier' as const } }],
+          tourComplet: { kind: 'somme' as const },
+        })),
+      }],
+      echelle: 'chacun-le-sien',
+      tri: 'manuel',
+    }
+    const { env, etat } = creerHote(spec)
+    const controleur = creerPanneauAnneau(env)
+    // Une sélection choisie dans le catalogue, puis la cible d'un groupe déjà plein.
+    controleur.selectionMultiple!.basculer({ resource: ressource('autre_unite') })
+    expect(controleur.selectionMultiple!.nombre).toBe(1)
+    controleur.definirCibleGroupe('g1')
+    expect(controleur.cibleGroupe()).toBe('g1')
+    expect(controleur.cibleNouvelle()).toBe(false)
+    // L'ajout est refusé : la sélection et la cible restent, le message dit pourquoi.
+    expect(controleur.selectionMultiple!.ajouter()).toBe(false)
+    expect(controleur.selectionMultiple!.nombre).toBe(1)
+    expect(controleur.cibleAnneau).toEqual({ kind: 'groupe', groupeId: 'g1' })
+    expect(controleur.retourAjoutRefuse()).toContain('trois anneaux')
+    expect(etat.spec.anneau!.groupes[0]!.rings).toHaveLength(3)
+    // Changer de cible efface le retour ; l'ajout vers un nouveau groupe réussit et vide la sélection.
+    controleur.definirCibleNouvelle()
+    expect(controleur.cibleNouvelle()).toBe(true)
+    expect(controleur.cibleGroupe()).toBeNull()
+    expect(controleur.retourAjoutRefuse()).toBeNull()
+    expect(controleur.selectionMultiple!.ajouter()).toBe(true)
+    expect(controleur.selectionMultiple!.nombre).toBe(0)
+    expect(etat.spec.anneau!.groupes).toHaveLength(2)
+    expect(controleur.cibleAnneau).toEqual({ kind: 'nouvelle' })
+  })
 })
 
 describe('PanneauCourbe monté seul (#1556)', () => {

@@ -18,6 +18,7 @@ import {
   type FigureSegment, type FigureTerritoryBinding,
 } from '../core/segment'
 import { unitePremierSegment, uniteSegment } from '../core/unite'
+import { figureAnneauGroupeLabel } from '../../content'
 import type { DiscoveryResource } from '@/atelier/types'
 import type { FigureSort } from '../core/tri'
 import type { FigureCell, FigureLevel } from '../types'
@@ -59,6 +60,23 @@ export function idAnneau(anneau: FigureAnneauRing, index: number): string {
 /** L'id stable d'un groupe d'anneaux : le sien, sinon sa place écrite. */
 export function idGroupeAnneau(groupe: FigureAnneauGroupe, index: number): string {
   return groupe.id?.trim() ? groupe.id : `groupe-${index + 1}`
+}
+
+/**
+ * Le nom affiché d'un groupe d'anneaux, une seule loi pour le modèle, la
+ * toile et l'onglet Territoire(s) (#1581) : son libellé écrit, sinon celui de
+ * son premier anneau, sinon « Groupe N ».
+ */
+export function nomGroupeAnneau(
+  groupe: Pick<FigureAnneauGroupe, 'libelle'>,
+  indexGroupe: number,
+  nomPremierAnneau?: string | null,
+): string {
+  const libelle = groupe.libelle?.trim()
+  if (libelle) return libelle
+  const premier = nomPremierAnneau?.trim()
+  if (premier) return premier
+  return figureAnneauGroupeLabel(indexGroupe + 1)
 }
 
 /** La clé d'occurrence d'une part dans un anneau : `anneauId::rang`. */

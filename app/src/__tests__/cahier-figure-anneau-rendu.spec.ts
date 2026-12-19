@@ -9,8 +9,11 @@
  * indicateur).
  */
 import { describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, nextTick, ref } from 'vue'
 
+import DocumentEditor from '@/atelier/DocumentEditor.vue'
+import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
@@ -137,9 +140,10 @@ function monterAnneau(spec: CahierFigureSpec) {
   return { w, modele }
 }
 
-function monterToile(spec: CahierFigureSpec, options: { withModel?: boolean; celluleCourante?: FigureAnneauPart['cell'] | null } = {}) {
+function monterToile(spec: CahierFigureSpec, options: { withModel?: boolean; celluleCourante?: FigureAnneauPart['cell'] | null; attach?: boolean } = {}) {
   const modele = composer(spec).anneau!
   const w = mount(AnneauCanvas, {
+    ...(options.attach ? { attachTo: document.body } : {}),
     props: {
       spec: spec.anneau!,
       modele: options.withModel === false ? null : modele,
@@ -302,6 +306,37 @@ describe('CahierDonutChart — géométrie du pointeur : boîte du svg et tolér
     // Une vraie sortie la ferme.
     await hit.trigger('pointerleave')
     expect(w.find('[role="tooltip"]').exists()).toBe(false)
+  })
+
+  it('deux graphiques montés ensemble gardent leurs propres boîtes (aucun partage entre instances)', async () => {
+    const w1 = mount(CahierDonutChart, {
+      attachTo: document.body,
+      props: { title: 'Titre 1', groupes: [{ key: 'g1', label: 'Groupe', rings }], describe },
+    })
+    const w2 = mount(CahierDonutChart, {
+      attachTo: document.body,
+      props: { title: 'Titre 2', groupes: [{ key: 'g1', label: 'Groupe', rings }], describe },
+    })
+    try {
+      const svg1 = rect(0, 0, 260, 260)
+      const svg2 = rect(600, 0, 260, 260)
+      ;(w1.find('.cahier-donut__svg').element as Element).getBoundingClientRect = () => svg1
+      ;(w2.find('.cahier-donut__svg').element as Element).getBoundingClientRect = () => svg2
+      ;(w1.find('.cahier-donut__plot').element as Element).getBoundingClientRect = () => svg1
+      ;(w2.find('.cahier-donut__plot').element as Element).getBoundingClientRect = () => svg2
+      await w1.find('.cahier-donut__hit').trigger('pointermove', client(svg1, 130, 20))
+      expect(w1.find('[role="tooltip"]').exists()).toBe(true)
+      expect(w2.find('[role="tooltip"]').exists()).toBe(false)
+      await w2.find('.cahier-donut__hit').trigger('pointermove', client(svg2, 130, 20))
+      expect(w2.find('[role="tooltip"]').text()).toContain('Part extérieure')
+      // La boîte du premier n'a pas été écrasée par le second montage.
+      await w1.find('.cahier-donut__hit').trigger('pointermove', client(svg1, 130, 57))
+      expect(w1.find('[role="tooltip"]').text()).toContain('Part intérieure')
+    } finally {
+      w1.unmount()
+      w2.unmount()
+      document.body.innerHTML = ''
+    }
   })
 })
 
@@ -475,6 +510,118 @@ describe('Anneau — Total d’un indicateur de bout en bout (#1581)', () => {
     expect(update.groupes[0]!.rings[0]!.tourComplet).toEqual({
       kind: 'cellule', cell: cellTotal, territory: { kind: 'cahier' },
     })
+  })
+
+  it('depuis la toile : choisir le territoire du total par le menu partagé change la lecture', async () => {
+    const spec = specAnneau({
+      groupes: [groupe([ring('r1', [part(cellA), part(cellB)], {
+        kind: 'cellule', cell: cellTotal, territory: { kind: 'cahier' },
+      })])],
+    })
+    const { w } = monterToile(spec, { attach: true })
+    try {
+      const declencheur = w.find('[data-tour-territoire-declencheur]')
+      expect(declencheur.text()).toBe('Territoire du Cahier')
+      await declencheur.trigger('click')
+      const menu = new DOMWrapper(document.body)
+      await menu.find('.bouton-comparaison__champ').setValue('Commune B')
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      const option = [...document.querySelectorAll('.bouton-comparaison__option:not([data-option-cahier])')]
+        .find((o) => o.textContent?.includes('Commune B'))!
+      await new DOMWrapper(option).trigger('click')
+      await flushPromises()
+      const update = w.emitted('update:spec')?.at(-1)?.[0] as FigureAnneauSpec
+      expect(update.groupes[0]!.rings[0]!.tourComplet).toEqual({
+        kind: 'cellule', cell: cellTotal, territory: { kind: 'fixed', type: 'commune', id: '22002' },
+      })
+      const modele = composer({ ...spec, anneau: update }).anneau!
+      expect(modele.rings[0]!.tourComplet).toBe(100)
+      expect(modele.rings[0]!.parts.map((p) => p.share)).toEqual([50, 50])
+      expect(modele.rings[0]!.remainder).toBeCloseTo(0, 9)
+    } finally {
+      w.unmount()
+      document.body.innerHTML = ''
+    }
+  })
+
+  it('rechargement et rendu Aperçu / Modifier : le total d’un indicateur survit à la lecture et dessine le reste', async () => {
+    const spec = specAnneau({
+      groupes: [groupe([ring('r1', [part(cellA), part(cellB)], {
+        kind: 'cellule', cell: cellTotal, territory: { kind: 'cahier' },
+      })])],
+    })
+    const recharge = normaliserPartieAnneau(JSON.parse(JSON.stringify(spec)), discovery)
+    expect(recharge.anneau!.groupes[0]!.rings[0]!.tourComplet).toEqual({
+      kind: 'cellule', cell: cellTotal, territory: { kind: 'cahier' },
+    })
+    const documentFigure = {
+      type: 'doc',
+      content: [{
+        type: 'figure',
+        attrs: { spec: recharge, id: 'f1', width: 'full', height: 'normal' },
+        content: [
+          { type: 'figureTitle', attrs: { auto: true } },
+          { type: 'figureSubtitle', attrs: { auto: true } },
+          { type: 'figureAxisX', attrs: { auto: true } },
+          { type: 'figureAxisY', attrs: { auto: true } },
+          { type: 'figureLegend', attrs: { auto: true } },
+          { type: 'figureSource', attrs: { auto: true } },
+        ],
+      }],
+    }
+    const apercu = mount(DocumentRenderer, {
+      props: {
+        document: documentFigure as never,
+        reference: atelierReferenceFixture,
+        cohorts,
+        discovery,
+        territoire: cahier,
+      },
+    })
+    try {
+      expect(apercu.find('.cahier-anneau').exists()).toBe(true)
+      expect(apercu.findAll('[data-donut-arc]')).toHaveLength(2)
+      expect(apercu.findAll('.cahier-donut__track')).toHaveLength(1)
+      await apercu.find('[data-donut-arc]').trigger('focus')
+      const tooltip = apercu.find('[role="tooltip"]')
+      expect(tooltip.text()).toContain('25 %')
+      expect(tooltip.text()).toContain('Reste')
+    } finally {
+      apercu.unmount()
+    }
+
+    // Modifier (FigureNodeView dans DocumentEditor) rend le même total rechargé.
+    const ctx = {
+      reference: ref(atelierReferenceFixture),
+      cohorts: ref(cohorts),
+      discovery: ref(discovery),
+      loading: ref(false),
+      erreur: ref<string | null>(null),
+      editable: ref(true),
+    }
+    const doc = ref(JSON.parse(JSON.stringify(documentFigure)))
+    const Harness = defineComponent({
+      components: { DocumentEditor },
+      setup() { return { doc } },
+      template: '<DocumentEditor :model-value="doc" :editable="true" @update:modelValue="doc = $event" />',
+    })
+    const editeur = mount(Harness, {
+      global: {
+        provide: {
+          cahierFigureContext: ctx,
+          cahierTerritoire: ref(cahier),
+        },
+      },
+    })
+    try {
+      for (let i = 0; i < 3; i++) await nextTick()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(editeur.find('.cahier-anneau').exists()).toBe(true)
+      expect(editeur.findAll('[data-donut-arc]')).toHaveLength(2)
+      expect(editeur.findAll('.cahier-donut__track')).toHaveLength(1)
+    } finally {
+      editeur.unmount()
+    }
   })
 })
 

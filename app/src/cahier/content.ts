@@ -394,16 +394,16 @@ export function figureTerritoireSelectionPartsLabel(nombre: number): string {
 export const FIGURE_ANNEAU_RETIRER_PART_LABEL = 'Retirer la part'
 export const FIGURE_ANNEAU_RETIRER_ANNEAU_LABEL = 'Retirer l’anneau'
 export const FIGURE_ANNEAU_HINT_TEXT = 'Sélectionnez une part du dessin pour régler son indicateur.'
-export const FIGURE_ANNEAU_CIBLE_NOUVEAU_TEXT = 'Le prochain indicateur choisi créera un nouvel anneau.'
+export const FIGURE_ANNEAU_CIBLE_NOUVEAU_TEXT = 'Le prochain indicateur choisi créera un nouveau groupe d’anneaux.'
 export function figureAnneauCibleAnneauLabel(nom?: string | null): string {
   return nom
-    ? `Le prochain indicateur choisi s’empilera sur « ${nom} ».`
-    : 'Le prochain indicateur choisi s’empilera sur l’anneau choisi.'
+    ? `Le prochain indicateur choisi s’ajoutera dans l’anneau « ${nom} ».`
+    : 'Le prochain indicateur choisi s’ajoutera dans l’anneau choisi.'
 }
 export function figureAnneauCibleGroupeLabel(nom?: string | null): string {
   return nom
-    ? `Le prochain indicateur choisi s’ajoutera dans le groupe « ${nom} ».`
-    : 'Le prochain indicateur choisi s’ajoutera dans le groupe choisi.'
+    ? `Le prochain indicateur choisi créera un nouvel anneau dans le groupe « ${nom} ».`
+    : 'Le prochain indicateur choisi créera un nouvel anneau dans le groupe choisi.'
 }
 export function figureAnneauLabel(position: number): string {
   return `Anneau ${position}`
@@ -421,11 +421,11 @@ export function figureAnneauAnneauxCountLabel(nombre: number): string {
   return `${nombre} anneau${nombre > 1 ? 'x' : ''}`
 }
 export function figureAnneauAjouterPartsLabel(nombre: number): string {
-  return nombre > 1 ? `Ajouter ${nombre} parts` : FIGURE_AJOUTER_LABEL
+  return nombre > 1 ? `Ajouter ${nombre} parts dans un nouveau groupe` : FIGURE_ANNEAU_AJOUTER_NOUVEAU_GROUPE_LABEL
 }
 export function figureAnneauAjouterDansGroupeLabel(nombre: number): string {
   return nombre > 1
-    ? `Ajouter ${nombre} parts dans le groupe`
+    ? `Ajouter ${nombre} parts dans un nouvel anneau du groupe`
     : FIGURE_TOILE_AJOUTER_DANS_GROUPE_LABEL
 }
 export function figureAnneauEmpilerPartsLabel(nombre: number): string {
@@ -445,18 +445,14 @@ export const FIGURE_ANNEAU_TOUR_CELLULE_LABEL = 'Total d’un indicateur'
 export const FIGURE_ANNEAU_TOUR_NOMBRE_LABEL = 'Nombre'
 export const FIGURE_ANNEAU_TOUR_NOMBRE_PLACEHOLDER = 'Total'
 export const FIGURE_ANNEAU_TOUR_UTILISER_CHOISI_LABEL = 'Utiliser l’indicateur choisi'
-export const FIGURE_ANNEAU_TOUR_SANS_INDICATEUR_TEXT = 'Choisissez un indicateur ci-dessus ou dans la liste pour l’utiliser comme total.'
+export const FIGURE_ANNEAU_TOUR_SANS_INDICATEUR_TEXT = 'Aucun indicateur sélectionné : choisissez-en un dans la liste pour l’utiliser comme total.'
 export const FIGURE_ANNEAU_TOUR_TERRITOIRE_LABEL = 'Territoire du total'
 export const FIGURE_ANNEAU_TOUR_INDICATEUR_LABEL = 'Indicateur du total'
 export const FIGURE_ANNEAU_TOUR_INDICATEUR_VIDE_LABEL = 'Choisir un indicateur…'
 export const FIGURE_ANNEAU_LIBELLE_GROUPE_LABEL = 'Nom du groupe'
 export const FIGURE_ANNEAU_AJOUTER_NOUVEAU_GROUPE_LABEL = 'Ajouter dans un nouveau groupe'
 export const FIGURE_ANNEAU_GROUPE_PLEIN_TEXT = 'Ce groupe a déjà trois anneaux : le prochain indicateur ira dans un nouveau groupe.'
-export function figureAnneauGroupePleinLabel(nom?: string | null): string {
-  return nom
-    ? `Le groupe « ${nom} » a déjà trois anneaux : le prochain indicateur ira dans un nouveau groupe.`
-    : FIGURE_ANNEAU_GROUPE_PLEIN_TEXT
-}
+export const FIGURE_ANNEAU_AJOUT_REFUSE_TEXT = 'Ajout impossible : la cible choisie n’est plus disponible.'
 
 export function figureAnneauDepassementLabel(somme: string, total: string): string {
   return `La somme des parts (${somme}) dépasse le total (${total})`

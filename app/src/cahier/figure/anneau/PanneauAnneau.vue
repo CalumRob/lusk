@@ -13,7 +13,8 @@
 import { ref } from 'vue'
 
 import {
-  FIGURE_ANNEAU_MULTI_VALEURS_AIDE_TEXT, FIGURE_ENCODING_COURT_LABELS,
+  FIGURE_ANNEAU_AJOUT_REFUSE_TEXT, FIGURE_ANNEAU_GROUPE_PLEIN_TEXT, FIGURE_ANNEAU_MULTI_VALEURS_AIDE_TEXT,
+  FIGURE_ENCODING_COURT_LABELS,
   FIGURE_RETIRER_VARIABLE_LABEL, FIGURE_ANNEAU_SECTION_LABEL,
   FIGURE_SECTION_FILTRE_LABEL, FIGURE_SECTION_TERRITOIRE_LABEL,
   FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT, FIGURE_VALIDER_LABEL,
@@ -49,6 +50,10 @@ export interface ControleurPanneauAnneau extends ControleurPanneau {
   readonly cibleAnneau: CibleAnneau
   definirCibleAnneau(cible: CibleAnneau): void
   definirCibleGroupe(groupeId: string): void
+  definirCibleNouvelle(): void
+  cibleGroupe(): string | null
+  cibleNouvelle(): boolean
+  retourAjoutRefuse(): string | null
   readonly partieAnneau: FigureAnneauSpec
   surPartieAnneau(anneau: FigureAnneauSpec): void
   celluleCourante(): FigureCell | null
@@ -60,6 +65,7 @@ export interface ControleurPanneauAnneau extends ControleurPanneau {
 
 export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneauAnneau {
   const cibleAnneau = ref<CibleAnneau>({ kind: 'nouvelle' })
+  const refusAjout = ref<string | null>(null)
   const draftFiltreFigure = ref<FiltreSpecData>(filtreVide())
   const brouillonsFiltreParts = ref<Record<string, FiltreSpecData>>({})
   const filtresPartsModifies = ref<Record<string, true>>({})
@@ -201,11 +207,21 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     if (!cells.length) return false
     const cible = cibleAnneau.value
     const parts = cells.map((cell) => partAnneauDe(cell))
+    let applique = false
     env.appliquerAuBrouillon((spec) => {
       const base = spec.anneau ?? anneauVide()
       const next = ajouterAnneauParts(base, cible, parts, env.discovery())
+      if (next === base) return spec
+      applique = true
       return definirPartieAnneau(spec, next)
     })
+    // Un ajout refusé (groupe plein, cible disparue) ne perd ni la sélection ni
+    // la cible : le message de retour dit pourquoi, l'utilisateur peut corriger.
+    if (!applique) {
+      refusAjout.value = cible.kind === 'groupe' ? FIGURE_ANNEAU_GROUPE_PLEIN_TEXT : FIGURE_ANNEAU_AJOUT_REFUSE_TEXT
+      return false
+    }
+    refusAjout.value = null
     // Comme aux Barres : après un ajout, la cible revient à « nouvelle » (un
     // nouveau groupe libre), jamais bloquée sur l'anneau qui vient de naître.
     cibleAnneau.value = { kind: 'nouvelle' }
@@ -398,6 +414,7 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
 
   function reinitialiser(): void {
     cibleAnneau.value = { kind: 'nouvelle' }
+    refusAjout.value = null
     draftFiltreFigure.value = filtreVide()
     brouillonsFiltreParts.value = {}
     filtresPartsModifies.value = {}
@@ -408,6 +425,7 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
 
   function entrerMarque(): void {
     cibleAnneau.value = { kind: 'nouvelle' }
+    refusAjout.value = null
     clesSelectionnees.value = []
     valeursDetail.vider()
     selection.vider()
@@ -442,8 +460,12 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     get couleurEstDefaut() { return couleurToileEstDefaut(env) },
     get selectionMultiple() { return selection },
     get cibleAnneau() { return cibleAnneau.value },
-    definirCibleAnneau(cible: CibleAnneau): void { cibleAnneau.value = cible },
-    definirCibleGroupe(groupeId: string): void { cibleAnneau.value = { kind: 'groupe', groupeId } },
+    definirCibleAnneau(cible: CibleAnneau): void { cibleAnneau.value = cible; refusAjout.value = null },
+    definirCibleGroupe(groupeId: string): void { cibleAnneau.value = { kind: 'groupe', groupeId }; refusAjout.value = null },
+    definirCibleNouvelle(): void { cibleAnneau.value = { kind: 'nouvelle' }; refusAjout.value = null },
+    cibleGroupe(): string | null { return cibleAnneau.value.kind === 'groupe' ? cibleAnneau.value.groupeId : null },
+    cibleNouvelle(): boolean { return cibleAnneau.value.kind === 'nouvelle' },
+    retourAjoutRefuse(): string | null { return refusAjout.value },
     get partieAnneau() { return anneauActif() },
     surPartieAnneau(anneau: FigureAnneauSpec): void {
       env.appliquerAuBrouillon((spec) => definirPartieAnneau(spec, anneau))
@@ -550,7 +572,7 @@ const ctl = computed(() => props.controleur as ControleurPanneauAnneau)
       @update:spec="ctl.surPartieAnneau($event)"
       @cibler-anneau="(anneauId: string) => ctl.definirCibleAnneau({ kind: 'anneau', anneauId })"
       @cibler-groupe="(groupeId: string) => ctl.definirCibleAnneau({ kind: 'groupe', groupeId })"
-      @cibler-nouvelle="ctl.definirCibleAnneau({ kind: 'nouvelle' })"
+      @cibler-nouvelle="ctl.definirCibleNouvelle()"
       @selection="ctl.surSelectionToile($event)"
     />
   </div>

@@ -61,11 +61,16 @@ vit dans son panneau `<marque>/Panneau<Marque>.vue` :
   `GroupeControles` et `BoutonToile` (en-têtes), `MenuTerritoireBouton`
   (déclencheur + `MenuTerritoire`), `ChampAlpha`, `LigneSegmentToile` (ligne
   d'une part/segment : nom, valeur, filtre, territoire, alpha, retraits) et
-  `NoteCibleToile` (cible du prochain indicateur). L'onglet Territoire(s)
-  partage ses lignes (`territoire/LigneTerritoire`, `EnteteGroupeTerritoire`) :
-  une ligne par barre ou par anneau, contrôles de toute la barre/anneau et
-  détail repliable par segment/part, les options de marque (Développer/Replier,
-  Cercle complet) s'insérant dans le même emplacement.
+  `NoteCibleToile` (cible du prochain indicateur) ; leurs styles vivent une
+  seule fois dans `toile/toile.css`, importé par l'hôte `DataChooser`.
+  L'onglet Territoire(s) partage ses lignes (`territoire/LigneTerritoire`,
+  `EnteteGroupeTerritoire`) et un seul gabarit/adaptateur de mode (Barres,
+  Anneaux) : une ligne par barre ou par anneau, contrôles de toute la
+  barre/anneau et détail repliable par segment/part, les options de marque
+  (Développer/Replier, Cercle complet) s'insérant dans le même emplacement.
+  Le nom affiché d'un groupe d'anneaux a une seule loi (`nomGroupeAnneau`,
+  `anneau/brouillon.ts`) : libellé écrit, sinon premier anneau, sinon
+  « Groupe N ».
 
 ## Contenus et libellés
 

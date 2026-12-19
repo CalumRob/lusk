@@ -22,6 +22,7 @@ import {
   FIGURE_ANNEAU_TOUR_UTILISER_CHOISI_LABEL,
 } from '@/cahier/content'
 import { unitePremierSegment } from '../core/unite'
+import { coordonneesInitiales } from '../panneaux'
 import { tourCompletEffectif } from './brouillon'
 import type { FigureAnneauRing, FigureAnneauTourComplet } from './types'
 import MenuTerritoireBouton from '../toile/MenuTerritoireBouton.vue'
@@ -29,7 +30,6 @@ import BoutonToile from '../toile/BoutonToile.vue'
 
 const props = withDefaults(defineProps<{
   anneau: FigureAnneauRing
-  anneauId: string
   libelle: string
   reference: readonly Territoire[]
   cahier: Territoire | null
@@ -83,14 +83,9 @@ function changerIndicateur(event: Event): void {
   const id = (event.target as HTMLSelectElement).value
   const resource = props.discovery.find((r) => r.resource_id === id)
   if (!resource) return
-  const coordinates: Record<string, string> = {}
-  for (const coord of resource.cellule?.coordinates ?? []) {
-    const valeur = resource.cellule?.default_point?.[coord.name] ?? coord.values[0]?.value
-    if (valeur) coordinates[coord.name] = valeur
-  }
   choisir({
     kind: 'cellule',
-    cell: { resource: resource.resource_id, coordinates },
+    cell: { resource: resource.resource_id, coordinates: coordonneesInitiales({ resource }) },
     territory: tour.territory,
   })
 }
@@ -112,7 +107,7 @@ const valeurIndicateur = computed(() => celluleTotal.value?.cell.resource ?? '')
 
 <template>
   <fieldset class="cercle-complet" :aria-label="`${FIGURE_ANNEAU_TOUR_LABEL} — ${props.libelle}`">
-    <legend class="cercle-complet__legende">{{ FIGURE_ANNEAU_TOUR_LABEL }}</legend>
+    <legend class="cercle-complet__legende toile-etiquette">{{ FIGURE_ANNEAU_TOUR_LABEL }}</legend>
     <div class="cercle-complet__options">
       <BoutonToile
         data-tour-anneau="somme"
@@ -140,6 +135,7 @@ const valeurIndicateur = computed(() => celluleTotal.value?.cell.resource ?? '')
     <div v-if="props.anneau.tourComplet.kind === 'nombre'" class="cercle-complet__detail">
       <input
         type="number"
+        class="toile-champ toile-champ--nombre"
         min="0"
         step="any"
         data-tour-nombre
@@ -153,6 +149,7 @@ const valeurIndicateur = computed(() => celluleTotal.value?.cell.resource ?? '')
       <label class="cercle-complet__champ">
         <span>{{ FIGURE_ANNEAU_TOUR_INDICATEUR_LABEL }}</span>
         <select
+          class="toile-champ"
           data-tour-indicateur
           :value="valeurIndicateur"
           :aria-label="`${FIGURE_ANNEAU_TOUR_INDICATEUR_LABEL} — ${props.libelle}`"
@@ -178,25 +175,21 @@ const valeurIndicateur = computed(() => celluleTotal.value?.cell.resource ?? '')
       />
       <button
         type="button"
-        class="cercle-complet__action"
+        class="toile-bouton"
         data-utiliser-indicateur-choisi
         :disabled="!props.celluleCourante"
         @click="utiliserIndicateurChoisi"
       >{{ FIGURE_ANNEAU_TOUR_UTILISER_CHOISI_LABEL }}</button>
-      <span v-if="!props.celluleCourante" class="cercle-complet__aide">{{ FIGURE_ANNEAU_TOUR_SANS_INDICATEUR_TEXT }}</span>
+      <span v-if="!props.celluleCourante" class="toile-aide">{{ FIGURE_ANNEAU_TOUR_SANS_INDICATEUR_TEXT }}</span>
     </div>
   </fieldset>
 </template>
 
 <style scoped>
 .cercle-complet { border: 0; margin: 0; padding: 0; display: grid; gap: 4px; min-width: 0; }
-.cercle-complet__legende { padding: 0; margin-bottom: 2px; font: var(--type-figure-label); color: var(--text-secondary); }
+.cercle-complet__legende { padding: 0; margin-bottom: 2px; }
 .cercle-complet__options { display: flex; flex-wrap: wrap; gap: 4px; }
 .cercle-complet__detail { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: var(--type-figure-legend); color: var(--text-secondary); }
-.cercle-complet__detail input, .cercle-complet__detail select { min-height: 1.8rem; padding: 0.15rem 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: inherit; font: 400 0.82rem/1.3 var(--font-body); max-width: 100%; }
-.cercle-complet__detail input { width: 6rem; }
+.cercle-complet__detail select { max-width: 100%; }
 .cercle-complet__champ { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
-.cercle-complet__action { min-height: 1.8rem; padding: 0 0.5rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: var(--text-secondary); font: 500 0.78rem/1.2 var(--font-body); cursor: pointer; }
-.cercle-complet__action:disabled { opacity: 0.45; cursor: not-allowed; }
-.cercle-complet__aide { font: var(--type-figure-legend); color: var(--text-secondary); }
 </style>

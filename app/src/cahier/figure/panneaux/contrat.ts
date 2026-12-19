@@ -214,8 +214,17 @@ export interface ControleurPanneau {
   apercuFiltre?(modele: FigureModel | null, specApercu: CahierFigureSpec | null): string | null | undefined
   surSelectionTerritoireFiltre?(cles: readonly string[]): void
 
-  /** La cible d'ajout d'un groupe (Barres, Anneaux) : « Ajouter dans le groupe » (#1581). */
+  /** La cible d'ajout d'un groupe (Barres, Anneaux) : id du groupe ciblé, ou null (#1581). */
+  cibleGroupe?(): string | null
+  /** La cible « nouveau groupe » est-elle active (Anneaux) ? */
+  cibleNouvelle?(): boolean
+  /** La Cellule de l'indicateur choisi dans le catalogue, ou null. */
+  celluleCourante?(): FigureCell | null
+  /** Le dernier ajout a-t-il été refusé (ex. groupe plein) ? Message de retour, ou null. */
+  retourAjoutRefuse?(): string | null
   definirCibleGroupe?(groupeId: string): void
+  /** Cible un nouveau groupe (Anneaux). */
+  definirCibleNouvelle?(): void
 
   /* Capacité partie de toile / Territoire(s) (Barres, Courbe ou Anneau). */
   partieBars?: FigureBarsSpec

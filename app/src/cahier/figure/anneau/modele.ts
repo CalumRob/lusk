@@ -37,7 +37,8 @@ import type { FigureCell, FigureLevel } from '../types'
 import type { FigureSegment } from '../core/segment'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import {
-  anneauxPlats, assurerIdsAnneau, clePartAnneau, tourCompletEffectif, unitesPartageesAnneau,
+  anneauxPlats, assurerIdsAnneau, clePartAnneau, idGroupeAnneau, nomGroupeAnneau, tourCompletEffectif,
+  unitesPartageesAnneau,
 } from './brouillon'
 import {
   type FigureAnneauEchelle, type FigureAnneauGroupeModel, type FigureAnneauLegendEntry, type FigureAnneauPartModel,
@@ -363,12 +364,12 @@ export function composeFigureAnneau(input: ComposeFigureInput): FigureModel {
 
   // Les groupes rendus : leur nom affiché (libellé écrit, sinon premier anneau).
   const groupesModel: FigureAnneauGroupeModel[] = []
-  for (const groupe of anneauSpec.groupes) {
-    const groupeId = idGroupeDe(anneauSpec, groupe)
+  anneauSpec.groupes.forEach((groupe, indexGroupe) => {
+    const groupeId = idGroupeAnneau(groupe, indexGroupe)
     const rings = ringsModel.filter((ring) => ring.groupeId === groupeId)
-    const nom = groupe.libelle?.trim() || rings[0]?.label || ''
+    const nom = nomGroupeAnneau(groupe, indexGroupe, rings[0]?.label)
     groupesModel.push({ id: groupeId, name: nom, rings })
-  }
+  })
 
   // Légende des parts : même règle que Barres (source ou référence), jamais pour une échelle numérique.
   let legend: FigureAnneauLegendEntry[] = []
@@ -524,12 +525,6 @@ export function composeFigureAnneau(input: ComposeFigureInput): FigureModel {
       toutesIndisponibles,
     },
   }
-}
-
-/** L'id stable d'un groupe de la spec normalisée (celui écrit, sinon sa place). */
-function idGroupeDe(spec: FigureAnneauSpec, groupe: FigureAnneauSpec['groupes'][number]): string {
-  const index = spec.groupes.indexOf(groupe)
-  return groupe.id?.trim() ? groupe.id : `groupe-${index + 1}`
 }
 
 /** Le tour complet propre d'un anneau (avant échelle commune). */

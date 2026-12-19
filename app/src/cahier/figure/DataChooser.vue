@@ -65,6 +65,7 @@ import {
 import { MODES_TERRITOIRE, type ModeTerritoire } from './core/territoireOnglet'
 import { PANNEAUX, type IdPanneau } from './panneaux/registre'
 import { SANS_MODIFS, type ControleurPanneau, type EnvironnementPanneau, type SelectionMultiplePanneau } from './panneaux'
+import './toile/toile.css'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -318,6 +319,9 @@ const modeTerritoireActif = computed<ModeTerritoire | null>(() =>
 const partieBarsActive = computed<FigureBarsSpec>(() => controleurActif.value.partieBars ?? partieBarsVide())
 const partieCourbeActive = computed<FigureCourbeSpec>(() => controleurActif.value.partieCourbe ?? partieCourbeVide())
 const partieAnneauActive = computed<FigureAnneauSpec>(() => controleurActif.value.partieAnneau ?? partieAnneauVide())
+const celluleCouranteTerritoire = computed<FigureCell | null>(() => controleurActif.value.celluleCourante?.() ?? null)
+const cibleGroupeTerritoire = computed<string | null>(() => controleurActif.value.cibleGroupe?.() ?? null)
+const cibleNouvelleTerritoire = computed<boolean>(() => controleurActif.value.cibleNouvelle?.() ?? false)
 const sourcesCouleur = computed(() => controleurActif.value.sourcesCouleur ?? [])
 const couleurEstDefautMarque = computed(() => controleurActif.value.couleurEstDefaut ?? false)
 const panneauComposantActif = computed(() => PANNEAUX[panelActif.value].composant)
@@ -343,6 +347,9 @@ function surAnneau(anneau: FigureAnneauSpec): void {
 }
 function surCiblerGroupe(groupeId: string): void {
   controleurActif.value.definirCibleGroupe?.(groupeId)
+}
+function surCiblerNouvelle(): void {
+  controleurActif.value.definirCibleNouvelle?.()
 }
 
 /* ---------------------------------------------- indicateurs (navigation) */
@@ -431,6 +438,11 @@ const selectionMultiple = computed<SelectionMultiplePanneau | null>(() => {
   if (props.mode === 'variable' || activeEncoding.value === 'colour') return null
   return controleurActif.value.selectionMultiple ?? null
 })
+
+/** Le message de retour d'un ajout refusé par le panneau (ex. groupe d'anneaux plein). */
+const retourAjoutRefuse = computed<string | null>(() => (selectionMultiple.value && selectionMultiple.value.nombre > 0
+  ? (controleurActif.value.retourAjoutRefuse?.() ?? null)
+  : null))
 
 /**
  * Fenêtre de double-clic (#1578) : cliquer un membre déjà sélectionné d'une
@@ -1327,12 +1339,16 @@ watch(() => props.open, (open) => {
           :filtre-resume="resumeFiltrePortee"
           :contexte-filtre="contexteFiltreTerritoire"
           :loading="valeursChargement"
+          :cellule-courante="celluleCouranteTerritoire"
+          :cible-groupe="cibleGroupeTerritoire"
+          :cible-nouvelle="cibleNouvelleTerritoire"
           @update:bars="surBars"
           @update:courbe="surCourbe"
           @update:anneau="surAnneau"
           @maj-filtre="surDraftFiltre"
           @maj-portee-filtre="surSelectionTerritoireFiltre"
           @cibler-groupe="surCiblerGroupe"
+          @cibler-nouvelle="surCiblerNouvelle"
         />
       </template>
       <div v-else-if="isInsertStart" class="choix-donnees__debut">
@@ -1395,6 +1411,9 @@ watch(() => props.open, (open) => {
             <p class="choix-donnees__selection-compte" role="status">
               {{ figureSelectionNombreLabel(selectionMultiple.nombre) }}
               <span v-if="libelleSelectionHorsDefaut" class="choix-donnees__selection-noms">{{ libelleSelectionHorsDefaut }}</span>
+            </p>
+            <p v-if="retourAjoutRefuse" class="choix-donnees__selection-refus" role="status" data-refus-ajout>
+              {{ retourAjoutRefuse }}
             </p>
             <div class="choix-donnees__selection-actions">
               <button
@@ -1585,6 +1604,7 @@ watch(() => props.open, (open) => {
 .choix-donnees__selection { display: grid; gap: 6px; padding: 0.4rem 0.5rem; border: 1px solid color-mix(in srgb, var(--red) 35%, transparent); min-width: 0; }
 .choix-donnees__selection-compte { margin: 0; font: 600 0.85rem/1.3 var(--font-body); }
 .choix-donnees__selection-noms { display: block; margin-top: 2px; color: var(--text-secondary); font: var(--type-figure-legend); }
+.choix-donnees__selection-refus { margin: 0; color: var(--red); font: var(--type-figure-legend); }
 .choix-donnees__selection-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .choix-donnees__ligne { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; }
 .choix-donnees__bascule { width: 2.2rem; min-height: 2rem; border: 0; border-bottom: 1px solid var(--red-soft); background: transparent; color: var(--text-secondary); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }

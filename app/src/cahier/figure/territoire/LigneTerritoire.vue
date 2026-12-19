@@ -56,7 +56,7 @@ function libelle(binding: FigureTerritoryBinding): string {
 
 <template>
   <section class="ligne-territoire" :data-territoire-ligne-titre="titre" v-bind="attributsLigne">
-    <div class="ligne-territoire__entete">
+    <div class="ligne-territoire__entete toile-entete">
       <span class="ligne-territoire__titre">{{ titre }}</span>
       <MenuTerritoireBouton
         :territoires="reference"
@@ -74,7 +74,7 @@ function libelle(binding: FigureTerritoryBinding): string {
       />
       <button
         type="button"
-        class="ligne-territoire__toggle"
+        class="toile-bouton"
         data-ligne-detail-toggle
         :aria-expanded="ouvert"
         :aria-label="libelleDetail"
@@ -115,10 +115,7 @@ function libelle(binding: FigureTerritoryBinding): string {
 
 <style scoped>
 .ligne-territoire { min-width: 0; display: grid; gap: 4px; padding: 4px 0; border-bottom: 1px dashed color-mix(in srgb, var(--cahier-default) 18%, transparent); }
-.ligne-territoire__entete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .ligne-territoire__titre { font: 500 0.85rem/1.3 var(--font-body); min-width: 0; flex: 1 1 7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ligne-territoire__toggle { min-height: 1.8rem; padding: 0 0.5rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: var(--text-secondary); font: 500 0.78rem/1.2 var(--font-body); cursor: pointer; }
-.ligne-territoire__toggle[aria-expanded="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .ligne-territoire__items { list-style: none; margin: 0; padding: 0 0 0 0.75rem; display: grid; gap: 3px; }
 .ligne-territoire__item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 0; }
 .ligne-territoire__item-cible { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; text-align: left; padding: 0.2rem 0.4rem; border: 1px solid transparent; border-bottom-color: var(--red-soft); background: transparent; color: inherit; font: inherit; cursor: pointer; min-width: 0; flex: 1 1 10rem; }

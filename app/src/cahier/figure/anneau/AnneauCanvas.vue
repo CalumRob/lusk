@@ -25,7 +25,7 @@ import {
   FIGURE_BARRES_TRI_ASCENDANT_LABEL, FIGURE_BARRES_TRI_DESCENDANT_LABEL,
   FIGURE_BARRES_TRI_MANUEL_LABEL, FIGURE_BARRES_TRIER_LABEL,
   FIGURE_TERRITOIRE_ALPHA_LABEL, FIGURE_TOILE_AJOUTER_DANS_GROUPE_LABEL, FIGURE_TOILE_EMPILER_LABEL,
-  figureAnneauCibleAnneauLabel, figureAnneauCibleGroupeLabel, figureAnneauGroupeLabel, figureAnneauLabel,
+  figureAnneauCibleAnneauLabel, figureAnneauCibleGroupeLabel, figureAnneauLabel,
   figureAnneauPartLabel, figureTerritoireAriaLabel, figureValeurIndisponibleLabel,
 } from '@/cahier/content'
 import type { Territoire } from '@/payload/types'
@@ -36,12 +36,12 @@ import {
   type CibleAnneau,
   anneauxPlats, clePartAnneau, definirAlphaPart, definirEchelleAnneau, definirLibelleAnneau,
   definirLibelleGroupeAnneau, definirTerritoirePart, definirTourComplet, definirTriAnneau,
-  idGroupeAnneau, parserClePartAnneau, retirerAnneau, retirerFiltrePart, retirerPartAnneau,
-  unitesPartageesAnneau,
+  groupesAnneau, nomGroupeAnneau, parserClePartAnneau, retirerAnneau, retirerFiltrePart,
+  retirerPartAnneau, unitesPartageesAnneau,
 } from './brouillon'
 import {
   FIGURE_ANNEAU_MAX_CONCENTRIQUES,
-  type FigureAnneauGroupe, type FigureAnneauModel, type FigureAnneauPartModel,
+  type FigureAnneauModel, type FigureAnneauPartModel,
   type FigureAnneauSpec, type FigureAnneauTourComplet,
 } from './types'
 import type { FigureSort } from '../core/tri'
@@ -90,14 +90,13 @@ const nombre = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 function format(valeur: number): string { return nombre.format(valeur) }
 
 const plats = computed(() => anneauxPlats(props.spec))
-const groupesEcrits = computed(() => props.spec.groupes.map((groupe, index) => ({
+const groupesEcrits = computed(() => groupesAnneau(props.spec).map(({ groupe, index, id }) => ({
   groupe,
-  id: idGroupeAnneau(groupe, index),
+  id,
   index,
-  rings: groupe.rings.map((anneau) => {
-    const lieu = plats.value.find((entree) => entree.anneau === anneau)
-    return { anneau, id: lieu?.anneauId ?? '', index: lieu?.indexPlat ?? 0 }
-  }),
+  rings: plats.value
+    .filter((entree) => entree.indexGroupe === index)
+    .map((entree) => ({ anneau: entree.anneau, id: entree.anneauId, index: entree.indexPlat })),
 })))
 
 function ringModele(anneauId: string): FigureAnneauModel['rings'][number] | null {
@@ -247,13 +246,14 @@ function partSelectionnee(anneauId: string, partIndex: number): boolean {
     || selection.cles.some((cle) => cle.startsWith(`${sourceKey}#`))
 }
 
-function nomGroupeAffiche(groupe: FigureAnneauGroupe, groupeId: string, index: number): string {
-  return groupeModele(groupeId)?.name ?? groupe.libelle?.trim() ?? figureAnneauGroupeLabel(index + 1)
+function nomGroupeAffiche(groupe: FigureAnneauSpec['groupes'][number], groupeId: string, index: number): string {
+  const modeleGroupe = groupeModele(groupeId)
+  return nomGroupeAnneau(groupe, index, modeleGroupe?.rings[0]?.label ?? groupe.rings[0]?.label)
 }
 </script>
 
 <template>
-  <div class="anneau-canvas" data-anneau-canvas>
+  <div class="anneau-canvas toile-canvas" data-anneau-canvas>
     <div class="anneau-canvas__entete">
       <GroupeControles :label="FIGURE_ANNEAU_ECHELLE_LABEL">
         <BoutonToile
@@ -295,7 +295,7 @@ function nomGroupeAffiche(groupe: FigureAnneauGroupe, groupeId: string, index: n
         @clic-ailleurs="surClicAilleurs"
       />
     </div>
-    <p v-else class="anneau-canvas__hint">{{ props.loading ? '…' : FIGURE_ANNEAU_HINT_TEXT }}</p>
+    <p v-else class="toile-aide">{{ props.loading ? '…' : FIGURE_ANNEAU_HINT_TEXT }}</p>
 
     <section
       v-for="groupeEcrit in groupesEcrits"
@@ -303,11 +303,12 @@ function nomGroupeAffiche(groupe: FigureAnneauGroupe, groupeId: string, index: n
       class="anneau-canvas__groupe"
       :data-groupe-anneau="groupeEcrit.id"
     >
-      <header class="anneau-canvas__groupe-entete">
-        <label class="anneau-canvas__nom-groupe">
+      <header class="anneau-canvas__groupe-entete toile-entete">
+        <label class="anneau-canvas__nom-groupe toile-champ-libelle">
           <span>{{ FIGURE_ANNEAU_LIBELLE_GROUPE_LABEL }}</span>
           <input
             type="text"
+            class="toile-champ"
             maxlength="120"
             data-libelle-groupe-anneau
             :value="groupeEcrit.groupe.libelle ?? ''"
@@ -328,21 +329,22 @@ function nomGroupeAffiche(groupe: FigureAnneauGroupe, groupeId: string, index: n
             :presse="props.cible.kind === 'nouvelle'"
             @click="emit('ciblerNouvelle')"
           >{{ FIGURE_ANNEAU_AJOUTER_NOUVEAU_GROUPE_LABEL }}</BoutonToile>
-          <span class="anneau-canvas__aide" data-groupe-plein>{{ FIGURE_ANNEAU_GROUPE_PLEIN_TEXT }}</span>
+          <span class="toile-aide" data-groupe-plein>{{ FIGURE_ANNEAU_GROUPE_PLEIN_TEXT }}</span>
         </template>
       </header>
 
       <section
         v-for="ringEcrit in groupeEcrit.rings"
         :key="ringEcrit.id"
-        class="anneau-canvas__anneau"
+        class="anneau-canvas__anneau toile-panneau"
         :data-anneau="ringEcrit.id"
       >
-        <header class="anneau-canvas__anneau-entete">
-          <label class="anneau-canvas__nom-anneau">
+        <header class="anneau-canvas__anneau-entete toile-entete">
+          <label class="anneau-canvas__nom-anneau toile-champ-libelle">
             <span>{{ figureAnneauLabel(ringEcrit.index + 1) }}</span>
             <input
               type="text"
+              class="toile-champ"
               maxlength="120"
               data-libelle-anneau
               :value="ringEcrit.anneau.label ?? ''"
@@ -358,7 +360,7 @@ function nomGroupeAffiche(groupe: FigureAnneauGroupe, groupeId: string, index: n
           >{{ FIGURE_TOILE_EMPILER_LABEL }}</BoutonToile>
           <button
             type="button"
-            class="anneau-canvas__action"
+            class="toile-bouton"
             data-retirer-anneau
             :aria-label="`${FIGURE_ANNEAU_RETIRER_ANNEAU_LABEL} — ${ringModele(ringEcrit.id)?.label ?? figureAnneauLabel(ringEcrit.index + 1)}`"
             @click="surRetirerAnneau(ringEcrit.id)"
@@ -367,7 +369,6 @@ function nomGroupeAffiche(groupe: FigureAnneauGroupe, groupeId: string, index: n
 
         <ControlesCercleComplet
           :anneau="ringEcrit.anneau"
-          :anneau-id="ringEcrit.id"
           :libelle="ringModele(ringEcrit.id)?.label ?? figureAnneauLabel(ringEcrit.index + 1)"
           :reference="props.reference"
           :cahier="props.cahier"
@@ -408,23 +409,19 @@ function nomGroupeAffiche(groupe: FigureAnneauGroupe, groupeId: string, index: n
       </section>
     </section>
 
-    <p v-if="!groupesEcrits.length" class="anneau-canvas__hint">{{ FIGURE_ANNEAU_HINT_TEXT }}</p>
+    <p v-if="!groupesEcrits.length" class="toile-aide">{{ FIGURE_ANNEAU_HINT_TEXT }}</p>
     <NoteCibleToile :texte="noteCible" />
   </div>
 </template>
 
 <style scoped>
-.anneau-canvas { display: grid; gap: var(--space-2, 8px); min-width: 0; border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); padding: var(--space-2, 8px); }
 .anneau-canvas__entete { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .anneau-canvas__dessin { min-width: 0; }
 .anneau-canvas__groupe { min-width: 0; display: grid; gap: 6px; }
-.anneau-canvas__groupe-entete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); }
-.anneau-canvas__nom-groupe, .anneau-canvas__nom-anneau { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1 1 12rem; font: var(--type-figure-legend); color: var(--text-secondary); }
-.anneau-canvas__nom-groupe input, .anneau-canvas__nom-anneau input { flex: 1 1 8rem; min-width: 0; min-height: 1.8rem; padding: 0.15rem 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: inherit; font: 400 0.82rem/1.3 var(--font-body); }
-.anneau-canvas__anneau { min-width: 0; display: grid; gap: 6px; padding: 6px; border: 1px solid color-mix(in srgb, var(--cahier-default) 16%, transparent); background: color-mix(in srgb, var(--paper) 92%, var(--cahier-default)); }
-.anneau-canvas__anneau-entete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.anneau-canvas__groupe-entete { gap: 6px; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); }
+.anneau-canvas__nom-groupe, .anneau-canvas__nom-anneau { flex: 1 1 12rem; }
+.anneau-canvas__nom-groupe input, .anneau-canvas__nom-anneau input { flex: 1 1 8rem; }
+.anneau-canvas__anneau { gap: 6px; }
+.anneau-canvas__anneau-entete { gap: 6px; }
 .anneau-canvas__parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; min-width: 0; }
-.anneau-canvas__action { min-height: 1.8rem; padding: 0 0.5rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: var(--text-secondary); font: 500 0.78rem/1.2 var(--font-body); cursor: pointer; }
-.anneau-canvas__action:disabled { opacity: 0.45; cursor: not-allowed; }
-.anneau-canvas__hint, .anneau-canvas__aide { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
 </style>

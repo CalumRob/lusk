@@ -24,11 +24,9 @@ const props = withDefaults(defineProps<{
   libelle?: string
   /** Attributs de données du déclencheur (sélecteurs de test / de style). */
   declencheurAttributs?: Record<string, string>
-  boutonClass?: string
 }>(), {
   libelle: undefined,
   declencheurAttributs: () => ({}),
-  boutonClass: undefined,
 })
 
 const emit = defineEmits<{
@@ -66,8 +64,7 @@ function fermer(): void {
   <span class="toile-territoire">
     <button
       type="button"
-      class="toile-territoire__bouton"
-      :class="boutonClass"
+      class="toile-bouton toile-territoire__bouton"
       aria-haspopup="menu"
       :aria-expanded="ouvert"
       :aria-label="ariaLabel"
@@ -88,12 +85,3 @@ function fermer(): void {
     />
   </span>
 </template>
-
-<style scoped>
-.toile-territoire { position: relative; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; flex: 0 1 auto; }
-.toile-territoire__bouton { max-width: 14rem; min-height: 1.8rem; padding: 0 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 25%, transparent); background: transparent; color: inherit; font: 400 0.8rem/1.2 var(--font-body); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 760px) {
-  .toile-territoire { flex: 1 1 9rem; }
-  .toile-territoire__bouton { width: 100%; max-width: 100%; text-align: left; }
-}
-</style>

@@ -9,9 +9,5 @@ defineProps<{
 </script>
 
 <template>
-  <p class="toile-note-cible" aria-live="polite">{{ texte }}</p>
+  <p class="toile-aide" data-note-cible aria-live="polite">{{ texte }}</p>
 </template>
-
-<style scoped>
-.toile-note-cible { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
-</style>

@@ -17,9 +17,3 @@ defineProps<{
     <div class="toile-controles__options"><slot /></div>
   </div>
 </template>
-
-<style scoped>
-.toile-controles__groupe { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
-.toile-controles__niveau { font: var(--type-figure-label); color: var(--text-secondary); white-space: nowrap; }
-.toile-controles__options { display: inline-flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
-</style>

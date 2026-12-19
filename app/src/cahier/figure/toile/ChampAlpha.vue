@@ -34,6 +34,7 @@ function surChange(event: Event): void {
     <span>{{ FIGURE_TERRITOIRE_ALPHA_LABEL }}</span>
     <input
       type="number"
+      class="toile-champ toile-champ--court"
       min="0"
       max="100"
       step="1"
@@ -45,8 +46,3 @@ function surChange(event: Event): void {
     />
   </label>
 </template>
-
-<style scoped>
-.toile-alpha { display: inline-flex; align-items: center; gap: 4px; font: var(--type-figure-legend); color: var(--text-secondary); }
-.toile-alpha input { width: 4rem; min-height: 1.8rem; padding: 0 0.3rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 25%, transparent); background: transparent; color: inherit; font: 400 0.8rem/1.2 var(--font-body); }
-</style>
