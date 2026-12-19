@@ -1,8 +1,10 @@
 /**
- * Contrats partagés et neutres du dessin en anneaux (#1575), repris du
- * prototype HLM (#1039) : le composant ne connaît que des anneaux, des parts,
- * des couleurs et une description d'infobulle ; la marque prépare ses anneaux,
- * ses couleurs, ses légendes et ses infobulles.
+ * Contrats partagés et neutres du dessin en anneaux (#1575, groupes #1581),
+ * repris du prototype HLM (#1039) : le composant ne connaît que des groupes
+ * côte à côte (chacun un nom et 1–3 anneaux concentriques), des parts, des
+ * couleurs et une description d'infobulle ; la marque prépare ses groupes,
+ * ses couleurs et ses infobulles. Aucune légende n'est dessinée ici : la
+ * légende de la Figure reste la seule.
  */
 import type { CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
 
@@ -28,7 +30,7 @@ export interface CahierDonutSegment {
 
 export interface CahierDonutRing {
   key: string
-  /** Le nom lu dans la légende des anneaux. */
+  /** Le nom lu dans l'infobulle et l'aria de l'anneau. */
   label: string
   segments: readonly CahierDonutSegment[]
   /**
@@ -38,15 +40,15 @@ export interface CahierDonutRing {
   total?: number | null
 }
 
+/** Un groupe d'anneaux (#1581) : son nom affiché et ses anneaux concentriques (3 au plus). */
+export interface CahierDonutGroupe {
+  key: string
+  label: string
+  rings: readonly CahierDonutRing[]
+}
+
 export interface CahierDonutReading {
   title: string
   subtitle?: string
   rows: readonly CahierTooltipRow[]
-}
-
-/** Une légende préparée par la marque : entrées, teintes des glyphes et libellé facultatif. */
-export interface CahierDonutLegend {
-  entries: readonly import('@/fiche/cahierFigureGrammaire').FigureLegendEntry[]
-  markColors?: Readonly<Record<string, string>>
-  label?: string
 }

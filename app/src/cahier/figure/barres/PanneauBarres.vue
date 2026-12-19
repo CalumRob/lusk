@@ -54,6 +54,7 @@ export type CibleBarre = { kind: 'nouvelle' } | { kind: 'segment'; barId: string
 export interface ControleurPanneauBarres extends ControleurPanneau {
   readonly cibleBarre: CibleBarre
   definirCibleBarre(cible: CibleBarre): void
+  definirCibleGroupe(groupeId: string): void
   readonly uniteBarres: string | null
   readonly porteeFiltre: 'figure' | 'segments'
   readonly segmentsFiltreChoisis: readonly string[]
@@ -561,6 +562,7 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     get selectionMultiple() { return selection },
     get cibleBarre() { return cibleBarre.value },
     definirCibleBarre(cible: CibleBarre): void { cibleBarre.value = cible },
+    definirCibleGroupe(groupeId: string): void { cibleBarre.value = { kind: 'groupe', groupeId } },
     get uniteBarres() { return uniteVerrouillee(barsActives(), env.discovery()) },
     get porteeFiltre() { return porteeFiltre.value },
     get segmentsFiltreChoisis() { return segmentsFiltreChoisis.value },

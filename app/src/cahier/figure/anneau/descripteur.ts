@@ -21,10 +21,10 @@ export const descripteurAnneau: DescripteurMarque = {
     }
   },
   estComplet(spec, _options) {
-    return (spec.anneau?.rings.some((anneau) => anneau.parts.length > 0) ?? false)
+    return (spec.anneau?.groupes.some((groupe) => groupe.rings.some((anneau) => anneau.parts.length > 0)) ?? false)
   },
   raisonVide(spec) {
-    return (spec.anneau?.rings.some((anneau) => anneau.parts.length > 0) ?? false)
+    return (spec.anneau?.groupes.some((groupe) => groupe.rings.some((anneau) => anneau.parts.length > 0)) ?? false)
       ? null
       : FIGURE_ANNEAU_VIDE_TEXT
   },

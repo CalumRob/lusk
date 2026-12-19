@@ -15,11 +15,11 @@ import { figurePourPrereglage } from '../cahier/figure/prereglages'
 import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
 import type { CahierFigureSpec } from '../cahier/figure/types'
 import type {
-  FigureAnneauPart, FigureAnneauRing, FigureAnneauSpec, FigureAnneauTourComplet,
+  FigureAnneauGroupe, FigureAnneauPart, FigureAnneauRing, FigureAnneauSpec, FigureAnneauTourComplet,
 } from '../cahier/figure/anneau/types'
 import {
-  ajouterAnneauParts, anneauVide, appliquerFiltrePartsAnneau, clePartAnneau, coherencerEchelleAnneau,
-  definirAlphaPart, definirDispositionAnneau, definirEchelleAnneau, definirTerritoirePart,
+  ajouterAnneauParts, anneauVide, anneauxPlats, appliquerFiltrePartsAnneau, clePartAnneau, coherencerEchelleAnneau,
+  definirAlphaPart, definirEchelleAnneau, definirLibelleGroupeAnneau, definirTerritoirePart,
   definirTourComplet, definirTriAnneau, retirerPartAnneau, unitesPartageesAnneau, uniteEffectiveAnneau,
 } from '../cahier/figure/anneau/brouillon'
 import { normaliserPartieAnneau } from '../cahier/figure/anneau/persistance'
@@ -107,11 +107,22 @@ function ring(
   return { ...(id ? { id } : {}), parts, tourComplet }
 }
 
+function groupe(rings: FigureAnneauRing[], id?: string, libelle?: string): FigureAnneauGroupe {
+  return { ...(id ? { id } : {}), ...(libelle ? { libelle } : {}), rings }
+}
+
 function anneau(
   rings: FigureAnneauRing[],
   overrides: Partial<FigureAnneauSpec> = {},
 ): FigureAnneauSpec {
-  return { rings, disposition: 'concentriques', echelle: 'chacun-le-sien', tri: 'manuel', ...overrides }
+  return {
+    groupes: rings.length ? [groupe(rings)] : [],
+    echelle: 'chacun-le-sien', tri: 'manuel', ...overrides,
+  }
+}
+
+function ring0(an: FigureAnneauSpec): FigureAnneauRing {
+  return anneauxPlats(an)[0]!.anneau
 }
 
 function spec(
@@ -411,14 +422,14 @@ describe('Anneau — invariants de tour complet et d’échelle (revue 2)', () =
 
     // L'opération refuse d'écrire un « 100 % » sur une unité non en pourcentage.
     const ans = anneau([ring([part(cellC)], { kind: 'somme' }, 'r1')])
-    expect(definirTourComplet(ans, 'r1', { kind: 'pour-cent' }, discovery).rings[0]!.tourComplet)
+    expect(definirTourComplet(ans, 'r1', { kind: 'pour-cent' }, discovery).groupes[0]!.rings[0]!.tourComplet)
       .toEqual({ kind: 'somme' })
     // Et la normalisation de persistance d'un stock obsolète le ramène à la somme.
     const stocke = spec(anneau([ring([part(cellC)], { kind: 'pour-cent' }, 'r1')]))
-    expect(normaliserPartieAnneau(stocke, discovery).anneau!.rings[0]!.tourComplet).toEqual({ kind: 'somme' })
+    expect(normaliserPartieAnneau(stocke, discovery).anneau!.groupes[0]!.rings[0]!.tourComplet).toEqual({ kind: 'somme' })
     // Tandis qu'un « 100 % » sur une unité en pourcentage reste écrit tel quel.
     const pourcent = anneau([ring([part(cellA)], { kind: 'pour-cent' }, 'r1')])
-    expect(definirTourComplet(pourcent, 'r1', { kind: 'pour-cent' }, discovery).rings[0]!.tourComplet)
+    expect(definirTourComplet(pourcent, 'r1', { kind: 'pour-cent' }, discovery).groupes[0]!.rings[0]!.tourComplet)
       .toEqual({ kind: 'pour-cent' })
   })
 
@@ -461,29 +472,53 @@ describe('Anneau — ordre, disposition, opérations et filtre', () => {
       .toEqual([10, 50, null])
   })
 
-  it('disposition concentriques ou côte à côte est portée par le modèle', () => {
-    const an = anneau([ring([part(cellA)])])
-    expect(compose(spec(an)).anneau!.disposition).toBe('concentriques')
-    expect(compose(spec(definirDispositionAnneau(an, 'cote-a-cote'))).anneau!.disposition).toBe('cote-a-cote')
+  it('groupes d’anneaux : un groupe porte un nom, ses anneaux restent concentriques et gardent leur nom', () => {
+    const an = anneau([ring([part(cellA)], { kind: 'somme' }, 'r1'), ring([part(cellB)], { kind: 'somme' }, 'r2')])
+    const modele = compose(spec(an))
+    expect(modele.anneau!.groupes).toHaveLength(1)
+    expect(modele.anneau!.groupes[0]!.rings).toHaveLength(2)
+    expect(modele.anneau!.groupes[0]!.name).toBe('Commune A')
+    expect(modele.anneau!.rings.map((r) => r.groupeId)).toEqual(['groupe-1', 'groupe-1'])
+
+    const nomme = definirLibelleGroupeAnneau(an, 'groupe-1', 'Mon groupe')
+    const modeleNomme = compose(spec(nomme))
+    expect(modeleNomme.anneau!.groupes[0]!.name).toBe('Mon groupe')
+    // L'anneau garde son propre nom pour l'infobulle et l'aria.
+    expect(modeleNomme.anneau!.rings[0]!.label).toBe('Commune A')
   })
 
-  it('opérations : ajouter des parts crée un anneau puis empile dans l’anneau visé', () => {
+  it('aucune cible crée un nouveau groupe côte à côte ; un groupe cible ajoute un anneau (3 au plus) ; un anneau cible empile des parts', () => {
     let an = anneauVide()
     an = ajouterAnneauParts(an, { kind: 'nouvelle' }, [part(cellA), part(cellB)], discovery)
-    expect(an.rings).toHaveLength(1)
-    expect(an.rings[0]!.parts).toHaveLength(2)
-    const id = an.rings[0]!.id!
+    expect(an.groupes).toHaveLength(1)
+    expect(an.groupes[0]!.rings).toHaveLength(1)
+    const groupeId = an.groupes[0]!.id!
+    const id = an.groupes[0]!.rings[0]!.id!
+    // Un anneau cible : les parts s'empilent dedans (même groupe, même anneau).
     an = ajouterAnneauParts(an, { kind: 'anneau', anneauId: id }, [part(cellA, { kind: 'cahier' }, { alpha: 45 })], discovery)
-    expect(an.rings[0]!.parts).toHaveLength(3)
-    expect(an.rings[0]!.parts[2]!.alpha).toBe(45)
+    expect(an.groupes[0]!.rings).toHaveLength(1)
+    expect(an.groupes[0]!.rings[0]!.parts).toHaveLength(3)
+    expect(an.groupes[0]!.rings[0]!.parts[2]!.alpha).toBe(45)
+    // Un groupe cible : un nouvel anneau dans CE groupe, au plus 3.
+    an = ajouterAnneauParts(an, { kind: 'groupe', groupeId }, [part(cellB)], discovery)
+    an = ajouterAnneauParts(an, { kind: 'groupe', groupeId }, [part(cellB)], discovery)
+    expect(an.groupes[0]!.rings).toHaveLength(3)
+    // Au-delà de 3, l'opération refuse : le panneau offre un nouveau groupe.
+    const refuse = ajouterAnneauParts(an, { kind: 'groupe', groupeId }, [part(cellB)], discovery)
+    expect(refuse.groupes[0]!.rings).toHaveLength(3)
+    // Une nouvelle cible crée un second groupe côte à côte.
+    an = ajouterAnneauParts(an, { kind: 'nouvelle' }, [part(cellA)], discovery)
+    expect(an.groupes).toHaveLength(2)
+    expect(an.groupes[1]!.rings).toHaveLength(1)
+
     an = retirerPartAnneau(an, id, 2, discovery)
-    expect(an.rings[0]!.parts).toHaveLength(2)
+    expect(an.groupes[0]!.rings[0]!.parts).toHaveLength(2)
     an = definirAlphaPart(an, id, 0, 45)
-    expect(an.rings[0]!.parts[0]!.alpha).toBe(45)
+    expect(anneauxPlats(an)[0]!.anneau.parts[0]!.alpha).toBe(45)
     an = definirTerritoirePart(an, id, 0, { kind: 'fixed', type: 'departement', id: '22' }, discovery)
-    expect(an.rings[0]!.parts[0]!.territory).toEqual({ kind: 'fixed', type: 'departement', id: '22' })
+    expect(anneauxPlats(an)[0]!.anneau.parts[0]!.territory).toEqual({ kind: 'fixed', type: 'departement', id: '22' })
     an = definirTourComplet(an, id, { kind: 'nombre', valeur: 300 }, discovery)
-    expect(an.rings[0]!.tourComplet).toEqual({ kind: 'nombre', valeur: 300 })
+    expect(anneauxPlats(an)[0]!.anneau.tourComplet).toEqual({ kind: 'nombre', valeur: 300 })
     an = definirTriAnneau(an, 'descendant')
     expect(an.tri).toBe('descendant')
     an = definirEchelleAnneau(an, 'commun', discovery)
@@ -493,14 +528,32 @@ describe('Anneau — ordre, disposition, opérations et filtre', () => {
   it('filtre de part : filtre par part puis retrait par la même opération', () => {
     let an = anneauVide()
     an = ajouterAnneauParts(an, { kind: 'nouvelle' }, [part(cellA), part(cellB)], discovery)
-    const id = an.rings[0]!.id!
+    const id = an.groupes[0]!.rings[0]!.id!
     const cle = clePartAnneau(id, 1)
     const filtre = { conditions: {}, expression: '', auto: true, extra: undefined } as unknown as import('../cahier/figure/core/filtre').FiltreSpecData
     const avec = { conditions: { A: { source: { kind: 'cellule' as const, cellule: cellA, niveau: 'commune' as const }, condition: { kind: 'au-moins' as const, valeur: 1 } } }, expression: 'A', auto: true }
     void filtre
     an = appliquerFiltrePartsAnneau(an, [cle], avec)
-    expect(an.rings[0]!.parts[1]!.filtre).toEqual(avec)
+    expect(anneauxPlats(an)[0]!.anneau.parts[1]!.filtre).toEqual(avec)
     an = appliquerFiltrePartsAnneau(an, [cle], { conditions: {}, expression: '', auto: true })
-    expect(an.rings[0]!.parts[1]!.filtre).toBeUndefined()
+    expect(anneauxPlats(an)[0]!.anneau.parts[1]!.filtre).toBeUndefined()
+  })
+
+  it('unité : sous « chacun le sien », un nouvel anneau (nouveau groupe ou dans un groupe) accepte une autre unité ; sous « commun » la figure reste verrouillée', () => {
+    let an = anneauVide()
+    an = ajouterAnneauParts(an, { kind: 'nouvelle' }, [part(cellA)], discovery)
+    const groupeId = an.groupes[0]!.id!
+    expect(uniteEffectiveAnneau(an, { kind: 'nouvelle' }, discovery)).toBeNull()
+    expect(uniteEffectiveAnneau(an, { kind: 'groupe', groupeId }, discovery)).toBeNull()
+    expect(uniteEffectiveAnneau(an, { kind: 'anneau', anneauId: an.groupes[0]!.rings[0]!.id! }, discovery)).toBe('%')
+    // Nouvel anneau dans le groupe avec une autre unité : accepté.
+    an = ajouterAnneauParts(an, { kind: 'groupe', groupeId }, [part(cellC)], discovery)
+    expect(an.groupes[0]!.rings).toHaveLength(2)
+    expect(anneauxPlats(an)[1]!.anneau.parts[0]!.cell).toEqual(cellC)
+    // En échelle commune, tous les anneaux restent sous l'unité partagée de la figure.
+    const commun = { ...anneau([ring([part(cellA)], { kind: 'somme' }, 'r1')], { echelle: 'commun' }) }
+    expect(uniteEffectiveAnneau(commun, { kind: 'nouvelle' }, discovery)).toBe('%')
+    expect(uniteEffectiveAnneau(commun, { kind: 'groupe', groupeId: 'groupe-1' }, discovery)).toBe('%')
+    void ring0
   })
 })

@@ -1,19 +1,19 @@
 <script setup lang="ts">
 /**
- * L'Anneau rendu à partir de son modèle (#1575) : la marque prépare ses
- * anneaux, ses parts, ses couleurs, ses légendes et ses infobulles ; le
- * composant de dessin `CahierDonutChart` ne fait que tracer. Partagé par
- * Modifier (`FigureNodeView`) et l'Aperçu / lecture (`DocumentRenderer`), et
- * par la toile du panneau.
+ * L'Anneau rendu à partir de son modèle (#1575, groupes #1581) : la marque
+ * prépare ses groupes d'anneaux, ses parts, ses couleurs et ses infobulles ;
+ * le composant de dessin `CahierDonutChart` ne fait que tracer (sans légende
+ * interne : la légende de la Figure reste la seule). Partagé par Modifier
+ * (`FigureNodeView`) et l'Aperçu / lecture (`DocumentRenderer`), et par la
+ * toile du panneau.
  */
 import { computed } from 'vue'
 
 import type { CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
 import {
-  FIGURE_ANNEAU_LEGENDE_ANNEAUX_LABEL, FIGURE_ANNEAU_LEGENDE_PARTS_LABEL,
   FIGURE_ANNEAU_PARTS_SANS_VALEUR_LABEL, FIGURE_ANNEAU_RESTE_AVEC_ABSENCE_LABEL,
   FIGURE_ANNEAU_RESTE_LABEL,
-  figureAnneauDescriptionLabel, figureAnneauPartDuTourLabel, figureLegendeNonDisponibleLabel,
+  figureAnneauDescriptionLabel, figureAnneauPartDuTourLabel,
   figurePourcentageLabel, figureValeurIndisponibleLabel,
 } from '@/cahier/content'
 import type {
@@ -21,7 +21,7 @@ import type {
 } from './types'
 import CahierDonutChart from '../marks/CahierDonutChart.vue'
 import type {
-  CahierDonutLegend, CahierDonutReading, CahierDonutRing,
+  CahierDonutGroupe, CahierDonutReading, CahierDonutRing,
 } from '../marks/cahierDonut'
 
 const props = withDefaults(defineProps<{
@@ -54,22 +54,28 @@ function pourcentageTexte(part: number | null): string {
   return part === null ? '' : figurePourcentageLabel(percent.format(part))
 }
 
-const ringsDessines = computed<CahierDonutRing[]>(() => props.anneau.rings
-  .filter((ring) => ring.drawn)
-  .map((ring) => ({
-    key: ring.id,
-    label: ring.label,
-    total: ring.tourComplet,
-    segments: ring.parts
-      .filter((part) => part.value !== null && part.value > 0)
-      .map((part) => ({
-        key: part.occurrenceKey,
-        partKey: part.key,
-        label: part.cellLabel || part.label,
-        value: part.value!,
-        color: part.fill,
+const groupesDessines = computed<CahierDonutGroupe[]>(() => props.anneau.groupes
+  .map((groupe) => ({
+    key: groupe.id,
+    label: groupe.name,
+    rings: groupe.rings
+      .filter((ring) => ring.drawn)
+      .map((ring): CahierDonutRing => ({
+        key: ring.id,
+        label: ring.label,
+        total: ring.tourComplet,
+        segments: ring.parts
+          .filter((part) => part.value !== null && part.value > 0)
+          .map((part) => ({
+            key: part.occurrenceKey,
+            partKey: part.key,
+            label: part.cellLabel || part.label,
+            value: part.value!,
+            color: part.fill,
+          })),
       })),
-  })))
+  }))
+  .filter((groupe) => groupe.rings.length > 0))
 
 function describe(partKey: string): CahierDonutReading | null {
   const occurrences: Array<{ ring: FigureAnneauRingModel; part: FigureAnneauPartModel }> = []
@@ -112,36 +118,6 @@ function describe(partKey: string): CahierDonutReading | null {
   }
 }
 
-const legendes = computed<CahierDonutLegend[]>(() => {
-  const out: CahierDonutLegend[] = []
-  const rings = props.anneau.rings
-  if (rings.length > 1 || rings.some((ring) => ring.reason)) {
-    const entries = rings.map((ring) => ({
-      key: ring.id,
-      label: ring.reason ? `${ring.label} (${ring.reason})` : ring.label,
-      marker: 'dot' as const,
-    }))
-    const markColors: Record<string, string> = Object.fromEntries(rings.map((ring) => [
-      ring.id,
-      ring.drawn
-        ? 'var(--ink, var(--editorial-ink))'
-        : 'color-mix(in srgb, var(--ink, var(--editorial-ink)) 35%, transparent)',
-    ]))
-    out.push({ entries, markColors, label: FIGURE_ANNEAU_LEGENDE_ANNEAUX_LABEL })
-  }
-  const parts = props.anneau.legend
-  if (parts.length) {
-    const entries = parts.map((entree) => ({
-      key: entree.key,
-      label: entree.missing ? figureLegendeNonDisponibleLabel(entree.label) : entree.label,
-      marker: 'square' as const,
-    }))
-    const markColors: Record<string, string> = Object.fromEntries(parts.map((entree) => [entree.key, entree.color]))
-    out.push({ entries, markColors, label: FIGURE_ANNEAU_LEGENDE_PARTS_LABEL })
-  }
-  return out
-})
-
 /** Les anneaux non dessinés, dits à leur place, et les parts sans valeur d'un anneau dessiné. */
 const notes = computed<Array<{ key: string; texte: string }>>(() => {
   const out: Array<{ key: string; texte: string }> = []
@@ -172,15 +148,13 @@ const ariaLabel = computed(() => figureAnneauDescriptionLabel(
 </script>
 
 <template>
-  <div class="cahier-anneau" :data-disposition="props.anneau.disposition">
+  <div class="cahier-anneau">
     <CahierDonutChart
       v-if="!vide"
       :title="ariaLabel"
-      :rings="ringsDessines"
+      :groupes="groupesDessines"
       :describe="describe"
-      :legends="legendes"
       :size="props.size"
-      :disposition="props.anneau.disposition"
       :selectable="props.selectable"
       :selected-keys="props.selectedKeys"
       @select-segment="(key, modifs) => emit('selectSegment', key, modifs)"

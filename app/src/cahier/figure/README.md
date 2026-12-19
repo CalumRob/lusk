@@ -57,6 +57,15 @@ vit dans son panneau `<marque>/Panneau<Marque>.vue` :
   Maj étend selon l'ordre fourni en sautant les inéligibles, clic ailleurs
   vide, Espace bascule, Maj+Haut/Bas étend, Entrée ou double-clic commet en un
   changement du brouillon. Les ticks de #1574 restent le geste tactile.
+- `toile/` porte les primitives partagées des toiles Barres et Anneaux (#1581) :
+  `GroupeControles` et `BoutonToile` (en-têtes), `MenuTerritoireBouton`
+  (déclencheur + `MenuTerritoire`), `ChampAlpha`, `LigneSegmentToile` (ligne
+  d'une part/segment : nom, valeur, filtre, territoire, alpha, retraits) et
+  `NoteCibleToile` (cible du prochain indicateur). L'onglet Territoire(s)
+  partage ses lignes (`territoire/LigneTerritoire`, `EnteteGroupeTerritoire`) :
+  une ligne par barre ou par anneau, contrôles de toute la barre/anneau et
+  détail repliable par segment/part, les options de marque (Développer/Replier,
+  Cercle complet) s'insérant dans le même emplacement.
 
 ## Contenus et libellés
 

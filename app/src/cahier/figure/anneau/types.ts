@@ -1,8 +1,9 @@
 /**
- * L'Anneau (#1575) : une figure d'un ou plusieurs anneaux, chacun une liste
- * ordonnée de parts. Une part EST le segment partagé des Barres (`FigureSegment`) :
- * une Cellule, son rattachement territorial, un filtre de population optionnel
- * et un alpha.
+ * L'Anneau (#1575, groupes #1581) : une figure de groupes d'anneaux côte à
+ * côte ; chaque groupe porte un nom affiché et des anneaux concentriques (3 au
+ * plus), chacun une liste ordonnée de parts. Une part EST le segment partagé
+ * des Barres (`FigureSegment`) : une Cellule, son rattachement territorial, un
+ * filtre de population optionnel et un alpha.
  *
  * Aucun « Groupe comparé » : un anneau de comparaison est simplement un autre
  * anneau dont les parts portent un autre territoire ou un filtre, avec alpha.
@@ -13,12 +14,15 @@ import type { FigureCell, FigureLevel } from '../types'
 
 export type FigureAnneauPart = FigureSegment
 
-/** L'arrangement du dessin : anneaux concentriques (défaut) ou côte à côte. */
+/**
+ * Les dispositions de la forme stockée d'avant #1581 (`rings` + `disposition`),
+ * conservées pour la migration à la lecture : `concentriques` devient un groupe
+ * de tous les anneaux, `cote-a-cote` un groupe par anneau.
+ */
 export const FIGURE_ANNEAU_DISPOSITIONS = ['concentriques', 'cote-a-cote'] as const
 export type FigureAnneauDisposition = (typeof FIGURE_ANNEAU_DISPOSITIONS)[number]
-export const FIGURE_ANNEAU_DISPOSITION_DEFAUT: FigureAnneauDisposition = 'concentriques'
 
-/** Nombre maximal d'anneaux dessinés en concentrique ; au-delà, le panneau offre le côte à côte. */
+/** Nombre maximal d'anneaux concentriques dans un groupe ; au-delà, le panneau offre un nouveau groupe. */
 export const FIGURE_ANNEAU_MAX_CONCENTRIQUES = 3
 
 /**
@@ -29,7 +33,7 @@ export const FIGURE_ANNEAU_ECHELLES = ['chacun-le-sien', 'commun'] as const
 export type FigureAnneauEchelle = (typeof FIGURE_ANNEAU_ECHELLES)[number]
 export const FIGURE_ANNEAU_ECHELLE_DEFAUT: FigureAnneauEchelle = 'chacun-le-sien'
 
-/** Ce que vaut le tour complet d'un anneau. */
+/** Ce que vaut le cercle complet d'un anneau. */
 export const FIGURE_ANNEAU_TOURS = ['somme', 'pour-cent', 'cellule', 'nombre'] as const
 export type FigureAnneauTourKind = (typeof FIGURE_ANNEAU_TOURS)[number]
 
@@ -42,18 +46,31 @@ export type FigureAnneauTourComplet =
 export interface FigureAnneauRing {
   /** L'identité stable de l'anneau : la sélection et l'édition le nomment par cet id. */
   id?: string
-  /** Le nom écrit de l'anneau ; absent, le nom automatique (territoire de ses parts ou « Anneau N »). */
+  /** Le nom écrit de l'anneau (infobulle, aria) ; absent, le nom automatique (territoire de ses parts ou « Anneau N »). */
   label?: string
   /** Les parts, dans l'ordre écrit (le tri s'applique à l'affichage). */
   parts: FigureAnneauPart[]
-  /** Le tour complet de l'anneau (somme des parts par défaut). */
+  /** Le cercle complet de l'anneau (somme des parts par défaut). */
   tourComplet: FigureAnneauTourComplet
+}
+
+/**
+ * Un groupe d'anneaux (#1581), comme un groupe de barres : les groupes sont
+ * côte à côte, les anneaux d'un même groupe concentriques. Le groupe porte un
+ * nom affiché (le libellé écrit, sinon le nom du premier anneau).
+ */
+export interface FigureAnneauGroupe {
+  /** L'identité stable du groupe : la cible d'ajout et l'édition le nomment par cet id. */
+  id?: string
+  /** Le libellé écrit du groupe (nom affiché sur le dessin) ; absent = nom du premier anneau. */
+  libelle?: string
+  /** Les anneaux du groupe, dans l'ordre écrit (3 au plus en dessin). */
+  rings: FigureAnneauRing[]
 }
 
 /** La part Anneau d'une Figure (`mark: 'arc'`). */
 export interface FigureAnneauSpec {
-  rings: FigureAnneauRing[]
-  disposition: FigureAnneauDisposition
+  groupes: FigureAnneauGroupe[]
   echelle: FigureAnneauEchelle
   /** L'ordre affiché des parts dans chaque anneau (même loi que le tri des sous-barres). */
   tri: FigureSort
@@ -91,6 +108,8 @@ export interface FigureAnneauPartModel {
 
 export interface FigureAnneauRingModel {
   id: string
+  /** Le groupe auquel l'anneau appartient, par son id stable. */
+  groupeId: string
   label: string
   unit: string | null
   /** Les parts dans l'ordre affiché (tri appliqué). */
@@ -108,8 +127,16 @@ export interface FigureAnneauRingModel {
   remainder: number
   /** Vrai quand le reste inclut une part sans valeur (tour fixe). */
   remainderInclutAbsence: boolean
-  /** Les libellés des parts sans valeur de cet anneau (pour la légende et l'infobulle). */
+  /** Les libellés des parts sans valeur de cet anneau (pour l'infobulle). */
   missingPartLabels: string[]
+}
+
+/** Un groupe rendu : son nom affiché et ses anneaux concentriques. */
+export interface FigureAnneauGroupeModel {
+  id: string
+  /** Le nom affiché du groupe (libellé écrit, sinon nom du premier anneau). */
+  name: string
+  rings: FigureAnneauRingModel[]
 }
 
 export interface FigureAnneauLegendEntry {
@@ -121,22 +148,16 @@ export interface FigureAnneauLegendEntry {
   missing: boolean
 }
 
-export interface FigureAnneauRingLegendEntry {
-  key: string
-  label: string
-  color?: string
-  missing?: boolean
-}
-
 export interface FigureAnneauModel {
-  disposition: FigureAnneauDisposition
   echelle: FigureAnneauEchelle
   tri: FigureSort
   /** L'unité de la figure (commune à tous les anneaux) quand elle existe. */
   unit: string | null
   /** Source de la Couleur : par indicateur/territoire, ou null quand une variable pilote la couleur. */
   colourSource: 'cellule' | 'territoire' | null
-  /** Tous les anneaux, dans l'ordre écrit (y compris non dessinés, avec leur raison). */
+  /** Les groupes d'anneaux, dans l'ordre écrit (y compris non dessinés, avec leur raison). */
+  groupes: FigureAnneauGroupeModel[]
+  /** Tous les anneaux à plat, dans l'ordre écrit (raccourci de lecture, dérivé des groupes). */
   rings: FigureAnneauRingModel[]
   /** Les entrées de légende des parts (une par clé de couleur, alpha et absence compris). */
   legend: FigureAnneauLegendEntry[]

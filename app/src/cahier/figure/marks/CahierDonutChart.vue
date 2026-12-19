@@ -1,50 +1,49 @@
 <script setup lang="ts">
 /**
- * Le dessin en anneaux partagé (#1575), repris du prototype HLM
- * (#1039) et généralisé de deux bandes codées en dur à 1–3 bandes
- * concentriques, plus l'arrangement « côte à côte ».
+ * Le dessin en anneaux partagé (#1575, groupes #1581), repris du prototype
+ * HLM (#1039) et généralisé à des groupes d'anneaux côte à côte, chacun 1 à 3
+ * bandes concentriques.
  *
- * Neutre du domaine : la marque prépare les anneaux, les parts, leurs
- * couleurs, leurs légendes et la lecture d'infobulle ; ce composant ne fait
- * que dessiner et lire au pointeur / clavier. Le survol et le focus sont
- * décidés géométriquement sur une seule surface transparente : les arcs peints
- * ne prennent aucun événement de pointeur et ne changent jamais de taille ni
- * de contour au survol, la zone de visée ne peut donc pas clignoter. La
- * dernière part survolée reste mise en avant quand le pointeur traverse un
- * espace entre deux anneaux, et l'infobulle suit le pointeur (jamais épinglée),
- * sans événements de pointeur.
+ * Neutre du domaine : la marque prépare les groupes, les anneaux, les parts,
+ * leurs couleurs et la lecture d'infobulle ; ce composant ne fait que dessiner
+ * et lire au pointeur / clavier. Aucune légende n'est dessinée ici : la
+ * légende de la Figure reste la seule. Le nom d'un groupe est rendu comme une
+ * étiquette de catégorie des Barres (`cahier-figure-tick-label`).
+ *
+ * Le survol et le focus sont décidés géométriquement sur une seule surface
+ * transparente : les arcs peints ne prennent aucun événement de pointeur et ne
+ * changent jamais de taille ni de contour au survol, la zone de visée ne peut
+ * donc pas clignoter. La géométrie du pointeur se lit sur la boîte rendue du
+ * `<svg>` lui-même (jamais sur la boîte du tracé qui peut être plus large), et
+ * la zone radiale tolère l'écart entre deux bandes : viser légèrement à côté
+ * d'une bande atteint la plus proche, traverser un écart ne fait pas clignoter
+ * l'infobulle — seule une vraie sortie la ferme.
  */
 import { computed, ref, useId } from 'vue'
-import type { CahierFigureTooltipAnchor, FigureLegendEntry } from '@/fiche/cahierFigureGrammaire'
+import type { CahierFigureTooltipAnchor } from '@/fiche/cahierFigureGrammaire'
 import { cahierChartTooltipXShare } from '@/fiche/cahierFigureGrammaire'
-import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
 import CahierFigureTooltip from '@/fiche/prototype/CahierFigureTooltip.vue'
 import {
   figureDonutPartAriaLabel, figurePourcentageLabel,
 } from '@/cahier/content'
 import {
   CAHIER_DONUT_DIM_OPACITY,
-  type CahierDonutLegend, type CahierDonutReading, type CahierDonutRing,
+  type CahierDonutGroupe, type CahierDonutReading, type CahierDonutRing,
 } from './cahierDonut'
 
 const props = withDefaults(defineProps<{
   title: string
-  /** Les anneaux dessinés, dans l'ordre (intérieur d'abord en concentrique). */
-  rings: readonly CahierDonutRing[]
+  /** Les groupes d'anneaux côte à côte ; chaque groupe porte 1 à 3 anneaux concentriques. */
+  groupes: readonly CahierDonutGroupe[]
   /** L'infobulle d'une part, désignée par sa clé partagée entre anneaux. */
   describe: (partKey: string) => CahierDonutReading | null
-  /** Légendes déjà préparées par la marque ; sinon construites depuis les anneaux. */
-  legends?: readonly CahierDonutLegend[]
   /** Diamètre maximal rendu, en longueur CSS. Défaut du composant : 19rem. */
   size?: string
-  /** Anneaux concentriques (défaut, 3 au plus) ou côte à côte (sans plafond). */
-  disposition?: 'concentriques' | 'cote-a-cote'
   /** La toile de l'Atelier : les parts sont sélectionnables au clic / clavier. */
   selectable?: boolean
   /** Les clés des parts sélectionnées dans la toile (clé propre de l'arc). */
   selectedKeys?: readonly string[]
 }>(), {
-  disposition: 'concentriques',
   selectable: false,
   selectedKeys: () => [],
 })
@@ -70,8 +69,13 @@ const BANDES: Record<1 | 2 | 3, readonly (readonly [number, number])[]> = {
   2: [[58, 88], [98, 124]],
   3: [[26, 52], [62, 88], [98, 124]],
 }
+/**
+ * La tolérance radiale de visée (unités viewBox) : l'écart entre deux bandes
+ * fait 10 unités, la moitié d'un écart (5) plus un souffle couvre le vide sans
+ * jamais atteindre une bande non voisine.
+ */
+const HIT_TOLERANCE = 6
 const TAU = 2 * Math.PI
-const INK = 'var(--ink, var(--editorial-ink))'
 
 interface Arc {
   id: string
@@ -101,9 +105,11 @@ interface ZoneTrack {
 interface Zone {
   index: number
   key: string
+  label: string
   bands: readonly (readonly [number, number])[]
   arcs: Arc[]
   tracks: ZoneTrack[]
+  hitRadius: number
 }
 
 /** Annular sector from angle a0 to a1 (radians, clockwise from 12 o'clock). */
@@ -168,30 +174,32 @@ function arcsDeZone(
 }
 
 function construireZones(): Zone[] {
-  if (!props.rings.length) return []
-  if (props.disposition === 'cote-a-cote') {
-    return props.rings.map((ring, ringIndex) => {
-      const bands = BANDES[1]
-      const { arcs, track } = arcsDeZone(ringIndex, ring.key, ring, 0, 0, bands[0]!)
-      return { index: ringIndex, key: ring.key, bands, arcs, tracks: track ? [track] : [] }
+  return props.groupes.map((groupe, zoneIndex) => {
+    const dessines = groupe.rings.slice(0, 3)
+    const bands = BANDES[Math.min(3, Math.max(1, dessines.length)) as 1 | 2 | 3]
+    const arcs: Arc[] = []
+    const tracks: ZoneTrack[] = []
+    dessines.forEach((ring, ringIndex) => {
+      const band = bands[ringIndex]!
+      const resultat = arcsDeZone(zoneIndex, groupe.key, ring, ringIndex, ringIndex, band)
+      arcs.push(...resultat.arcs)
+      if (resultat.track) tracks.push(resultat.track)
     })
-  }
-  const dessines = props.rings.slice(0, 3)
-  const bands = BANDES[Math.min(3, Math.max(1, dessines.length)) as 1 | 2 | 3]
-  const arcs: Arc[] = []
-  const tracks: ZoneTrack[] = []
-  dessines.forEach((ring, ringIndex) => {
-    const band = bands[ringIndex]!
-    const resultat = arcsDeZone(0, 'anneaux', ring, ringIndex, ringIndex, band)
-    arcs.push(...resultat.arcs)
-    if (resultat.track) tracks.push(resultat.track)
+    const outer = bands.at(-1)?.[1] ?? 124
+    return {
+      index: zoneIndex,
+      key: groupe.key,
+      label: groupe.label,
+      bands,
+      arcs,
+      tracks,
+      hitRadius: outer + HIT_TOLERANCE,
+    }
   })
-  return [{ index: 0, key: 'anneaux', bands, arcs, tracks }]
 }
 
 const zones = computed<Zone[]>(() => construireZones())
 const tousArcs = computed<Arc[]>(() => zones.value.flatMap((zone) => zone.arcs))
-const hitRadius = computed(() => (zones.value[0]?.bands.at(-1)?.[1] ?? 124) + 2)
 
 /**
  * La part mise en avant, partagée par tous les anneaux : survoler ou focuser
@@ -236,7 +244,17 @@ function arcAt(x: number, y: number, zone: Zone): Arc | null {
   const dx = x - CENTER
   const dy = y - CENTER
   const r = Math.hypot(dx, dy)
-  const bandIndex = zone.bands.findIndex(([r0, r1]) => r >= r0 && r <= r1)
+  // Tolérance radiale : la bande la plus proche dans HIT_TOLERANCE gagne (les
+  // écarts entre bandes restent donc visables, sans jamais changer de bande).
+  let bandIndex = -1
+  let distanceMin = Infinity
+  zone.bands.forEach(([r0, r1], index) => {
+    const distance = r < r0 ? r0 - r : r > r1 ? r - r1 : 0
+    if (distance <= HIT_TOLERANCE && distance < distanceMin) {
+      distanceMin = distance
+      bandIndex = index
+    }
+  })
   if (bandIndex < 0) return null
   let angle = Math.atan2(dx, -dy)
   if (angle < 0) angle += TAU
@@ -245,7 +263,7 @@ function arcAt(x: number, y: number, zone: Zone): Arc | null {
     && fraction >= arc.start && fraction < arc.end) ?? null
 }
 
-function svgPoint(event: PointerEvent, box: DOMRect): { x: number; y: number } {
+function svgPoint(event: PointerEvent | MouseEvent, box: DOMRect): { x: number; y: number } {
   return {
     x: (event.clientX - box.left) * VIEW / Math.max(1, box.width),
     y: (event.clientY - box.top) * VIEW / Math.max(1, box.height),
@@ -260,30 +278,47 @@ function anchorFromFractions(fx: number, fy: number, renderedWidth: number): Cah
   }
 }
 
+/** La boîte du `<svg>` (géométrie de visée) et celle du tracé (ancrage d'infobulle). */
 const plotElements: Array<HTMLElement | null> = []
+const svgElements: Array<SVGSVGElement | null> = []
 function setPlotElement(index: number, el: Element | { $el?: Element } | null): void {
   const node = el instanceof HTMLElement ? el : ((el as { $el?: Element } | null)?.$el instanceof HTMLElement ? (el as { $el: HTMLElement }).$el : null)
   plotElements[index] = node
 }
+function setSvgElement(index: number, el: Element | { $el?: Element } | null): void {
+  let node: SVGSVGElement | null = null
+  if (el && typeof el === 'object' && '$el' in el) {
+    if (el.$el instanceof Element) node = el.$el as SVGSVGElement
+  } else if (el instanceof Element) {
+    node = el as SVGSVGElement
+  }
+  svgElements[index] = node
+}
+function rectValide(rect: DOMRect | null): DOMRect | null {
+  return rect && rect.width > 0 && rect.height > 0 ? rect : null
+}
 function plotRect(index: number): DOMRect | null {
   const el = plotElements[index]
-  if (!el) return null
-  const rect = el.getBoundingClientRect()
-  return rect && rect.width > 0 && rect.height > 0 ? rect : null
+  return el ? rectValide(el.getBoundingClientRect()) : null
+}
+function svgRect(index: number): DOMRect | null {
+  const el = svgElements[index]
+  return el ? rectValide(el.getBoundingClientRect()) : null
 }
 
 function onPointerMove(event: PointerEvent, zone: Zone): void {
-  const box = plotRect(zone.index)
+  const box = svgRect(zone.index)
   if (!box) return
   const point = svgPoint(event, box)
   const arc = arcAt(point.x, point.y, zone)
   if (!arc) return
   if (active.value !== arc.emphasisKey) active.value = arc.emphasisKey
   activeZone.value = zone.index
+  const plot = plotRect(zone.index) ?? box
   anchor.value = anchorFromFractions(
-    (event.clientX - box.left) / box.width,
-    (event.clientY - box.top) / box.height,
-    box.width,
+    (event.clientX - plot.left) / Math.max(1, plot.width),
+    (event.clientY - plot.top) / Math.max(1, plot.height),
+    plot.width,
   )
 }
 
@@ -326,9 +361,9 @@ function onArcClick(arc: Arc, event: MouseEvent): void {
 function onBackgroundClick(event: MouseEvent, zone: Zone): void {
   if (!props.selectable) return
   event.stopPropagation()
-  const box = plotRect(zone.index)
+  const box = svgRect(zone.index)
   if (box) {
-    const point = { x: (event.clientX - box.left) * VIEW / box.width, y: (event.clientY - box.top) * VIEW / box.height }
+    const point = svgPoint(event, box)
     const arc = arcAt(point.x, point.y, zone)
     if (arc) {
       emit('selectSegment', arc.key, {
@@ -350,121 +385,97 @@ function onArcKeydown(arc: Arc, event: KeyboardEvent): void {
     emit('toucheSegment', arc.key, touche as ' ' | 'Enter' | 'ArrowUp' | 'ArrowDown', { shift: event.shiftKey })
   }
 }
-
-/* Légendes : celles préparées par la marque, sinon construites depuis les anneaux. */
-const legendsParDefaut = computed<CahierDonutLegend[]>(() => {
-  if (!props.rings.length) return []
-  const legendes: CahierDonutLegend[] = []
-  if (props.rings.length > 1) {
-    const entries: FigureLegendEntry[] = props.rings.map((ring) => ({
-      key: ring.key, label: ring.label, marker: 'dot' as const,
-    }))
-    const markColors: Record<string, string> = Object.fromEntries(props.rings.map((ring) => [ring.key, INK]))
-    legendes.push({ entries, markColors })
-  }
-  const premier = props.rings[0]!
-  const parts = premier.segments.filter((segment) => segment.value > 0)
-  if (parts.length) {
-    const entries: FigureLegendEntry[] = parts.map((segment) => ({
-      key: segment.key, label: segment.label, marker: 'square' as const,
-    }))
-    const markColors: Record<string, string> = Object.fromEntries(parts.map((segment) => [segment.key, segment.color]))
-    legendes.push({ entries, markColors })
-  }
-  return legendes
-})
-const legendesAffichees = computed(() => props.legends ?? legendsParDefaut.value)
 </script>
 
 <template>
   <figure
     class="cahier-donut"
-    :data-disposition="props.disposition"
     :style="props.size ? { '--cahier-donut-max-size': props.size } : undefined"
   >
-    <div
-      class="cahier-donut__plots"
-      :class="{ 'cahier-donut__plots--cote-a-cote': props.disposition === 'cote-a-cote' }"
-    >
+    <div class="cahier-donut__plots">
       <div
         v-for="zone in zones"
         :key="zone.key"
-        :ref="(el) => setPlotElement(zone.index, el)"
-        class="cahier-donut__plot"
+        class="cahier-donut__groupe-plot"
         :data-donut-zone="zone.key"
-        :data-donut-plot-index="zone.index"
       >
-        <svg
-          class="cahier-donut__svg"
-          :viewBox="`0 0 ${VIEW} ${VIEW}`"
-          role="img"
-          :aria-label="props.title"
+        <div
+          class="cahier-donut__plot"
+          :ref="(el) => setPlotElement(zone.index, el)"
+          :data-donut-plot-index="zone.index"
         >
-          <path
-            v-for="track in zone.tracks"
-            :key="track.key"
-            class="cahier-donut__track"
-            :d="track.d"
-          />
-          <path
-            v-for="arc in zone.arcs"
-            :id="arc.id"
-            :key="arc.uniqueKey"
-            class="cahier-donut__arc"
-            :class="{ 'is-active': isEmphasised(arc), 'is-selected': isSelected(arc) }"
-            :d="arc.d"
-            :style="{ fill: arc.color, opacity: opacityOf(arc) }"
-            tabindex="0"
+          <svg
+            :ref="(el) => setSvgElement(zone.index, el)"
+            class="cahier-donut__svg"
+            :viewBox="`0 0 ${VIEW} ${VIEW}`"
             role="img"
-            :aria-label="arc.ariaLabel"
-            :data-donut-arc="arc.key"
-            :data-donut-ring="arc.ringKey"
-            :data-donut-part="arc.emphasisKey"
-            @focus="focusArc(arc, zone.index)"
-            @blur="blurArc"
-            @keydown.left.prevent="stepFocus(arc, -1)"
-            @keydown.right.prevent="stepFocus(arc, 1)"
-            @keydown="onArcKeydown(arc, $event)"
-            @click="onArcClick(arc, $event)"
+            :aria-label="props.title"
+          >
+            <path
+              v-for="track in zone.tracks"
+              :key="track.key"
+              class="cahier-donut__track"
+              :d="track.d"
+            />
+            <path
+              v-for="arc in zone.arcs"
+              :id="arc.id"
+              :key="arc.uniqueKey"
+              class="cahier-donut__arc"
+              :class="{ 'is-active': isEmphasised(arc), 'is-selected': isSelected(arc) }"
+              :d="arc.d"
+              :style="{ fill: arc.color, opacity: opacityOf(arc) }"
+              tabindex="0"
+              role="img"
+              :aria-label="arc.ariaLabel"
+              :data-donut-arc="arc.key"
+              :data-donut-ring="arc.ringKey"
+              :data-donut-part="arc.emphasisKey"
+              @focus="focusArc(arc, zone.index)"
+              @blur="blurArc"
+              @keydown.left.prevent="stepFocus(arc, -1)"
+              @keydown.right.prevent="stepFocus(arc, 1)"
+              @keydown="onArcKeydown(arc, $event)"
+              @click="onArcClick(arc, $event)"
+            />
+            <circle
+              class="cahier-donut__hit"
+              :cx="CENTER"
+              :cy="CENTER"
+              :r="zone.hitRadius"
+              aria-hidden="true"
+              @pointermove="onPointerMove($event, zone)"
+              @pointerleave="onPointerLeave"
+              @click="onBackgroundClick($event, zone)"
+            />
+          </svg>
+          <CahierFigureTooltip
+            v-if="active !== null && reading && activeZone === zone.index"
+            class="cahier-donut__tooltip cahier-figure-tooltip--chart"
+            :title="reading.title"
+            :subtitle="reading.subtitle"
+            :rows="reading.rows"
+            :anchor="anchor"
+            aria-live="polite"
           />
-          <circle
-            class="cahier-donut__hit"
-            :cx="CENTER"
-            :cy="CENTER"
-            :r="hitRadius"
-            aria-hidden="true"
-            @pointermove="onPointerMove($event, zone)"
-            @pointerleave="onPointerLeave"
-            @click="onBackgroundClick($event, zone)"
-          />
-        </svg>
-        <CahierFigureTooltip
-          v-if="active !== null && reading && activeZone === zone.index"
-          class="cahier-donut__tooltip cahier-figure-tooltip--chart"
-          :title="reading.title"
-          :subtitle="reading.subtitle"
-          :rows="reading.rows"
-          :anchor="anchor"
-          aria-live="polite"
-        />
+        </div>
+        <p
+          v-if="zone.label"
+          class="cahier-donut__groupe-nom cahier-figure-tick-label"
+          :data-donut-groupe-nom="zone.key"
+        >{{ zone.label }}</p>
       </div>
     </div>
-    <CahierFigureLegend
-      v-for="(legende, rang) in legendesAffichees"
-      :key="`legende-${rang}`"
-      :entries="legende.entries"
-      :mark-colors="legende.markColors"
-      :label="legende.label"
-    />
   </figure>
 </template>
 
 <style scoped>
 .cahier-donut { display: grid; gap: var(--space-3); margin: 0; min-width: 0; }
-.cahier-donut__plots { display: grid; gap: var(--space-4); min-width: 0; }
-.cahier-donut__plots--cote-a-cote { grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); align-items: start; }
+.cahier-donut__plots { display: grid; gap: var(--space-4); min-width: 0; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); align-items: start; }
+.cahier-donut__groupe-plot { display: grid; gap: var(--space-1, 4px); min-width: 0; }
 .cahier-donut__plot { position: relative; width: 100%; min-width: 0; }
 .cahier-donut__svg { display: block; width: min(var(--cahier-donut-max-size, 19rem), 100%); height: auto; margin-inline: auto; overflow: visible; }
+.cahier-donut__groupe-nom { margin: 0; text-align: center; color: var(--cahier-default, var(--text-secondary)); }
 .cahier-donut__track { fill: color-mix(in srgb, var(--ink, var(--editorial-ink)) 8%, transparent); stroke: none; pointer-events: none; }
 .cahier-donut__arc { stroke: none; pointer-events: none; }
 .cahier-donut__arc:focus { outline: none; }
@@ -473,6 +484,6 @@ const legendesAffichees = computed(() => props.legends ?? legendsParDefaut.value
 .cahier-donut__hit { fill: transparent; pointer-events: all; cursor: help; }
 .cahier-donut__tooltip { width: min(320px, calc(100vw - 32px)); max-width: calc(100% - 16px); pointer-events: none; }
 @media (max-width: 760px) {
-  .cahier-donut__plots--cote-a-cote { grid-template-columns: minmax(0, 1fr); }
+  .cahier-donut__plots { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

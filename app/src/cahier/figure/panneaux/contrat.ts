@@ -214,6 +214,9 @@ export interface ControleurPanneau {
   apercuFiltre?(modele: FigureModel | null, specApercu: CahierFigureSpec | null): string | null | undefined
   surSelectionTerritoireFiltre?(cles: readonly string[]): void
 
+  /** La cible d'ajout d'un groupe (Barres, Anneaux) : « Ajouter dans le groupe » (#1581). */
+  definirCibleGroupe?(groupeId: string): void
+
   /* Capacité partie de toile / Territoire(s) (Barres, Courbe ou Anneau). */
   partieBars?: FigureBarsSpec
   partieCourbe?: FigureCourbeSpec

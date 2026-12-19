@@ -363,7 +363,7 @@ describe('PanneauBarres monté seul (#1556)', () => {
 })
 
 describe('PanneauAnneau monté seul (#1575)', () => {
-  it('choisit une ressource : crée un anneau et une part, et câble la toile au brouillon', async () => {
+  it('choisit une ressource : crée un groupe et un anneau, et câble la toile au brouillon', async () => {
     const { env, etat } = creerHote(figurePourPrereglage('anneau', 'commune')!)
     const controleur = creerPanneauAnneau(env) as ControleurPanneauAnneau
     const w = monterPanneau(PanneauAnneau, controleur, etat)
@@ -371,24 +371,59 @@ describe('PanneauAnneau monté seul (#1575)', () => {
 
     controleur.choisirRessource({ resource: ressource('simple') })
     expect(controleur.confirmer()).toBe('handled')
-    expect(etat.spec.anneau?.rings).toHaveLength(1)
-    expect(etat.spec.anneau?.rings[0]?.parts[0]?.cell).toEqual({ resource: 'simple', coordinates: {} })
-
-    const bascule = w.find('[data-disposition-anneau="cote-a-cote"]')
-    expect(bascule.exists()).toBe(true)
-    await bascule.trigger('click')
-    expect(etat.spec.anneau?.disposition).toBe('cote-a-cote')
+    await w.vm.$nextTick()
+    expect(etat.spec.anneau?.groupes).toHaveLength(1)
+    expect(etat.spec.anneau?.groupes[0]?.rings).toHaveLength(1)
+    expect(etat.spec.anneau?.groupes[0]?.rings[0]?.parts[0]?.cell).toEqual({ resource: 'simple', coordinates: {} })
+    // La disposition figure-level a disparu : aucun bouton de disposition ni « Nouvel anneau ».
+    expect(w.find('[data-disposition-anneau]').exists()).toBe(false)
+    expect(w.find('[data-nouvel-anneau]').exists()).toBe(false)
+    // Un groupe cible expose « Ajouter dans le groupe » dans la toile.
+    expect(w.find('[data-ajouter-dans-groupe-anneau]').exists()).toBe(true)
   })
 
-  it('verrouille l’unité par anneau : une autre unité est grisée dans le même anneau, acceptée dans un nouvel anneau', () => {
-    const { env } = creerHote(figurePourPrereglage('anneau', 'commune')!)
+  it('verrouille l’unité par anneau : une autre unité est grisée dans le même anneau (message de l’anneau), acceptée dans un nouvel anneau après un ajout', () => {
+    const { env, etat } = creerHote(figurePourPrereglage('anneau', 'commune')!)
     const controleur = creerPanneauAnneau(env)
-    controleur.choisirRessource({ resource: ressource('simple') })
+    // Anneau 1 en pourcentage.
+    controleur.choisirRessource({ resource: ressource('autre_unite') })
     controleur.confirmer()
-    expect(controleur.raisonIndisponible(ressource('autre_unite'))).toContain('Unit')
-    // Un nouvel anneau repart sans unité verrouillée : l’autre unité y entre.
+    // Cible l'anneau créé : hab/km² y est refusé avec le message de l'anneau, pas de la figure.
+    const anneauId = etat.spec.anneau!.groupes[0]!.rings[0]!.id!
+    controleur.definirCibleAnneau({ kind: 'anneau', anneauId })
+    const refus = controleur.raisonIndisponible(ressource('simple'))
+    expect(refus).toContain('cet anneau affiche « % »')
+    expect(refus).not.toContain('cette figure')
+    // Après un ajout, la cible revient à « nouvelle » (un nouveau groupe libre) :
+    // hab/km² entre dans un nouvel anneau sans avoir à choisir une cible.
     controleur.definirCibleAnneau({ kind: 'nouvelle' })
-    expect(controleur.raisonIndisponible(ressource('autre_unite'))).toBeNull()
+    expect(controleur.raisonIndisponible(ressource('simple'))).toBeNull()
+    controleur.choisirRessource({ resource: ressource('simple') })
+    expect(controleur.confirmer()).toBe('handled')
+    expect(etat.spec.anneau?.groupes).toHaveLength(2)
+    expect(etat.spec.anneau?.groupes[1]?.rings[0]?.parts[0]?.cell.resource).toBe('simple')
+    // Et la cible est bien revenue à « nouvelle » (pas bloquée sur l'anneau créé).
+    expect(controleur.cibleAnneau).toEqual({ kind: 'nouvelle' })
+  })
+
+  it('sous « Commun », la figure garde son verrou d’unité figure-wide (message de la figure)', () => {
+    const spec = figurePourPrereglage('anneau', 'commune')!
+    spec.anneau = {
+      groupes: [{
+        id: 'g1',
+        rings: [{
+          id: 'r1', parts: [{ cell: { resource: 'autre_unite', coordinates: {} }, territory: { kind: 'cahier' } }],
+          tourComplet: { kind: 'somme' },
+        }],
+      }],
+      echelle: 'commun',
+      tri: 'manuel',
+    }
+    const { env } = creerHote(spec)
+    const controleur = creerPanneauAnneau(env)
+    controleur.definirCibleAnneau({ kind: 'nouvelle' })
+    const refus = controleur.raisonIndisponible(ressource('simple'))
+    expect(refus).toContain('cette figure affiche')
   })
 })
 
