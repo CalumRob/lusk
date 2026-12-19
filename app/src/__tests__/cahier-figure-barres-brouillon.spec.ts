@@ -6,8 +6,9 @@ import { describe, expect, it } from 'vitest'
 
 import {
   ajouterBarre, appliquerGlisserBarre, assurerIdsBarres, barresVides, definirLibelleBarre, definirTerritoire, deplacerBarre, empilerSegment,
-  raisonUniteDifferente, retirerSegment, segmentDe, uniteVerrouillee,
+  retirerSegment, segmentDe, uniteVerrouillee,
 } from '@/cahier/figure/barres/brouillon'
+import { raisonUniteDifferente } from '@/cahier/figure/core/unite'
 import { idBarre } from '@/cahier/figure/barres/types'
 import type { FigureBarsSpec } from '@/cahier/figure/barres/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'

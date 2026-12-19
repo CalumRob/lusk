@@ -150,6 +150,8 @@ export interface FigureAlignments {
 
 // La part Barres vit dans son module ; la spec de Figure ne fait que la nommer.
 
+import type { FigureAnneauSpec } from './anneau/types'
+
 export type { FigureBar, FigureBarGroup, FigureBarsSpec } from './barres/types'
 
 export type { FigureReperes } from './repere/types'
@@ -185,6 +187,8 @@ export interface CahierFigureSpec {
   bars?: FigureBarsSpec
   /** La part Courbe : présente seulement quand `mark` vaut « line » (#1471). */
   courbe?: FigureCourbeSpec
+  /** La part Anneau : présente seulement quand `mark` vaut « arc » (#1575). */
+  anneau?: FigureAnneauSpec
   /** Les repères par axe du Nuage (#1369 r15) ; les Barres portent les leurs dans `bars`. */
   reperes?: FigureReperes
   /**

@@ -8,6 +8,7 @@ import type { FigurePrereglage } from '../prereglages'
 import type { FiltreSpecData } from '../core/filtre'
 import type { FigureBarsSpec } from '../barres/types'
 import type { FigureCourbeSpec } from '../courbe/types'
+import type { FigureAnneauSpec } from '../anneau/types'
 import type { OngletDonnee } from '../OngletsDonnees.vue'
 import type { ModifsSelection, ToucheSelection } from './selection'
 import type {
@@ -213,11 +214,13 @@ export interface ControleurPanneau {
   apercuFiltre?(modele: FigureModel | null, specApercu: CahierFigureSpec | null): string | null | undefined
   surSelectionTerritoireFiltre?(cles: readonly string[]): void
 
-  /* Capacité partie de toile / Territoire(s) (Barres ou Courbe). */
+  /* Capacité partie de toile / Territoire(s) (Barres, Courbe ou Anneau). */
   partieBars?: FigureBarsSpec
   partieCourbe?: FigureCourbeSpec
+  partieAnneau?: FigureAnneauSpec
   surPartieBars?(bars: FigureBarsSpec): void
   surPartieCourbe?(courbe: FigureCourbeSpec): void
+  surPartieAnneau?(anneau: FigureAnneauSpec): void
 
   effacerEncodage(enc: FigureEncoding): void
   niveauxCiblesCouleur(spec: CahierFigureSpec): FigureLevel[]

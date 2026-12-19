@@ -29,7 +29,7 @@ import type {
 export * from './filtreNotions'
 
 
-function compositionPourMode(mode: 'nuage' | 'barres' | 'courbe') {
+function compositionPourMode(mode: 'nuage' | 'barres' | 'courbe' | 'anneau') {
   return compositionMarqueOuNuage(markPourModeFiltre(mode))
 }
 
@@ -44,7 +44,7 @@ function compositionPourMode(mode: 'nuage' | 'barres' | 'courbe') {
 export function effetPredicatFiltre(
   predicat: FiltrePredicat,
   niveauCible: FigureLevel,
-  mode: 'nuage' | 'barres' | 'courbe',
+  mode: 'nuage' | 'barres' | 'courbe' | 'anneau',
 ): EffetFiltre {
   const rang = rangNiveau(predicat.source.niveau)
   const cible = rangNiveau(niveauCible)
@@ -62,7 +62,7 @@ export function effetPredicatFiltre(
 export function analyserFiltrePourCible(
   filtre: FiltreExpression | null | undefined,
   cible: Territoire,
-  mode: 'nuage' | 'barres' | 'courbe',
+  mode: 'nuage' | 'barres' | 'courbe' | 'anneau',
   ctx: ContexteFiltre,
 ): AnalyseFiltreCible {
   const aucun: AnalyseFiltreCible = { effet: 'aucun', exprElaguee: null, niveauCandidats: null, candidats: [], passants: [], exclus: false }

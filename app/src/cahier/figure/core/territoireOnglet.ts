@@ -26,6 +26,11 @@ export { cleCibleSegment, parserCibleSegment } from '../barres/types'
 import { definirAlphaSerie, definirTerritoireSerie, developperSerie, replierSerie } from '../courbe/brouillon'
 import type { FigureCourbeModel, FigureCourbeSpec } from '../courbe/types'
 import { idSerie } from '../courbe/types'
+import {
+  clePartAnneau, definirAlphaPart, definirTerritoirePart, developperPartAnneau, idAnneau,
+  parserClePartAnneau, replierPartAnneau,
+} from '../anneau/brouillon'
+import type { FigureAnneauModel, FigureAnneauSpec } from '../anneau/types'
 import type { FigureLevel } from '../types'
 import type { CohortIndexMap } from './cohortes'
 import type { FiltreExpression, FiltreSpecData } from './filtre'
@@ -109,6 +114,10 @@ export function placementCourantGenerateurs(cibles: readonly CibleTerritoire[]):
 
 /* --------------------------------------------------- sélection des unités */
 
+/** Les modes qui portent un onglet Territoire(s) (Barres, Courbe, Anneau). */
+export const MODES_TERRITOIRE = ['barres', 'courbe', 'anneau'] as const
+export type ModeTerritoire = (typeof MODES_TERRITOIRE)[number]
+
 export interface CibleSegment {
   barId: string
   segmentIndex: number
@@ -148,6 +157,37 @@ export function listerCiblesSegments(
       })
     })
   }
+  return out
+}
+
+export interface CiblePartAnneau {
+  anneauId: string
+  partIndex: number
+  key: string
+}
+
+interface CiblePartAnneauAffichee extends CibleTerritoire, CiblePartAnneau {}
+
+/** Les parts écrites des anneaux, dans l'ordre d'écriture. */
+export function listerCiblesAnneau(
+  spec: FigureAnneauSpec,
+  discovery: readonly FigureDiscoveryResource[],
+): CiblePartAnneauAffichee[] {
+  const out: CiblePartAnneauAffichee[] = []
+  spec.rings.forEach((anneau, indexAnneau) => {
+    const anneauId = idAnneau(anneau, indexAnneau)
+    anneau.parts.forEach((part, partIndex) => {
+      const resource = resourceForCell(discovery, part.cell.resource)
+      out.push({
+        anneauId,
+        partIndex,
+        key: clePartAnneau(anneauId, partIndex),
+        label: celluleTexte(resource, part.cell),
+        binding: part.territory,
+        ...(part.alpha !== undefined ? { alpha: part.alpha } : {}),
+      })
+    })
+  })
   return out
 }
 
@@ -227,6 +267,33 @@ export function selectionModeleDepuisSegments(
     if (barre && rang < barre.segments.length) ajoute(cleCibleSegment(barre.id ?? barre.key, rang))
   }
   return selection
+}
+
+/** La part écrite désignée par un clic sur le dessin Anneau (clé d'occurrence). */
+export function cibleAnneauDepuisModele(
+  modele: FigureAnneauModel | null | undefined,
+  occurrenceKey: string,
+): CiblePartAnneau | null {
+  if (!modele) return null
+  for (const ring of modele.rings) {
+    const part = ring.parts.find((candidate) => candidate.occurrenceKey === occurrenceKey)
+    if (!part) continue
+    return parserClePartAnneau(part.sourceKey)
+  }
+  return null
+}
+
+/** Les clés d'occurrence du modèle Anneau à surligner pour les parts écrites choisies. */
+export function selectionModeleDepuisAnneau(
+  modele: FigureAnneauModel | null | undefined,
+  cibles: readonly CiblePartAnneau[],
+): string[] {
+  if (!modele) return []
+  const choisies = new Set(cibles.map((cible) => cible.key))
+  return modele.rings
+    .flatMap((ring) => ring.parts)
+    .filter((part) => choisies.has(part.sourceKey))
+    .map((part) => part.occurrenceKey)
 }
 
 /** La série écrite désignée par un clic sur le dessin d'une Courbe. */
@@ -328,6 +395,52 @@ export function replierSegments(
   return next
 }
 
+/** Assigne le même alpha (%) à chaque part Anneau choisie. */
+export function assignerAlphaAnneau(
+  spec: FigureAnneauSpec,
+  cibles: readonly CiblePartAnneau[],
+  alpha: number,
+): FigureAnneauSpec {
+  let next = spec
+  for (const cible of cibles) next = definirAlphaPart(next, cible.anneauId, cible.partIndex, alpha)
+  return next
+}
+
+/** Assigne le même rattachement à chaque part Anneau choisie. */
+export function assignerTerritoireAnneau(
+  spec: FigureAnneauSpec,
+  cibles: readonly CiblePartAnneau[],
+  binding: FigureTerritoryBinding,
+  discovery: readonly FigureDiscoveryResource[],
+): FigureAnneauSpec {
+  let next = spec
+  for (const cible of cibles) {
+    next = definirTerritoirePart(next, cible.anneauId, cible.partIndex, copieBinding(binding), discovery)
+  }
+  return next
+}
+
+/** Développe chaque part Anneau choisie avec le même niveau explicite. */
+export function developperPartsAnneau(
+  spec: FigureAnneauSpec,
+  cibles: readonly CiblePartAnneau[],
+  level: FigureLevel,
+): FigureAnneauSpec {
+  let next = spec
+  for (const cible of cibles) next = developperPartAnneau(next, cible.anneauId, cible.partIndex, level)
+  return next
+}
+
+/** Replie chaque part génératrice choisie sur son rattachement source unique. */
+export function replierPartsAnneau(
+  spec: FigureAnneauSpec,
+  cibles: readonly CiblePartAnneau[],
+): FigureAnneauSpec {
+  let next = spec
+  for (const cible of cibles) next = replierPartAnneau(next, cible.anneauId, cible.partIndex)
+  return next
+}
+
 /** Assigne le même rattachement à chaque série choisie, en une seule écriture. */
 export function assignerTerritoireSeries(
   spec: FigureCourbeSpec,
@@ -415,7 +528,7 @@ interface GroupeDialogue {
  */
 export function grouperCiblesDialogue(
   cibles: readonly CibleTerritoire[],
-  mode: 'barres' | 'courbe',
+  mode: ModeTerritoire,
   filtreFigure: FiltreSpecData | null | undefined,
   filtresSegments: Readonly<Record<string, FiltreSpecData>>,
 ): GroupeDialogue[] {

@@ -191,8 +191,11 @@ const barsSpec = computed(() => figureSpec.value?.bars ?? null)
 const estFigureBarres = computed(() => figureSpec.value?.mark === 'bar' && barsSpec.value !== null)
 const courbeSpec = computed(() => figureSpec.value?.courbe ?? null)
 const estFigureCourbe = computed(() => figureSpec.value?.mark === 'line' && courbeSpec.value !== null)
-/** La toile (`Barres` ou `Courbes`) : mêmes règles de panneau Données et de repère. */
-const estFigureToile = computed(() => estFigureBarres.value || estFigureCourbe.value)
+const estFigureAnneau = computed(() => figureSpec.value?.mark === 'arc' && (figureSpec.value?.anneau ?? null) !== null)
+/** La toile (`Barres`, `Courbes` ou `Anneau`) : mêmes règles de panneau Données et d'échelle de couleur. */
+const estFigureToile = computed(() => estFigureBarres.value || estFigureCourbe.value || estFigureAnneau.value)
+/** Les toiles qui portent un bloc repère : Barres et Courbe (l'Anneau n'en porte pas). */
+const estFigureToileAvecRepere = computed(() => estFigureBarres.value || estFigureCourbe.value)
 /** L'unité de la première barre : le verrou de la toile et l'échelle 0–100 %. */
 const uniteBarres = computed(() => {
   const premier = barsSpec.value ? sousBarres(barsSpec.value)[0]?.barre.segments[0] : undefined
@@ -207,31 +210,46 @@ const echellePourcentDisponible = computed(() => estFigureBarres.value && uniteB
 const axeMesureBarres = computed(() => (estFigureCourbe.value
   ? 'y'
   : barsSpec.value?.orientation === 'lignes' ? 'x' : 'y') as 'x' | 'y')
-/** Les axes qui portent un bloc repère : les deux pour un Nuage, l'axe de mesure pour les Barres et la Courbe. */
-const axesRepereDisponibles = computed(() => (estFigureToile.value ? [axeMesureBarres.value] as const : ['x', 'y'] as const))
+/** Les axes qui portent un bloc repère : aucun pour l'Anneau, les deux pour un Nuage, l'axe de mesure pour les Barres et la Courbe. */
+const axesRepereDisponibles = computed(() => (estFigureToile.value
+  ? (estFigureToileAvecRepere.value ? [axeMesureBarres.value] as const : [] as const)
+  : ['x', 'y'] as const))
 function reperePourAxe(axe: 'x' | 'y'): FigureRepere | null {
-  if (estFigureCourbe.value) return axe === 'y' ? courbeSpec.value?.reperes?.y ?? null : null
-  return estFigureBarres.value
-    ? (axe === axeMesureBarres.value ? barsSpec.value?.reperes?.[axe] ?? null : null)
-    : figureSpec.value?.reperes?.[axe] ?? null
+  if (estFigureToile.value) {
+    if (!estFigureToileAvecRepere.value || axe !== axeMesureBarres.value) return null
+    return estFigureCourbe.value
+      ? courbeSpec.value?.reperes?.[axe] ?? null
+      : barsSpec.value?.reperes?.[axe] ?? null
+  }
+  return figureSpec.value?.reperes?.[axe] ?? null
 }
 function repereUnitePourAxe(axe: 'x' | 'y'): string | null {
-  if (estFigureCourbe.value) return axe === 'y' ? uniteCourbe.value : null
-  if (estFigureBarres.value) return uniteBarres.value
+  if (estFigureToile.value) {
+    if (!estFigureToileAvecRepere.value) return null
+    return estFigureCourbe.value ? (axe === 'y' ? uniteCourbe.value : null) : uniteBarres.value
+  }
   const celluleAxe = figureSpec.value?.encodings[axe]
   if (!celluleAxe) return null
   const ressource = (props.figureDiscovery ?? []).find((r) => r.resource_id === celluleAxe.resource)
   return celluleUnit(ressource, celluleAxe)
 }
 function repereEtenduePourAxe(axe: 'x' | 'y') {
-  if (estFigureCourbe.value) return axe === 'y' ? props.figureCourbeAxis ?? null : null
-  if (estFigureBarres.value) return props.figureBarsAxis ?? null
+  if (estFigureToile.value) {
+    if (!estFigureToileAvecRepere.value) return null
+    return estFigureCourbe.value
+      ? (axe === 'y' ? props.figureCourbeAxis ?? null : null)
+      : props.figureBarsAxis ?? null
+  }
   return axe === 'x' ? props.figureXAxis ?? null : props.figureYAxis ?? null
 }
 function onRepereChange(axe: 'x' | 'y', valeur: FigureRepere | null): void {
-  if (estFigureCourbe.value) emit('setFigureCourbe', { reperes: { [axe]: valeur } })
-  else if (estFigureBarres.value) changerBarres({ reperes: { [axe]: valeur } })
-  else emit('setFigureRepere', axe, valeur)
+  if (estFigureToile.value) {
+    if (!estFigureToileAvecRepere.value) return
+    if (estFigureCourbe.value) emit('setFigureCourbe', { reperes: { [axe]: valeur } })
+    else changerBarres({ reperes: { [axe]: valeur } })
+    return
+  }
+  emit('setFigureRepere', axe, valeur)
 }
 /** Le libellé de la Cellule variable d'un axe, ou null en mode fixe (#1369 r16). */
 function repereCelluleLabel(axe: 'x' | 'y'): string | null {
@@ -592,7 +610,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
             </button>
             <div v-if="sectionOuverte('donnees')" class="ed-figure-section ed-figure-section--donnees" role="group" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
               <p class="ed-figure-type">{{ figurePrereglageLabel }}</p>
-              <template v-if="!estFigureBarres && !estFigureCourbe">
+              <template v-if="!estFigureToile">
               <div v-for="enc in FIGURE_ENCODINGS" :key="enc" class="ed-figure-row-wrap">
                 <button
                   type="button"
@@ -922,8 +940,8 @@ const encodingLabel = (enc: FigureEncoding): string => {
             </div>
           </div>
 
-          <!-- Le repère partagé vit au même endroit pour tous les types de Figure (#1369). -->
-          <div class="ed-figure-section-wrap" data-section-repere>
+          <!-- Le repère partagé vit au même endroit pour les figures du Nuage, des Barres et de la Courbe ; l'Anneau n'en porte pas (#1369). -->
+          <div v-if="!estFigureToile || estFigureToileAvecRepere" class="ed-figure-section-wrap" data-section-repere>
             <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="sectionOuverte('repere')" @mousedown.prevent @click="basculerSection('repere')">
               <Minus :size="14" />
               <span class="ed-section-name">{{ FIGURE_BARRES_REPERE_LABEL }}</span>

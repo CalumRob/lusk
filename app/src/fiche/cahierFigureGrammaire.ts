@@ -367,3 +367,19 @@ export interface CahierFigureTooltipAnchor {
   above?: boolean
 }
 import type { Component } from 'vue'
+
+/** The reference Cahier chart tooltip width (Mobilité, Anneau and line readings), in px. */
+export const CAHIER_CHART_TOOLTIP_MAX_WIDTH_PX = 320
+
+/**
+ * Horizontal anchor for a chart tooltip, as a share of the plot width: the
+ * tooltip is centred on the hovered mark and clamped so that its full width
+ * stays inside the rendered plot.
+ */
+export function cahierChartTooltipXShare(xShare: number, renderedPx: number, viewportPx: number): number {
+  const tipWidth = renderedPx > 0
+    ? Math.min(CAHIER_CHART_TOOLTIP_MAX_WIDTH_PX, Math.max(0, viewportPx - 32), Math.max(0, renderedPx - 16))
+    : 0
+  const half = renderedPx > 0 ? tipWidth / 2 / renderedPx : 0.5
+  return Math.max(half, Math.min(1 - half, xShare))
+}

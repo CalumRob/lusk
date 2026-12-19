@@ -1,7 +1,14 @@
+import type { FigureDiscoveryResource } from './discovery'
 import type { FigureMark } from './types'
 import { persistanceNuage } from './nuage/persistance'
 import { persistanceBarres } from './barres/persistance'
 import { persistanceCourbe } from './courbe/persistance'
+import { persistanceAnneau } from './anneau/persistance'
+
+/** Contexte optionnel de normalisation de la part d'une marque (découverte pour résoudre les unités). */
+export interface ContexteNormalisationFigure {
+  discovery?: readonly FigureDiscoveryResource[]
+}
 
 /** Contexte de validation partagé, fourni par document.ts pour éviter un cycle. */
 export interface ContexteValidationFigure {
@@ -38,7 +45,7 @@ export interface DescripteurPersistanceMarque {
    * Normalise/migre la spec brute à la lecture. Retourne la spec (même objet
    * si rien ne change).
    */
-  normaliserSpec(spec: Record<string, unknown>): Record<string, unknown>
+  normaliserSpec(spec: Record<string, unknown>, contexte?: ContexteNormalisationFigure): Record<string, unknown>
 }
 
 /** Registre des facettes de persistance, clé = mark. */
@@ -46,6 +53,7 @@ export const REGISTRE_PERSISTANCE_MARQUES: Partial<Record<FigureMark, Descripteu
   point: persistanceNuage,
   bar: persistanceBarres,
   line: persistanceCourbe,
+  arc: persistanceAnneau,
 }
 
 /** Facette de persistance d'une marque, ou undefined si la marque n'en a pas. */

@@ -11,6 +11,7 @@ import type { AdmittedCohort, CohortSource } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 
 import type { FigureBarsModel } from '../barres/types'
+import type { FigureAnneauModel } from '../anneau/types'
 import type { FigureCourbeModel } from '../courbe/types'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { FigureRepereAxis } from '../repere/types'
@@ -113,6 +114,8 @@ export interface FigureModel {
   bars?: FigureBarsModel
   /** La part Courbe quand la Figure en est une (#1471) ; absente pour les autres. */
   courbe?: FigureCourbeModel
+  /** La part Anneau quand la Figure en est une (#1575) ; absente pour les autres. */
+  anneau?: FigureAnneauModel
   /** Les repères résolus du Nuage, un par axe (#1369 r15) ; `label` absent = ligne seule. */
   reperes?: { x?: { value: number; label?: string; axis: FigureRepereAxis }; y?: { value: number; label?: string; axis: FigureRepereAxis } }
   /**

@@ -44,6 +44,7 @@ import type {
   CahierFigureSpec, FigureBarsSpec, FigureCell, FigureColourSource, FigureCourbeSpec, FigureEncoding,
   FigureLevel, FigureMark,
 } from './types'
+import type { FigureAnneauSpec } from './anneau/types'
 import { FIGURE_ENCODINGS, FIGURE_LEVELS } from './types'
 import { ATTRIBUTS_REFERENCE, attributDisponiblePourNiveaux, attributPorteParReference, attributReference } from './referencesCouleur'
 import { descripteurMarqueOptionnel, descripteurMarqueParDefaut, descripteursMarques } from './operations/registreMarques'
@@ -59,8 +60,9 @@ import {
 } from './core/filtre'
 import { estChoixSourceCouleur, estReferenceCouleur } from './core/source'
 import {
-  copieFiltre, erreurExpressionDeFiltre, filtreVide, partieBarsVide, partieCourbeVide,
+  copieFiltre, erreurExpressionDeFiltre, filtreVide, partieAnneauVide, partieBarsVide, partieCourbeVide,
 } from './panneaux'
+import { MODES_TERRITOIRE, type ModeTerritoire } from './core/territoireOnglet'
 import { PANNEAUX, type IdPanneau } from './panneaux/registre'
 import { SANS_MODIFS, type ControleurPanneau, type EnvironnementPanneau, type SelectionMultiplePanneau } from './panneaux'
 
@@ -308,9 +310,14 @@ const contexteFiltreTerritoire = computed(() => ({
 const ongletsActifs = computed<readonly OngletDonnee[]>(() => controleurActif.value.onglets)
 const ariaLabelOnglets = computed<string | undefined>(() => controleurActif.value.ariaLabelOnglets)
 const niveauVisible = computed(() => controleurActif.value.niveauVisible)
-const modeTerritoireActif = computed<'barres' | 'courbe'>(() => panelActif.value as 'barres' | 'courbe')
+function estModeTerritoire(mode: string): mode is ModeTerritoire {
+  return (MODES_TERRITOIRE as readonly string[]).includes(mode)
+}
+const modeTerritoireActif = computed<ModeTerritoire | null>(() =>
+  estModeTerritoire(panelActif.value) ? panelActif.value : null)
 const partieBarsActive = computed<FigureBarsSpec>(() => controleurActif.value.partieBars ?? partieBarsVide())
 const partieCourbeActive = computed<FigureCourbeSpec>(() => controleurActif.value.partieCourbe ?? partieCourbeVide())
+const partieAnneauActive = computed<FigureAnneauSpec>(() => controleurActif.value.partieAnneau ?? partieAnneauVide())
 const sourcesCouleur = computed(() => controleurActif.value.sourcesCouleur ?? [])
 const couleurEstDefautMarque = computed(() => controleurActif.value.couleurEstDefaut ?? false)
 const panneauComposantActif = computed(() => PANNEAUX[panelActif.value].composant)
@@ -330,6 +337,9 @@ function surBars(bars: FigureBarsSpec): void {
 }
 function surCourbe(courbe: FigureCourbeSpec): void {
   controleurActif.value.surPartieCourbe?.(courbe)
+}
+function surAnneau(anneau: FigureAnneauSpec): void {
+  controleurActif.value.surPartieAnneau?.(anneau)
 }
 
 /* ---------------------------------------------- indicateurs (navigation) */
@@ -1294,14 +1304,16 @@ watch(() => props.open, (open) => {
           :territoire="props.territoire"
         />
       </template>
-      <template v-else-if="onglet === 'territoire' && mode === 'figure' && (descActif?.aTerritoire ?? false)">
+      <template v-else-if="onglet === 'territoire' && mode === 'figure' && modeTerritoireActif !== null && (descActif?.aTerritoire ?? false)">
         <OngletTerritoire
           class="choix-donnees__territoire"
           :mode="modeTerritoireActif"
           :bars="partieBarsActive"
           :courbe="partieCourbeActive"
+          :anneau="partieAnneauActive"
           :modele-barres="modeleBrouillon?.bars ?? null"
           :modele-courbe="modeleBrouillon?.courbe ?? null"
+          :modele-anneau="modeleBrouillon?.anneau ?? null"
           :reference="props.reference"
           :cahier="props.territoire"
           :discovery="props.discovery"
@@ -1314,6 +1326,7 @@ watch(() => props.open, (open) => {
           :loading="valeursChargement"
           @update:bars="surBars"
           @update:courbe="surCourbe"
+          @update:anneau="surAnneau"
           @maj-filtre="surDraftFiltre"
           @maj-portee-filtre="surSelectionTerritoireFiltre"
         />

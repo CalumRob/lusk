@@ -13,6 +13,7 @@ import { mount } from '@vue/test-utils'
 import PanneauNuage, { creerPanneauNuage } from '@/cahier/figure/nuage/PanneauNuage.vue'
 import PanneauBarres, { creerPanneauBarres, type ControleurPanneauBarres } from '@/cahier/figure/barres/PanneauBarres.vue'
 import PanneauCourbe, { creerPanneauCourbe, type ControleurPanneauCourbe } from '@/cahier/figure/courbe/PanneauCourbe.vue'
+import PanneauAnneau, { creerPanneauAnneau, type ControleurPanneauAnneau } from '@/cahier/figure/anneau/PanneauAnneau.vue'
 import { definirEncodage } from '@/cahier/figure/operations'
 import { figurePourPrereglage, FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import {
@@ -361,6 +362,36 @@ describe('PanneauBarres monté seul (#1556)', () => {
   })
 })
 
+describe('PanneauAnneau monté seul (#1575)', () => {
+  it('choisit une ressource : crée un anneau et une part, et câble la toile au brouillon', async () => {
+    const { env, etat } = creerHote(figurePourPrereglage('anneau', 'commune')!)
+    const controleur = creerPanneauAnneau(env) as ControleurPanneauAnneau
+    const w = monterPanneau(PanneauAnneau, controleur, etat)
+    expect(w.find('[data-panneau-marque="anneau"]').exists()).toBe(true)
+
+    controleur.choisirRessource({ resource: ressource('simple') })
+    expect(controleur.confirmer()).toBe('handled')
+    expect(etat.spec.anneau?.rings).toHaveLength(1)
+    expect(etat.spec.anneau?.rings[0]?.parts[0]?.cell).toEqual({ resource: 'simple', coordinates: {} })
+
+    const bascule = w.find('[data-disposition-anneau="cote-a-cote"]')
+    expect(bascule.exists()).toBe(true)
+    await bascule.trigger('click')
+    expect(etat.spec.anneau?.disposition).toBe('cote-a-cote')
+  })
+
+  it('verrouille l’unité par anneau : une autre unité est grisée dans le même anneau, acceptée dans un nouvel anneau', () => {
+    const { env } = creerHote(figurePourPrereglage('anneau', 'commune')!)
+    const controleur = creerPanneauAnneau(env)
+    controleur.choisirRessource({ resource: ressource('simple') })
+    controleur.confirmer()
+    expect(controleur.raisonIndisponible(ressource('autre_unite'))).toContain('Unit')
+    // Un nouvel anneau repart sans unité verrouillée : l’autre unité y entre.
+    controleur.definirCibleAnneau({ kind: 'nouvelle' })
+    expect(controleur.raisonIndisponible(ressource('autre_unite'))).toBeNull()
+  })
+})
+
 describe('PanneauCourbe monté seul (#1556)', () => {
   it('choisit un axe puis une ressource qui ne déclare que l’axe : une série entre à la confirmation (#1578)', () => {
     const { env, etat } = creerHote(figurePourPrereglage('courbe', 'commune')!)
@@ -464,7 +495,9 @@ describe('DataChooser est un hôte, pas un panneau (#1556)', () => {
       const { env } = creerHote(figurePourPrereglage(prereglage.id, 'commune')!)
       const controleur = prereglage.mark === 'point'
         ? creerPanneauNuage(env)
-        : prereglage.mark === 'bar' ? creerPanneauBarres(env) : creerPanneauCourbe(env)
+        : prereglage.mark === 'bar'
+          ? creerPanneauBarres(env)
+          : prereglage.mark === 'arc' ? creerPanneauAnneau(env) : creerPanneauCourbe(env)
       expect(controleur.onglets.length).toBeGreaterThan(0)
     }
   })

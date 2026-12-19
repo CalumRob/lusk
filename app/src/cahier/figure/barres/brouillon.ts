@@ -10,10 +10,8 @@
  * préservés.
  */
 
-import { celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
 import type { DiscoveryResource } from '@/atelier/types'
 
-import { figureSansUniteLabel, figureUniteDifferenteLabel, figureUniteDifferenteSansUniteLabel } from '../../content'
 import type {
   FigureBarDropGesture, FigureBarGroup, FigureBarPlacement, FigureBarSegment, FigureBarsSpec,
   FigureTerritoryBinding, FigureTerritorySource,
@@ -24,8 +22,9 @@ import {
 } from './types'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import type { FiltreSpecData } from '../core/filtreNotions'
-import { copierSource, sourceDeBinding } from '../core/generateur'
+import { copieBinding, copierSource, memeTerritoireBinding, segmentDe as segmentPartage, sourceDeBinding } from '../core/segment'
 import { alphaStockee } from '../core/alpha'
+import { unitePremierSegment } from '../core/unite'
 import type { FigureCell, FigureLevel } from '../types'
 
 /** Un changement de la part Barres depuis la boîte à outils ; un emplacement `null` retire SON repère. */
@@ -82,9 +81,9 @@ export function barresVides(): FigureBarsSpec {
   }
 }
 
-/** Le segment par défaut d'une Cellule : le territoire du Cahier. */
+/** Le segment par défaut d'une Cellule : le territoire du Cahier (partagé avec l'Anneau, #1575). */
 export function segmentDe(cell: FigureCell): FigureBarSegment {
-  return { cell, territory: { kind: 'cahier' } }
+  return segmentPartage(cell)
 }
 
 /** Tous les id écrits d'une part normalisée (groupes et sous-barres). */
@@ -640,25 +639,6 @@ export function definirTerritoire(
   }
 }
 
-function memeSource(a: FigureTerritorySource, b: FigureTerritorySource): boolean {
-  if (a.kind !== b.kind) return false
-  if (a.kind === 'cahier') return true
-  return b.kind === 'fixed' && a.type === b.type && a.id === b.id
-}
-
-function memeTerritoire(a: FigureTerritoryBinding, b: FigureTerritoryBinding): boolean {
-  if (a.kind === 'generator' || b.kind === 'generator') {
-    return a.kind === 'generator' && b.kind === 'generator' && a.level === b.level && memeSource(a.source, b.source)
-  }
-  return memeSource(a, b)
-}
-
-function copieBinding(territory: FigureTerritoryBinding): FigureTerritoryBinding {
-  return territory.kind === 'generator'
-    ? { kind: 'generator', source: copierSource(territory.source), level: territory.level }
-    : copierSource(territory)
-}
-
 interface OptionsDevelopperSegment {
   level: FigureLevel
   placement?: FigureBarPlacement
@@ -747,7 +727,7 @@ export function definirTerritoireBarres(
       if (!choisis.has(id)) return barre
       let barreChange = false
       const segments = barre.segments.map((segment) => {
-        if (memeTerritoire(segment.territory, territory)) return segment
+        if (memeTerritoireBinding(segment.territory, territory)) return segment
         barreChange = true
         return segmentAvecTerritoire(segment, copieBinding(territory))
       })
@@ -768,39 +748,5 @@ export function uniteVerrouillee(
 ): string | null {
   if (!spec) return null
   const premier = groupesDesBarres(spec)[0]?.barres[0]?.segments[0]
-  if (!premier) return null
-  return celluleUnit(resourceForCell(discovery, premier.cell.resource), premier.cell)
-}
-
-/**
- * La raison d'un indicateur grisé : son unité diffère de celle de la première
- * sous-barre. « Sans unité déclarée » est sa propre classe d'unité (#1369) : une
- * figure sans unité n'accepte que des Cellules sans unité, une figure avec
- * unité refuse les sans-unité ; une figure vide accepte les deux. Le verrou
- * lit la découverte, jamais la valeur lue.
- *
- * TEMPORAIRE jusqu'à ce que v2 déclare les unités (ADR-0053, #1378) : AEDAR
- * mélange des parts et des durées dans son « sans unité », que ce verrou ne
- * sait pas distinguer d'ici là.
- */
-export function raisonUniteDifferente(
-  verrouillee: string | null,
-  unite: string | null,
-  figureVide = false,
-): string | null {
-  if (unite === verrouillee) return null
-  if (figureVide) return null
-  if (verrouillee === null) return figureUniteDifferenteSansUniteLabel()
-  if (unite === null) return figureSansUniteLabel(verrouillee)
-  return figureUniteDifferenteLabel(verrouillee)
-}
-
-/** L'unité d'un indicateur à son point par défaut (ce que la liste montre). */
-export function uniteIndicateur(
-  resource: DiscoveryResource | undefined,
-  resourceId: string,
-  defaultPoint: Record<string, string> | null | undefined,
-): string | null {
-  if (!resource) return null
-  return celluleUnit(resource, { resource: resourceId, coordinates: defaultPoint ?? {} })
+  return unitePremierSegment(premier ? [premier] : undefined, discovery)
 }

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
- * L'onglet Territoire(s) des Barres et des Courbes (#1488) : la toile et sa
- * liste sélectionnent des segments (Barres) ou des séries (Courbe) par clics
- * basculants ; le panneau règle leur rattachement collectif via le menu
- * partagé, développe un rattachement au-dessus de la commune dans un dialogue
- * d'aperçu, ou replie un générateur sur sa source unique.
+ * L'onglet Territoire(s) des Barres, des Courbes et de l'Anneau (#1488,
+ * #1575) : la toile et sa liste sélectionnent des segments (Barres), des séries
+ * (Courbe) ou des parts (Anneau) par clics basculants ; le panneau règle leur
+ * rattachement collectif via le menu partagé, développe un rattachement
+ * au-dessus de la commune dans un dialogue d'aperçu, ou replie un générateur
+ * sur sa source unique.
  *
  * Aucune écriture avant « Valider » : tout passe par les ops du brouillon ;
  * le dialogue ne charge rien et « Annuler » n'écrit rien.
@@ -15,7 +16,6 @@ import type { Territoire } from '@/payload/types'
 import type { AdmittedCohort } from '@/atelier/types'
 import {
   ANNULER_LABEL,
-  FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL,
   FIGURE_TERRITOIRE_ALPHA_LABEL,
   FIGURE_TERRITOIRE_ALPHA_MIXTE_PLACEHOLDER,
   FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL,
@@ -46,12 +46,15 @@ import {
   figureFiltreRetenusLabel,
   figureBarresSousBarreLabel,
   figureTerritoireAvertissementTotalLabel,
+  figureTerritoireCahierLabel,
   figureTerritoireFiltreSegmentLabel,
   figureTerritoireFiltreSegmentScopeLabel,
   figureTerritoireFiltreSegmentsScopeLabel,
   figureTerritoireGroupeCompteLabel,
+  figureTerritoireListePartsLabel,
   figureTerritoireMotifBloqueLabel,
   figureTerritoirePileRepliqueeLabel,
+  figureTerritoireSelectionPartsLabel,
   figureTerritoireSelectionSegmentsLabel,
   figureTerritoireSelectionSeriesLabel,
   figureTerritoireSourceLabel,
@@ -66,31 +69,40 @@ import {
 } from '@/cahier/figure/core/generateur'
 import { nomBarreEcrite } from '@/cahier/figure/core/noms'
 import {
+  assignerAlphaAnneau,
   assignerAlphaSegments,
   assignerAlphaSeries,
+  assignerTerritoireAnneau,
   assignerTerritoireSegments,
   assignerTerritoireSeries,
+  cibleAnneauDepuisModele,
   cibleModeleDepuisSegment,
   cibleSerieDepuisModele,
   compterNiveauGenerateur,
+  developperPartsAnneau,
   developperSegments,
   developperSeries,
   filtreEffectif,
   grouperCiblesDialogue,
+  listerCiblesAnneau,
   listerCiblesSegments,
   listerCiblesSeries,
   niveauCourantGenerateurs,
   nomTerritoireSource,
   parserCibleSegment,
   placementCourantGenerateurs,
+  replierPartsAnneau,
   replierSegments,
   replierSeries,
+  selectionModeleDepuisAnneau,
   selectionModeleDepuisSegments,
   selectionModeleDepuisSeries,
   sourceResolueAuDessusCommune,
   niveauxSousSource,
+  type CiblePartAnneau,
   type CibleSegment,
   type CibleTerritoire,
+  type ModeTerritoire,
 } from '@/cahier/figure/core/territoireOnglet'
 import { cleCibleSegment, idBarre, sousBarres } from '@/cahier/figure/barres/types'
 import type {
@@ -99,18 +111,22 @@ import type {
 import { appliquerFiltreSegments } from '@/cahier/figure/barres/brouillon'
 import type { FigureLevel } from '@/cahier/figure/types'
 import type { FigureCourbeModel, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
+import type { FigureAnneauModel, FigureAnneauSpec } from '@/cahier/figure/anneau/types'
 import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
 import FiltreEditor from '@/cahier/figure/filtre/FiltreEditor.vue'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import CahierLineChart from '@/cahier/figure/marks/CahierLineChart.vue'
+import CahierAnneauChart from '@/cahier/figure/anneau/CahierAnneauChart.vue'
 import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
 
 const props = defineProps<{
-  mode: 'barres' | 'courbe'
+  mode: ModeTerritoire
   bars: FigureBarsSpec
   courbe: FigureCourbeSpec
+  anneau: FigureAnneauSpec
   modeleBarres: FigureBarsModel | null
   modeleCourbe: FigureCourbeModel | null
+  modeleAnneau: FigureAnneauModel | null
   reference: readonly Territoire[]
   cahier: Territoire | null
   discovery: readonly FigureDiscoveryResource[]
@@ -127,7 +143,7 @@ const props = defineProps<{
     niveauLignes: FigureLevel
     niveauSegment: FigureLevel | null
     territoiresSegments: readonly Territoire[]
-    mode: 'barres' | 'courbe' | 'nuage'
+    mode: 'barres' | 'courbe' | 'nuage' | 'anneau'
     discovery: readonly FigureDiscoveryResource[]
     reference: readonly Territoire[]
     cohorts: readonly AdmittedCohort[]
@@ -141,15 +157,18 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:bars': [spec: FigureBarsSpec]
   'update:courbe': [spec: FigureCourbeSpec]
+  'update:anneau': [spec: FigureAnneauSpec]
   'maj-filtre': [filtre: FiltreSpecData]
   'maj-portee-filtre': [clesSegments: string[]]
 }>()
 
 /* --------------------------------------------------- sélection */
 
-const cibles = computed<CibleTerritoire[]>(() => (props.mode === 'barres'
-  ? listerCiblesSegments(props.bars, props.discovery)
-  : listerCiblesSeries(props.courbe, props.discovery, props.modeleCourbe)))
+const cibles = computed<CibleTerritoire[]>(() => {
+  if (props.mode === 'barres') return listerCiblesSegments(props.bars, props.discovery)
+  if (props.mode === 'anneau') return listerCiblesAnneau(props.anneau, props.discovery)
+  return listerCiblesSeries(props.courbe, props.discovery, props.modeleCourbe)
+})
 
 const selection = ref<string[]>([])
 
@@ -170,9 +189,16 @@ const ciblesSegmentsChoisies = computed<CibleSegment[]>(() => (props.mode === 'b
   ? selection.value.map(parserCibleSegment).filter((cible): cible is CibleSegment => cible !== null)
   : []))
 
-/** Les SEGMENTS choisis, clés `barId::rang`, dans l'ordre écrit des segments (#1488). */
+const ciblesAnneauAffichees = computed(() => (props.mode === 'anneau'
+  ? listerCiblesAnneau(props.anneau, props.discovery)
+  : []))
+
+const ciblesAnneauChoisies = computed<CiblePartAnneau[]>(() => ciblesAnneauAffichees.value
+  .filter((cible) => selection.value.includes(cible.key)))
+
+/** Les unités choisies (segments de Barres ou parts Anneau), clés écrites, dans l'ordre écrit. */
 const segmentsSelectionnes = computed<string[]>(() => {
-  if (props.mode !== 'barres') return []
+  if (props.mode === 'courbe') return []
   const choisies = new Set(selection.value)
   return cibles.value.map((cible) => cible.key).filter((cle) => choisies.has(cle))
 })
@@ -183,9 +209,10 @@ watch(
   () => emit('maj-portee-filtre', segmentsSelectionnes.value),
 )
 
-/** Libellé lecteur d'un segment : sa cellule et, quand elle diffère, le nom de sa barre — jamais d'id brut. */
+/** Libellé lecteur d'une unité : sa cellule et, quand elle diffère, le nom de sa barre — jamais d'id brut. */
 function libelleSegmentCible(cle: string): string {
   const cible = cibles.value.find((candidat) => candidat.key === cle)
+  if (props.mode === 'anneau') return cible?.label?.trim() || cle
   const barId = parserCibleSegment(cle)?.barId
   const barre = barId ? libelleSousBarre(barId) : ''
   const cellule = cible?.label?.trim() ?? ''
@@ -207,6 +234,7 @@ function majFiltre(filtre: FiltreSpecData): void {
 
 const selectionModeleBarres = computed(() => selectionModeleDepuisSegments(props.bars, props.modeleBarres, ciblesSegmentsChoisies.value))
 const selectionModeleSeries = computed(() => selectionModeleDepuisSeries(props.courbe, props.modeleCourbe, selection.value))
+const selectionModeleAnneau = computed(() => selectionModeleDepuisAnneau(props.modeleAnneau, ciblesAnneauChoisies.value))
 
 function surSegmentModele(modelBarId: string, modelSegmentIndex: number): void {
   const cible = cibleModeleDepuisSegment(props.bars, props.modeleBarres, modelBarId, modelSegmentIndex)
@@ -218,9 +246,14 @@ function surSerieModele(modelSerieId: string): void {
   if (cle) basculerCible(cle)
 }
 
+function surPartModele(occurrenceKey: string): void {
+  const cible = cibleAnneauDepuisModele(props.modeleAnneau, occurrenceKey)
+  if (cible) basculerCible(cible.key)
+}
+
 /* --------------------------------------------------- assignation collective */
 
-const libelleCahier = computed(() => `${FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL}${props.cahier ? ` (${props.cahier.nom})` : ''}`)
+const libelleCahier = computed(() => figureTerritoireCahierLabel(props.cahier?.nom))
 const menuOuvert = ref(false)
 const menuAncre = ref<HTMLElement | null>(null)
 
@@ -238,6 +271,11 @@ function assigner(binding: FigureTerritoryBinding): void {
   if (props.mode === 'barres') {
     const next = assignerTerritoireSegments(props.bars, ciblesSegmentsChoisies.value, binding)
     if (next !== props.bars) emit('update:bars', next)
+    return
+  }
+  if (props.mode === 'anneau') {
+    const next = assignerTerritoireAnneau(props.anneau, ciblesAnneauChoisies.value, binding, props.discovery)
+    if (next !== props.anneau) emit('update:anneau', next)
     return
   }
   const next = assignerTerritoireSeries(props.courbe, selection.value, binding)
@@ -263,6 +301,11 @@ function appliquerAlpha(valeur: number): void {
   if (props.mode === 'barres') {
     const next = assignerAlphaSegments(props.bars, ciblesSegmentsChoisies.value, valeur)
     if (next !== props.bars) emit('update:bars', next)
+    return
+  }
+  if (props.mode === 'anneau') {
+    const next = assignerAlphaAnneau(props.anneau, ciblesAnneauChoisies.value, valeur)
+    if (next !== props.anneau) emit('update:anneau', next)
     return
   }
   const next = assignerAlphaSeries(props.courbe, selection.value, valeur)
@@ -321,6 +364,11 @@ function replierSelection(): void {
   if (props.mode === 'barres') {
     const next = replierSegments(props.bars, ciblesSegmentsChoisies.value)
     if (next !== props.bars) emit('update:bars', next)
+    return
+  }
+  if (props.mode === 'anneau') {
+    const next = replierPartsAnneau(props.anneau, ciblesAnneauChoisies.value)
+    if (next !== props.anneau) emit('update:anneau', next)
     return
   }
   const next = replierSeries(props.courbe, selection.value)
@@ -411,7 +459,7 @@ function libelleSousBarre(barId: string): string {
 
 function nomSource(source: FigureTerritorySource): string {
   return nomTerritoireSource(source, props.cahier, props.reference)
-    ?? (source.kind === 'fixed' ? source.id : FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL)
+    ?? (source.kind === 'fixed' ? source.id : figureTerritoireCahierLabel())
 }
 
 function porteeFiltre(segmentKey: string | null): string {
@@ -590,6 +638,10 @@ function confirmerDialogue(): void {
     const segments = cibles.map((cible) => parserCibleSegment(cible.key)).filter((cible): cible is CibleSegment => cible !== null)
     const next = developperSegments(props.bars, segments, { level: niveau, placement: placementChoisi.value })
     if (next !== props.bars) emit('update:bars', next)
+  } else if (props.mode === 'anneau') {
+    const parts = ciblesAnneauAffichees.value.filter((cible) => cibles.some((choisie) => choisie.key === cible.key))
+    const next = developperPartsAnneau(props.anneau, parts, niveau)
+    if (next !== props.anneau) emit('update:anneau', next)
   } else {
     const next = developperSeries(props.courbe, cibles.map((cible) => cible.key), { level: niveau })
     if (next !== props.courbe) emit('update:courbe', next)
@@ -630,13 +682,24 @@ function confirmerDialogue(): void {
         toile
         @select-serie="surSerieModele"
       />
+      <CahierAnneauChart
+        v-else-if="mode === 'anneau' && modeleAnneau"
+        :anneau="modeleAnneau"
+        :selected-keys="selectionModeleAnneau"
+        :loading="loading"
+        selectable
+        @select-segment="(key: string) => surPartModele(key)"
+        @touche-segment="(key: string) => surPartModele(key)"
+      />
     </div>
 
     <ul
       v-if="cibles.length"
       class="onglet-territoire__liste"
       data-liste-cibles
-      :aria-label="mode === 'barres' ? FIGURE_TERRITOIRE_LISTE_SEGMENTS_LABEL : FIGURE_TERRITOIRE_LISTE_SERIES_LABEL"
+      :aria-label="mode === 'barres'
+        ? FIGURE_TERRITOIRE_LISTE_SEGMENTS_LABEL
+        : mode === 'anneau' ? figureTerritoireListePartsLabel() : FIGURE_TERRITOIRE_LISTE_SERIES_LABEL"
     >
       <li v-for="cible in cibles" :key="cible.key">
         <button
@@ -662,7 +725,9 @@ function confirmerDialogue(): void {
         <span class="onglet-territoire__panneau-titre">
           {{ mode === 'barres'
             ? figureTerritoireSelectionSegmentsLabel(ciblesChoisies.length)
-            : figureTerritoireSelectionSeriesLabel(ciblesChoisies.length) }}
+            : mode === 'anneau'
+              ? figureTerritoireSelectionPartsLabel(ciblesChoisies.length)
+              : figureTerritoireSelectionSeriesLabel(ciblesChoisies.length) }}
         </span>
       </header>
       <ul class="onglet-territoire__bindings" data-bindings-choisis>

@@ -3,12 +3,14 @@ import type { DescripteurMarque } from './descripteurMarque'
 import { descripteurNuage } from '../nuage/descripteur'
 import { descripteurBarres } from '../barres/descripteur'
 import { descripteurCourbe } from '../courbe/descripteur'
+import { descripteurAnneau } from '../anneau/descripteur'
 
 /** Registre des descripteurs de marque, clé = mark (jamais « type de figure »). */
 export const REGISTRE_MARQUES: Partial<Record<FigureMark, DescripteurMarque>> = {
   point: descripteurNuage,
   bar: descripteurBarres,
   line: descripteurCourbe,
+  arc: descripteurAnneau,
 }
 
 /** Le descripteur d'une marque, ou undefined si la marque n'en a pas. */

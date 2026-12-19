@@ -26,8 +26,9 @@ import {
 import type { FigurePrereglage } from '../prereglages'
 import {
   ajouterBarreSegments, ajouterBarreSegmentsDansGroupe, assurerIdsBarres, barresVides, empilerSegments,
-  raisonUniteDifferente, segmentDe, uniteIndicateur, uniteVerrouillee,
+  segmentDe, uniteVerrouillee,
 } from './brouillon'
+import { raisonUniteDifferente, uniteIndicateur } from '../core/unite'
 import {
   cleCibleSegment, idBarre, parserCibleSegment, sousBarres, type FigureBarsModel,
   type FigureBarsSpec,

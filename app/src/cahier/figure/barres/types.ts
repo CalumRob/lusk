@@ -8,28 +8,16 @@
  * au reste.
  */
 
-import type { FigureCell, FigureLevel } from '../types'
+import type { FigureLevel } from '../types'
 import type { FiltreSpecData } from '../core/filtreNotions'
 import { FIGURE_ALPHA_DEMI_TEINTE_MIGRATION } from '../core/alpha'
+import type { FigureSegment } from '../core/segment'
 import type { FigureRepereAxis, FigureReperes } from '../repere/types'
+import { FIGURE_SORTS, type FigureSort } from '../core/tri'
 
-/**
- * La source territoriale d'un rattachement : le territoire du Cahier (défaut,
- * il le suit) ou un territoire fixé par l'auteur.
- */
-export type FigureTerritorySource =
-  | { kind: 'cahier' }
-  | { kind: 'fixed'; type: FigureLevel; id: string }
-
-/**
- * Le rattachement territorial d'un segment de barre ou d'une série de Courbe :
- * le territoire du Cahier, un territoire fixé, ou un GÉNÉRATEUR (#1487) —
- * source + niveau membre explicite (toujours écrit, jamais dérivé). Le
- * placement Barres vit sur le segment, jamais dans le binding.
- */
-export type FigureTerritoryBinding =
-  | FigureTerritorySource
-  | { kind: 'generator'; source: FigureTerritorySource; level: FigureLevel }
+// Le rattachement et le segment sont partagés avec l'Anneau (#1575) : une seule
+// définition, jamais deux.
+export type { FigureTerritoryBinding, FigureTerritorySource } from '../core/segment'
 
 /** Placement des membres d'un segment générateur de Barres (#1487). */
 export const FIGURE_BAR_PLACEMENTS = ['dans-groupe', 'nouveaux-groupes'] as const
@@ -39,8 +27,8 @@ export const FIGURE_BAR_PLACEMENT_DEFAUT: FigureBarPlacement = 'dans-groupe'
 export const FIGURE_BAR_ORIENTATIONS = ['colonnes', 'lignes'] as const
 export type FigureBarOrientation = (typeof FIGURE_BAR_ORIENTATIONS)[number]
 
-export const FIGURE_BAR_SORTS = ['manuel', 'descendant', 'ascendant'] as const
-export type FigureBarSort = (typeof FIGURE_BAR_SORTS)[number]
+export const FIGURE_BAR_SORTS = FIGURE_SORTS
+export type FigureBarSort = FigureSort
 
 /** La largeur des barres dans leur créneau (#1369) : fine, moyenne (défaut), large. */
 export const FIGURE_BAR_WIDTHS = ['fine', 'moyenne', 'large'] as const
@@ -50,19 +38,13 @@ export type FigureBarWidth = (typeof FIGURE_BAR_WIDTHS)[number]
 export const FIGURE_BAR_NAME_SOURCES = ['cellule', 'territoire'] as const
 export type FigureBarNameSource = (typeof FIGURE_BAR_NAME_SOURCES)[number]
 
-/** Un segment : une Cellule et le territoire où elle se lit. */
-export interface FigureBarSegment {
-  cell: FigureCell
-  territory: FigureTerritoryBinding
+/** Un segment : une Cellule et le territoire où elle se lit ; le placement est propre aux Barres. */
+export interface FigureBarSegment extends FigureSegment {
   /**
    * Placement d'un segment GÉNÉRATEUR (#1487) : dans le créneau d'origine ou
    * en créneaux membres à sa place. Absent pour les autres rattachements.
    */
   placement?: FigureBarPlacement
-  /** Filtre de population du SEGMENT (#1488), cumulé avec celui de la figure ; absent = figure seule. */
-  filtre?: FiltreSpecData
-  /** Alpha du SEGMENT (#1489) : éclaircissement en % (0–100) ; absent = 100 (pleine couleur). */
-  alpha?: number
 }
 
 /** Une barre : une Cellule, ou une pile de segments. */

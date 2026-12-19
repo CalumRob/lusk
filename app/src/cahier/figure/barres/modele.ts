@@ -8,29 +8,30 @@
  * dispatcher par type de Figure.
  */
 
-import { celluleTexte, celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
+import { celluleTexte } from '@/atelier/celluleLabels'
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort, CohortSource } from '@/atelier/types'
 
 import {
-  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT, FIGURE_REASON_FILTRE_AUCUN_MEMBRE,
-  FIGURE_REASON_MISSING_ROW, FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
+  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT,
+  FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from '../../content'
 import { alphaModele, cleLegendeAlpha, couleurAvecAlpha, dedupliquerEntreesLegende } from '../core/alpha'
 import { estChoixSourceCouleur } from '../core/source'
 import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../core/types'
-import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells, sourcesOfReads } from '../core/cohortes'
+import { domaineIncluantZero, indexCohorts, resolveCohortValue } from '../core/cohortes'
+import { evaluerSegmentFigure, type ContexteEvaluationSegment } from '../core/segmentEvaluation'
+import { collecterSourcesSegments, type UniteSourceFigure } from '../core/sourcesFigure'
 import { composerCouleur, couleurChoixSource, type CibleCouleur } from '../core/couleurComposition'
 import {
-  analyserFiltrePourCible, combinerFiltresEt, lecturesFiltre, niveauxMembresFiltre, recalculerValeurSurPassants,
-  resolutionSousTitreFiltre, resoudreFiltre, verbaliserFiltre,
-  type AnalyseFiltreCible,
+  analyserFiltrePourCible, recalculerValeurSurPassants, resolutionSousTitreFiltre, resoudreFiltre, verbaliserFiltre,
 } from '../core/filtre'
-import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
+import type { CahierFigureSpec, FigureCell } from '../types'
 import type { FigureRepereAxis } from '../repere/types'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
-import { deployerBarres, niveauLecteurBinding, regionDeLaReference, resoudreTerritoire, totaliserComptesGenerateurs } from '../core/generateur'
+import { deployerBarres, regionDeLaReference, resoudreTerritoire, totaliserComptesGenerateurs } from '../core/generateur'
 import { prefixeCommun, resoudreNoms, sansPrefixe } from '../core/noms'
+import { trierParValeur } from '../core/tri'
 import type { FigureBarGroupModel, FigureBarLegendEntry, FigureBarModel, FigureBarSegmentModel, FigureBarTerritory, FigureBarsSpec } from './types'
 import { groupesDesBarres, idBarre, idGroupe, sortSousBarresDe, sousBarres } from './types'
 import type { FigureBarSort } from './types'
@@ -84,16 +85,10 @@ function cleSousBarre(barre: Pick<FigureBarModel, 'segments'>): number | null {
  * la sous-barre, nulls derniers dans les deux sens, égalités dans l'ordre écrit.
  */
 function trierSousBarres(barres: readonly FigureBarModel[], sort: FigureBarSort): FigureBarModel[] {
-  if (sort === 'manuel') return [...barres]
-  const direction = sort === 'descendant' ? -1 : 1
-  return barres
-    .map((barre) => ({ barre, cle: cleSousBarre(barre) }))
-    .sort((a, b) => {
-      if ((a.cle === null) !== (b.cle === null)) return a.cle === null ? 1 : -1
-      if (a.cle === null || b.cle === null) return a.barre.sourceIndex - b.barre.sourceIndex
-      return (a.cle - b.cle) * direction || a.barre.sourceIndex - b.barre.sourceIndex
-    })
-    .map(({ barre }) => barre)
+  return trierParValeur(
+    barres.map((barre) => ({ element: barre, cle: cleSousBarre(barre), sourceIndex: barre.sourceIndex })),
+    sort,
+  )
 }
 
 /**
@@ -118,7 +113,7 @@ export function cellulesDesBarres(spec: FigureBarsSpec): FigureCell[] {
   for (const groupe of groupesDesBarres(spec)) {
     for (const barre of groupe.barres) {
       for (const segment of barre.segments) {
-        const key = `${segment.cell.resource}|${JSON.stringify(segment.cell.coordinates)}`
+        const key = cellKey(segment.cell)
         if (seen.has(key)) continue
         seen.add(key)
         out.push(segment.cell)
@@ -130,39 +125,13 @@ export function cellulesDesBarres(spec: FigureBarsSpec): FigureCell[] {
 
 /** Les sources servies d'une Figure de Barres, une fois chacune. */
 export function sourcesDesBarres(spec: CahierFigureSpec, cohorts: readonly AdmittedCohort[]): CohortSource[] {
-  const byKey = new Map(cohorts.map((cohort) => [cohort.key, cohort]))
-  const seen = new Set<string>()
-  const sources: CohortSource[] = []
-  const ajoute = (liste: CohortSource[]) => {
-    for (const source of liste) {
-      const key = `${source.sourceId}|${source.vintageId ?? ''}|${source.version ?? ''}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      sources.push(source)
-    }
-  }
-  const couleur = spec.encodings.colour
-  const couleurCellule = couleur && !('kind' in couleur) ? couleur : null
+  const unites: UniteSourceFigure[] = []
   for (const groupe of spec.bars ? groupesDesBarres(spec.bars) : []) {
     for (const barre of groupe.barres) {
-      for (const segment of barre.segments) {
-      const niveau = niveauLecteurBinding(segment.territory, spec.rows.level)
-      ajoute(sourcesOfCells([segment.cell], niveau, byKey))
-      if (couleurCellule) ajoute(sourcesOfCells([couleurCellule], niveau, byKey))
-      // Filtre de population (#1089) : prédicat et lectures de recalcul à leurs niveaux.
-      ajoute(sourcesOfReads([
-        ...lecturesFiltre(spec.filtre),
-        // Filtre du segment (#1488) : prédicat et recalcul à leurs niveaux, par ce segment.
-        ...lecturesFiltre(segment.filtre),
-        ...niveauxMembresFiltre(spec.filtre, niveau).map((niv) => ({ cell: segment.cell, level: niv })),
-        ...niveauxMembresFiltre(segment.filtre, niveau).map((niv) => ({ cell: segment.cell, level: niv })),
-        ...(couleurCellule ? niveauxMembresFiltre(spec.filtre, niveau).map((niv) => ({ cell: couleurCellule, level: niv })) : []),
-        ...(couleurCellule ? niveauxMembresFiltre(segment.filtre, niveau).map((niv) => ({ cell: couleurCellule, level: niv })) : []),
-      ], byKey))
-      }
+      for (const segment of barre.segments) unites.push(segment)
     }
   }
-  return sources
+  return collecterSourcesSegments(spec, unites, cohorts)
 }
 
 /** Compose une Figure de Barres : une barre par Cellule ou pile, jamais un zéro inventé. */
@@ -229,6 +198,11 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   verbalisationFiltreBarres ??= null
   let membresRetenusTotal = 0
   let membresCandidatsTotal = 0
+  const contexteEvaluation: ContexteEvaluationSegment = {
+    reference, discovery, index, parCle, cahier,
+    filtreFigure: spec.filtre ?? { conditions: {}, expression: '', auto: true },
+    filtreResolu, contexteFiltre, sources, sourcesVues,
+  }
 
   for (const sous of platsEcrits) {
     const barre = sous.barre
@@ -239,75 +213,17 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     let territoireBarre: FigureBarTerritory | null = null
     for (const [segmentIndex, segment] of barre.segments.entries()) {
       const compteGenere = comptesSegments?.[segmentIndex]
-      const resource = resourceForCell(discovery, segment.cell.resource)
-      const resolu = resoudreTerritoire(segment.territory, cahier, reference)
-      const uniteCellule = celluleUnit(resource, segment.cell)
+      const evaluation = evaluerSegmentFigure(segment, contexteEvaluation, compteGenere ? { compteGenere } : {})
+      const { resolu, resource, uniteCellule, value, reason, passingMembers, memberTotal,
+        memberLevel, membresRetenus, membresTotal, analyseFiltreCouleur, nomTerritoire } = evaluation
       if (unite === null && uniteCellule) unite = uniteCellule
-      let value: number | null = null
-      let reason: string | null = null
-      let passingMembers: number | undefined
-      let memberTotal: number | undefined
-      let memberLevel: FigureLevel | undefined = compteGenere?.level
-      let membresRetenus: number | undefined = compteGenere?.retenus
-      let membresTotal: number | undefined = compteGenere?.total
-      let analyseFiltreCouleur: AnalyseFiltreCible | null = null
-      if (!resolu) {
-        reason = FIGURE_REASON_MISSING_ROW
-      } else {
-        if (!territoireBarre) territoireBarre = { id: resolu.territoire.territoire, type: resolu.territoire.type, nom: resolu.territoire.nom }
-        // Cumul #1488 : figure ET filtre de CE segment, un seul arbre évalué
-        // par le moteur existant ; libre/vide d'un côté = l'autre seul.
-        const filtreSegmentResolu = resoudreFiltre(segment.filtre)
-        const erreurEffective = filtreResolu.erreur ?? filtreSegmentResolu.erreur
-        const arbreEffectif = combinerFiltresEt(filtreResolu.arbre, filtreSegmentResolu.arbre)
-        const analyseFiltre = analyserFiltrePourCible(arbreEffectif, resolu.territoire, 'barres', contexteFiltre)
-        analyseFiltreCouleur = analyseFiltre
-        if (erreurEffective) {
-          passingMembers = 0
-          memberTotal = 0
-          membresRetenus = 0
-          membresTotal = 0
-          reason = erreurEffective.message
-        } else if (analyseFiltre.effet === 'membres') {
-          if (compteGenere) segmentsGeneresAnalyses = true
-          membresCandidatsTotal += analyseFiltre.candidats.length
-          membresRetenusTotal += analyseFiltre.passants.length
-          memberTotal = analyseFiltre.candidats.length
-          membresRetenus = analyseFiltre.passants.length
-          membresTotal = analyseFiltre.candidats.length
-          memberLevel = analyseFiltre.niveauCandidats ?? undefined
-          if (analyseFiltre.passants.length === 0) {
-            passingMembers = 0
-            reason = FIGURE_REASON_FILTRE_AUCUN_MEMBRE
-          } else {
-            const recalcule = recalculerValeurSurPassants(segment.cell, analyseFiltre, contexteFiltre)
-            // Éligibles réellement utilisés par la poolée — distincts des retenus ci-dessus.
-            passingMembers = recalcule.eligibles
-            reason = recalcule.raison
-            if (recalcule.valeur !== null) { value = recalcule.valeur; reason = null }
-          }
-        } else {
-          const lecture = resolveCohortValue(segment.cell, resolu.niveau, resolu.territoire.territoire, index)
-          reason = lecture.reason
-          if (lecture.value !== null) { value = lecture.value; reason = null }
-        }
-        const cohort = parCle.get(`${cellKey(segment.cell)}|${resolu.niveau}`)
-        if (cohort && cohort.availability.status === 'available') {
-          for (const ligne of cohort.values) {
-            for (const source of ligne.sources) {
-              const key = `${source.sourceId}|${source.vintageId ?? ''}|${source.version ?? ''}`
-              if (sourcesVues.has(key)) continue
-              sourcesVues.add(key)
-              sources.push(source)
-            }
-          }
-        }
+      if (evaluation.effetMembres) {
+        if (compteGenere) segmentsGeneresAnalyses = true
+        membresCandidatsTotal += evaluation.effetMembres.candidats
+        membresRetenusTotal += evaluation.effetMembres.passants
       }
+      if (resolu && !territoireBarre) territoireBarre = { id: resolu.territoire.territoire, type: resolu.territoire.type, nom: resolu.territoire.nom }
       const cellLabel = celluleTexte(resource, segment.cell)
-      // Le nom d'un territoire vient de la référence, jamais d'un code (#1369 r7).
-      const nomTerritoire = resolu && resolu.territoire.nom !== resolu.territoire.territoire
-        ? resolu.territoire.nom
-        : reference.find((candidat) => candidat.territoire === resolu?.territoire.territoire)?.nom ?? resolu?.territoire.nom
       // Couleur (#1539) : le choix source (territoire/indicateur) est géré ici ;
       // Cellule numérique et référence passent par la loi unique `composerCouleur`.
       const cleSegment = `${id}::${segments.length}`

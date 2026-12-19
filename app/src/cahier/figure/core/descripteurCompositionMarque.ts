@@ -16,6 +16,8 @@ import type { ContexteVerbalisationFiltre, FiltreSpecData } from './filtreNotion
 
 export interface DescripteurCompositionMarque {
   readonly mark: CahierFigureSpec['mark']
+  /** La part de spec propre à la marque (`bars`, `courbe`, `anneau`), absente pour le Nuage. */
+  readonly part?: 'bars' | 'courbe' | 'anneau'
 
   /** Les Cellules de base liées par la spec (hors Cellules de filtre). */
   cellulesBase(spec: CahierFigureSpec): FigureCell[]
