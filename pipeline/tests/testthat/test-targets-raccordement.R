@@ -9,7 +9,7 @@
 #   - FIXTURE : un mini-graphe À LA MÊME FORME (épingle = cible de fichiers à
 #     expression pure → calcul persisté en cible de fichiers → publication
 #     qui lit) exécuté en session : un second appel SAUTE tout ; une entrée
-#     touchée n'invalide QUE la chaîne .
+#     touchée n'invalide QUE la chaîne.
 #
 # La FRAÎCHEUR de l'enveloppe est unit-testée ici aussi (lire_raccordement :
 # absent ou périmé s'arrête en nommant le recalcul à lancer).
@@ -56,6 +56,15 @@ test_that("structure : le trait câble les épingles et la cible de calcul", {
   expect_true("pin_raccordement_national_matrice_raccordement" %in% noms)
   expect_true("pin_population_raccordement" %in% noms)
   expect_false(any(grepl("pin_cog_passage_raccordement", noms, fixed = TRUE)))
+  # dispatch par trait : les épingles raccordement n'apparaissent que sur le
+  # trait qui les déclare (pas sur les autres agrégats).
+  grappe_pop <- env$grappe_couche1(registre_agregats()$population,
+                                   cache = tempfile("cache-struct-"))
+  noms_pop <- vapply(grappe_pop, function(t) t$name, character(1))
+  expect_false(any(grepl("^pin_", noms_pop)))
+  expect_false("raccordement_population" %in% noms_pop)
+  # le mode full garde le cue par défaut (pas de saut « never »).
+  expect_false(identical(cue_de(grappe, "raccordement_raccordement"), "never"))
   expect_true(any(grepl("lire_artefact_raccordement_national",
                         deparse(grappe[[which(noms == "raccordement_raccordement")]]$command$expr),
                         fixed = TRUE)))
@@ -128,13 +137,15 @@ test_that("structure : raccordement_raccordement ne dépend que de ses trois ép
     "pin_population_raccordement"))
 })
 
+
+
 # mini_graphe_raccordement --------------------------------------------------------
 # Le mini-graphe À LA MÊME FORME que le câblage réel (#486) : une ÉPINGLE
 # (expression pure rendant le chemin, format = "file" — la forme des
 # fichier_<theme>_<id> et des pin_* du vrai graphe), la cible de CALCUL
 # (format = "file" : elle copie l'épingle vers l'enveloppe ET incrémente un
 # compteur d'exécutions HORS contrat — la trace qu'elle a tourné), puis la
-# PUBLICATION qui lit l'enveloppe. `mode_run` contrôle le cue exactement
+# PUBLICATION qui lit l'enveloppe (forme full, cue par défaut).
 mini_graphe_raccordement <- function(projet) {
   lignes <- c(
     "library(targets)",
@@ -183,3 +194,30 @@ compteur_de <- function(projet) {
 
 
 
+
+test_that("discipline de cue : un second appel SAUTE tout, une entrée touchée n'invalide que la chaîne", {
+  projet <- installer_projet_raccordement()
+  withr::local_dir(projet)
+
+  # premier calcul : l'enveloppe est créée à partir des données de l'échantillon
+  targets::tar_make(callr_function = NULL)
+  expect_true(file.exists("out.txt"))
+  expect_equal(compteur_de(projet), 1L)
+  expect_length(targets::tar_outdated(callr_function = NULL), 0L)
+
+  # second appel, même graphe : TOUT est sauté (pas de second calcul)
+  targets::tar_make(callr_function = NULL)
+  expect_length(targets::tar_outdated(callr_function = NULL), 0L)
+  expect_equal(compteur_de(projet), 1L)
+
+  # une entrée touchée (fichier modifié) -> la CHAÎNE est marquée à refaire
+  # (pin -> calcul -> publication), les autres cibles inchangées
+  writeLines(c("code,population", "11111,999"),
+             file.path("data", "raw", "entree.txt"))
+  outdated <- targets::tar_outdated(callr_function = NULL)
+  expect_setequal(outdated, c("pin", "calcul", "publie"))
+
+  targets::tar_make(callr_function = NULL)
+  expect_equal(compteur_de(projet), 2L)
+  expect_length(targets::tar_outdated(callr_function = NULL), 0L)
+})

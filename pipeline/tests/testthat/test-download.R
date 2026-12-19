@@ -43,9 +43,7 @@ manifeste_factice <- function(fichier = "fichier-test.zip") {
   )
 }
 
-# manifeste mixte : trois sources
-# (issue #8)
-# enregistrée « à traiter à la main ».
+# manifeste mixte : trois sources (issue #8)
 manifeste_mixte <- function() {
   tibble::tibble(
     id = c("a", "b", "c"),
