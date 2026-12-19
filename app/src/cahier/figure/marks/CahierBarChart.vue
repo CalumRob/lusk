@@ -20,7 +20,7 @@
  * (sélection au clic/clavier, glisser pour réordonner) et « + » ferme l'axe.
  * Aucune règle de composition ici : le modèle est déjà composé.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import CahierFigureAxes from '@/fiche/prototype/CahierFigureAxes.vue'
 import CahierFigureAxisLabels from '@/fiche/prototype/CahierFigureAxisLabels.vue'
@@ -49,6 +49,8 @@ import {
   CAHIER_SCATTER_HEIGHTS, pointerToViewBox, scatterTooltipAnchor, type ScatterTitleBox,
 } from './cahierScatterGeometry'
 import { useCahierRenderedBox } from './useCahierRenderedBox'
+import EditionNomEnPlace from './EditionNomEnPlace.vue'
+import { elementDeclencheur, useEditionNomEnPlace } from './useEditionNomEnPlace'
 
 const props = withDefaults(defineProps<{
   bars: FigureBarsModel
@@ -910,13 +912,26 @@ function toucher(index: number): void {
 const peutEditerNom = computed(() => !props.selectionSeule && !props.selectionSegments && (props.interactive || props.editableLabels))
 /**
  * L'édition d'un libellé (#1452) : une sous-barre (créneau singleton, comme
- * avant) ou le créneau entier (plusieurs sous-barres) — par id stable.
+ * avant) ou le créneau entier (plusieurs sous-barres) — par id stable. La
+ * machine d'édition et la boîte sont partagées avec l'Anneau (#1598).
  */
-const edition = ref<{ kind: 'barre' | 'groupe'; id: string; texte: string } | null>(null)
-const barreEditee = computed(() => (edition.value?.kind === 'barre'
+const {
+  edition, ouvrir, valider: validerEdition, annuler: annulerEdition, reinitialiser: reinitialiserEdition,
+} = useEditionNomEnPlace<'barre' | 'groupe'>({
+  peutEditer: () => peutEditerNom.value,
+  racine: trace,
+  nomAutomatique: ({ kind }): string | undefined => (kind === 'groupe'
+    ? (groupeEdite.value?.defaultName ?? groupeEdite.value?.name)
+    : (barreEditee.value?.defaultName ?? barreEditee.value?.name)),
+  commettre: ({ kind, id }, libelle) => {
+    if (kind === 'groupe') emit('editGroupLabel', id, libelle)
+    else emit('editBarLabel', id, libelle)
+  },
+})
+const barreEditee = computed<FigureBarModel | null>(() => (edition.value?.kind === 'barre'
   ? barresDessinees.value.find((barre) => (barre.id ?? barre.key) === edition.value!.id) ?? null
   : null))
-const groupeEdite = computed(() => (edition.value?.kind === 'groupe'
+const groupeEdite = computed<FigureBarGroupModel | null>(() => (edition.value?.kind === 'groupe'
   ? groupesDessines.value.find((groupe) => groupe.id === edition.value!.id) ?? null
   : null))
 const indexGroupeEdite = computed(() => {
@@ -935,20 +950,13 @@ const editionStyle = computed(() => {
     transform: horizontale.value ? 'translate(0, -50%)' : tourner.value ? 'translate(-50%, -130%)' : 'translate(-50%, -150%)',
   }
 })
-function focusEdition(): void {
-  void nextTick(() => {
-    const champ = trace.value?.querySelector<HTMLInputElement>('[data-edition-nom]')
-    champ?.focus()
-    champ?.select()
-  })
-}
-function debuterEdition(index: number): void {
+function debuterEdition(index: number, evenement?: Event): void {
   if (!peutEditerNom.value) return
   const barre = barresDessinees.value[index]
   if (!barre) return
-  edition.value = { kind: 'barre', id: idDe(index), texte: barre.name }
-  if (props.interactive) emit('selectBar', idDe(index))
-  focusEdition()
+  const id = idDe(index)
+  ouvrir({ kind: 'barre', id }, barre.name, elementDeclencheur(evenement))
+  if (props.interactive) emit('selectBar', id)
 }
 /**
  * Le libellé d'un créneau : singleton sans libellé de créneau = sa barre
@@ -956,17 +964,16 @@ function debuterEdition(index: number): void {
  * un libellé (#1452 revue : sinon ce libellé serait inchangeable) = le
  * créneau, par l'id du groupe.
  */
-function debuterEditionGroupe(indexGroupe: number): void {
+function debuterEditionGroupe(indexGroupe: number, evenement?: Event): void {
   if (!peutEditerNom.value) return
   const groupe = groupesDessines.value[indexGroupe]
   if (!groupe) return
   if (groupe.barres.length === 1 && !groupe.customLabel) {
-    debuterEdition(indexPlat(indexGroupe, 0))
+    debuterEdition(indexPlat(indexGroupe, 0), evenement)
     return
   }
-  edition.value = { kind: 'groupe', id: groupe.id, texte: groupe.name }
+  ouvrir({ kind: 'groupe', id: groupe.id }, groupe.name, elementDeclencheur(evenement))
   if (props.interactive) emit('selectBar', groupe.barres[0]!.id ?? groupe.barres[0]!.key)
-  focusEdition()
 }
 /**
  * Un appui sur l'étiquette ne démarre jamais le glisser de la barre : sans ce
@@ -975,25 +982,6 @@ function debuterEditionGroupe(indexGroupe: number): void {
  */
 function onTickPointerDown(e: PointerEvent): void {
   if (peutEditerNom.value) e.stopPropagation()
-}
-function validerEdition(): void {
-  const enCours = edition.value
-  if (!enCours) return
-  const texte = enCours.texte.trim()
-  const automatique = enCours.kind === 'groupe'
-    ? (groupeEdite.value?.defaultName ?? groupeEdite.value?.name ?? texte)
-    : (barreEditee.value?.defaultName ?? barreEditee.value?.name ?? texte)
-  edition.value = null
-  if (enCours.kind === 'groupe') emit('editGroupLabel', enCours.id, !texte || texte === automatique ? null : texte)
-  else emit('editBarLabel', enCours.id, !texte || texte === automatique ? null : texte)
-}
-function annulerEdition(): void { edition.value = null }
-function reinitialiserEdition(): void {
-  const enCours = edition.value
-  if (!enCours) return
-  edition.value = null
-  if (enCours.kind === 'groupe') emit('editGroupLabel', enCours.id, null)
-  else emit('editBarLabel', enCours.id, null)
 }
 function onKeydown(e: KeyboardEvent): void {
   if (e.key === 'Escape') { actif.value = null; return }
@@ -1205,9 +1193,9 @@ const description = computed(() => {
                 :text-anchor="horizontale ? 'end' : tourner ? 'end' : 'middle'"
                 :transform="transformNom(indexGroupe)"
                 @pointerdown="onTickPointerDown"
-                @click.stop="debuterEditionGroupe(indexGroupe)"
-                @keydown.stop.enter.prevent="debuterEditionGroupe(indexGroupe)"
-                @keydown.stop.space.prevent="debuterEditionGroupe(indexGroupe)"
+                @click.stop="debuterEditionGroupe(indexGroupe, $event)"
+                @keydown.stop.enter.prevent="debuterEditionGroupe(indexGroupe, $event)"
+                @keydown.stop.space.prevent="debuterEditionGroupe(indexGroupe, $event)"
               >
                 <tspan
                   v-for="(ligne, i) in lignesNom(indexGroupe)"
@@ -1288,31 +1276,17 @@ const description = computed(() => {
               >+</text>
             </g>
           </svg>
-          <div
+          <EditionNomEnPlace
             v-if="peutEditerNom && edition && (barreEditee || groupeEdite)"
-            class="cahier-barres__edition"
-            data-edition-nom-boite
+            v-model:texte="edition.texte"
             :style="editionStyle"
-          >
-            <input
-              v-model="edition.texte"
-              data-edition-nom
-              type="text"
-              maxlength="120"
-              :aria-label="`${FIGURE_BARRES_MODIFIER_NOM_LABEL} : ${edition.kind === 'groupe' ? (groupeEdite?.defaultName ?? groupeEdite?.name ?? '') : (barreEditee?.defaultName ?? barreEditee?.name ?? '')}`"
-              @keydown.stop.enter.prevent="validerEdition"
-              @keydown.stop.esc.prevent="annulerEdition"
-              @blur="validerEdition"
-            />
-            <button
-              v-if="edition.kind === 'groupe' ? groupeEdite?.customLabel : barreEditee?.customLabel"
-              type="button"
-              class="cahier-barres__edition-auto"
-              data-edition-auto
-              @pointerdown.prevent="reinitialiserEdition"
-              @click.stop.prevent="reinitialiserEdition"
-            >{{ FIGURE_BARRES_NOM_AUTO_LABEL }}</button>
-          </div>
+            :etiquette-aria="`${FIGURE_BARRES_MODIFIER_NOM_LABEL} : ${edition.kind === 'groupe' ? (groupeEdite?.defaultName ?? groupeEdite?.name ?? '') : (barreEditee?.defaultName ?? barreEditee?.name ?? '')}`"
+            :a-auto="Boolean(edition.kind === 'groupe' ? groupeEdite?.customLabel : barreEditee?.customLabel)"
+            :libelle-auto="FIGURE_BARRES_NOM_AUTO_LABEL"
+            @valider="validerEdition"
+            @annuler="annulerEdition"
+            @reinitialiser="reinitialiserEdition"
+          />
           <CahierFigureAxisLabels :geometry="geometrie" :x-ticks="etiquettesX" :y-ticks="etiquettesY" />
           <CahierFigureTooltip
             v-if="contenu && !toile"
@@ -1352,21 +1326,6 @@ const description = computed(() => {
 .cahier-barres__nom { font-size: var(--type-figure-tick-size); letter-spacing: var(--type-figure-label-tracking); }
 .cahier-barres__nom--editable { cursor: text; }
 .cahier-barres__nom--editable:hover { text-decoration: underline; }
-.cahier-barres__edition {
-  position: absolute; z-index: 3; display: flex; align-items: center; gap: 4px;
-  max-width: 240px; padding: 3px; background: var(--paper, #fff);
-  border: 1px solid var(--red, var(--accent-primary)); box-shadow: 0 2px 10px color-mix(in srgb, var(--ink) 18%, transparent);
-}
-.cahier-barres__edition input {
-  min-width: 0; width: 160px; min-height: 1.7rem; padding: 0.1rem 0.3rem;
-  border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent);
-  background: var(--paper, #fff); color: var(--ink, var(--cahier-default));
-  font: 500 0.82rem/1.3 var(--font-body);
-}
-.cahier-barres__edition-auto {
-  min-height: 1.7rem; padding: 0 0.45rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent);
-  background: transparent; color: var(--text-secondary); font: 500 0.75rem/1.2 var(--font-body); cursor: pointer; white-space: nowrap;
-}
 .cahier-barres__indisponible { fill: var(--cahier-default, var(--editorial-muted)); font: var(--type-figure-label); font-size: var(--type-figure-tick-size); font-style: italic; }
 .cahier-barres__piste { fill: color-mix(in srgb, var(--cahier-theme, var(--cahier-default)) 7%, transparent); }
 .cahier-barres__choix { fill: color-mix(in srgb, var(--red, var(--accent-primary)) 8%, transparent); stroke: color-mix(in srgb, var(--red, var(--accent-primary)) 45%, transparent); stroke-width: 1; }

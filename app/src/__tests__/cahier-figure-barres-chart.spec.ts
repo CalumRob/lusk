@@ -714,6 +714,42 @@ describe('CahierBarChart', () => {
     expect(boite.bottomMargin).toBeGreaterThan(96)
   })
 
+  it('clavier : Entrée commet et rend le focus à l’étiquette ; Échap l’annule et le rend ; « Automatique » aussi (#1598)', async () => {
+    const personnalisee = modele({
+      bars: [{ ...modele().bars[0]!, name: 'Nom écrit', defaultName: 'Accès en voiture', customLabel: true }, modele().bars[1]!],
+    })
+    const wrapper = mount(CahierBarChart, {
+      attachTo: document.body,
+      props: { bars: personnalisee, editableLabels: true },
+    })
+    try {
+      const etiquette = wrapper.find('[data-nom-barre="b1"]')
+      await etiquette.trigger('keydown', { key: 'Enter' })
+      await nextTick()
+      expect(wrapper.find('[data-edition-nom]').exists()).toBe(true)
+      expect(document.activeElement).toBe(wrapper.find('[data-edition-nom]').element)
+      await wrapper.find('[data-edition-nom]').setValue('Nouveau nom')
+      await wrapper.find('[data-edition-nom]').trigger('keydown', { key: 'Enter' })
+      await nextTick()
+      expect(document.activeElement).toBe(etiquette.element)
+
+      await etiquette.trigger('keydown', { key: 'Enter' })
+      await nextTick()
+      await wrapper.find('[data-edition-nom]').trigger('keydown', { key: 'Escape' })
+      await nextTick()
+      expect(document.activeElement).toBe(etiquette.element)
+
+      await etiquette.trigger('keydown', { key: 'Enter' })
+      await nextTick()
+      await wrapper.find('[data-edition-auto]').trigger('click')
+      await nextTick()
+      expect(document.activeElement).toBe(etiquette.element)
+    } finally {
+      wrapper.unmount()
+      document.body.innerHTML = ''
+    }
+  })
+
   it('en toile, cliquer le nom d’une barre l’édite sur place ; « auto » rend le nom automatique', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modele(), interactive: true } })
     await wrapper.find('[data-nom-barre="b1"]').trigger('click')

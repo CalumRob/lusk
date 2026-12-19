@@ -8,10 +8,11 @@
  * toile sélectionne les parts et pilote le cercle complet (dont le total d'un
  * indicateur).
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
 
+import { NodeSelection } from '@tiptap/pm/state'
 import DocumentEditor from '@/atelier/DocumentEditor.vue'
 import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
 import { cellKey } from '@/atelier/state'
@@ -30,7 +31,10 @@ import { definirTourComplet } from '../cahier/figure/anneau/brouillon'
 import AnneauCanvas from '../cahier/figure/anneau/AnneauCanvas.vue'
 import CahierAnneauChart from '../cahier/figure/anneau/CahierAnneauChart.vue'
 import CahierDonutChart from '../cahier/figure/marks/CahierDonutChart.vue'
-import { CAHIER_DONUT_DIAMETERS, type CahierDonutGroupe, type CahierDonutReading, type CahierDonutRing } from '../cahier/figure/marks/cahierDonut'
+import {
+  CAHIER_DONUT_DIAMETERS, CAHIER_DONUT_ECHELLE_FIGURE,
+  type CahierDonutGroupe, type CahierDonutReading, type CahierDonutRing,
+} from '../cahier/figure/marks/cahierDonut'
 import { CAHIER_SCATTER_HEIGHTS } from '../cahier/figure/marks/cahierScatterGeometry'
 
 const cellA = { resource: 'part_a', coordinates: { mode: 'a' } }
@@ -437,42 +441,53 @@ describe('CahierAnneauChart — modèle composé rendu et états honnêtes (#157
   })
 })
 
-describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1595)', () => {
+describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1595, #1598)', () => {
   const diametre = (w: VueWrapper) => (w.find('.cahier-donut').element as HTMLElement).style.getPropertyValue('--cahier-donut-max-size')
+  const px = (valeur: string) => Number.parseFloat(valeur)
+  const HAUTEURS = ['compact', 'normal', 'tall'] as const
 
-  it('la carte des diamètres couvre les trois hauteurs, Normale reste 19rem et garde la proportion des autres marques', () => {
+  it('la carte des diamètres dérive chaque hauteur du multiplicateur unique sur la base des hauteurs partagée', () => {
     expect(Object.keys(CAHIER_DONUT_DIAMETERS).sort()).toEqual(['compact', 'normal', 'tall'])
-    expect(CAHIER_DONUT_DIAMETERS.normal).toBe('19rem')
-    const rem = (valeur: string) => Number.parseFloat(valeur)
-    const normal = rem(CAHIER_DONUT_DIAMETERS.normal)
-    expect(rem(CAHIER_DONUT_DIAMETERS.compact)).toBeLessThan(normal)
-    expect(rem(CAHIER_DONUT_DIAMETERS.tall)).toBeGreaterThan(normal)
-    expect(rem(CAHIER_DONUT_DIAMETERS.compact) / normal)
-      .toBeCloseTo(CAHIER_SCATTER_HEIGHTS.compact / CAHIER_SCATTER_HEIGHTS.normal, 1)
-    expect(rem(CAHIER_DONUT_DIAMETERS.tall) / normal)
-      .toBeCloseTo(CAHIER_SCATTER_HEIGHTS.tall / CAHIER_SCATTER_HEIGHTS.normal, 1)
+    expect(CAHIER_DONUT_ECHELLE_FIGURE).toBeCloseTo(0.66, 10)
+    for (const height of HAUTEURS) {
+      expect(CAHIER_DONUT_DIAMETERS[height].endsWith('px')).toBe(true)
+      expect(px(CAHIER_DONUT_DIAMETERS[height]))
+        .toBeCloseTo(CAHIER_SCATTER_HEIGHTS[height] * CAHIER_DONUT_ECHELLE_FIGURE, 1)
+    }
+    const normal = px(CAHIER_DONUT_DIAMETERS.normal)
+    // La Normale vaut ~14rem (224,4px à 16px de racine) : l'échelle a baissé d'environ 26 %.
+    expect(normal).toBeCloseTo(224.4, 1)
+    expect(px(CAHIER_DONUT_DIAMETERS.compact)).toBeLessThan(normal)
+    expect(px(CAHIER_DONUT_DIAMETERS.tall)).toBeGreaterThan(normal)
+    // Une seule échelle : le rapport de chaque hauteur à la Normale est exactement celui des hauteurs des figures.
+    expect(px(CAHIER_DONUT_DIAMETERS.compact) / normal)
+      .toBeCloseTo(CAHIER_SCATTER_HEIGHTS.compact / CAHIER_SCATTER_HEIGHTS.normal, 3)
+    expect(px(CAHIER_DONUT_DIAMETERS.tall) / normal)
+      .toBeCloseTo(CAHIER_SCATTER_HEIGHTS.tall / CAHIER_SCATTER_HEIGHTS.normal, 3)
   })
 
-  it('CahierAnneauChart dérive le diamètre de la Hauteur : absente = Normale = 19rem, size explicite l’emporte', () => {
+  it('CahierAnneauChart dérive le diamètre de la Hauteur : absente = Normale dérivée, size explicite l’emporte', () => {
     const spec = specAnneau({
       groupes: [groupe([ring('r1', [part(cellA), part(cellB)])])],
     })
     const modele = composer(spec).anneau!
     const defaut = mount(CahierAnneauChart, { props: { anneau: modele, title: 'Figure' } })
-    expect(diametre(defaut)).toBe('19rem')
-    for (const height of ['compact', 'normal', 'tall'] as const) {
+    expect(diametre(defaut)).toBe(CAHIER_DONUT_DIAMETERS.normal)
+    expect(px(diametre(defaut))).toBeCloseTo(CAHIER_SCATTER_HEIGHTS.normal * CAHIER_DONUT_ECHELLE_FIGURE, 1)
+    for (const height of HAUTEURS) {
       const w = mount(CahierAnneauChart, { props: { anneau: modele, title: 'Figure', height } })
       expect(diametre(w)).toBe(CAHIER_DONUT_DIAMETERS[height])
+      expect(px(diametre(w))).toBeCloseTo(CAHIER_SCATTER_HEIGHTS[height] * CAHIER_DONUT_ECHELLE_FIGURE, 1)
     }
     const explicite = mount(CahierAnneauChart, { props: { anneau: modele, title: 'Figure', size: '8rem' } })
     expect(diametre(explicite)).toBe('8rem')
   })
 
-  it('Aperçu et Modifier : la Hauteur de la Figure change le diamètre dessiné (Compacte / Haute)', async () => {
+  it('Aperçu et Modifier : la Hauteur de la Figure change le diamètre dessiné (Compacte / Normale / Haute)', async () => {
     const spec = specAnneau({
       groupes: [groupe([ring('r1', [part(cellA), part(cellB)])])],
     })
-    const documentPour = (height: 'compact' | 'tall') => ({
+    const documentPour = (height: 'compact' | 'normal' | 'tall') => ({
       type: 'doc',
       content: [{
         type: 'figure',
@@ -487,7 +502,7 @@ describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1
         ],
       }],
     })
-    for (const height of ['compact', 'tall'] as const) {
+    for (const height of HAUTEURS) {
       const apercu = mount(DocumentRenderer, {
         props: {
           document: documentPour(height) as never,
@@ -499,6 +514,7 @@ describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1
       })
       try {
         expect(diametre(apercu)).toBe(CAHIER_DONUT_DIAMETERS[height])
+        expect(px(diametre(apercu))).toBeCloseTo(CAHIER_SCATTER_HEIGHTS[height] * CAHIER_DONUT_ECHELLE_FIGURE, 1)
       } finally {
         apercu.unmount()
       }
@@ -529,9 +545,374 @@ describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1
         for (let i = 0; i < 3; i++) await nextTick()
         await new Promise((resolve) => setTimeout(resolve, 0))
         expect(diametre(editeur)).toBe(CAHIER_DONUT_DIAMETERS[height])
+        expect(px(diametre(editeur))).toBeCloseTo(CAHIER_SCATTER_HEIGHTS[height] * CAHIER_DONUT_ECHELLE_FIGURE, 1)
       } finally {
         editeur.unmount()
       }
+    }
+  })
+})
+
+describe('CahierDonutChart — le nom d’un groupe s’édite sur place quand le rendu l’autorise (#1598)', () => {
+  const ring1: CahierDonutRing = {
+    key: 'r1', label: 'Anneau 1', total: 100,
+    segments: [{ key: 'a', label: 'A', value: 50, color: 'red' }, { key: 'b', label: 'B', value: 50, color: 'blue' }],
+  }
+  const describe = () => null
+  const groupeEditable = (extra: Partial<CahierDonutGroupe> = {}): CahierDonutGroupe => ({
+    key: 'g1', label: 'Nom écrit', defaultLabel: 'Nom auto', customLabel: true, rings: [ring1], ...extra,
+  })
+
+  it('lecture seule : le nom reste un texte simple, sans rôle ni édition', async () => {
+    const w = mount(CahierDonutChart, {
+      props: { title: 'Titre', groupes: [groupeEditable()], describe },
+    })
+    const etiquette = w.find('[data-donut-groupe-nom="g1"]')
+    expect(etiquette.text()).toBe('Nom écrit')
+    expect(etiquette.attributes('role')).toBeUndefined()
+    expect(etiquette.attributes('tabindex')).toBeUndefined()
+    await etiquette.trigger('click')
+    expect(w.find('[data-edition-nom]').exists()).toBe(false)
+  })
+
+  it('éditable : clic ouvre le champ, Entrée commet, le pointerdown ne remonte pas', async () => {
+    const w = mount(CahierDonutChart, {
+      props: { title: 'Titre', groupes: [groupeEditable()], describe, editableLabels: true },
+    })
+    const etiquette = w.find('[data-donut-groupe-nom="g1"]')
+    expect(etiquette.attributes('role')).toBe('button')
+    expect(etiquette.attributes('tabindex')).toBe('0')
+    expect(etiquette.attributes('aria-label')).toContain('Nom écrit')
+    const remonte = vi.fn()
+    w.element.addEventListener('pointerdown', remonte)
+    await etiquette.trigger('pointerdown')
+    expect(remonte).not.toHaveBeenCalled()
+    await etiquette.trigger('click')
+    const champ = w.find('[data-edition-nom]')
+    expect(champ.exists()).toBe(true)
+    expect(champ.attributes('maxlength')).toBe('120')
+    expect(champ.attributes('aria-label')).toContain('Nom auto')
+    expect((champ.element as HTMLInputElement).value).toBe('Nom écrit')
+    await champ.setValue('  Mon groupe  ')
+    await champ.trigger('keydown', { key: 'Enter' })
+    expect(w.emitted('editGroupLabel')!.at(-1)).toEqual(['g1', 'Mon groupe'])
+    expect(w.find('[data-edition-nom]').exists()).toBe(false)
+  })
+
+  it('Échap annule et le flou commet', async () => {
+    const w = mount(CahierDonutChart, {
+      props: { title: 'Titre', groupes: [groupeEditable()], describe, editableLabels: true },
+    })
+    await w.find('[data-donut-groupe-nom="g1"]').trigger('click')
+    await w.find('[data-edition-nom]').setValue('Abandonné')
+    await w.find('[data-edition-nom]').trigger('keydown', { key: 'Escape' })
+    expect(w.emitted('editGroupLabel')).toBeUndefined()
+    expect(w.find('[data-edition-nom]').exists()).toBe(false)
+
+    await w.find('[data-donut-groupe-nom="g1"]').trigger('click')
+    await w.find('[data-edition-nom]').setValue('Par flou')
+    await w.find('[data-edition-nom]').trigger('blur')
+    expect(w.emitted('editGroupLabel')!.at(-1)).toEqual(['g1', 'Par flou'])
+  })
+
+  it('vide ou égal au nom automatique commet null ; « Automatique » restaure le nom auto', async () => {
+    const w = mount(CahierDonutChart, {
+      props: { title: 'Titre', groupes: [groupeEditable()], describe, editableLabels: true },
+    })
+    await w.find('[data-donut-groupe-nom="g1"]').trigger('click')
+    await w.find('[data-edition-nom]').setValue('   ')
+    await w.find('[data-edition-nom]').trigger('keydown', { key: 'Enter' })
+    expect(w.emitted('editGroupLabel')!.at(-1)).toEqual(['g1', null])
+
+    await w.find('[data-donut-groupe-nom="g1"]').trigger('click')
+    await w.find('[data-edition-nom]').setValue('Nom auto')
+    await w.find('[data-edition-nom]').trigger('keydown', { key: 'Enter' })
+    expect(w.emitted('editGroupLabel')!.at(-1)).toEqual(['g1', null])
+
+    await w.find('[data-donut-groupe-nom="g1"]').trigger('click')
+    const auto = w.find('[data-edition-auto]')
+    expect(auto.exists()).toBe(true)
+    await auto.trigger('click')
+    expect(w.emitted('editGroupLabel')!.at(-1)).toEqual(['g1', null])
+  })
+
+  it('sans surcharge écrite, aucun bouton « Automatique » n’est offert', async () => {
+    const w = mount(CahierDonutChart, {
+      props: { title: 'Titre', groupes: [groupeEditable({ label: 'Nom auto', customLabel: false })], describe, editableLabels: true },
+    })
+    await w.find('[data-donut-groupe-nom="g1"]').trigger('click')
+    expect(w.find('[data-edition-auto]').exists()).toBe(false)
+  })
+
+  it('clavier : Entrée et Espace sur l’étiquette ouvrent le champ', async () => {
+    const w = mount(CahierDonutChart, {
+      props: { title: 'Titre', groupes: [groupeEditable()], describe, editableLabels: true },
+    })
+    await w.find('[data-donut-groupe-nom="g1"]').trigger('keydown', { key: 'Enter' })
+    expect(w.find('[data-edition-nom]').exists()).toBe(true)
+    await w.find('[data-edition-nom]').trigger('keydown', { key: 'Escape' })
+    await w.find('[data-donut-groupe-nom="g1"]').trigger('keydown', { key: ' ' })
+    expect(w.find('[data-edition-nom]').exists()).toBe(true)
+  })
+
+  it('rend le focus à l’étiquette après Entrée, Échap et « Automatique » (#1598)', async () => {
+    const w = mount(CahierDonutChart, {
+      attachTo: document.body,
+      props: { title: 'Titre', groupes: [groupeEditable()], describe, editableLabels: true },
+    })
+    try {
+      const etiquette = w.find('[data-donut-groupe-nom="g1"]')
+      await etiquette.trigger('keydown', { key: 'Enter' })
+      await nextTick()
+      expect(document.activeElement).toBe(w.find('[data-edition-nom]').element)
+      await w.find('[data-edition-nom]').trigger('keydown', { key: 'Enter' })
+      await nextTick()
+      expect(document.activeElement).toBe(etiquette.element)
+
+      await etiquette.trigger('keydown', { key: 'Enter' })
+      await nextTick()
+      await w.find('[data-edition-nom]').trigger('keydown', { key: 'Escape' })
+      await nextTick()
+      expect(document.activeElement).toBe(etiquette.element)
+
+      await etiquette.trigger('keydown', { key: 'Enter' })
+      await nextTick()
+      await w.find('[data-edition-auto]').trigger('click')
+      await nextTick()
+      expect(document.activeElement).toBe(etiquette.element)
+    } finally {
+      w.unmount()
+      document.body.innerHTML = ''
+    }
+  })
+
+  it('ancre la boîte d’édition sur l’étiquette réelle du groupe (pas une position statique) (#1598)', async () => {
+    const w = mount(CahierDonutChart, {
+      attachTo: document.body,
+      props: { title: 'Titre', groupes: [groupeEditable()], describe, editableLabels: true },
+    })
+    const rect = (left: number, top: number, width: number, height: number): DOMRect =>
+      ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect
+    try {
+      const etiquette = w.find('[data-donut-groupe-nom="g1"]')
+      const plot = w.find('.cahier-donut__groupe-plot')
+      ;(plot.element as Element).getBoundingClientRect = () => rect(10, 0, 300, 180)
+      ;(etiquette.element as Element).getBoundingClientRect = () => rect(100, 160, 60, 20)
+      await etiquette.trigger('click')
+      const boite = w.find('[data-edition-nom-boite]')
+      expect(boite.exists()).toBe(true)
+      const style = (boite.element as HTMLElement).style
+      // Centre de l'étiquette (130, 170) dans le groupe-plot (10..310, 0..180).
+      expect(Number.parseFloat(style.left)).toBeCloseTo(40, 1)
+      expect(Number.parseFloat(style.top)).toBeCloseTo(94.44, 1)
+      expect(style.transform).toBe('translate(-50%, -50%)')
+
+      // Téléphone étroit / libellé sur deux lignes : la boîte suit l'étiquette, pas une position fixe.
+      await w.find('[data-edition-nom]').trigger('keydown', { key: 'Escape' })
+      ;(plot.element as Element).getBoundingClientRect = () => rect(0, 0, 160, 200)
+      ;(etiquette.element as Element).getBoundingClientRect = () => rect(70, 180, 80, 32)
+      await etiquette.trigger('click')
+      const style2 = (w.find('[data-edition-nom-boite]').element as HTMLElement).style
+      expect(Number.parseFloat(style2.left)).toBeCloseTo(68.75, 1)
+      expect(Number.parseFloat(style2.top)).toBeCloseTo(98, 1)
+      expect(Math.abs(Number.parseFloat(style2.left) - Number.parseFloat(style.left))).toBeGreaterThan(1)
+    } finally {
+      w.unmount()
+      document.body.innerHTML = ''
+    }
+  })
+})
+
+describe('CahierAnneauChart — le nom du groupe s’édite en place en Modifier seulement (#1598)', () => {
+  const spec = specAnneau({
+    groupes: [groupe([ring('r1', [part(cellA), part(cellB)], { kind: 'somme' }, 'Premier anneau')], 'g1')],
+  })
+  const modele = composer(spec).anneau!
+
+  it('sans editableLabels (Aperçu, lecture, toile), le nom est un texte simple', async () => {
+    const w = mount(CahierAnneauChart, { props: { anneau: modele, title: 'Figure' } })
+    const etiquette = w.find('[data-donut-groupe-nom="g1"]')
+    expect(etiquette.text()).toBe('Premier anneau')
+    expect(etiquette.attributes('role')).toBeUndefined()
+    await etiquette.trigger('click')
+    expect(w.find('[data-edition-nom]').exists()).toBe(false)
+  })
+
+  it('en Modifier, le nom s’édite et l’émission editGroupLabel porte l’id du groupe', async () => {
+    const w = mount(CahierAnneauChart, { props: { anneau: modele, title: 'Figure', editableLabels: true } })
+    const etiquette = w.find('[data-donut-groupe-nom="g1"]')
+    expect(etiquette.attributes('role')).toBe('button')
+    await etiquette.trigger('click')
+    const champ = w.find('[data-edition-nom]')
+    expect((champ.element as HTMLInputElement).value).toBe('Premier anneau')
+    await champ.setValue('Nouveau nom')
+    await champ.trigger('keydown', { key: 'Enter' })
+    expect(w.emitted('editGroupLabel')!.at(-1)).toEqual(['g1', 'Nouveau nom'])
+  })
+})
+
+describe('Anneau — le nom du groupe s’édite sur la figure en Modifier (#1598)', () => {
+  const documentPour = (spec: CahierFigureSpec) => ({
+    type: 'doc',
+    content: [{
+      type: 'figure',
+      attrs: { spec, id: 'f1', width: 'full', height: 'normal' },
+      content: [
+        { type: 'figureTitle', attrs: { auto: true } },
+        { type: 'figureSubtitle', attrs: { auto: true } },
+        { type: 'figureAxisX', attrs: { auto: true } },
+        { type: 'figureAxisY', attrs: { auto: true } },
+        { type: 'figureLegend', attrs: { auto: true } },
+        { type: 'figureSource', attrs: { auto: true } },
+      ],
+    }],
+  })
+
+  async function settle() {
+    for (let i = 0; i < 4; i++) await nextTick()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+
+  async function monterEditeur(spec: CahierFigureSpec) {
+    const ctx = {
+      reference: ref(atelierReferenceFixture),
+      cohorts: ref(cohorts),
+      discovery: ref(discovery),
+      loading: ref(false),
+      erreur: ref<string | null>(null),
+      editable: ref(true),
+    }
+    const doc = ref(JSON.parse(JSON.stringify(documentPour(spec))))
+    const Harness = defineComponent({
+      components: { DocumentEditor },
+      setup() { return { doc } },
+      template: '<DocumentEditor :model-value="doc" :editable="true" @update:modelValue="doc = $event" />',
+    })
+    const wrapper = mount(Harness, {
+      global: {
+        provide: {
+          cahierFigureContext: ctx,
+          cahierTerritoire: ref(cahier),
+        },
+      },
+    })
+    await settle()
+    const vm = wrapper.findComponent(DocumentEditor).vm as any
+    const ed = vm.editor
+    let pos = -1
+    ed.state.doc.descendants((n: any, p: number) => { if (n.type.name === 'figure' && pos < 0) pos = p })
+    ed.view.dispatch(ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, pos)))
+    const specDe = () => {
+      let trouve: any = null
+      ed.state.doc.descendants((n: any) => { if (n.type.name === 'figure') trouve = n.attrs.spec })
+      return trouve
+    }
+    return { wrapper, specDe }
+  }
+
+  it('clic sur le nom : champ en place, Entrée commet dans la spec et le dialogue le reflète ; Échap annule ; flou commet ; « Automatique » restaure le nom auto ; clavier', async () => {
+    const spec = specAnneau({
+      groupes: [groupe([ring('r1', [part(cellA), part(cellB)], { kind: 'somme' }, 'Premier anneau')], 'g1')],
+    })
+    const { wrapper, specDe } = await monterEditeur(spec)
+    try {
+      const etiquette = () => wrapper.find('[data-donut-groupe-nom="g1"]')
+      expect(etiquette().text()).toBe('Premier anneau')
+      expect(etiquette().attributes('role')).toBe('button')
+      expect(etiquette().attributes('tabindex')).toBe('0')
+      expect(etiquette().attributes('aria-label')).toContain('Premier anneau')
+
+      // Le mousedown réel traverse la capture de FigureNodeView sans être avalé.
+      await etiquette().trigger('mousedown')
+      await etiquette().trigger('click')
+      const champ = wrapper.find('[data-edition-nom]')
+      expect(champ.exists()).toBe(true)
+      await champ.setValue('  Mon créneau  ')
+      await champ.trigger('keydown', { key: 'Enter' })
+      await settle()
+      expect(specDe().anneau!.groupes[0]!.libelle).toBe('Mon créneau')
+      expect(etiquette().text()).toBe('Mon créneau')
+
+      // Le champ « Nom du groupe » de la toile du dialogue lit la même spec.
+      const toile = mount(AnneauCanvas, {
+        props: {
+          spec: specDe().anneau!,
+          modele: composer(specDe()).anneau ?? null,
+          reference: atelierReferenceFixture,
+          cahier,
+          discovery,
+          cible: { kind: 'groupe', groupeId: 'g1' },
+        },
+      })
+      try {
+        expect((toile.find('[data-libelle-groupe-anneau]').element as HTMLInputElement).value).toBe('Mon créneau')
+      } finally {
+        toile.unmount()
+      }
+
+      // Échap annule : la spec ne bouge pas.
+      await etiquette().trigger('click')
+      await wrapper.find('[data-edition-nom]').setValue('Abandonné')
+      await wrapper.find('[data-edition-nom]').trigger('keydown', { key: 'Escape' })
+      await settle()
+      expect(wrapper.find('[data-edition-nom]').exists()).toBe(false)
+      expect(specDe().anneau!.groupes[0]!.libelle).toBe('Mon créneau')
+
+      // Le flou commet.
+      await etiquette().trigger('click')
+      await wrapper.find('[data-edition-nom]').setValue('Par flou')
+      await wrapper.find('[data-edition-nom]').trigger('blur')
+      await settle()
+      expect(specDe().anneau!.groupes[0]!.libelle).toBe('Par flou')
+      expect(etiquette().text()).toBe('Par flou')
+
+      // « Automatique » restaure le nom automatique (premier anneau).
+      await etiquette().trigger('click')
+      const auto = wrapper.find('[data-edition-auto]')
+      expect(auto.exists()).toBe(true)
+      await auto.trigger('click')
+      await settle()
+      expect(specDe().anneau!.groupes[0]!.libelle).toBeUndefined()
+      expect(etiquette().text()).toBe('Premier anneau')
+
+      // Blanc : la surcharge disparaît.
+      await etiquette().trigger('click')
+      await wrapper.find('[data-edition-nom]').setValue('   ')
+      await wrapper.find('[data-edition-nom]').trigger('keydown', { key: 'Enter' })
+      await settle()
+      expect(specDe().anneau!.groupes[0]!.libelle).toBeUndefined()
+
+      // Clavier : Entrée sur l'étiquette ouvre le champ.
+      await etiquette().trigger('keydown', { key: 'Enter' })
+      expect(wrapper.find('[data-edition-nom]').exists()).toBe(true)
+      await wrapper.find('[data-edition-nom]').trigger('keydown', { key: 'Escape' })
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('Aperçu : le nom du groupe reste un texte simple', async () => {
+    const spec = specAnneau({
+      groupes: [groupe([ring('r1', [part(cellA)], { kind: 'somme' }, 'Premier anneau')], 'g1', 'Mon groupe')],
+    })
+    const apercu = mount(DocumentRenderer, {
+      props: {
+        document: documentPour(spec) as never,
+        reference: atelierReferenceFixture,
+        cohorts,
+        discovery,
+        territoire: cahier,
+      },
+    })
+    try {
+      const etiquette = apercu.find('[data-donut-groupe-nom="g1"]')
+      expect(etiquette.text()).toBe('Mon groupe')
+      expect(etiquette.attributes('role')).toBeUndefined()
+      expect(etiquette.attributes('tabindex')).toBeUndefined()
+      await etiquette.trigger('click')
+      expect(apercu.find('[data-edition-nom]').exists()).toBe(false)
+    } finally {
+      apercu.unmount()
     }
   })
 })

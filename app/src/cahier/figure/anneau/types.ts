@@ -136,6 +136,10 @@ export interface FigureAnneauGroupeModel {
   id: string
   /** Le nom affiché du groupe (libellé écrit, sinon nom du premier anneau). */
   name: string
+  /** Le nom automatique (premier anneau, sinon « Groupe N ») : ce que « Automatique » restaure (#1598). */
+  defaultName?: string
+  /** Vrai quand un libellé écrit surcharge le nom automatique (#1598). */
+  customLabel?: boolean
   rings: FigureAnneauRingModel[]
 }
 
