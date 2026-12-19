@@ -6,6 +6,7 @@ import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
 import type { Connect, Plugin } from 'vite'
 import type { ServerResponse } from 'node:http'
+import { copierMapLibreWorkerEnBuild } from './scripts/copy-maplibre-worker-build'
 import { copierPayloadEnBuild } from './scripts/copy-payload-build'
 
 // App (dev / build / preview) config only. Vitest lives in vitest.config.ts.
@@ -66,7 +67,12 @@ function servirPayloadEnDev(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [vue(), servirPayloadEnDev(), copierPayloadEnBuild(racinePayload)],
+  plugins: [
+    vue(),
+    servirPayloadEnDev(),
+    copierMapLibreWorkerEnBuild(),
+    copierPayloadEnBuild(racinePayload),
+  ],
   // MapLibre 6 resolves its module worker relative to import.meta.url. Keep the
   // package at its own URL: prebundling it into .vite/deps leaves that worker
   // beside the optimized module without copying the worker there.

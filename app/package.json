@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc --noEmit -p tsconfig.app.json && vite build",
+    "build": "vue-tsc --noEmit -p tsconfig.app.json && vite build && node scripts/verify-maplibre-worker-build.mjs",
     "verify:mobile-cahier-overflow": "node scripts/verify-mobile-cahier-overflow.mjs",
     "verify:network-means": "node scripts/verify-network-means.mjs",
     "verify:atelier-v2-data": "node scripts/verify-atelier-v2-data.mjs",
