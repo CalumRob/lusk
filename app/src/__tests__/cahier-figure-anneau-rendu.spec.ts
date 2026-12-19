@@ -654,6 +654,73 @@ describe('CahierDonutChart — le nom d’un groupe s’édite sur place quand l
     await w.find('[data-donut-groupe-nom="g1"]').trigger('keydown', { key: ' ' })
     expect(w.find('[data-edition-nom]').exists()).toBe(true)
   })
+
+  it('rend le focus à l’étiquette après Entrée, Échap et « Automatique » (#1598)', async () => {
+    const w = mount(CahierDonutChart, {
+      attachTo: document.body,
+      props: { title: 'Titre', groupes: [groupeEditable()], describe, editableLabels: true },
+    })
+    try {
+      const etiquette = w.find('[data-donut-groupe-nom="g1"]')
+      await etiquette.trigger('keydown', { key: 'Enter' })
+      await nextTick()
+      expect(document.activeElement).toBe(w.find('[data-edition-nom]').element)
+      await w.find('[data-edition-nom]').trigger('keydown', { key: 'Enter' })
+      await nextTick()
+      expect(document.activeElement).toBe(etiquette.element)
+
+      await etiquette.trigger('keydown', { key: 'Enter' })
+      await nextTick()
+      await w.find('[data-edition-nom]').trigger('keydown', { key: 'Escape' })
+      await nextTick()
+      expect(document.activeElement).toBe(etiquette.element)
+
+      await etiquette.trigger('keydown', { key: 'Enter' })
+      await nextTick()
+      await w.find('[data-edition-auto]').trigger('click')
+      await nextTick()
+      expect(document.activeElement).toBe(etiquette.element)
+    } finally {
+      w.unmount()
+      document.body.innerHTML = ''
+    }
+  })
+
+  it('ancre la boîte d’édition sur l’étiquette réelle du groupe (pas une position statique) (#1598)', async () => {
+    const w = mount(CahierDonutChart, {
+      attachTo: document.body,
+      props: { title: 'Titre', groupes: [groupeEditable()], describe, editableLabels: true },
+    })
+    const rect = (left: number, top: number, width: number, height: number): DOMRect =>
+      ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect
+    try {
+      const etiquette = w.find('[data-donut-groupe-nom="g1"]')
+      const plot = w.find('.cahier-donut__groupe-plot')
+      ;(plot.element as Element).getBoundingClientRect = () => rect(10, 0, 300, 180)
+      ;(etiquette.element as Element).getBoundingClientRect = () => rect(100, 160, 60, 20)
+      await etiquette.trigger('click')
+      const boite = w.find('[data-edition-nom-boite]')
+      expect(boite.exists()).toBe(true)
+      const style = (boite.element as HTMLElement).style
+      // Centre de l'étiquette (130, 170) dans le groupe-plot (10..310, 0..180).
+      expect(Number.parseFloat(style.left)).toBeCloseTo(40, 1)
+      expect(Number.parseFloat(style.top)).toBeCloseTo(94.44, 1)
+      expect(style.transform).toBe('translate(-50%, -50%)')
+
+      // Téléphone étroit / libellé sur deux lignes : la boîte suit l'étiquette, pas une position fixe.
+      await w.find('[data-edition-nom]').trigger('keydown', { key: 'Escape' })
+      ;(plot.element as Element).getBoundingClientRect = () => rect(0, 0, 160, 200)
+      ;(etiquette.element as Element).getBoundingClientRect = () => rect(70, 180, 80, 32)
+      await etiquette.trigger('click')
+      const style2 = (w.find('[data-edition-nom-boite]').element as HTMLElement).style
+      expect(Number.parseFloat(style2.left)).toBeCloseTo(68.75, 1)
+      expect(Number.parseFloat(style2.top)).toBeCloseTo(98, 1)
+      expect(Math.abs(Number.parseFloat(style2.left) - Number.parseFloat(style.left))).toBeGreaterThan(1)
+    } finally {
+      w.unmount()
+      document.body.innerHTML = ''
+    }
+  })
 })
 
 describe('CahierAnneauChart — le nom du groupe s’édite en place en Modifier seulement (#1598)', () => {

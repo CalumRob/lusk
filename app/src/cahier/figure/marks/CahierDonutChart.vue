@@ -19,7 +19,7 @@
  * d'une bande atteint la plus proche, traverser un écart ne fait pas clignoter
  * l'infobulle — seule une vraie sortie la ferme.
  */
-import { computed, nextTick, ref, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 import type { CahierFigureTooltipAnchor } from '@/fiche/cahierFigureGrammaire'
 import { cahierChartTooltipXShare } from '@/fiche/cahierFigureGrammaire'
 import CahierFigureTooltip from '@/fiche/prototype/CahierFigureTooltip.vue'
@@ -31,6 +31,10 @@ import {
   CAHIER_DONUT_DIAMETERS, CAHIER_DONUT_DIM_OPACITY,
   type CahierDonutGroupe, type CahierDonutReading, type CahierDonutRing,
 } from './cahierDonut'
+import EditionNomEnPlace from './EditionNomEnPlace.vue'
+import {
+  elementDeclencheur, useEditionNomEnPlace, type DeclencheurEdition,
+} from './useEditionNomEnPlace'
 
 const props = withDefaults(defineProps<{
   title: string
@@ -400,50 +404,62 @@ function onArcKeydown(arc: Arc, event: KeyboardEvent): void {
 /* ------------------------------------------ édition du nom d'un groupe (#1598) */
 /** Le nom ne s'édite que quand le rendu de la page l'autorise (Modifier, jamais l'Aperçu ni la toile). */
 const peutEditerNom = computed(() => props.editableLabels)
-const edition = ref<{ index: number; zoneKey: string; texte: string } | null>(null)
-const groupeEdite = computed(() => (edition.value ? props.groupes[edition.value.index] ?? null : null))
 const root = ref<HTMLElement | null>(null)
+const {
+  edition, ouvrir, valider: validerEdition, annuler: annulerEdition, reinitialiser: reinitialiserEdition,
+} = useEditionNomEnPlace<'groupe'>({
+  peutEditer: () => peutEditerNom.value,
+  racine: root,
+  nomAutomatique: ({ id }) => {
+    const groupe = props.groupes.find((candidat) => candidat.key === id)
+    return groupe?.defaultLabel ?? groupe?.label
+  },
+  commettre: ({ id }, libelle) => emit('editGroupLabel', id, libelle),
+})
+const groupeEdite = computed(() => (edition.value
+  ? props.groupes.find((candidat) => candidat.key === edition.value!.id) ?? null
+  : null))
+/**
+ * L'édition s'ancre sur l'étiquette réelle du groupe (son centre dans le
+ * groupe-plot), comme la position calculée des Barres : jamais une position
+ * statique qui recouvrirait le dessin sur un téléphone étroit.
+ */
+const editionStyle = ref<Record<string, string>>({})
+const arrondi = (valeur: number): number => Math.round(valeur * 100) / 100
 
-function focusEdition(): void {
-  void nextTick(() => {
-    const champ = root.value?.querySelector<HTMLInputElement>('[data-edition-nom]')
-    champ?.focus()
-    champ?.select()
-  })
+function mesurerEdition(libelle: DeclencheurEdition): void {
+  const plot = libelle?.closest('.cahier-donut__groupe-plot') ?? null
+  if (!libelle || !plot) {
+    editionStyle.value = {}
+    return
+  }
+  const boite = plot.getBoundingClientRect()
+  const repere = libelle.getBoundingClientRect()
+  if (boite.width <= 0 || boite.height <= 0) {
+    editionStyle.value = {}
+    return
+  }
+  const centreX = ((repere.left + repere.width / 2 - boite.left) / boite.width) * 100
+  const centreY = ((repere.top + repere.height / 2 - boite.top) / boite.height) * 100
+  editionStyle.value = {
+    left: `${arrondi(Math.min(100, Math.max(0, centreX)))}%`,
+    top: `${arrondi(Math.min(100, Math.max(0, centreY)))}%`,
+    transform: 'translate(-50%, -50%)',
+  }
 }
 
-function debuterEditionGroupe(zone: Zone): void {
+function debuterEditionGroupe(zone: Zone, evenement?: Event): void {
   if (!peutEditerNom.value) return
   const groupe = props.groupes[zone.index]
   if (!groupe) return
-  edition.value = { index: zone.index, zoneKey: zone.key, texte: groupe.label }
-  focusEdition()
+  const declencheur = elementDeclencheur(evenement)
+  mesurerEdition(declencheur)
+  ouvrir({ kind: 'groupe', id: zone.key }, groupe.label, declencheur)
 }
 
 /** Un appui sur l'étiquette n'atteint pas le dessin : l'édition reste le seul geste. */
 function onTickPointerDown(e: PointerEvent): void {
   if (peutEditerNom.value) e.stopPropagation()
-}
-
-function validerEdition(): void {
-  const enCours = edition.value
-  if (!enCours) return
-  const texte = enCours.texte.trim()
-  const groupe = props.groupes[enCours.index]
-  const automatique = (groupe?.defaultLabel ?? groupe?.label ?? texte).trim()
-  edition.value = null
-  emit('editGroupLabel', enCours.zoneKey, !texte || texte === automatique ? null : texte)
-}
-
-function annulerEdition(): void {
-  edition.value = null
-}
-
-function reinitialiserEdition(): void {
-  const enCours = edition.value
-  if (!enCours) return
-  edition.value = null
-  emit('editGroupLabel', enCours.zoneKey, null)
 }
 </script>
 
@@ -529,34 +545,21 @@ function reinitialiserEdition(): void {
           :role="peutEditerNom ? 'button' : undefined"
           :aria-label="peutEditerNom ? `${FIGURE_ANNEAU_MODIFIER_NOM_LABEL} : ${zone.label}` : zone.label"
           @pointerdown="onTickPointerDown"
-          @click.stop="debuterEditionGroupe(zone)"
-          @keydown.stop.enter.prevent="debuterEditionGroupe(zone)"
-          @keydown.stop.space.prevent="debuterEditionGroupe(zone)"
+          @click.stop="debuterEditionGroupe(zone, $event)"
+          @keydown.stop.enter.prevent="debuterEditionGroupe(zone, $event)"
+          @keydown.stop.space.prevent="debuterEditionGroupe(zone, $event)"
         >{{ zone.label }}</p>
-        <div
-          v-if="peutEditerNom && edition && edition.zoneKey === zone.key"
-          class="cahier-donut__edition"
-          data-edition-nom-boite
-        >
-          <input
-            v-model="edition.texte"
-            data-edition-nom
-            type="text"
-            maxlength="120"
-            :aria-label="`${FIGURE_ANNEAU_MODIFIER_NOM_LABEL} : ${groupeEdite?.defaultLabel ?? groupeEdite?.label ?? ''}`"
-            @keydown.stop.enter.prevent="validerEdition"
-            @keydown.stop.esc.prevent="annulerEdition"
-            @blur="validerEdition"
-          />
-          <button
-            v-if="groupeEdite?.customLabel"
-            type="button"
-            class="cahier-donut__edition-auto"
-            data-edition-auto
-            @pointerdown.prevent="reinitialiserEdition"
-            @click.stop.prevent="reinitialiserEdition"
-          >{{ FIGURE_ANNEAU_NOM_AUTO_LABEL }}</button>
-        </div>
+        <EditionNomEnPlace
+          v-if="peutEditerNom && edition && edition.id === zone.key"
+          v-model:texte="edition.texte"
+          :style="editionStyle"
+          :etiquette-aria="`${FIGURE_ANNEAU_MODIFIER_NOM_LABEL} : ${groupeEdite?.defaultLabel ?? groupeEdite?.label ?? ''}`"
+          :a-auto="Boolean(groupeEdite?.customLabel)"
+          :libelle-auto="FIGURE_ANNEAU_NOM_AUTO_LABEL"
+          @valider="validerEdition"
+          @annuler="annulerEdition"
+          @reinitialiser="reinitialiserEdition"
+        />
       </div>
     </div>
   </figure>
@@ -571,22 +574,6 @@ function reinitialiserEdition(): void {
 .cahier-donut__groupe-nom { margin: 0; text-align: center; color: var(--cahier-default, var(--text-secondary)); }
 .cahier-donut__groupe-nom--editable { cursor: text; }
 .cahier-donut__groupe-nom--editable:hover { text-decoration: underline; }
-.cahier-donut__edition {
-  position: absolute; z-index: 3; bottom: 0; left: 50%; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 4px; max-width: 240px; padding: 3px;
-  background: var(--paper, #fff); border: 1px solid var(--red, var(--accent-primary));
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--ink) 18%, transparent);
-}
-.cahier-donut__edition input {
-  min-width: 0; width: 160px; min-height: 1.7rem; padding: 0.1rem 0.3rem;
-  border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent);
-  background: var(--paper, #fff); color: var(--ink, var(--cahier-default));
-  font: 500 0.82rem/1.3 var(--font-body);
-}
-.cahier-donut__edition-auto {
-  min-height: 1.7rem; padding: 0 0.45rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent);
-  background: transparent; color: var(--text-secondary); font: 500 0.75rem/1.2 var(--font-body); cursor: pointer; white-space: nowrap;
-}
 .cahier-donut__track { fill: color-mix(in srgb, var(--ink, var(--editorial-ink)) 8%, transparent); stroke: none; pointer-events: none; }
 .cahier-donut__arc { stroke: none; pointer-events: none; }
 .cahier-donut__arc:focus { outline: none; }
