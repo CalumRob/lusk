@@ -63,6 +63,11 @@ JSON, faits seuls :
   `attribution` (mention approuvée de la source) et `url` (page publique de
   la source, commençant par `https://`) sont requises non vides ; l'écrivain
   refuse une source sans l'une ou l'autre ;
+  `publication_date` est la date de parution du **jeu de données** chez le
+  producteur : pour un fichier d'un dossier complet INSEE, la date de parution
+  du dossier complet (qui prime sur la date d'émission interne du fichier
+  MELODI) ; hors dossier complet, la date d'émission du produit (décision
+  propriétaire #1426, 2026-12-19) ;
 - `source_sets` — la provenance est un **ensemble** de versions par cellule
   (un numérateur et un dénominateur peuvent venir de deux sources) : chaque
   entrée est la liste triée des index dans `sources` d'un jeu utilisé ;
