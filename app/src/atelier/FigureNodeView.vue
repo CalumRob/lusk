@@ -7,6 +7,8 @@ import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
 import { nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
 import { setFigureAttrs } from './figureAttrs'
+import { META_SELECTION_FIGURE_TACTILE } from './figureSelection'
+import { NodeSelection } from '@tiptap/pm/state'
 import { definirLibelleBarre, definirLibelleGroupe } from '@/cahier/figure/barres/brouillon'
 import type { CahierFigureSpec, FigureDisplay } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
@@ -54,15 +56,26 @@ function shouldSelectFigure(event: Event): boolean {
   return typeof props.getPos === 'function'
 }
 
-function selectFigureNode(): void {
+function selectFigureNode(event: Event): void {
   const pos = typeof props.getPos === 'function' ? props.getPos() : null
   if (typeof pos !== 'number') return
+  const pointerType = (event as { pointerType?: string }).pointerType
+  if (pointerType === 'touch' || pointerType === 'pen') {
+    // Toucher tactile : la NodeSelection de la Figure ne doit laisser aucune
+    // plage DOM native sur ses textes (#1589) — le mécanisme de l'éditeur
+    // (figureSelection.ts) la garde vide tant que la Figure demeure sélectionnée.
+    const ed = props.editor
+    const tr = ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, pos))
+    tr.setMeta(META_SELECTION_FIGURE_TACTILE, true)
+    ed.view.dispatch(tr)
+    return
+  }
   props.editor.commands.setNodeSelection(pos)
 }
 
 function onFigurePointerDown(event: PointerEvent): void {
   if (!shouldSelectFigure(event)) return
-  selectFigureNode()
+  selectFigureNode(event)
   // Même frontière que le mousedown (#1452 revue) : ProseMirror amorce aussi sa
   // sélection au glisser depuis pointerdown — elle ne doit jamais naître ici.
   event.preventDefault()
@@ -71,7 +84,7 @@ function onFigurePointerDown(event: PointerEvent): void {
 
 function onFigureMouseDown(event: MouseEvent): void {
   if (!shouldSelectFigure(event)) return
-  selectFigureNode()
+  selectFigureNode(event)
   // Prevent ProseMirror from moving selection away from the node on mouse/touch click,
   // and stop its own drag-selection setup: a drag starting in the chart zone must
   // never grow into a text selection spanning the figure texts (#1452 revue).
@@ -83,7 +96,7 @@ function onFigureMouseDown(event: MouseEvent): void {
 
 function onFigureClick(event: MouseEvent): void {
   if (!shouldSelectFigure(event)) return
-  selectFigureNode()
+  selectFigureNode(event)
   // Prevent ProseMirror from moving selection away from the node on click/tap.
   event.preventDefault()
   event.stopPropagation()
