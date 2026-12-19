@@ -35,7 +35,7 @@ import {
 } from './types'
 import { descripteurBarres } from './descripteur'
 import {
-  aDesDetails, appliquerEncodageSansDetails, basculerOngletToile, cellulesCombinees,
+  aDesDetails, appliquerEncodageSansDetails, basculerOngletToile, celluleCouranteDe, cellulesCombinees,
   coordonneesInitiales, copieFiltre, couleurToileEstDefaut, creerCommandesValeursDetail,
   creerSelectionMultiple, creerValeursDetailMulti, effacerEncodageToile,
   erreurExpressionDeFiltre, filtreVide, sourcesCouleurToile, synchroniserDraftCoordonnee,
@@ -534,18 +534,6 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     return libelleAjout(cellulesBarresEnCours().length)
   }
 
-  function celluleCourante(): FigureCell | null {
-    const res = env.selectedResource()
-    if (!res) return null
-    const coords = env.draftCoords()
-    const declarees = res.cellule?.coordinates ?? []
-    if (!declarees.every((coord) => Boolean(coords[coord.name]))) return null
-    return {
-      resource: res.resource_id,
-      coordinates: Object.fromEntries(declarees.map((coord) => [coord.name, coords[coord.name]!])),
-    }
-  }
-
   function reinitialiser(): void {
     cibleBarre.value = { kind: 'nouvelle' }
     draftFiltreFigure.value = filtreVide()
@@ -580,7 +568,7 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     definirCibleGroupe(groupeId: string): void { cibleBarre.value = { kind: 'groupe', groupeId } },
     cibleGroupe(): string | null { return cibleBarre.value.kind === 'groupe' ? cibleBarre.value.groupeId : null },
     cibleNouvelle(): boolean { return cibleBarre.value.kind === 'nouvelle' },
-    celluleCourante,
+    celluleCourante: () => celluleCouranteDe(env),
     get uniteBarres() { return uniteVerrouillee(barsActives(), env.discovery()) },
     get porteeFiltre() { return porteeFiltre.value },
     get segmentsFiltreChoisis() { return segmentsFiltreChoisis.value },

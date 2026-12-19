@@ -12,6 +12,8 @@ import { computed, ref, watch } from 'vue'
 import type { Component } from 'vue'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChartBar, ChartColumn, GripVertical } from 'lucide-vue-next'
 
+import '../toile/toile.css'
+
 import {
   FIGURE_BARRES_AFFICHER_LIBELLE_CRENEAU_LABEL, FIGURE_BARRES_AFFICHER_NOM_BARRE_LABEL,
   FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL, FIGURE_BARRES_CIBLE_NOUVEAU_TEXT, FIGURE_BARRES_COLONNES_LABEL,

@@ -5,6 +5,7 @@
  * signifie « plusieurs valeurs » : la saisie est vide, jamais une valeur pleine
  * inventée.
  */
+import './toile.css'
 import { FIGURE_TERRITOIRE_ALPHA_LABEL, FIGURE_TERRITOIRE_ALPHA_MIXTE_PLACEHOLDER } from '@/cahier/content'
 
 const props = withDefaults(defineProps<{

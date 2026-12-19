@@ -17,6 +17,7 @@ import {
   figureTerritoireAriaLabel, figureToileDetailLabel,
 } from '@/cahier/content'
 import type { LigneTerritoireItem } from './types'
+import '../toile/toile.css'
 import MenuTerritoireBouton from '../toile/MenuTerritoireBouton.vue'
 import ChampAlpha from '../toile/ChampAlpha.vue'
 

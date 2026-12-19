@@ -4,6 +4,8 @@
  * boutons dans un rôle `group` accessible — même structure pour l'orientation
  * et les tris des Barres, l'échelle et l'ordre des Anneaux.
  */
+import './toile.css'
+
 defineProps<{
   label: string
   /** Masquer le libellé visible (boutons-icônes) tout en gardant l'aria-label. */

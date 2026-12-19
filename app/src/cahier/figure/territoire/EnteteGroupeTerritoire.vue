@@ -9,6 +9,7 @@ import {
   FIGURE_ANNEAU_AJOUTER_NOUVEAU_GROUPE_LABEL, FIGURE_ANNEAU_GROUPE_PLEIN_TEXT,
   FIGURE_TOILE_AJOUTER_DANS_GROUPE_LABEL,
 } from '@/cahier/content'
+import '../toile/toile.css'
 
 withDefaults(defineProps<{
   nom: string

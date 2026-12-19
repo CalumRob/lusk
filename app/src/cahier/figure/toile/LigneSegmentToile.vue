@@ -7,6 +7,7 @@
  */
 import type { Territoire } from '@/payload/types'
 import type { FigureTerritoryBinding } from '@/cahier/figure/core/segment'
+import './toile.css'
 import MenuTerritoireBouton from './MenuTerritoireBouton.vue'
 import ChampAlpha from './ChampAlpha.vue'
 

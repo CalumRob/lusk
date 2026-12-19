@@ -124,6 +124,7 @@ import {
 import { figureAnneauLabel } from '@/cahier/content'
 import { memeTerritoireBinding } from '@/cahier/figure/core/segment'
 import type { LigneTerritoireItem } from './types'
+import '../toile/toile.css'
 import EnteteGroupeTerritoire from './EnteteGroupeTerritoire.vue'
 import LigneTerritoire from './LigneTerritoire.vue'
 import ControlesCercleComplet from '../anneau/ControlesCercleComplet.vue'

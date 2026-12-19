@@ -50,6 +50,23 @@ export function coordonneesInitiales(hit: ChoixRessource): Record<string, string
   return coords
 }
 
+/**
+ * La Cellule complète de l'indicateur choisi dans le catalogue (sa ressource
+ * et ses coordonnées en cours), ou null s'il en manque une : la même règle
+ * pour « Utiliser l'indicateur choisi » et les panneaux Barres / Anneaux (#1581).
+ */
+export function celluleCouranteDe(env: EnvironnementPanneau): FigureCell | null {
+  const res = env.selectedResource()
+  if (!res) return null
+  const coords = env.draftCoords()
+  const declarees = res.cellule?.coordinates ?? []
+  if (!declarees.every((coord) => Boolean(coords[coord.name]))) return null
+  return {
+    resource: res.resource_id,
+    coordinates: Object.fromEntries(declarees.map((coord) => [coord.name, coords[coord.name]!])),
+  }
+}
+
 /** La lecture d'une coordonnée déclare-t-elle des valeurs (l'écran de détails a du sens) ? */
 export function aDesDetails(resource: FigureDiscoveryResource): boolean {
   return (resource.cellule?.coordinates ?? []).length > 0

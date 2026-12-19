@@ -20,6 +20,8 @@ import {
   FIGURE_TERRITOIRE_DEVELOPPER_LABEL,
 } from '@/cahier/content'
 import DataChooser from '@/cahier/figure/DataChooser.vue'
+import EnteteGroupeTerritoire from '@/cahier/figure/territoire/EnteteGroupeTerritoire.vue'
+import LigneTerritoire from '@/cahier/figure/territoire/LigneTerritoire.vue'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { displayedByDefault } from '@/cahier/figure/types'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
@@ -1847,19 +1849,40 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
       expect(source).toContain('NoteCibleToile')
       expect(source).not.toContain("from '@/cahier/MenuTerritoire.vue'")
     }
-    // Un seul stylesheet partagé porte les boutons/champs/panneaux, importé une fois par l'hôte.
+    // Un seul stylesheet partagé porte les boutons/champs/panneaux, et le CSS
+    // voyage avec chaque primitive (montage hors dialogue compris), pas seulement avec l'hôte.
     const css = readFileSync(resolve(process.cwd(), 'src/cahier/figure/toile/toile.css'), 'utf8')
     expect(css).toContain('.toile-bouton')
     expect(css).toContain('.toile-champ')
-    const hote = readFileSync(resolve(process.cwd(), 'src/cahier/figure/DataChooser.vue'), 'utf8')
-    expect(hote).toContain("import './toile/toile.css'")
     for (const composant of [
       'toile/BoutonToile.vue', 'toile/GroupeControles.vue', 'toile/MenuTerritoireBouton.vue',
       'toile/ChampAlpha.vue', 'toile/LigneSegmentToile.vue', 'toile/NoteCibleToile.vue',
+      'territoire/EnteteGroupeTerritoire.vue', 'territoire/LigneTerritoire.vue', 'territoire/OngletTerritoire.vue',
+      'barres/BarresCanvas.vue', 'anneau/AnneauCanvas.vue', 'anneau/ControlesCercleComplet.vue',
     ]) {
       const source = readFileSync(resolve(process.cwd(), 'src/cahier/figure', composant), 'utf8')
-      expect(source).not.toContain('<style')
+      expect(source).toContain('toile.css')
+      if (composant.startsWith('toile/')) expect(source).not.toContain('<style')
     }
+    const hote = readFileSync(resolve(process.cwd(), 'src/cahier/figure/DataChooser.vue'), 'utf8')
+    expect(hote).not.toContain("import './toile/toile.css'")
+  })
+
+  it('les composants Territoire montés seuls portent les classes partagées (le CSS voyage avec eux)', () => {
+    const entete = mount(EnteteGroupeTerritoire, { props: { nom: 'Groupe', groupeId: 'g1' } })
+    expect(entete.find('.toile-entete').exists()).toBe(true)
+    expect(entete.find('.toile-bouton').exists()).toBe(true)
+    entete.unmount()
+    const ligne = mount(LigneTerritoire, {
+      props: {
+        titre: 'Barre', items: [], bindingCommun: CAHIER, alphaCommun: 100,
+        selection: [], reference, cahier: CAHIER_REGION,
+      },
+    })
+    expect(ligne.find('.toile-entete').exists()).toBe(true)
+    expect(ligne.find('.toile-bouton').exists()).toBe(true)
+    expect(ligne.find('.toile-champ').exists()).toBe(true)
+    ligne.unmount()
   })
 })
 

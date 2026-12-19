@@ -14,6 +14,8 @@ import { computed, watch } from 'vue'
 import type { Component } from 'vue'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, GripVertical } from 'lucide-vue-next'
 
+import '../toile/toile.css'
+
 import {
   FIGURE_ANNEAU_AJOUTER_NOUVEAU_GROUPE_LABEL, FIGURE_ANNEAU_CIBLE_NOUVEAU_TEXT,
   FIGURE_ANNEAU_ECHELLE_CHACUN_LABEL, FIGURE_ANNEAU_ECHELLE_COMMUN_AIDE_TEXT,

@@ -24,7 +24,7 @@ import {
 import { type FiltreSpecData } from '../core/filtre'
 import { raisonUniteDifferente, uniteIndicateur, type PorteeUnite } from '../core/unite'
 import {
-  ajouterAnneauParts, anneauVide, anneauxPlats, clePartAnneau,
+  ajouterAnneauParts, anneauVide, anneauxPlats, clePartAnneau, idGroupeAnneau,
   partAnneauDe, parserClePartAnneau, type CibleAnneau, uniteEffectiveAnneau,
   unitesPartageesAnneau,
 } from './brouillon'
@@ -33,7 +33,7 @@ import { normaliserPartieAnneau } from './persistance'
 import type { FigurePrereglage } from '../prereglages'
 import { descripteurAnneau } from './descripteur'
 import {
-  aDesDetails, appliquerEncodageSansDetails, basculerOngletToile, cellulesCombinees,
+  aDesDetails, appliquerEncodageSansDetails, basculerOngletToile, celluleCouranteDe, cellulesCombinees,
   coordonneesInitiales, copieFiltre, couleurToileEstDefaut, creerCommandesValeursDetail,
   creerSelectionMultiple, creerValeursDetailMulti, effacerEncodageToile,
   erreurExpressionDeFiltre, filtreVide, sourcesCouleurToile, synchroniserDraftCoordonnee,
@@ -44,7 +44,7 @@ import {
 import type { CahierFigureSpec, FigureCell, FigureEncoding, FigureLevel } from '../types'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { Territoire } from '@/payload/types'
-import type { FigureAnneauSpec } from './types'
+import { FIGURE_ANNEAU_MAX_CONCENTRIQUES, type FigureAnneauSpec } from './types'
 
 export interface ControleurPanneauAnneau extends ControleurPanneau {
   readonly cibleAnneau: CibleAnneau
@@ -203,6 +203,15 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     return cellulesCombinees(res.resource_id, noms, declarees, choisies)
   }
 
+  function raisonRefusAjout(cible: CibleAnneau): string {
+    if (cible.kind === 'groupe') {
+      const anneau = anneauActif()
+      const groupe = anneau.groupes.find((candidat, index) => idGroupeAnneau(candidat, index) === cible.groupeId)
+      if (groupe && groupe.rings.length >= FIGURE_ANNEAU_MAX_CONCENTRIQUES) return FIGURE_ANNEAU_GROUPE_PLEIN_TEXT
+    }
+    return FIGURE_ANNEAU_AJOUT_REFUSE_TEXT
+  }
+
   function ajouterCellules(cells: readonly FigureCell[]): boolean {
     if (!cells.length) return false
     const cible = cibleAnneau.value
@@ -218,7 +227,7 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     // Un ajout refusé (groupe plein, cible disparue) ne perd ni la sélection ni
     // la cible : le message de retour dit pourquoi, l'utilisateur peut corriger.
     if (!applique) {
-      refusAjout.value = cible.kind === 'groupe' ? FIGURE_ANNEAU_GROUPE_PLEIN_TEXT : FIGURE_ANNEAU_AJOUT_REFUSE_TEXT
+      refusAjout.value = raisonRefusAjout(cible)
       return false
     }
     refusAjout.value = null
@@ -374,18 +383,6 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     if (env.isPhone()) env.setMobileStep('details')
   }
 
-  function celluleCourante(): FigureCell | null {
-    const res = env.selectedResource()
-    if (!res) return null
-    const coords = env.draftCoords()
-    const declarees = res.cellule?.coordinates ?? []
-    if (!declarees.every((coord) => Boolean(coords[coord.name]))) return null
-    return {
-      resource: res.resource_id,
-      coordinates: Object.fromEntries(declarees.map((coord) => [coord.name, coords[coord.name]!])),
-    }
-  }
-
   function commettreAvantValider(): void {
     if (env.activeEncoding() !== 'colour') {
       const res = env.selectedResource()
@@ -470,7 +467,7 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     surPartieAnneau(anneau: FigureAnneauSpec): void {
       env.appliquerAuBrouillon((spec) => definirPartieAnneau(spec, anneau))
     },
-    celluleCourante,
+    celluleCourante: () => celluleCouranteDe(env),
     surSelectionToile,
     surSelectionTerritoireFiltre,
     surSelectionTerritoireParts,

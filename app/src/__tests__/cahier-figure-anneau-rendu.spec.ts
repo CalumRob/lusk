@@ -683,6 +683,17 @@ describe('AnneauCanvas — groupes, unité par anneau et sélection (#1575, #158
     expect(w.text()).not.toContain('Tour complet')
   })
 
+  it('la toile montée seule porte les classes partagées (le CSS voyage avec les primitives)', () => {
+    const spec = specAnneau({ groupes: [groupe([ring('r1', [part(cellA)])])] })
+    const { w } = monterToile(spec, { withModel: false })
+    expect(w.find('.toile-canvas').exists()).toBe(true)
+    expect(w.find('.toile-bouton').exists()).toBe(true)
+    expect(w.find('.toile-champ').exists()).toBe(true)
+    expect(w.find('.toile-panneau').exists()).toBe(true)
+    expect(w.find('.toile-aide').exists()).toBe(true)
+    w.unmount()
+  })
+
   it('sélectionne une part au clic : la sélection de clé est émise et l’anneau devient la cible', async () => {
     const spec = specAnneau({
       groupes: [groupe([

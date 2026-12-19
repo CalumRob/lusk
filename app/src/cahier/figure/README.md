@@ -45,7 +45,8 @@ vit dans son panneau `<marque>/Panneau<Marque>.vue` :
   sources de Couleur…) sont optionnelles et appelées avec un défaut neutre par
   l'hôte ;
 - `panneaux/outils.ts` porte les aides partagées entre panneaux (coordonnées
-  initiales, navigation d'onglets de toile, territoires d'un rattachement,
+  initiales, cellule courante du catalogue `celluleCouranteDe`, navigation
+  d'onglets de toile, territoires d'un rattachement,
   sélection multiple du catalogue `creerSelectionMultiple` — bascules, compte,
   ordre de sélection et ajout en un changement — que l'hôte affiche pour tout
   panneau exposant `selectionMultiple`, l'état des valeurs du détail
@@ -62,7 +63,8 @@ vit dans son panneau `<marque>/Panneau<Marque>.vue` :
   (déclencheur + `MenuTerritoire`), `ChampAlpha`, `LigneSegmentToile` (ligne
   d'une part/segment : nom, valeur, filtre, territoire, alpha, retraits) et
   `NoteCibleToile` (cible du prochain indicateur) ; leurs styles vivent une
-  seule fois dans `toile/toile.css`, importé par l'hôte `DataChooser`.
+  seule fois dans `toile/toile.css`, que chaque primitive, toile et composant
+  Territoire importe (Vite déduplique), jamais l'hôte seul.
   L'onglet Territoire(s) partage ses lignes (`territoire/LigneTerritoire`,
   `EnteteGroupeTerritoire`) et un seul gabarit/adaptateur de mode (Barres,
   Anneaux) : une ligne par barre ou par anneau, contrôles de toute la

@@ -6,6 +6,7 @@
  */
 import { computed, ref } from 'vue'
 
+import './toile.css'
 import type { Territoire } from '@/payload/types'
 import type { FigureTerritoryBinding } from '@/cahier/figure/core/segment'
 import { libelleTerritoireBinding } from '@/cahier/figure/core/generateur'

@@ -65,7 +65,6 @@ import {
 import { MODES_TERRITOIRE, type ModeTerritoire } from './core/territoireOnglet'
 import { PANNEAUX, type IdPanneau } from './panneaux/registre'
 import { SANS_MODIFS, type ControleurPanneau, type EnvironnementPanneau, type SelectionMultiplePanneau } from './panneaux'
-import './toile/toile.css'
 
 const props = withDefaults(defineProps<{
   open: boolean

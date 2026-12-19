@@ -8,6 +8,7 @@
  */
 import { computed } from 'vue'
 
+import '../toile/toile.css'
 import type { Territoire } from '@/payload/types'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { FigureCell } from '../types'

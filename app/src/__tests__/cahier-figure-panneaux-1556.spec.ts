@@ -14,6 +14,7 @@ import PanneauNuage, { creerPanneauNuage } from '@/cahier/figure/nuage/PanneauNu
 import PanneauBarres, { creerPanneauBarres, type ControleurPanneauBarres } from '@/cahier/figure/barres/PanneauBarres.vue'
 import PanneauCourbe, { creerPanneauCourbe, type ControleurPanneauCourbe } from '@/cahier/figure/courbe/PanneauCourbe.vue'
 import PanneauAnneau, { creerPanneauAnneau, type ControleurPanneauAnneau } from '@/cahier/figure/anneau/PanneauAnneau.vue'
+import { FIGURE_ANNEAU_AJOUT_REFUSE_TEXT, FIGURE_ANNEAU_GROUPE_PLEIN_TEXT } from '@/cahier/content'
 import { definirEncodage } from '@/cahier/figure/operations'
 import { figurePourPrereglage, FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import {
@@ -452,7 +453,7 @@ describe('PanneauAnneau monté seul (#1575)', () => {
     expect(controleur.selectionMultiple!.ajouter()).toBe(false)
     expect(controleur.selectionMultiple!.nombre).toBe(1)
     expect(controleur.cibleAnneau).toEqual({ kind: 'groupe', groupeId: 'g1' })
-    expect(controleur.retourAjoutRefuse()).toContain('trois anneaux')
+    expect(controleur.retourAjoutRefuse()).toBe(FIGURE_ANNEAU_GROUPE_PLEIN_TEXT)
     expect(etat.spec.anneau!.groupes[0]!.rings).toHaveLength(3)
     // Changer de cible efface le retour ; l'ajout vers un nouveau groupe réussit et vide la sélection.
     controleur.definirCibleNouvelle()
@@ -463,6 +464,32 @@ describe('PanneauAnneau monté seul (#1575)', () => {
     expect(controleur.selectionMultiple!.nombre).toBe(0)
     expect(etat.spec.anneau!.groupes).toHaveLength(2)
     expect(controleur.cibleAnneau).toEqual({ kind: 'nouvelle' })
+  })
+
+  it('une cible de groupe disparue refuse avec le message générique, jamais « déjà trois anneaux »', () => {
+    const spec = figurePourPrereglage('anneau', 'commune')!
+    spec.anneau = {
+      groupes: [{
+        id: 'g1',
+        rings: [{
+          id: 'r1',
+          parts: [{ cell: { resource: 'autre_unite', coordinates: {} }, territory: { kind: 'cahier' } }],
+          tourComplet: { kind: 'somme' },
+        }],
+      }],
+      echelle: 'chacun-le-sien',
+      tri: 'manuel',
+    }
+    const { env, etat } = creerHote(spec)
+    const controleur = creerPanneauAnneau(env)
+    controleur.selectionMultiple!.basculer({ resource: ressource('autre_unite') })
+    controleur.definirCibleGroupe('g-disparu')
+    expect(controleur.selectionMultiple!.ajouter()).toBe(false)
+    expect(controleur.retourAjoutRefuse()).toBe(FIGURE_ANNEAU_AJOUT_REFUSE_TEXT)
+    expect(controleur.retourAjoutRefuse()).not.toContain('trois anneaux')
+    expect(controleur.selectionMultiple!.nombre).toBe(1)
+    expect(controleur.cibleAnneau).toEqual({ kind: 'groupe', groupeId: 'g-disparu' })
+    expect(etat.spec.anneau!.groupes).toHaveLength(1)
   })
 })
 
