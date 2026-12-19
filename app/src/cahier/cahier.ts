@@ -13,6 +13,7 @@
 
 import { isRecord } from '@/payload/semanticRows'
 import { lireSelectionCanonique, type SelectionComparaison } from '@/fiche/comparisonContext'
+import { randomUuid } from '@/uuid'
 
 import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE } from './content'
 import { CAHIER_SCHEMA_VERSION, documentHasSources, documentFigures, documentInvalidPath, emptyDocument, type CahierDocument } from './document'
@@ -52,7 +53,7 @@ type CahierValidation =
   | { ok: false; rejection: CahierRejection; detail: string }
 
 function newCahierId(prefix: 'cahier' | 'page' | 'rangee' | 'colonne' | 'bloc' | 'encadre'): string {
-  return `${prefix}-${crypto.randomUUID()}`
+  return `${prefix}-${randomUuid()}`
 }
 
 export function emptyPage(
