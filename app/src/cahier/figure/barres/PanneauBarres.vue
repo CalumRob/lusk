@@ -35,7 +35,7 @@ import {
 } from './types'
 import { descripteurBarres } from './descripteur'
 import {
-  aDesDetails, appliquerEncodageSansDetails, basculerOngletToile, cellulesCombinees,
+  aDesDetails, appliquerEncodageSansDetails, basculerOngletToile, celluleCouranteDe, cellulesCombinees,
   coordonneesInitiales, copieFiltre, couleurToileEstDefaut, creerCommandesValeursDetail,
   creerSelectionMultiple, creerValeursDetailMulti, effacerEncodageToile,
   erreurExpressionDeFiltre, filtreVide, sourcesCouleurToile, synchroniserDraftCoordonnee,
@@ -54,6 +54,10 @@ export type CibleBarre = { kind: 'nouvelle' } | { kind: 'segment'; barId: string
 export interface ControleurPanneauBarres extends ControleurPanneau {
   readonly cibleBarre: CibleBarre
   definirCibleBarre(cible: CibleBarre): void
+  definirCibleGroupe(groupeId: string): void
+  cibleGroupe(): string | null
+  cibleNouvelle(): boolean
+  celluleCourante(): FigureCell | null
   readonly uniteBarres: string | null
   readonly porteeFiltre: 'figure' | 'segments'
   readonly segmentsFiltreChoisis: readonly string[]
@@ -561,6 +565,10 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     get selectionMultiple() { return selection },
     get cibleBarre() { return cibleBarre.value },
     definirCibleBarre(cible: CibleBarre): void { cibleBarre.value = cible },
+    definirCibleGroupe(groupeId: string): void { cibleBarre.value = { kind: 'groupe', groupeId } },
+    cibleGroupe(): string | null { return cibleBarre.value.kind === 'groupe' ? cibleBarre.value.groupeId : null },
+    cibleNouvelle(): boolean { return cibleBarre.value.kind === 'nouvelle' },
+    celluleCourante: () => celluleCouranteDe(env),
     get uniteBarres() { return uniteVerrouillee(barsActives(), env.discovery()) },
     get porteeFiltre() { return porteeFiltre.value },
     get segmentsFiltreChoisis() { return segmentsFiltreChoisis.value },

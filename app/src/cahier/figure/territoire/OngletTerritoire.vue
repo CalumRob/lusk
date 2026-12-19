@@ -104,14 +104,30 @@ import {
   type CibleTerritoire,
   type ModeTerritoire,
 } from '@/cahier/figure/core/territoireOnglet'
-import { cleCibleSegment, idBarre, sousBarres } from '@/cahier/figure/barres/types'
+import { cleCibleSegment, idBarre, idGroupe, sousBarres } from '@/cahier/figure/barres/types'
 import type {
   FigureBarPlacement, FigureBarsModel, FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource,
 } from '@/cahier/figure/barres/types'
-import { appliquerFiltreSegments } from '@/cahier/figure/barres/brouillon'
-import type { FigureLevel } from '@/cahier/figure/types'
+import {
+  appliquerFiltreSegments, definirAlphaSegment, definirTerritoire, definirTerritoireBarres,
+} from '@/cahier/figure/barres/brouillon'
+import type { FigureCell, FigureLevel } from '@/cahier/figure/types'
 import type { FigureCourbeModel, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
-import type { FigureAnneauModel, FigureAnneauSpec } from '@/cahier/figure/anneau/types'
+import {
+  FIGURE_ANNEAU_MAX_CONCENTRIQUES,
+  type FigureAnneauModel, type FigureAnneauRing, type FigureAnneauSpec,
+} from '@/cahier/figure/anneau/types'
+import {
+  anneauxPlats, clePartAnneau, definirAlphaPart, definirTerritoirePart, definirTourComplet,
+  idGroupeAnneau, nomGroupeAnneau, parserClePartAnneau,
+} from '@/cahier/figure/anneau/brouillon'
+import { figureAnneauLabel } from '@/cahier/content'
+import { memeTerritoireBinding } from '@/cahier/figure/core/segment'
+import type { LigneTerritoireItem } from './types'
+import '../toile/toile.css'
+import EnteteGroupeTerritoire from './EnteteGroupeTerritoire.vue'
+import LigneTerritoire from './LigneTerritoire.vue'
+import ControlesCercleComplet from '../anneau/ControlesCercleComplet.vue'
 import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
 import FiltreEditor from '@/cahier/figure/filtre/FiltreEditor.vue'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
@@ -119,7 +135,7 @@ import CahierLineChart from '@/cahier/figure/marks/CahierLineChart.vue'
 import CahierAnneauChart from '@/cahier/figure/anneau/CahierAnneauChart.vue'
 import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   mode: ModeTerritoire
   bars: FigureBarsSpec
   courbe: FigureCourbeSpec
@@ -152,7 +168,17 @@ const props = defineProps<{
     territoire: Territoire | null
   }
   loading: boolean
-}>()
+  /** La Cellule de l'indicateur choisi dans le catalogue, pour « Utiliser l'indicateur choisi ». */
+  celluleCourante?: FigureCell | null
+  /** Le groupe actuellement ciblé pour un ajout (Barres, Anneaux), ou null. */
+  cibleGroupe?: string | null
+  /** La cible « nouveau groupe » est-elle active (Anneaux) ? */
+  cibleNouvelle?: boolean
+}>(), {
+  celluleCourante: null,
+  cibleGroupe: null,
+  cibleNouvelle: false,
+})
 
 const emit = defineEmits<{
   'update:bars': [spec: FigureBarsSpec]
@@ -160,6 +186,8 @@ const emit = defineEmits<{
   'update:anneau': [spec: FigureAnneauSpec]
   'maj-filtre': [filtre: FiltreSpecData]
   'maj-portee-filtre': [clesSegments: string[]]
+  'cibler-groupe': [groupeId: string]
+  'cibler-nouvelle': []
 }>()
 
 /* --------------------------------------------------- sélection */
@@ -195,6 +223,331 @@ const ciblesAnneauAffichees = computed(() => (props.mode === 'anneau'
 
 const ciblesAnneauChoisies = computed<CiblePartAnneau[]>(() => ciblesAnneauAffichees.value
   .filter((cible) => selection.value.includes(cible.key)))
+
+/* --------------------------------------------------- lignes partagées Barres / Anneau (#1581) */
+
+interface LigneTerritoireVue {
+  id: string
+  titre: string
+  items: LigneTerritoireItem[]
+  bindingCommun: FigureTerritoryBinding | null
+  alphaCommun: number | null
+  attributsLigne: Record<string, string>
+  attributsMenuLigne: Record<string, string>
+  attributsAlphaLigne: Record<string, string>
+  anneauSpec?: FigureAnneauRing
+}
+
+interface GroupeLignesTerritoire {
+  id: string
+  nom: string
+  lignes: LigneTerritoireVue[]
+  /** Le groupe est-il la cible d'ajout courante ? */
+  actif: boolean
+  /** Le groupe est-il plein (3 anneaux) : la cible offerte est un nouveau groupe. */
+  plein: boolean
+  /** La cible « nouveau groupe » est-elle active ? */
+  actifNouveau: boolean
+}
+
+function bindingCommunDe(items: readonly LigneTerritoireItem[]): FigureTerritoryBinding | null {
+  if (!items.length) return null
+  const premier = items[0]!.binding
+  return items.every((item) => memeTerritoireBinding(item.binding, premier)) ? premier : null
+}
+
+function alphaCommunDe(items: readonly LigneTerritoireItem[]): number | null {
+  if (!items.length) return FIGURE_ALPHA_DEFAUT
+  const valeurs = items.map((item) => alphaEffectif(item.alpha))
+  return valeurs.every((valeur) => valeur === valeurs[0]) ? valeurs[0]! : null
+}
+
+function ligneVue(
+  id: string,
+  titre: string,
+  items: LigneTerritoireItem[],
+  marque: 'barre' | 'anneau',
+  anneauSpec?: FigureAnneauRing,
+): LigneTerritoireVue {
+  return {
+    id,
+    titre,
+    items,
+    bindingCommun: bindingCommunDe(items),
+    alphaCommun: alphaCommunDe(items),
+    attributsLigne: { 'data-territoire-ligne': id, 'data-ligne-marque': marque },
+    attributsMenuLigne: { 'data-territoire-ligne-menu': id },
+    attributsAlphaLigne: { 'data-alpha-ligne': id },
+    ...(anneauSpec ? { anneauSpec } : {}),
+  }
+}
+
+const lignesBarres = computed<GroupeLignesTerritoire[]>(() => {
+  if (props.mode !== 'barres') return []
+  const parId = new Map(cibles.value.map((cible) => [cible.key, cible]))
+  const groupes = new Map<string, GroupeLignesTerritoire>()
+  for (const sous of sousBarres(props.bars)) {
+    const barId = idBarre(sous.barre, sous.indexPlat)
+    const groupeId = idGroupe(sous.groupe, sous.indexGroupe)
+    let entree = groupes.get(groupeId)
+    if (!entree) {
+      const nom = props.modeleBarres?.groupes?.find((groupe) => groupe.id === groupeId)?.name
+        ?? sous.groupe.libelle?.trim()
+        ?? figureBarresSousBarreLabel(sous.indexGroupe + 1)
+      entree = {
+        id: groupeId,
+        nom,
+        lignes: [],
+        actif: props.cibleGroupe === groupeId,
+        plein: false,
+        actifNouveau: false,
+      }
+      groupes.set(groupeId, entree)
+    }
+    const items: LigneTerritoireItem[] = sous.barre.segments.map((segment, segmentIndex) => {
+      const key = cleCibleSegment(barId, segmentIndex)
+      return {
+        key,
+        label: parId.get(key)?.label ?? '',
+        binding: segment.territory,
+        ...(segment.alpha !== undefined ? { alpha: segment.alpha } : {}),
+      }
+    })
+    entree.lignes.push(ligneVue(barId, libelleSousBarre(barId), items, 'barre'))
+  }
+  return [...groupes.values()]
+})
+
+const lignesAnneau = computed<GroupeLignesTerritoire[]>(() => {
+  if (props.mode !== 'anneau') return []
+  const parId = new Map(cibles.value.map((cible) => [cible.key, cible]))
+  const groupes: GroupeLignesTerritoire[] = []
+  const parGroupe = new Map<string, GroupeLignesTerritoire>()
+  props.anneau.groupes.forEach((groupe, indexGroupe) => {
+    const groupeId = idGroupeAnneau(groupe, indexGroupe)
+    const modeleGroupe = props.modeleAnneau?.groupes?.find((candidat) => candidat.id === groupeId)
+    const nom = nomGroupeAnneau(groupe, indexGroupe, modeleGroupe?.rings[0]?.label ?? groupe.rings[0]?.label)
+    const entree: GroupeLignesTerritoire = {
+      id: groupeId,
+      nom,
+      lignes: [],
+      actif: props.cibleGroupe === groupeId,
+      plein: groupe.rings.length >= FIGURE_ANNEAU_MAX_CONCENTRIQUES,
+      actifNouveau: props.cibleNouvelle,
+    }
+    groupes.push(entree)
+    parGroupe.set(groupeId, entree)
+  })
+  for (const plat of anneauxPlats(props.anneau)) {
+    const items: LigneTerritoireItem[] = plat.anneau.parts.map((part, partIndex) => {
+      const key = clePartAnneau(plat.anneauId, partIndex)
+      return {
+        key,
+        label: parId.get(key)?.label ?? '',
+        binding: part.territory,
+        ...(part.alpha !== undefined ? { alpha: part.alpha } : {}),
+      }
+    })
+    const titre = props.modeleAnneau?.rings.find((ring) => ring.id === plat.anneauId)?.label
+      ?? plat.anneau.label?.trim()
+      ?? figureAnneauLabel(plat.indexPlat + 1)
+    parGroupe.get(plat.groupeId)?.lignes.push(ligneVue(plat.anneauId, titre, items, 'anneau', plat.anneau))
+  }
+  return groupes.filter((groupe) => groupe.lignes.length > 0)
+})
+
+function ciblesSegmentsBarre(barId: string): CibleSegment[] {
+  const sous = sousBarres(props.bars).find((entree) => idBarre(entree.barre, entree.indexPlat) === barId)
+  if (!sous) return []
+  return sous.barre.segments.map((_, segmentIndex) => ({
+    barId, segmentIndex, key: cleCibleSegment(barId, segmentIndex),
+  }))
+}
+
+function ciblesPartsAnneau(anneauId: string): CiblePartAnneau[] {
+  return ciblesAnneauAffichees.value.filter((cible) => cible.anneauId === anneauId)
+}
+
+/** Les opérations d'un mode sur les lignes, la sélection et le dialogue Développer. */
+interface AdaptateurTerritoire {
+  lignes: GroupeLignesTerritoire[]
+  changerTerritoireLigne(ligne: LigneTerritoireVue, binding: FigureTerritoryBinding): void
+  changerAlphaLigne(ligne: LigneTerritoireVue, valeur: number): void
+  changerTerritoireItem(cle: string, binding: FigureTerritoryBinding): void
+  changerAlphaItem(cle: string, valeur: number): void
+  replierLigne(ligne: LigneTerritoireVue): void
+  replierSelection(): void
+  assignerSelection(binding: FigureTerritoryBinding): void
+  appliquerAlphaSelection(valeur: number): void
+  confirmerDeveloppement(cibles: readonly CibleTerritoire[], niveau: FigureLevel): void
+}
+
+function adaptateurBarres(): AdaptateurTerritoire {
+  return {
+    lignes: lignesBarres.value,
+    changerTerritoireLigne(ligne, binding) {
+      const next = definirTerritoireBarres(props.bars, [ligne.id], binding)
+      if (next !== props.bars) emit('update:bars', next)
+    },
+    changerAlphaLigne(ligne, valeur) {
+      const next = assignerAlphaSegments(props.bars, ciblesSegmentsBarre(ligne.id), valeur)
+      if (next !== props.bars) emit('update:bars', next)
+    },
+    changerTerritoireItem(cle, binding) {
+      const cible = parserCibleSegment(cle)
+      if (!cible) return
+      const next = definirTerritoire(props.bars, cible.barId, cible.segmentIndex, binding)
+      if (next !== props.bars) emit('update:bars', next)
+    },
+    changerAlphaItem(cle, valeur) {
+      const cible = parserCibleSegment(cle)
+      if (!cible) return
+      const next = definirAlphaSegment(props.bars, cible.barId, cible.segmentIndex, valeur)
+      if (next !== props.bars) emit('update:bars', next)
+    },
+    replierLigne(ligne) {
+      const next = replierSegments(props.bars, ciblesSegmentsBarre(ligne.id))
+      if (next !== props.bars) emit('update:bars', next)
+    },
+    replierSelection() {
+      const next = replierSegments(props.bars, ciblesSegmentsChoisies.value)
+      if (next !== props.bars) emit('update:bars', next)
+    },
+    assignerSelection(binding) {
+      const next = assignerTerritoireSegments(props.bars, ciblesSegmentsChoisies.value, binding)
+      if (next !== props.bars) emit('update:bars', next)
+    },
+    appliquerAlphaSelection(valeur) {
+      const next = assignerAlphaSegments(props.bars, ciblesSegmentsChoisies.value, valeur)
+      if (next !== props.bars) emit('update:bars', next)
+    },
+    confirmerDeveloppement(cibles, niveau) {
+      const segments = cibles
+        .map((cible) => parserCibleSegment(cible.key))
+        .filter((cible): cible is CibleSegment => cible !== null)
+      const next = developperSegments(props.bars, segments, { level: niveau, placement: placementChoisi.value })
+      if (next !== props.bars) emit('update:bars', next)
+    },
+  }
+}
+
+function adaptateurAnneau(): AdaptateurTerritoire {
+  return {
+    lignes: lignesAnneau.value,
+    changerTerritoireLigne(ligne, binding) {
+      const next = assignerTerritoireAnneau(props.anneau, ciblesPartsAnneau(ligne.id), binding, props.discovery)
+      if (next !== props.anneau) emit('update:anneau', next)
+    },
+    changerAlphaLigne(ligne, valeur) {
+      const next = assignerAlphaAnneau(props.anneau, ciblesPartsAnneau(ligne.id), valeur)
+      if (next !== props.anneau) emit('update:anneau', next)
+    },
+    changerTerritoireItem(cle, binding) {
+      const cible = parserClePartAnneau(cle)
+      if (!cible) return
+      const next = definirTerritoirePart(props.anneau, cible.anneauId, cible.partIndex, binding, props.discovery)
+      if (next !== props.anneau) emit('update:anneau', next)
+    },
+    changerAlphaItem(cle, valeur) {
+      const cible = parserClePartAnneau(cle)
+      if (!cible) return
+      const next = definirAlphaPart(props.anneau, cible.anneauId, cible.partIndex, valeur)
+      if (next !== props.anneau) emit('update:anneau', next)
+    },
+    replierLigne(ligne) {
+      const next = replierPartsAnneau(props.anneau, ciblesPartsAnneau(ligne.id))
+      if (next !== props.anneau) emit('update:anneau', next)
+    },
+    replierSelection() {
+      const next = replierPartsAnneau(props.anneau, ciblesAnneauChoisies.value)
+      if (next !== props.anneau) emit('update:anneau', next)
+    },
+    assignerSelection(binding) {
+      const next = assignerTerritoireAnneau(props.anneau, ciblesAnneauChoisies.value, binding, props.discovery)
+      if (next !== props.anneau) emit('update:anneau', next)
+    },
+    appliquerAlphaSelection(valeur) {
+      const next = assignerAlphaAnneau(props.anneau, ciblesAnneauChoisies.value, valeur)
+      if (next !== props.anneau) emit('update:anneau', next)
+    },
+    confirmerDeveloppement(cibles, niveau) {
+      const parts = ciblesAnneauAffichees.value.filter((cible) => cibles.some((choisie) => choisie.key === cible.key))
+      const next = developperPartsAnneau(props.anneau, parts, niveau)
+      if (next !== props.anneau) emit('update:anneau', next)
+    },
+  }
+}
+
+function adaptateurCourbe(): AdaptateurTerritoire {
+  return {
+    lignes: [],
+    changerTerritoireLigne() {},
+    changerAlphaLigne() {},
+    changerTerritoireItem() {},
+    changerAlphaItem() {},
+    replierLigne() {},
+    replierSelection() {
+      const next = replierSeries(props.courbe, selection.value)
+      if (next !== props.courbe) emit('update:courbe', next)
+    },
+    assignerSelection(binding) {
+      const next = assignerTerritoireSeries(props.courbe, selection.value, binding)
+      if (next !== props.courbe) emit('update:courbe', next)
+    },
+    appliquerAlphaSelection(valeur) {
+      const next = assignerAlphaSeries(props.courbe, selection.value, valeur)
+      if (next !== props.courbe) emit('update:courbe', next)
+    },
+    confirmerDeveloppement(cibles, niveau) {
+      const next = developperSeries(props.courbe, cibles.map((cible) => cible.key), { level: niveau })
+      if (next !== props.courbe) emit('update:courbe', next)
+    },
+  }
+}
+
+const adaptateur = computed<AdaptateurTerritoire>(() => {
+  if (props.mode === 'barres') return adaptateurBarres()
+  if (props.mode === 'anneau') return adaptateurAnneau()
+  return adaptateurCourbe()
+})
+
+function surBindingLigne(ligne: LigneTerritoireVue, binding: FigureTerritoryBinding): void {
+  adaptateur.value.changerTerritoireLigne(ligne, binding)
+}
+
+function surAlphaLigne(ligne: LigneTerritoireVue, valeur: number): void {
+  adaptateur.value.changerAlphaLigne(ligne, valeur)
+}
+
+function surBindingItem(cle: string, binding: FigureTerritoryBinding): void {
+  adaptateur.value.changerTerritoireItem(cle, binding)
+}
+
+function surAlphaItem(cle: string, valeur: number): void {
+  adaptateur.value.changerAlphaItem(cle, valeur)
+}
+
+function surTourAnneau(anneauId: string, tour: import('../anneau/types').FigureAnneauTourComplet): void {
+  const next = definirTourComplet(props.anneau, anneauId, tour, props.discovery)
+  if (next !== props.anneau) emit('update:anneau', next)
+}
+
+function lignePeutDevelopper(ligne: LigneTerritoireVue): boolean {
+  return ligne.items.length > 0
+    && ligne.items.every((item) => sourceResolueAuDessusCommune(item.binding, props.cahier, props.reference))
+}
+function lignePeutReplier(ligne: LigneTerritoireVue): boolean {
+  return ligne.items.some((item) => item.binding.kind === 'generator')
+}
+function ouvrirDialogueLigne(ligne: LigneTerritoireVue): void {
+  if (!lignePeutDevelopper(ligne)) return
+  const cles = new Set(ligne.items.map((item) => item.key))
+  ouvrirDialoguePour(cibles.value.filter((cible) => cles.has(cible.key)))
+}
+function replierLigne(ligne: LigneTerritoireVue): void {
+  if (!lignePeutReplier(ligne)) return
+  adaptateur.value.replierLigne(ligne)
+}
 
 /** Les unités choisies (segments de Barres ou parts Anneau), clés écrites, dans l'ordre écrit. */
 const segmentsSelectionnes = computed<string[]>(() => {
@@ -268,18 +621,7 @@ const territoireCollectifFixe = computed<string | null>(() => {
 function assigner(binding: FigureTerritoryBinding): void {
   menuOuvert.value = false
   if (!selection.value.length) return
-  if (props.mode === 'barres') {
-    const next = assignerTerritoireSegments(props.bars, ciblesSegmentsChoisies.value, binding)
-    if (next !== props.bars) emit('update:bars', next)
-    return
-  }
-  if (props.mode === 'anneau') {
-    const next = assignerTerritoireAnneau(props.anneau, ciblesAnneauChoisies.value, binding, props.discovery)
-    if (next !== props.anneau) emit('update:anneau', next)
-    return
-  }
-  const next = assignerTerritoireSeries(props.courbe, selection.value, binding)
-  if (next !== props.courbe) emit('update:courbe', next)
+  adaptateur.value.assignerSelection(binding)
 }
 
 /* --------------------------------------------------- alpha collectif (#1489) */
@@ -298,18 +640,7 @@ const alphaSelection = computed<number | null>(() => {
 /** L'unique écriture collective d'alpha, partagée par le curseur et la saisie exacte (#1489). */
 function appliquerAlpha(valeur: number): void {
   if (!selection.value.length) return
-  if (props.mode === 'barres') {
-    const next = assignerAlphaSegments(props.bars, ciblesSegmentsChoisies.value, valeur)
-    if (next !== props.bars) emit('update:bars', next)
-    return
-  }
-  if (props.mode === 'anneau') {
-    const next = assignerAlphaAnneau(props.anneau, ciblesAnneauChoisies.value, valeur)
-    if (next !== props.anneau) emit('update:anneau', next)
-    return
-  }
-  const next = assignerAlphaSeries(props.courbe, selection.value, valeur)
-  if (next !== props.courbe) emit('update:courbe', next)
+  adaptateur.value.appliquerAlphaSelection(valeur)
 }
 
 function surAlpha(event: Event): void {
@@ -361,18 +692,7 @@ const peutReplier = computed(() => ciblesChoisies.value.some((cible) => cible.bi
 
 function replierSelection(): void {
   if (!peutReplier.value) return
-  if (props.mode === 'barres') {
-    const next = replierSegments(props.bars, ciblesSegmentsChoisies.value)
-    if (next !== props.bars) emit('update:bars', next)
-    return
-  }
-  if (props.mode === 'anneau') {
-    const next = replierPartsAnneau(props.anneau, ciblesAnneauChoisies.value)
-    if (next !== props.anneau) emit('update:anneau', next)
-    return
-  }
-  const next = replierSeries(props.courbe, selection.value)
-  if (next !== props.courbe) emit('update:courbe', next)
+  adaptateur.value.replierSelection()
 }
 
 const dialogueOuvert = ref(false)
@@ -412,15 +732,21 @@ function niveauxPourCibles(liste: readonly CibleTerritoire[]): FigureLevel[] {
   return listes[0]!.filter((niveau) => listes.every((autres) => autres.includes(niveau)))
 }
 
-function ouvrirDialogue(): void {
-  if (!peutDevelopper.value) return
-  ciblesDialogue.value = ciblesChoisies.value.map((cible) => ({ ...cible }))
+function ouvrirDialoguePour(liste: readonly CibleTerritoire[]): void {
+  if (!liste.length) return
+  if (!liste.every((cible) => sourceResolueAuDessusCommune(cible.binding, props.cahier, props.reference))) return
+  ciblesDialogue.value = liste.map((cible) => ({ ...cible }))
   const niveaux = niveauxPourCibles(ciblesDialogue.value)
   if (!niveaux.length) { ciblesDialogue.value = []; return }
   const niveauActuel = niveauCourantGenerateurs(ciblesDialogue.value)
   niveauChoisi.value = niveauActuel !== null && niveaux.includes(niveauActuel) ? niveauActuel : niveaux[0]!
   placementChoisi.value = placementCourantGenerateurs(ciblesDialogue.value) ?? 'dans-groupe'
   dialogueOuvert.value = true
+}
+
+function ouvrirDialogue(): void {
+  if (!peutDevelopper.value) return
+  ouvrirDialoguePour(ciblesChoisies.value)
 }
 
 function fermerDialogue(): void {
@@ -632,29 +958,16 @@ const avertissementTotal = computed<number | null>(() => {
 
 function confirmerDialogue(): void {
   if (!peutConfirmer.value || niveauChoisi.value === null) return
-  const cibles = ciblesDialogue.value
-  const niveau = niveauChoisi.value
-  if (props.mode === 'barres') {
-    const segments = cibles.map((cible) => parserCibleSegment(cible.key)).filter((cible): cible is CibleSegment => cible !== null)
-    const next = developperSegments(props.bars, segments, { level: niveau, placement: placementChoisi.value })
-    if (next !== props.bars) emit('update:bars', next)
-  } else if (props.mode === 'anneau') {
-    const parts = ciblesAnneauAffichees.value.filter((cible) => cibles.some((choisie) => choisie.key === cible.key))
-    const next = developperPartsAnneau(props.anneau, parts, niveau)
-    if (next !== props.anneau) emit('update:anneau', next)
-  } else {
-    const next = developperSeries(props.courbe, cibles.map((cible) => cible.key), { level: niveau })
-    if (next !== props.courbe) emit('update:courbe', next)
-  }
+  adaptateur.value.confirmerDeveloppement(ciblesDialogue.value, niveauChoisi.value)
   fermerDialogue()
 }
 </script>
 
 <template>
   <div class="onglet-territoire" data-onglet-territoire :data-mode="mode">
-    <p class="onglet-territoire__aide">{{ FIGURE_TERRITOIRE_CANVAS_AIDE_TEXT }}</p>
+    <p class="toile-aide">{{ FIGURE_TERRITOIRE_CANVAS_AIDE_TEXT }}</p>
 
-    <div class="onglet-territoire__toile" data-territoire-canvas contenteditable="false">
+    <div class="onglet-territoire__toile toile-cadre" data-territoire-canvas contenteditable="false">
       <CahierBarChart
         v-if="mode === 'barres' && modeleBarres"
         :bars="modeleBarres"
@@ -693,35 +1006,104 @@ function confirmerDialogue(): void {
       />
     </div>
 
-    <ul
+    <div
       v-if="cibles.length"
-      class="onglet-territoire__liste"
+      class="onglet-territoire__lignes"
       data-liste-cibles
       :aria-label="mode === 'barres'
         ? FIGURE_TERRITOIRE_LISTE_SEGMENTS_LABEL
         : mode === 'anneau' ? figureTerritoireListePartsLabel() : FIGURE_TERRITOIRE_LISTE_SERIES_LABEL"
     >
-      <li v-for="cible in cibles" :key="cible.key">
-        <button
-          type="button"
-          class="onglet-territoire__item"
-          :data-territoire-cible="cible.key"
-          :aria-pressed="selection.includes(cible.key)"
-          @click="basculerCible(cible.key)"
+      <template v-if="mode === 'barres' || mode === 'anneau'">
+        <section
+          v-for="groupe in adaptateur.lignes"
+          :key="groupe.id"
+          class="onglet-territoire__groupe"
+          :data-groupe-lignes="groupe.id"
         >
-          <span class="onglet-territoire__item-nom">{{ cible.label }}</span>
-          <span class="onglet-territoire__item-binding" data-binding>{{ libelleCible(cible) }}</span>
-        </button>
-      </li>
-    </ul>
+          <EnteteGroupeTerritoire
+            :nom="groupe.nom"
+            :groupe-id="groupe.id"
+            :actif="groupe.actif"
+            :plein="groupe.plein"
+            :actif-nouveau="groupe.actifNouveau"
+            @cibler="emit('cibler-groupe', groupe.id)"
+            @cibler-nouvelle="emit('cibler-nouvelle')"
+          />
+          <LigneTerritoire
+            v-for="ligne in groupe.lignes"
+            :key="ligne.id"
+            :titre="ligne.titre"
+            :items="ligne.items"
+            :binding-commun="ligne.bindingCommun"
+            :alpha-commun="ligne.alphaCommun"
+            :selection="selection"
+            :reference="reference"
+            :cahier="cahier"
+            :attributs-ligne="ligne.attributsLigne"
+            :attributs-menu-ligne="ligne.attributsMenuLigne"
+            :attributs-alpha-ligne="ligne.attributsAlphaLigne"
+            @update:binding="(binding) => surBindingLigne(ligne, binding)"
+            @update:alpha="(valeur) => surAlphaLigne(ligne, valeur)"
+            @update:item-binding="surBindingItem"
+            @update:item-alpha="surAlphaItem"
+            @basculer="basculerCible"
+          >
+            <template #options>
+              <template v-if="mode === 'barres'">
+                <button
+                  type="button"
+                  class="toile-bouton toile-bouton--dialogue"
+                  data-developper-ligne
+                  :disabled="!lignePeutDevelopper(ligne)"
+                  :title="!lignePeutDevelopper(ligne) ? FIGURE_TERRITOIRE_DEVELOPPER_INDISPONIBLE_TEXT : undefined"
+                  @click="ouvrirDialogueLigne(ligne)"
+                >{{ FIGURE_TERRITOIRE_DEVELOPPER_LABEL }}</button>
+                <button
+                  v-if="lignePeutReplier(ligne)"
+                  type="button"
+                  class="toile-bouton toile-bouton--dialogue"
+                  data-replier-ligne
+                  @click="replierLigne(ligne)"
+                >{{ FIGURE_TERRITOIRE_REPLIER_LABEL }}</button>
+              </template>
+              <ControlesCercleComplet
+                v-else-if="ligne.anneauSpec"
+                :anneau="ligne.anneauSpec"
+                :libelle="ligne.titre"
+                :reference="reference"
+                :cahier="cahier"
+                :discovery="discovery"
+                :cellule-courante="celluleCourante"
+                @changer-tour="(tour) => surTourAnneau(ligne.id, tour)"
+              />
+            </template>
+          </LigneTerritoire>
+        </section>
+      </template>
+      <ul v-else class="onglet-territoire__liste">
+        <li v-for="cible in cibles" :key="cible.key">
+          <button
+            type="button"
+            class="onglet-territoire__item"
+            :data-territoire-cible="cible.key"
+            :aria-pressed="selection.includes(cible.key)"
+            @click="basculerCible(cible.key)"
+          >
+            <span class="onglet-territoire__item-nom">{{ cible.label }}</span>
+            <span class="onglet-territoire__item-binding" data-binding>{{ libelleCible(cible) }}</span>
+          </button>
+        </li>
+      </ul>
+    </div>
 
     <section
       v-if="ciblesChoisies.length"
-      class="onglet-territoire__panneau"
+      class="onglet-territoire__panneau toile-panneau"
       data-panneau-territoire
       :aria-label="FIGURE_TERRITOIRE_PANNEAU_LABEL"
     >
-      <header class="onglet-territoire__panneau-entete">
+      <header class="onglet-territoire__panneau-entete toile-entete">
         <span class="onglet-territoire__panneau-titre">
           {{ mode === 'barres'
             ? figureTerritoireSelectionSegmentsLabel(ciblesChoisies.length)
@@ -773,7 +1155,7 @@ function confirmerDialogue(): void {
         <span class="onglet-territoire__territoire">
           <button
             type="button"
-            class="onglet-territoire__bouton"
+            class="toile-bouton toile-bouton--dialogue"
             data-territoire-collectif
             aria-haspopup="menu"
             :aria-expanded="menuOuvert"
@@ -796,7 +1178,7 @@ function confirmerDialogue(): void {
         <button
           ref="boutonDevelopper"
           type="button"
-          class="onglet-territoire__bouton"
+          class="toile-bouton toile-bouton--dialogue"
           data-developper
           :disabled="!peutDevelopper"
           :title="!peutDevelopper ? FIGURE_TERRITOIRE_DEVELOPPER_INDISPONIBLE_TEXT : undefined"
@@ -805,16 +1187,16 @@ function confirmerDialogue(): void {
         <button
           v-if="peutReplier"
           type="button"
-          class="onglet-territoire__bouton"
+          class="toile-bouton toile-bouton--dialogue"
           data-replier
           @click="replierSelection"
         >{{ FIGURE_TERRITOIRE_REPLIER_LABEL }}</button>
       </div>
       <section class="onglet-territoire__filtre" data-filtre-territoire :aria-label="porteeFiltreLibelle">
-        <header class="onglet-territoire__filtre-entete">
+        <header class="onglet-territoire__filtre-entete toile-entete">
           <span class="onglet-territoire__panneau-titre" data-filtre-portee>{{ porteeFiltreLibelle }}</span>
         </header>
-        <p v-if="filtreResume" class="onglet-territoire__filtre-resume" data-filtre-resume role="status">
+        <p v-if="filtreResume" class="toile-aide onglet-territoire__filtre-resume" data-filtre-resume role="status">
           {{ filtreResume }}
         </p>
         <FiltreEditor
@@ -825,7 +1207,7 @@ function confirmerDialogue(): void {
         />
       </section>
     </section>
-    <p v-else class="onglet-territoire__hint" data-filtre-territoire-vide>
+    <p v-else class="toile-aide" data-filtre-territoire-vide>
       {{ FIGURE_TERRITOIRE_PANNEAU_VIDE_TEXT }} {{ FIGURE_TERRITOIRE_FILTRE_VIDE_TEXT }}
     </p>
 
@@ -925,13 +1307,13 @@ function confirmerDialogue(): void {
           <button
             ref="boutonAnnulerDialogue"
             type="button"
-            class="onglet-territoire__bouton"
+            class="toile-bouton toile-bouton--dialogue"
             data-annuler-developper
             @click="fermerDialogue"
           >{{ ANNULER_LABEL }}</button>
           <button
             type="button"
-            class="onglet-territoire__bouton onglet-territoire__bouton--principal"
+            class="toile-bouton toile-bouton--dialogue toile-bouton--principal"
             data-confirmer-developper
             :disabled="!peutConfirmer"
             @click="confirmerDialogue"
@@ -944,8 +1326,8 @@ function confirmerDialogue(): void {
 
 <style scoped>
 .onglet-territoire { grid-column: 1 / -1; display: grid; gap: var(--space-2, 8px); min-width: 0; min-height: 0; }
-.onglet-territoire__aide { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
-.onglet-territoire__toile { min-width: 0; border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); padding: var(--space-2, 8px); }
+.onglet-territoire__lignes { display: grid; gap: 6px; min-width: 0; border-top: 1px solid var(--red-soft); padding-top: 4px; }
+.onglet-territoire__groupe { display: grid; gap: 2px; min-width: 0; }
 .onglet-territoire__liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 180px; overflow: auto; border-top: 1px solid var(--red-soft); padding-top: 4px; }
 .onglet-territoire__item { width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; text-align: left; padding: 0.35rem 0.45rem; border: 1px solid transparent; border-bottom-color: var(--red-soft); background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .onglet-territoire__item:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
@@ -953,8 +1335,7 @@ function confirmerDialogue(): void {
 .onglet-territoire__item[aria-pressed="true"] { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .onglet-territoire__item-nom { font: 500 0.88rem/1.3 var(--font-body); min-width: 0; }
 .onglet-territoire__item-binding { color: var(--text-secondary); font: var(--type-figure-legend); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.onglet-territoire__panneau { min-width: 0; display: grid; gap: 6px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); background: color-mix(in srgb, var(--paper) 92%, var(--cahier-default)); }
-.onglet-territoire__panneau-entete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.onglet-territoire__panneau { gap: 6px; padding: 8px 10px; }
 .onglet-territoire__panneau-titre { font: 600 0.9rem/1.3 var(--font-body); }
 .onglet-territoire__bindings { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
 .onglet-territoire__bindings li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; padding: 2px 0; border-top: 1px dashed color-mix(in srgb, var(--cahier-default) 18%, transparent); }
@@ -971,17 +1352,8 @@ function confirmerDialogue(): void {
 .onglet-territoire__alpha-unite { color: var(--text-secondary); font: 600 0.85rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; user-select: none; }
 .onglet-territoire__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .onglet-territoire__filtre { min-width: 0; display: grid; gap: 6px; padding-top: 8px; border-top: 1px dashed color-mix(in srgb, var(--cahier-default) 22%, transparent); }
-.onglet-territoire__filtre-entete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.onglet-territoire__filtre-resume { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
 .onglet-territoire__filtre-editeur { min-width: 0; }
 .onglet-territoire__territoire { position: relative; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
-.onglet-territoire__bouton { min-height: 2rem; padding: 0.25rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: inherit; font: 500 0.82rem/1.2 var(--font-body); cursor: pointer; }
-.onglet-territoire__bouton:hover:not(:disabled) { border-color: var(--red); color: var(--red); }
-.onglet-territoire__bouton:focus-visible { outline: 2px solid var(--red, var(--accent-primary)); outline-offset: 2px; }
-.onglet-territoire__bouton:disabled { opacity: 0.45; cursor: not-allowed; }
-.onglet-territoire__bouton--principal { border-color: var(--ink); color: var(--ink); font-weight: 600; }
-.onglet-territoire__bouton--principal:hover:not(:disabled) { border-color: var(--ink); color: var(--ink); background: var(--editorial-paper-deep, var(--paper-deep)); }
-.onglet-territoire__hint { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
 .onglet-territoire__dialogue { width: min(560px, calc(100vw - 2 * var(--space-3, 12px))); max-width: 560px; }
 /* Le dialogue vit dans la modale de Figure de l'Atelier : neutralise sa grille
    pleine hauteur (sélecteur profond `atelier-dialog-figure`) pour que ce

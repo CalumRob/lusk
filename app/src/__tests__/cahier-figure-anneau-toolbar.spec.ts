@@ -20,7 +20,7 @@ function specAnneau(): CahierFigureSpec {
     display: displayedByDefault(), texts: {},
     anneau: {
       ...anneauVide(),
-      rings: [{ id: 'r1', parts: [{ cell, territory: { kind: 'cahier' } }], tourComplet: { kind: 'somme' } }],
+      groupes: [{ id: 'g1', rings: [{ id: 'r1', parts: [{ cell, territory: { kind: 'cahier' } }], tourComplet: { kind: 'somme' } }] }],
     },
   }
 }
@@ -78,5 +78,11 @@ describe('EditorToolbar — Figure Anneau (#1575)', () => {
     // Une figure à toile montre l'échelle de couleur, jamais le sélecteur de couleur de marque du Nuage.
     expect(w.find('div.ed-group[aria-label="Couleur"]').exists()).toBe(false)
     expect(w.find('.ed-scale[aria-label="Échelle de couleur"]').exists()).toBe(true)
+  })
+
+  it('le Préréglage de la figure est nommé au pluriel : « Anneaux »', async () => {
+    const w = monter()
+    await ouvrirSection(w, 'Données')
+    expect(w.find('.ed-figure-type').text()).toBe('Anneaux')
   })
 })

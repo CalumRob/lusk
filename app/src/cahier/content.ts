@@ -210,13 +210,25 @@ export const FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT = 'Données non dispon
 export const FIGURE_SANS_UNITE_TEXT = 'sans unité'
 export const FIGURE_MARQUE_NON_RENDUE_TEXT = 'Ce type de figure n’est pas encore disponible.'
 
+/* --------------------------------------------------- Toile partagée (Barres, Anneaux) */
+
+/** Les actions partagées des toiles à groupes (Barres et Anneaux, #1581). */
+export const FIGURE_TOILE_AJOUTER_DANS_GROUPE_LABEL = 'Ajouter dans le groupe'
+export const FIGURE_TOILE_EMPILER_LABEL = 'Empiler'
+export const FIGURE_TOILE_DETAIL_LABEL = 'Détail'
+export function figureToileDetailLabel(nom: string): string {
+  return `${FIGURE_TOILE_DETAIL_LABEL} — ${nom}`
+}
+export const FIGURE_TERRITOIRE_PLUSIEURS_VALEURS_LABEL = 'Plusieurs valeurs'
+export const FIGURE_TERRITOIRE_MIXTE_LABEL = 'Plusieurs territoires'
+
 /* --------------------------------------------------- Barres (#1369) */
 
 export const FIGURE_BARRES_LABEL = 'Barres'
 export const FIGURE_BARRES_DESCRIPTION = 'Comparer des indicateurs de même unité : une barre par indicateur, ou une pile.'
 export const FIGURE_BARRES_VIDE_TEXT = 'Aucune barre : ajoutez un indicateur.'
 export const FIGURE_BARRES_AJOUTER_LABEL = 'Ajouter une barre'
-export const FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL = 'Ajouter dans le groupe'
+export const FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL = FIGURE_TOILE_AJOUTER_DANS_GROUPE_LABEL
 export const FIGURE_BARRES_HORS_GROUPE_LABEL = 'Hors du groupe'
 /** L'alpha d'une unité de Figure (#1489) : éclaircissement en % (0–100, absent = 100). */
 export const FIGURE_TERRITOIRE_ALPHA_LABEL = 'Alpha'
@@ -240,8 +252,21 @@ export const FIGURE_BARRES_TERRITOIRE_COLLECTIF_LABEL = 'Choisir un territoire p
 export const FIGURE_BARRES_TERRITOIRE_COLLECTIF_BOUTON_LABEL = 'Choisir un territoire'
 /** Retirer le filtre de population du segment choisi seulement (#1488). */
 export const FIGURE_BARRES_FILTRE_RETIRER_LABEL = 'Retirer le filtre'
-export const FIGURE_BARRES_EMPILER_LABEL = 'Empiler'
+export const FIGURE_BARRES_EMPILER_LABEL = FIGURE_TOILE_EMPILER_LABEL
 export const FIGURE_BARRES_RETIRER_LABEL = 'Retirer'
+export const FIGURE_BARRES_HINT_TEXT = 'Sélectionnez une barre du dessin pour régler ses indicateurs.'
+/** La cible d'un prochain choix de Cellule aux Barres (aucune cible = nouveau créneau). */
+export const FIGURE_BARRES_CIBLE_NOUVEAU_TEXT = "Le prochain indicateur choisi s'ajoutera au bout de l'axe."
+export function figureBarresCibleGroupeLabel(nom?: string | null): string {
+  return nom
+    ? `Le prochain indicateur choisi s’ajoutera dans le créneau « ${nom} ».`
+    : 'Le prochain indicateur choisi s’ajoutera dans le créneau choisi.'
+}
+export function figureBarresCibleEmpilerLabel(nom?: string | null): string {
+  return nom
+    ? `Le prochain indicateur choisi s’empilera sur « ${nom} ».`
+    : 'Le prochain indicateur choisi s’empilera sur la barre choisie.'
+}
 export const FIGURE_BARRES_LIGNES_LABEL = 'Lignes'
 export const FIGURE_BARRES_COLONNES_LABEL = 'Colonnes'
 export const FIGURE_BARRES_TRIER_LABEL = 'Trier par valeur'
@@ -325,13 +350,23 @@ export function figureSansUniteLabel(unite: string): string {
 export function figureUniteDifferenteSansUniteLabel(): string {
   return "Unité différente : cette figure n'a pas d'unité."
 }
+/** Le verrou d'unité d'un anneau seul (#1581) : le message nomme l'anneau, pas la figure. */
+export function figureUniteDifferenteAnneauLabel(unite: string): string {
+  return `Unité différente : cet anneau affiche « ${unite} ».`
+}
+export function figureSansUniteAnneauLabel(unite: string): string {
+  return `Sans unité : cet anneau affiche « ${unite} ».`
+}
+export function figureUniteDifferenteSansUniteAnneauLabel(): string {
+  return "Unité différente : cet anneau n'a pas d'unité."
+}
 
 /* --------------------------------------------------- Anneau (#1575) */
 
-export const FIGURE_ANNEAU_LABEL = 'Anneau'
-export const FIGURE_ANNEAU_DESCRIPTION = 'Comparer des parts en anneaux : un anneau par lecture, ou plusieurs anneaux concentriques.'
+export const FIGURE_ANNEAU_LABEL = 'Anneaux'
+export const FIGURE_ANNEAU_DESCRIPTION = 'Comparer des parts en anneaux : des groupes côte à côte, des anneaux concentriques dans chaque groupe.'
 export const FIGURE_ANNEAU_VIDE_TEXT = 'Aucun anneau : ajoutez un indicateur.'
-export const FIGURE_ANNEAU_TOUR_NUL_TEXT = 'Tour complet nul : l’anneau ne peut pas être dessiné.'
+export const FIGURE_ANNEAU_TOUR_NUL_TEXT = 'Cercle complet nul : l’anneau ne peut pas être dessiné.'
 export function figureValeurIndisponibleLabel(raison?: string | null): string {
   return `${FIGURE_BARRES_NON_DISPONIBLE_LABEL}${raison ? ` : ${raison}` : ''}`
 }
@@ -356,16 +391,25 @@ export function figureTerritoireListePartsLabel(): string {
 export function figureTerritoireSelectionPartsLabel(nombre: number): string {
   return `${nombre} part${nombre > 1 ? 's' : ''} sélectionnée${nombre > 1 ? 's' : ''}`
 }
-export const FIGURE_ANNEAU_NOUVEL_ANNEAU_LABEL = 'Nouvel anneau'
 export const FIGURE_ANNEAU_RETIRER_PART_LABEL = 'Retirer la part'
 export const FIGURE_ANNEAU_RETIRER_ANNEAU_LABEL = 'Retirer l’anneau'
 export const FIGURE_ANNEAU_HINT_TEXT = 'Sélectionnez une part du dessin pour régler son indicateur.'
-export const FIGURE_ANNEAU_CIBLE_NOUVEAU_TEXT = 'Le prochain indicateur choisi créera un nouvel anneau.'
+export const FIGURE_ANNEAU_CIBLE_NOUVEAU_TEXT = 'Le prochain indicateur choisi créera un nouveau groupe d’anneaux.'
 export function figureAnneauCibleAnneauLabel(nom?: string | null): string {
-  return nom ? `Le prochain indicateur choisi s’ajoutera à « ${nom} ».` : 'Le prochain indicateur choisi s’ajoutera à l’anneau choisi.'
+  return nom
+    ? `Le prochain indicateur choisi s’ajoutera dans l’anneau « ${nom} ».`
+    : 'Le prochain indicateur choisi s’ajoutera dans l’anneau choisi.'
+}
+export function figureAnneauCibleGroupeLabel(nom?: string | null): string {
+  return nom
+    ? `Le prochain indicateur choisi créera un nouvel anneau dans le groupe « ${nom} ».`
+    : 'Le prochain indicateur choisi créera un nouvel anneau dans le groupe choisi.'
 }
 export function figureAnneauLabel(position: number): string {
   return `Anneau ${position}`
+}
+export function figureAnneauGroupeLabel(position: number): string {
+  return `Groupe ${position}`
 }
 export function figureAnneauPartLabel(position: number): string {
   return `Part ${position}`
@@ -377,31 +421,38 @@ export function figureAnneauAnneauxCountLabel(nombre: number): string {
   return `${nombre} anneau${nombre > 1 ? 'x' : ''}`
 }
 export function figureAnneauAjouterPartsLabel(nombre: number): string {
-  return nombre > 1 ? `Ajouter ${nombre} parts` : FIGURE_AJOUTER_LABEL
+  return nombre > 1 ? `Ajouter ${nombre} parts dans un nouveau groupe` : FIGURE_ANNEAU_AJOUTER_NOUVEAU_GROUPE_LABEL
 }
-export function figureAnneauAjouterDansAnneauLabel(nombre: number): string {
-  return nombre > 1 ? `Ajouter ${nombre} parts à l’anneau` : 'Ajouter à l’anneau'
+export function figureAnneauAjouterDansGroupeLabel(nombre: number): string {
+  return nombre > 1
+    ? `Ajouter ${nombre} parts dans un nouvel anneau du groupe`
+    : FIGURE_TOILE_AJOUTER_DANS_GROUPE_LABEL
+}
+export function figureAnneauEmpilerPartsLabel(nombre: number): string {
+  return nombre > 1 ? `Empiler ${nombre} parts` : FIGURE_TOILE_EMPILER_LABEL
 }
 
-export const FIGURE_ANNEAU_DISPOSITION_LABEL = 'Disposition'
-export const FIGURE_ANNEAU_CONCENTRIQUES_LABEL = 'Concentriques'
-export const FIGURE_ANNEAU_COTE_A_COTE_LABEL = 'Côte à côte'
-export const FIGURE_ANNEAU_BASCULER_COTE_A_COTE_LABEL = 'Passer côte à côte'
 export const FIGURE_ANNEAU_ECHELLE_LABEL = 'Échelle des anneaux'
 export const FIGURE_ANNEAU_ECHELLE_CHACUN_LABEL = 'Chacun le sien'
 export const FIGURE_ANNEAU_ECHELLE_COMMUN_LABEL = 'Commun'
-export const FIGURE_ANNEAU_ECHELLE_COMMUN_AIDE_TEXT = 'Chaque anneau se lit contre le plus grand tour complet.'
+export const FIGURE_ANNEAU_ECHELLE_COMMUN_AIDE_TEXT = 'Chaque anneau se lit contre le plus grand cercle complet.'
 export const FIGURE_ANNEAU_TRI_LABEL = 'Ordre des parts'
 
-export const FIGURE_ANNEAU_TOUR_LABEL = 'Tour complet'
+export const FIGURE_ANNEAU_TOUR_LABEL = 'Cercle complet'
 export const FIGURE_ANNEAU_TOUR_SOMME_LABEL = 'Somme des parts'
 export const FIGURE_ANNEAU_TOUR_POURCENT_LABEL = '100 %'
-export const FIGURE_ANNEAU_TOUR_CELLULE_LABEL = 'Tout un indicateur'
+export const FIGURE_ANNEAU_TOUR_CELLULE_LABEL = 'Total d’un indicateur'
 export const FIGURE_ANNEAU_TOUR_NOMBRE_LABEL = 'Nombre'
 export const FIGURE_ANNEAU_TOUR_NOMBRE_PLACEHOLDER = 'Total'
 export const FIGURE_ANNEAU_TOUR_UTILISER_CHOISI_LABEL = 'Utiliser l’indicateur choisi'
-export const FIGURE_ANNEAU_TOUR_SANS_INDICATEUR_TEXT = 'Choisissez un indicateur dans la liste pour l’utiliser comme total.'
+export const FIGURE_ANNEAU_TOUR_SANS_INDICATEUR_TEXT = 'Aucun indicateur sélectionné : choisissez-en un dans la liste pour l’utiliser comme total.'
 export const FIGURE_ANNEAU_TOUR_TERRITOIRE_LABEL = 'Territoire du total'
+export const FIGURE_ANNEAU_TOUR_INDICATEUR_LABEL = 'Indicateur du total'
+export const FIGURE_ANNEAU_TOUR_INDICATEUR_VIDE_LABEL = 'Choisir un indicateur…'
+export const FIGURE_ANNEAU_LIBELLE_GROUPE_LABEL = 'Nom du groupe'
+export const FIGURE_ANNEAU_AJOUTER_NOUVEAU_GROUPE_LABEL = 'Ajouter dans un nouveau groupe'
+export const FIGURE_ANNEAU_GROUPE_PLEIN_TEXT = 'Ce groupe a déjà trois anneaux : le prochain indicateur ira dans un nouveau groupe.'
+export const FIGURE_ANNEAU_AJOUT_REFUSE_TEXT = 'Ajout impossible : la cible choisie n’est plus disponible.'
 
 export function figureAnneauDepassementLabel(somme: string, total: string): string {
   return `La somme des parts (${somme}) dépasse le total (${total})`
@@ -416,11 +467,11 @@ export const FIGURE_ANNEAU_RESTE_LABEL = 'Reste'
 export const FIGURE_ANNEAU_RESTE_AVEC_ABSENCE_LABEL = 'Reste (dont parts sans valeur)'
 export const FIGURE_ANNEAU_PARTS_SANS_VALEUR_LABEL = 'Parts sans valeur'
 export function figureAnneauPartDuTourLabel(part: string): string {
-  return `${part} du tour complet`
+  return `${part} du cercle complet`
 }
 export const FIGURE_ANNEAU_LEGENDE_PARTS_LABEL = 'Parts'
 export const FIGURE_ANNEAU_LEGENDE_ANNEAUX_LABEL = 'Anneaux'
-export const FIGURE_ANNEAU_SECTION_LABEL = 'Anneau'
+export const FIGURE_ANNEAU_SECTION_LABEL = 'Anneaux'
 export const FIGURE_ANNEAU_FILTRE_PART_LABEL = 'Filtre de la part'
 export const FIGURE_FILTRE_ANNEAU_SANS_EFFET_TEXT = 'Ce filtre ne change pas les valeurs des anneaux.'
 export const FIGURE_ANNEAU_MULTI_VALEURS_AIDE_TEXT = 'Plusieurs valeurs peuvent être choisies : chacune devient une part.'

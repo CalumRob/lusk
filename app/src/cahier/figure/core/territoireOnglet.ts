@@ -27,7 +27,7 @@ import { definirAlphaSerie, definirTerritoireSerie, developperSerie, replierSeri
 import type { FigureCourbeModel, FigureCourbeSpec } from '../courbe/types'
 import { idSerie } from '../courbe/types'
 import {
-  clePartAnneau, definirAlphaPart, definirTerritoirePart, developperPartAnneau, idAnneau,
+  anneauxPlats, clePartAnneau, definirAlphaPart, definirTerritoirePart, developperPartAnneau,
   parserClePartAnneau, replierPartAnneau,
 } from '../anneau/brouillon'
 import type { FigureAnneauModel, FigureAnneauSpec } from '../anneau/types'
@@ -174,8 +174,7 @@ export function listerCiblesAnneau(
   discovery: readonly FigureDiscoveryResource[],
 ): CiblePartAnneauAffichee[] {
   const out: CiblePartAnneauAffichee[] = []
-  spec.rings.forEach((anneau, indexAnneau) => {
-    const anneauId = idAnneau(anneau, indexAnneau)
+  for (const { anneau, anneauId } of anneauxPlats(spec)) {
     anneau.parts.forEach((part, partIndex) => {
       const resource = resourceForCell(discovery, part.cell.resource)
       out.push({
@@ -187,7 +186,7 @@ export function listerCiblesAnneau(
         ...(part.alpha !== undefined ? { alpha: part.alpha } : {}),
       })
     })
-  })
+  }
   return out
 }
 

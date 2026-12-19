@@ -1,8 +1,14 @@
 /**
- * Le brouillon de l'Anneau (#1575) : les opérations pures qui changent sa part
- * dans la spec (ajouter des parts à un anneau, retirer, régler territoire,
- * filtre, alpha, tour complet, arrangement, échelle, tri). L'état de session
- * de la toile (sélection, brouillons de filtre) vit dans son panneau.
+ * Le brouillon de l'Anneau (#1575, groupes #1581) : les opérations pures qui
+ * changent sa part dans la spec (ajouter des parts à un anneau ou un anneau
+ * dans un groupe, retirer, régler territoire, filtre, alpha, cercle complet,
+ * échelle, tri, libellés). L'état de session de la toile (sélection,
+ * brouillons de filtre) vit dans son panneau.
+ *
+ * Le modèle de cible est celui des Barres : aucune cible = un nouveau groupe
+ * (côte à côte) ; un anneau choisi = les prochains indicateurs s'empilent en
+ * parts de cet anneau ; un groupe choisi = les prochains indicateurs font un
+ * nouvel anneau dans ce groupe.
  */
 import { alphaStockee } from '../core/alpha'
 import { cellKey } from '@/atelier/state'
@@ -12,35 +18,65 @@ import {
   type FigureSegment, type FigureTerritoryBinding,
 } from '../core/segment'
 import { unitePremierSegment, uniteSegment } from '../core/unite'
+import { figureAnneauGroupeLabel } from '../../content'
 import type { DiscoveryResource } from '@/atelier/types'
 import type { FigureSort } from '../core/tri'
 import type { FigureCell, FigureLevel } from '../types'
 import {
-  FIGURE_ANNEAU_DISPOSITION_DEFAUT, FIGURE_ANNEAU_ECHELLE_DEFAUT,
-  type FigureAnneauDisposition, type FigureAnneauEchelle, type FigureAnneauPart,
+  FIGURE_ANNEAU_ECHELLE_DEFAUT, FIGURE_ANNEAU_MAX_CONCENTRIQUES,
+  type FigureAnneauEchelle, type FigureAnneauGroupe, type FigureAnneauPart,
   type FigureAnneauRing, type FigureAnneauSpec, type FigureAnneauTourComplet,
 } from './types'
 
-export type CibleAnneau = { kind: 'nouvelle' } | { kind: 'anneau'; anneauId: string }
+/**
+ * La cible d'un prochain choix de Cellule : aucune (nouveau groupe), un anneau
+ * (empiler en parts), ou un groupe (nouvel anneau dans le groupe) — même
+ * modèle que `CibleBarre`.
+ */
+export type CibleAnneau =
+  | { kind: 'nouvelle' }
+  | { kind: 'anneau'; anneauId: string }
+  | { kind: 'groupe'; groupeId: string }
 
 /** La part Anneau par défaut d'une Cellule : le segment partagé, territoire du Cahier. */
 export function partAnneauDe(cell: FigureCell): FigureAnneauPart {
   return segmentPartage(cell)
 }
 
-/** L'Anneau d'une nouvelle Figure : un seul Préréglage, sans anneau tant qu'aucune part n'entre. */
+/** L'Anneau d'une nouvelle Figure : un seul Préréglage, sans groupe tant qu'aucune part n'entre. */
 export function anneauVide(): FigureAnneauSpec {
   return {
-    rings: [],
-    disposition: FIGURE_ANNEAU_DISPOSITION_DEFAUT,
+    groupes: [],
     echelle: FIGURE_ANNEAU_ECHELLE_DEFAUT,
     tri: 'manuel',
   }
 }
 
-/** L'id stable d'un anneau : le sien, sinon sa place écrite. */
+/** L'id stable d'un anneau : le sien, sinon sa place écrite (à plat, tous groupes confondus). */
 export function idAnneau(anneau: FigureAnneauRing, index: number): string {
   return anneau.id?.trim() ? anneau.id : `anneau-${index + 1}`
+}
+
+/** L'id stable d'un groupe d'anneaux : le sien, sinon sa place écrite. */
+export function idGroupeAnneau(groupe: FigureAnneauGroupe, index: number): string {
+  return groupe.id?.trim() ? groupe.id : `groupe-${index + 1}`
+}
+
+/**
+ * Le nom affiché d'un groupe d'anneaux, une seule loi pour le modèle, la
+ * toile et l'onglet Territoire(s) (#1581) : son libellé écrit, sinon celui de
+ * son premier anneau, sinon « Groupe N ».
+ */
+export function nomGroupeAnneau(
+  groupe: Pick<FigureAnneauGroupe, 'libelle'>,
+  indexGroupe: number,
+  nomPremierAnneau?: string | null,
+): string {
+  const libelle = groupe.libelle?.trim()
+  if (libelle) return libelle
+  const premier = nomPremierAnneau?.trim()
+  if (premier) return premier
+  return figureAnneauGroupeLabel(indexGroupe + 1)
 }
 
 /** La clé d'occurrence d'une part dans un anneau : `anneauId::rang`. */
@@ -57,6 +93,37 @@ export function parserClePartAnneau(cle: string): { anneauId: string; partIndex:
   return { anneauId, partIndex: index, key: clePartAnneau(anneauId, index) }
 }
 
+/** Un anneau situé : son groupe, ses places dans le groupe et à plat. */
+export interface AnneauLocalise {
+  groupe: FigureAnneauGroupe
+  indexGroupe: number
+  groupeId: string
+  anneau: FigureAnneauRing
+  indexAnneau: number
+  anneauId: string
+  indexPlat: number
+}
+
+/** Tous les anneaux de la spec, à plat, dans l'ordre écrit (groupes puis anneaux). */
+export function anneauxPlats(spec: FigureAnneauSpec): AnneauLocalise[] {
+  const out: AnneauLocalise[] = []
+  spec.groupes.forEach((groupe, indexGroupe) => {
+    const groupeId = idGroupeAnneau(groupe, indexGroupe)
+    groupe.rings.forEach((anneau, indexAnneau) => {
+      out.push({
+        groupe, indexGroupe, groupeId, anneau, indexAnneau,
+        anneauId: idAnneau(anneau, out.length), indexPlat: out.length,
+      })
+    })
+  })
+  return out
+}
+
+/** Les groupes d'une spec, avec leur id stable et leur place écrite. */
+export function groupesAnneau(spec: FigureAnneauSpec): Array<{ groupe: FigureAnneauGroupe; index: number; id: string }> {
+  return spec.groupes.map((groupe, index) => ({ groupe, index, id: idGroupeAnneau(groupe, index) }))
+}
+
 /**
  * Le tour complet effectif d'un anneau : « 100 % » n'a de sens que sur une
  * unité en pourcentage ; un `pour-cent` resté sur une autre unité retombe sur
@@ -71,40 +138,79 @@ export function tourCompletEffectif(
 }
 
 /**
- * Donne un id écrit à chaque anneau qui n'en a pas, stable et unique : la
- * sélection, l'édition et les opérations nomment un anneau par cet id, jamais
- * par sa place dessinée.
+ * Donne un id écrit à chaque groupe et chaque anneau qui n'en a pas, stable et
+ * unique : la sélection, l'édition et les opérations nomment un anneau ou un
+ * groupe par cet id, jamais par sa place dessinée.
  */
 export function assurerIdsAnneau(spec: FigureAnneauSpec): FigureAnneauSpec {
   const pris = new Set<string>()
-  // Les ids écrits valides d'abord, pour qu'un anneau sans id ne prenne jamais le leur.
-  const ids: Array<string | null> = spec.rings.map((anneau) => {
-    const ecrit = anneau.id?.trim()
-    if (ecrit && !pris.has(ecrit)) {
-      pris.add(ecrit)
-      return ecrit
-    }
+  // Les ids écrits valides d'abord, pour qu'un élément sans id ne prenne jamais le leur.
+  let indexPlat = 0
+  const anneauxEcrits: Array<{ groupeIndex: number; anneauIndex: number; indexPlat: number; id: string | null }> = []
+  spec.groupes.forEach((groupe, groupeIndex) => {
+    groupe.rings.forEach((anneau, anneauIndex) => {
+      const ecrit = anneau.id?.trim()
+      let id: string | null = null
+      if (ecrit && !pris.has(ecrit)) { pris.add(ecrit); id = ecrit }
+      anneauxEcrits.push({ groupeIndex, anneauIndex, indexPlat, id })
+      indexPlat++
+    })
+  })
+  const idsGroupes: Array<string | null> = spec.groupes.map((groupe) => {
+    const ecrit = groupe.id?.trim()
+    if (ecrit && !pris.has(ecrit)) { pris.add(ecrit); return ecrit }
     return null
   })
   let change = false
-  const rings = spec.rings.map((anneau, index) => {
-    if (ids[index]) return anneau
+  let curseur = 0
+  const groupes = spec.groupes.map((groupe, groupeIndex) => {
+    const anneaux = groupe.rings.map((anneau) => {
+      const entree = anneauxEcrits[curseur++]!
+      if (entree.id) return anneau
+      change = true
+      const derive = idAnneau(anneau, entree.indexPlat)
+      let candidat = derive
+      let suffixe = 2
+      while (pris.has(candidat)) candidat = `${derive}-${suffixe++}`
+      pris.add(candidat)
+      return { ...anneau, id: candidat }
+    })
+    const idGroupe = idsGroupes[groupeIndex]
+    const anneauxChanges = anneaux.some((anneau, index) => anneau !== groupe.rings[index])
+    if (idGroupe) return anneauxChanges ? { ...groupe, rings: anneaux } : groupe
     change = true
-    const derive = idAnneau(anneau, index)
+    const derive = idGroupeAnneau(groupe, groupeIndex)
     let candidat = derive
     let suffixe = 2
     while (pris.has(candidat)) candidat = `${derive}-${suffixe++}`
     pris.add(candidat)
-    return { ...anneau, id: candidat }
+    return { ...groupe, id: candidat, rings: anneaux }
   })
-  return change ? { ...spec, rings } : spec
+  return change ? { ...spec, groupes } : spec
+}
+
+function idsEcrits(spec: FigureAnneauSpec): Set<string> {
+  const pris = new Set<string>()
+  spec.groupes.forEach((groupe, indexGroupe) => {
+    pris.add(idGroupeAnneau(groupe, indexGroupe))
+  })
+  for (const entree of anneauxPlats(spec)) pris.add(entree.anneauId)
+  return pris
+}
+
+function nouvelId(spec: FigureAnneauSpec, prefixe: string): string {
+  const pris = idsEcrits(spec)
+  let candidat = `${prefixe}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  while (pris.has(candidat)) candidat = `${candidat}-x`
+  return candidat
 }
 
 function nouvelIdAnneau(spec: FigureAnneauSpec): string {
-  const pris = new Set(spec.rings.map((anneau, index) => idAnneau(anneau, index)))
-  let candidat = `anneau-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-  while (pris.has(candidat)) candidat = `${candidat}-x`
-  return candidat
+  return nouvelId(spec, 'anneau')
+}
+
+function nouvelIdGroupe(spec: FigureAnneauSpec): string {
+  return nouvelId(spec, 'groupe')
 }
 
 function copieFiltre(filtre: FiltreSpecData): FiltreSpecData {
@@ -120,8 +226,8 @@ function copiePart(part: FigureAnneauPart): FigureAnneauPart {
   }
 }
 
-function indexAnneau(spec: FigureAnneauSpec, anneauId: string): number {
-  return spec.rings.findIndex((anneau, index) => idAnneau(anneau, index) === anneauId)
+function localiserAnneau(spec: FigureAnneauSpec, anneauId: string): AnneauLocalise | null {
+  return anneauxPlats(spec).find((entree) => entree.anneauId === anneauId) ?? null
 }
 
 function avecAnneau(
@@ -130,18 +236,23 @@ function avecAnneau(
   changer: (anneau: FigureAnneauRing) => FigureAnneauRing,
 ): FigureAnneauSpec {
   const base = assurerIdsAnneau(spec)
-  const index = indexAnneau(base, anneauId)
-  if (index < 0) return spec
-  const suivant = changer(base.rings[index]!)
-  if (suivant === base.rings[index]) return spec
-  const rings = base.rings.map((anneau, i) => (i === index ? suivant : anneau))
-  return { ...base, rings }
+  const lieu = localiserAnneau(base, anneauId)
+  if (!lieu) return spec
+  const suivant = changer(lieu.anneau)
+  if (suivant === lieu.anneau) return spec
+  const groupes = base.groupes.map((groupe, indexGroupe) => (indexGroupe !== lieu.indexGroupe
+    ? groupe
+    : {
+      ...groupe,
+      rings: groupe.rings.map((anneau, indexAnneau) => (indexAnneau === lieu.indexAnneau ? suivant : anneau)),
+    }))
+  return { ...base, groupes }
 }
 
 /**
- * Ajoute les Cellules/parts à l'anneau visé ou crée un anneau neuf — un seul
- * changement de la part Anneau. L'anneau neuf reçoit un id stable et prend
- * toutes les parts dans l'ordre reçu.
+ * Ajoute les Cellules/parts à la cible visée — un seul changement de la part
+ * Anneau. Aucune cible : un nouveau groupe d'un anneau ; un groupe : un nouvel
+ * anneau dans ce groupe (3 au plus) ; un anneau : les parts s'empilent dedans.
  */
 export function ajouterAnneauParts(
   spec: FigureAnneauSpec,
@@ -154,18 +265,31 @@ export function ajouterAnneauParts(
   const copies = parts.map(copiePart)
   let resultat: FigureAnneauSpec
   if (cible.kind === 'nouvelle') {
-    const id = nouvelIdAnneau(base)
+    const groupeId = nouvelIdGroupe(base)
+    const anneauId = nouvelIdAnneau({ ...base, groupes: [...base.groupes, { id: groupeId, rings: [] }] })
     resultat = {
       ...base,
-      rings: [...base.rings, { id, parts: copies, tourComplet: { kind: 'somme' } }],
+      groupes: [...base.groupes, {
+        id: groupeId,
+        rings: [{ id: anneauId, parts: copies, tourComplet: { kind: 'somme' } }],
+      }],
+    }
+  } else if (cible.kind === 'groupe') {
+    const index = base.groupes.findIndex((groupe, i) => idGroupeAnneau(groupe, i) === cible.groupeId)
+    if (index < 0) return spec
+    const groupe = base.groupes[index]!
+    if (groupe.rings.length >= FIGURE_ANNEAU_MAX_CONCENTRIQUES) return spec
+    const anneauId = nouvelIdAnneau(base)
+    resultat = {
+      ...base,
+      groupes: base.groupes.map((courant, i) => (i === index
+        ? { ...courant, rings: [...courant.rings, { id: anneauId, parts: copies, tourComplet: { kind: 'somme' } }] }
+        : courant)),
     }
   } else {
-    const index = indexAnneau(base, cible.anneauId)
-    if (index < 0) return spec
-    resultat = {
-      ...base,
-      rings: base.rings.map((anneau, i) => (i === index ? { ...anneau, parts: [...anneau.parts, ...copies] } : anneau)),
-    }
+    const lieu = localiserAnneau(base, cible.anneauId)
+    if (!lieu) return spec
+    resultat = avecAnneau(base, cible.anneauId, (anneau) => ({ ...anneau, parts: [...anneau.parts, ...copies] }))
   }
   return coherencerAnneau(resultat, discovery)
 }
@@ -180,7 +304,7 @@ export function ajouterAnneauPart(
   return ajouterAnneauParts(spec, cible, [part], discovery)
 }
 
-/** Retire une part d'un anneau ; un anneau qui perd sa dernière part part avec elle. */
+/** Retire une part d'un anneau ; un anneau qui perd sa dernière part part avec lui, et un groupe vidé aussi. */
 export function retirerPartAnneau(
   spec: FigureAnneauSpec,
   anneauId: string,
@@ -188,29 +312,37 @@ export function retirerPartAnneau(
   discovery: readonly DiscoveryResource[],
 ): FigureAnneauSpec {
   const base = assurerIdsAnneau(spec)
-  const index = indexAnneau(base, anneauId)
-  if (index < 0) return spec
-  const anneau = base.rings[index]!
-  if (!anneau.parts[partIndex]) return spec
-  const parts = anneau.parts.filter((_, i) => i !== partIndex)
-  const rings = parts.length
-    ? base.rings.map((courant, i) => (i === index ? { ...courant, parts } : courant))
-    : base.rings.filter((_, i) => i !== index)
-  const resultat = { ...base, rings }
-  return coherencerAnneau(resultat, discovery)
+  const lieu = localiserAnneau(base, anneauId)
+  if (!lieu) return spec
+  if (!lieu.anneau.parts[partIndex]) return spec
+  const parts = lieu.anneau.parts.filter((_, i) => i !== partIndex)
+  const groupes = base.groupes
+    .map((groupe, indexGroupe) => {
+      if (indexGroupe !== lieu.indexGroupe) return groupe
+      const rings = parts.length
+        ? groupe.rings.map((courant, i) => (i === lieu.indexAnneau ? { ...courant, parts } : courant))
+        : groupe.rings.filter((_, i) => i !== lieu.indexAnneau)
+      return { ...groupe, rings }
+    })
+    .filter((groupe) => groupe.rings.length > 0)
+  return coherencerAnneau({ ...base, groupes }, discovery)
 }
 
-/** Retire un anneau entier (ses parts restent hors du document avec lui). */
+/** Retire un anneau entier ; son groupe vide part avec lui. */
 export function retirerAnneau(
   spec: FigureAnneauSpec,
   anneauId: string,
   discovery: readonly DiscoveryResource[],
 ): FigureAnneauSpec {
   const base = assurerIdsAnneau(spec)
-  const index = indexAnneau(base, anneauId)
-  if (index < 0) return spec
-  const resultat = { ...base, rings: base.rings.filter((_, i) => i !== index) }
-  return coherencerAnneau(resultat, discovery)
+  const lieu = localiserAnneau(base, anneauId)
+  if (!lieu) return spec
+  const groupes = base.groupes
+    .map((groupe, indexGroupe) => (indexGroupe !== lieu.indexGroupe
+      ? groupe
+      : { ...groupe, rings: groupe.rings.filter((_, i) => i !== lieu.indexAnneau) }))
+    .filter((groupe) => groupe.rings.length > 0)
+  return coherencerAnneau({ ...base, groupes }, discovery)
 }
 
 /** Développe une part en générateur de son territoire source au niveau demandé. */
@@ -263,9 +395,9 @@ function memeTourComplet(a: FigureAnneauTourComplet, b: FigureAnneauTourComplet)
 }
 
 /**
- * Fixe le tour complet d'un anneau (somme, 100 %, tout un indicateur, nombre).
- * « 100 % » n'est écrit que sur une unité en pourcentage ; sur toute autre
- * unité, l'opération retombe sur la somme des parts.
+ * Fixe le cercle complet d'un anneau (somme, 100 %, total d'un indicateur,
+ * nombre). « 100 % » n'est écrit que sur une unité en pourcentage ; sur toute
+ * autre unité, l'opération retombe sur la somme des parts.
  */
 export function definirTourComplet(
   spec: FigureAnneauSpec,
@@ -347,26 +479,35 @@ export function appliquerFiltrePartsAnneau(
   }
   if (!parAnneau.size) return spec
   const avecCondition = Object.keys(filtre.conditions ?? {}).length > 0
-  const anneaux = parAnneau
-  const rings = base.rings.map((anneau, index) => {
-    const indices = anneaux.get(idAnneau(anneau, index))
-    if (!indices) return anneau
-    let change = false
-    const parts = anneau.parts.map((part, partIndex) => {
-      if (!indices.has(partIndex)) return part
-      if (avecCondition) {
-        change = true
-        return { ...part, filtre: copieFiltre(filtre) }
-      }
-      if (part.filtre === undefined) return part
-      change = true
-      const suivant: FigureAnneauPart = { ...part }
-      delete suivant.filtre
-      return suivant
+  let plat = 0
+  let change = false
+  const groupes = base.groupes.map((groupe) => {
+    let groupeChange = false
+    const rings = groupe.rings.map((anneau) => {
+      const indices = parAnneau.get(idAnneau(anneau, plat++))
+      if (!indices) return anneau
+      let anneauChange = false
+      const parts = anneau.parts.map((part, partIndex) => {
+        if (!indices.has(partIndex)) return part
+        if (avecCondition) {
+          anneauChange = true
+          return { ...part, filtre: copieFiltre(filtre) }
+        }
+        if (part.filtre === undefined) return part
+        anneauChange = true
+        const suivant: FigureAnneauPart = { ...part }
+        delete suivant.filtre
+        return suivant
+      })
+      if (!anneauChange) return anneau
+      groupeChange = true
+      return { ...anneau, parts }
     })
-    return change ? { ...anneau, parts } : anneau
+    if (!groupeChange) return groupe
+    change = true
+    return { ...groupe, rings }
   })
-  return rings.some((anneau, i) => anneau !== base.rings[i]) ? { ...base, rings } : spec
+  return change ? { ...base, groupes } : spec
 }
 
 /** Retire le filtre d'une seule part, désignée par sa clé d'occurrence. */
@@ -381,15 +522,6 @@ export function retirerFiltrePart(spec: FigureAnneauSpec, cle: string): FigureAn
     delete suivant.filtre
     return { ...anneau, parts: anneau.parts.map((courante, i) => (i === cible.partIndex ? suivant : courante)) }
   })
-}
-
-/** Fixe l'arrangement de la figure (concentriques ou côte à côte). */
-export function definirDispositionAnneau(
-  spec: FigureAnneauSpec,
-  disposition: FigureAnneauDisposition,
-): FigureAnneauSpec {
-  if (spec.disposition === disposition) return spec
-  return { ...spec, disposition }
 }
 
 /** Fixe l'échelle de la figure (chacun le sien ou commun). */
@@ -416,36 +548,63 @@ export function coherencerToursAnneau(
   discovery: readonly DiscoveryResource[],
 ): FigureAnneauSpec {
   let change = false
-  const rings = spec.rings.map((anneau) => {
-    const tour = tourCompletEffectif(anneau.tourComplet, unitePremierSegment(anneau.parts, discovery))
-    if (tour === anneau.tourComplet) return anneau
+  let plat = 0
+  const groupes = spec.groupes.map((groupe) => {
+    let groupeChange = false
+    const rings = groupe.rings.map((anneau) => {
+      void plat++
+      const tour = tourCompletEffectif(anneau.tourComplet, unitePremierSegment(anneau.parts, discovery))
+      if (tour === anneau.tourComplet) return anneau
+      groupeChange = true
+      return { ...anneau, tourComplet: tour }
+    })
+    if (!groupeChange) return groupe
     change = true
-    return { ...anneau, tourComplet: tour }
+    return { ...groupe, rings }
   })
-  return change ? { ...spec, rings } : spec
+  return change ? { ...spec, groupes } : spec
 }
 
 /**
  * Cohérence de figure de l'Anneau (S4) : en échelle « commun », toutes les
  * parts de tous les anneaux partagent une unité. Une opération qui laisse des
  * unités mélangées éteint l'échelle commune, pour que l'échelle rapportée soit
- * toujours celle qui est dessinée.
+ * toujours celle qui est dessinée. Les anneaux vides et les groupes vides sont
+ * retirés (jamais d'orphelin).
  */
 export function coherencerEchelleAnneau(
   spec: FigureAnneauSpec,
   discovery: readonly DiscoveryResource[],
 ): FigureAnneauSpec {
   if (spec.echelle !== 'commun') return spec
-  if (!spec.rings.some((anneau) => anneau.parts.length > 0)) return spec
+  if (!spec.groupes.some((groupe) => groupe.rings.some((anneau) => anneau.parts.length > 0))) return spec
   return unitesPartageesAnneau(spec, discovery).partage ? spec : { ...spec, echelle: 'chacun-le-sien' }
 }
 
-/** La cohérence complète d'une écriture Anneau : tours complets puis échelle. */
+/** Retire les anneaux sans part et les groupes sans anneau (aucun orphelin). */
+export function nettoyerAnneauxVides(spec: FigureAnneauSpec): FigureAnneauSpec {
+  let change = false
+  const groupes = spec.groupes
+    .map((groupe) => {
+      const rings = groupe.rings.filter((anneau) => anneau.parts.length > 0)
+      if (rings.length === groupe.rings.length) return groupe
+      change = true
+      return { ...groupe, rings }
+    })
+    .filter((groupe) => {
+      if (groupe.rings.length > 0) return true
+      change = true
+      return false
+    })
+  return change ? { ...spec, groupes } : spec
+}
+
+/** La cohérence complète d'une écriture Anneau : groupes vides retirés, tours complets puis échelle. */
 export function coherencerAnneau(
   spec: FigureAnneauSpec,
   discovery: readonly DiscoveryResource[],
 ): FigureAnneauSpec {
-  return coherencerEchelleAnneau(coherencerToursAnneau(spec, discovery), discovery)
+  return coherencerEchelleAnneau(coherencerToursAnneau(nettoyerAnneauxVides(spec), discovery), discovery)
 }
 
 /** Fixe l'ordre affiché des parts dans les anneaux. */
@@ -470,6 +629,30 @@ export function definirLibelleAnneau(
   })
 }
 
+/** Écrit (ou efface) le libellé d'un groupe d'anneaux ; blanc = nom du premier anneau. */
+export function definirLibelleGroupeAnneau(
+  spec: FigureAnneauSpec,
+  groupeId: string,
+  libelle: string | null,
+): FigureAnneauSpec {
+  const base = assurerIdsAnneau(spec)
+  const index = base.groupes.findIndex((groupe, i) => idGroupeAnneau(groupe, i) === groupeId)
+  if (index < 0) return spec
+  const texte = libelle?.trim()
+  const actuel = base.groupes[index]!
+  if ((actuel.libelle ?? '').trim() === (texte ?? '')) return spec
+  return {
+    ...base,
+    groupes: base.groupes.map((groupe, i) => {
+      if (i !== index) return groupe
+      const suivant: FigureAnneauGroupe = { ...groupe }
+      if (texte) suivant.libelle = texte
+      else delete suivant.libelle
+      return suivant
+    }),
+  }
+}
+
 /** L'unité verrouillée d'un anneau : celle de sa première part, lue dans la découverte. */
 export function uniteVerrouilleeAnneau(
   spec: FigureAnneauSpec | null | undefined,
@@ -477,9 +660,9 @@ export function uniteVerrouilleeAnneau(
   discovery: readonly DiscoveryResource[],
 ): string | null {
   if (!spec || !anneauId) return null
-  const index = indexAnneau(spec, anneauId)
-  if (index < 0) return null
-  return unitePremierSegment(spec.rings[index]!.parts, discovery)
+  const lieu = localiserAnneau(spec, anneauId)
+  if (!lieu) return null
+  return unitePremierSegment(lieu.anneau.parts, discovery)
 }
 
 /** Toutes les unités des parts écrites de la figure, dans l'ordre écrit. */
@@ -488,7 +671,8 @@ function unitesAnneau(
   discovery: readonly DiscoveryResource[],
 ): Array<string | null> {
   if (!spec) return []
-  return spec.rings.flatMap((anneau) => anneau.parts.map((part) => uniteSegment(part, discovery)))
+  return spec.groupes.flatMap((groupe) => groupe.rings.flatMap((anneau) =>
+    anneau.parts.map((part) => uniteSegment(part, discovery))))
 }
 
 /**
@@ -507,8 +691,10 @@ export function unitesPartageesAnneau(
 }
 
 /**
- * L'unité qui verrouille une part qui entre : celle de l'anneau visé, ou
- * l'unité commune de la figure quand l'échelle « commun » est active.
+ * L'unité qui verrouille une part qui entre : celle de l'anneau visé quand on
+ * empile dedans, ou l'unité commune de la figure quand l'échelle « commun »
+ * est active. Un nouvel anneau (nouveau groupe ou dans un groupe) est libre en
+ * échelle « chacun le sien » : chaque anneau a son unité.
  */
 export function uniteEffectiveAnneau(
   spec: FigureAnneauSpec,

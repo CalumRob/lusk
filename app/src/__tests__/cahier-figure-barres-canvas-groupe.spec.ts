@@ -75,6 +75,16 @@ function monter(spec: FigureBarsSpec, modeleFigure: FigureBarsModel) {
   })
 }
 
+describe('BarresCanvas — classes partagées montées seules (#1581)', () => {
+  it('la toile montée seule porte les classes partagées (le CSS voyage avec les primitives)', () => {
+    const w = monter(specSimple(), modeleSimple())
+    expect(w.find('.toile-canvas').exists()).toBe(true)
+    expect(w.find('.toile-bouton').exists()).toBe(true)
+    expect(w.find('.toile-aide').exists()).toBe(true)
+    w.unmount()
+  })
+})
+
 /** Glisse une sous-barre vers clientX (Colonnes, largeur 640, créneau ≈183 px depuis x=64, 2 créneaux + « + »). */
 async function glisser(wrapper: ReturnType<typeof monter>, barreId: string, clientX: number) {
   const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
