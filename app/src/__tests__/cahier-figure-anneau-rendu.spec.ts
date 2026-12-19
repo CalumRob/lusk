@@ -9,7 +9,7 @@
  * indicateur).
  */
 import { describe, expect, it } from 'vitest'
-import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
 
 import DocumentEditor from '@/atelier/DocumentEditor.vue'
@@ -30,7 +30,8 @@ import { definirTourComplet } from '../cahier/figure/anneau/brouillon'
 import AnneauCanvas from '../cahier/figure/anneau/AnneauCanvas.vue'
 import CahierAnneauChart from '../cahier/figure/anneau/CahierAnneauChart.vue'
 import CahierDonutChart from '../cahier/figure/marks/CahierDonutChart.vue'
-import type { CahierDonutGroupe, CahierDonutReading, CahierDonutRing } from '../cahier/figure/marks/cahierDonut'
+import { CAHIER_DONUT_DIAMETERS, type CahierDonutGroupe, type CahierDonutReading, type CahierDonutRing } from '../cahier/figure/marks/cahierDonut'
+import { CAHIER_SCATTER_HEIGHTS } from '../cahier/figure/marks/cahierScatterGeometry'
 
 const cellA = { resource: 'part_a', coordinates: { mode: 'a' } }
 const cellB = { resource: 'part_b', coordinates: { mode: 'b' } }
@@ -433,6 +434,105 @@ describe('CahierAnneauChart — modèle composé rendu et états honnêtes (#157
     expect(totalManquant.w.findAll('[data-donut-arc]')).toHaveLength(1)
     expect(totalManquant.w.text()).toContain('Total indisponible')
     expect(totalManquant.w.text()).toContain('Total du parc')
+  })
+})
+
+describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1595)', () => {
+  const diametre = (w: VueWrapper) => (w.find('.cahier-donut').element as HTMLElement).style.getPropertyValue('--cahier-donut-max-size')
+
+  it('la carte des diamètres couvre les trois hauteurs, Normale reste 19rem et garde la proportion des autres marques', () => {
+    expect(Object.keys(CAHIER_DONUT_DIAMETERS).sort()).toEqual(['compact', 'normal', 'tall'])
+    expect(CAHIER_DONUT_DIAMETERS.normal).toBe('19rem')
+    const rem = (valeur: string) => Number.parseFloat(valeur)
+    const normal = rem(CAHIER_DONUT_DIAMETERS.normal)
+    expect(rem(CAHIER_DONUT_DIAMETERS.compact)).toBeLessThan(normal)
+    expect(rem(CAHIER_DONUT_DIAMETERS.tall)).toBeGreaterThan(normal)
+    expect(rem(CAHIER_DONUT_DIAMETERS.compact) / normal)
+      .toBeCloseTo(CAHIER_SCATTER_HEIGHTS.compact / CAHIER_SCATTER_HEIGHTS.normal, 1)
+    expect(rem(CAHIER_DONUT_DIAMETERS.tall) / normal)
+      .toBeCloseTo(CAHIER_SCATTER_HEIGHTS.tall / CAHIER_SCATTER_HEIGHTS.normal, 1)
+  })
+
+  it('CahierAnneauChart dérive le diamètre de la Hauteur : absente = Normale = 19rem, size explicite l’emporte', () => {
+    const spec = specAnneau({
+      groupes: [groupe([ring('r1', [part(cellA), part(cellB)])])],
+    })
+    const modele = composer(spec).anneau!
+    const defaut = mount(CahierAnneauChart, { props: { anneau: modele, title: 'Figure' } })
+    expect(diametre(defaut)).toBe('19rem')
+    for (const height of ['compact', 'normal', 'tall'] as const) {
+      const w = mount(CahierAnneauChart, { props: { anneau: modele, title: 'Figure', height } })
+      expect(diametre(w)).toBe(CAHIER_DONUT_DIAMETERS[height])
+    }
+    const explicite = mount(CahierAnneauChart, { props: { anneau: modele, title: 'Figure', size: '8rem' } })
+    expect(diametre(explicite)).toBe('8rem')
+  })
+
+  it('Aperçu et Modifier : la Hauteur de la Figure change le diamètre dessiné (Compacte / Haute)', async () => {
+    const spec = specAnneau({
+      groupes: [groupe([ring('r1', [part(cellA), part(cellB)])])],
+    })
+    const documentPour = (height: 'compact' | 'tall') => ({
+      type: 'doc',
+      content: [{
+        type: 'figure',
+        attrs: { spec, id: 'f1', width: 'full', height },
+        content: [
+          { type: 'figureTitle', attrs: { auto: true } },
+          { type: 'figureSubtitle', attrs: { auto: true } },
+          { type: 'figureAxisX', attrs: { auto: true } },
+          { type: 'figureAxisY', attrs: { auto: true } },
+          { type: 'figureLegend', attrs: { auto: true } },
+          { type: 'figureSource', attrs: { auto: true } },
+        ],
+      }],
+    })
+    for (const height of ['compact', 'tall'] as const) {
+      const apercu = mount(DocumentRenderer, {
+        props: {
+          document: documentPour(height) as never,
+          reference: atelierReferenceFixture,
+          cohorts,
+          discovery,
+          territoire: cahier,
+        },
+      })
+      try {
+        expect(diametre(apercu)).toBe(CAHIER_DONUT_DIAMETERS[height])
+      } finally {
+        apercu.unmount()
+      }
+
+      const ctx = {
+        reference: ref(atelierReferenceFixture),
+        cohorts: ref(cohorts),
+        discovery: ref(discovery),
+        loading: ref(false),
+        erreur: ref<string | null>(null),
+        editable: ref(true),
+      }
+      const doc = ref(JSON.parse(JSON.stringify(documentPour(height))))
+      const Harness = defineComponent({
+        components: { DocumentEditor },
+        setup() { return { doc } },
+        template: '<DocumentEditor :model-value="doc" :editable="true" @update:modelValue="doc = $event" />',
+      })
+      const editeur = mount(Harness, {
+        global: {
+          provide: {
+            cahierFigureContext: ctx,
+            cahierTerritoire: ref(cahier),
+          },
+        },
+      })
+      try {
+        for (let i = 0; i < 3; i++) await nextTick()
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        expect(diametre(editeur)).toBe(CAHIER_DONUT_DIAMETERS[height])
+      } finally {
+        editeur.unmount()
+      }
+    }
   })
 })
 

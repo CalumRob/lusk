@@ -6,6 +6,7 @@
  * ses couleurs et ses infobulles. Aucune légende n'est dessinée ici : la
  * légende de la Figure reste la seule.
  */
+import type { HauteurFigure } from '@/cahier/document'
 import type { CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
 
 /**
@@ -13,6 +14,19 @@ import type { CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
  * non focus) quand une part est mise en avant.
  */
 export const CAHIER_DONUT_DIM_OPACITY = 0.55
+
+/**
+ * Le diamètre maximal d'un anneau par Hauteur de Figure (#1595) : la Hauteur
+ * (Compacte / Normale / Haute) règle le diamètre comme elle règle la hauteur
+ * des autres marques, en gardant leur proportion (240 / 340 / 480). Normale
+ * vaut le défaut historique du composant, 19rem. Le SVG reste borné par
+ * `min(size, 100 %)` : un anneau Haute ne déborde jamais de sa colonne.
+ */
+export const CAHIER_DONUT_DIAMETERS: Record<HauteurFigure, string> = {
+  compact: '13.5rem',
+  normal: '19rem',
+  tall: '27rem',
+}
 
 export interface CahierDonutSegment {
   /** La clé propre de l'arc dans ce dessin (sélection, unicité de l'identité DOM). */
