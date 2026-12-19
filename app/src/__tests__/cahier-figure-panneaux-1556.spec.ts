@@ -364,6 +364,20 @@ describe('PanneauBarres monté seul (#1556)', () => {
 })
 
 describe('PanneauAnneau monté seul (#1575)', () => {
+  it('ne rend la toile que sur l’onglet Données : aucun canvas sur Territoire(s) ni Filtre (#1592)', () => {
+    const { env, etat } = creerHote(figurePourPrereglage('anneau', 'commune')!)
+    const controleur = creerPanneauAnneau(env)
+    const wDonnees = monterPanneau(PanneauAnneau, controleur, etat, { onglet: 'donnees' })
+    expect(wDonnees.find('[data-anneau-canvas]').exists()).toBe(true)
+    wDonnees.unmount()
+    for (const onglet of ['territoire', 'filtre'] as const) {
+      const wOnglet = monterPanneau(PanneauAnneau, controleur, etat, { onglet })
+      expect(wOnglet.find('[data-panneau-marque="anneau"]').exists()).toBe(true)
+      expect(wOnglet.find('[data-anneau-canvas]').exists()).toBe(false)
+      wOnglet.unmount()
+    }
+  })
+
   it('choisit une ressource : crée un groupe et un anneau, et câble la toile au brouillon', async () => {
     const { env, etat } = creerHote(figurePourPrereglage('anneau', 'commune')!)
     const controleur = creerPanneauAnneau(env) as ControleurPanneauAnneau
@@ -446,9 +460,8 @@ describe('PanneauAnneau monté seul (#1575)', () => {
     // Une sélection choisie dans le catalogue, puis la cible d'un groupe déjà plein.
     controleur.selectionMultiple!.basculer({ resource: ressource('autre_unite') })
     expect(controleur.selectionMultiple!.nombre).toBe(1)
-    controleur.definirCibleGroupe('g1')
-    expect(controleur.cibleGroupe()).toBe('g1')
-    expect(controleur.cibleNouvelle()).toBe(false)
+    controleur.definirCibleAnneau({ kind: 'groupe', groupeId: 'g1' })
+    expect(controleur.cibleAnneau).toEqual({ kind: 'groupe', groupeId: 'g1' })
     // L'ajout est refusé : la sélection et la cible restent, le message dit pourquoi.
     expect(controleur.selectionMultiple!.ajouter()).toBe(false)
     expect(controleur.selectionMultiple!.nombre).toBe(1)
@@ -456,9 +469,8 @@ describe('PanneauAnneau monté seul (#1575)', () => {
     expect(controleur.retourAjoutRefuse()).toBe(FIGURE_ANNEAU_GROUPE_PLEIN_TEXT)
     expect(etat.spec.anneau!.groupes[0]!.rings).toHaveLength(3)
     // Changer de cible efface le retour ; l'ajout vers un nouveau groupe réussit et vide la sélection.
-    controleur.definirCibleNouvelle()
-    expect(controleur.cibleNouvelle()).toBe(true)
-    expect(controleur.cibleGroupe()).toBeNull()
+    controleur.definirCibleAnneau({ kind: 'nouvelle' })
+    expect(controleur.cibleAnneau).toEqual({ kind: 'nouvelle' })
     expect(controleur.retourAjoutRefuse()).toBeNull()
     expect(controleur.selectionMultiple!.ajouter()).toBe(true)
     expect(controleur.selectionMultiple!.nombre).toBe(0)
@@ -483,7 +495,7 @@ describe('PanneauAnneau monté seul (#1575)', () => {
     const { env, etat } = creerHote(spec)
     const controleur = creerPanneauAnneau(env)
     controleur.selectionMultiple!.basculer({ resource: ressource('autre_unite') })
-    controleur.definirCibleGroupe('g-disparu')
+    controleur.definirCibleAnneau({ kind: 'groupe', groupeId: 'g-disparu' })
     expect(controleur.selectionMultiple!.ajouter()).toBe(false)
     expect(controleur.retourAjoutRefuse()).toBe(FIGURE_ANNEAU_AJOUT_REFUSE_TEXT)
     expect(controleur.retourAjoutRefuse()).not.toContain('trois anneaux')

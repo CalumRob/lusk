@@ -1647,11 +1647,12 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     const w = monterChoix(base)
     await attendreAcquisitions()
     await w.find('[data-onglet="territoire"]').trigger('click')
-    // Un en-tête de groupe partagé : nom + cible « Ajouter dans le groupe ».
+    // Un en-tête de groupe partagé : le nom seul, aucune action de cible dans cet onglet (#1592).
     const entete = w.find('[data-groupe-territoire="g1"]')
     expect(entete.exists()).toBe(true)
     expect(entete.find('[data-groupe-nom]').text()).toBeTruthy()
-    expect(entete.find('[data-ajouter-dans-groupe-territoire]').text()).toBe('Ajouter dans le groupe')
+    expect(entete.find('[data-ajouter-dans-groupe-territoire]').exists()).toBe(false)
+    expect(entete.find('[data-ajouter-nouveau-groupe-territoire]').exists()).toBe(false)
 
     // Une ligne par barre, avec les contrôles de toute la barre.
     const ligne = w.find('[data-territoire-ligne="b1"]')
@@ -1695,7 +1696,7 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     expect(segmentsB2[0]!.alpha).toBeUndefined()
   })
 
-  it('Anneau : une ligne par anneau sous son groupe, territoire de ligne pour toutes ses parts, Cercle complet dans la ligne, groupe ciblé partagé', async () => {
+  it('Anneau : une ligne par anneau sous son groupe, territoire de ligne pour toutes ses parts, Cercle complet dans la ligne, en-tête sans cible', async () => {
     const spec = docAnneau([
       { id: 'r1', parts: [partAnneau(CELL, FIXED_REGION), partAnneau(CELL2, FIXED_REGION)], tourComplet: { kind: 'somme' } },
       { id: 'r2', parts: [partAnneau(CELL, CAHIER)], tourComplet: { kind: 'somme' } },
@@ -1704,18 +1705,21 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     const w = monterChoix(spec)
     await attendreAcquisitions()
     await w.find('[data-onglet="territoire"]').trigger('click')
-    // En-tête de groupe : son nom et la cible partagée « Ajouter dans le groupe ».
+    // En-tête de groupe : son nom seul, aucune action de cible dans cet onglet (#1592).
     const entete = w.find('[data-groupe-territoire="g1"]')
     expect(entete.find('[data-groupe-nom]').text()).toBe('Mon groupe')
-    await entete.find('[data-ajouter-dans-groupe-territoire]').trigger('click')
-    await nextTick()
-    // La cible est reflétée des deux côtés : aria-pressed de l'en-tête et de la toile.
-    expect(w.find('[data-groupe-territoire="g1"] [data-ajouter-dans-groupe-territoire]').attributes('aria-pressed')).toBe('true')
+    expect(entete.find('[data-ajouter-dans-groupe-territoire]').exists()).toBe(false)
+    expect(entete.find('[data-ajouter-nouveau-groupe-territoire]').exists()).toBe(false)
+    // Les actions de cible restent dans la toile, onglet Toile.
     await w.find('[data-onglet="toile"]').trigger('click')
+    const boutonGroupe = w.find('[data-ajouter-dans-groupe-anneau]')
+    expect(boutonGroupe.exists()).toBe(true)
+    await boutonGroupe.trigger('click')
+    await nextTick()
     expect(w.find('[data-ajouter-dans-groupe-anneau]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-note-cible]').text()).toContain('Mon groupe')
     await w.find('[data-onglet="territoire"]').trigger('click')
-    expect(w.find('[data-groupe-territoire="g1"] [data-ajouter-dans-groupe-territoire]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-groupe-territoire="g1"] [data-ajouter-dans-groupe-territoire]').exists()).toBe(false)
 
     // Une ligne par anneau : territoires communs lus, alpha commun lu.
     const ligneR1 = w.find('[data-territoire-ligne="r1"]')
@@ -1754,7 +1758,7 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     expect(r2!.tourComplet).toEqual({ kind: 'somme' })
   })
 
-  it('Anneau : groupe plein (3 anneaux) — pas de cible du groupe, cible d’un nouveau groupe cohérente avec la toile', async () => {
+  it('Anneau : groupe plein (3 anneaux) — l’onglet Territoire(s) montre ses anneaux sans action de cible, la toile garde les siennes', async () => {
     const spec = docAnneau([
       { id: 'r1', parts: [partAnneau(CELL, CAHIER)], tourComplet: { kind: 'somme' } },
       { id: 'r2', parts: [partAnneau(CELL2, CAHIER)], tourComplet: { kind: 'somme' } },
@@ -1764,27 +1768,29 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     await attendreAcquisitions()
     await w.find('[data-onglet="territoire"]').trigger('click')
     const entete = w.find('[data-groupe-territoire="g1"]')
+    expect(entete.find('[data-groupe-nom]').text()).toBeTruthy()
     expect(entete.find('[data-ajouter-dans-groupe-territoire]').exists()).toBe(false)
-    const nouveau = entete.find('[data-ajouter-nouveau-groupe-territoire]')
-    expect(nouveau.exists()).toBe(true)
-    expect(nouveau.text()).toBe('Ajouter dans un nouveau groupe')
-    expect(entete.find('[data-groupe-plein]').text()).toContain('trois anneaux')
-    // La cible par défaut est « nouvelle » : le bouton nouveau groupe est pressé,
-    // comme celui de la toile.
-    expect(nouveau.attributes('aria-pressed')).toBe('true')
+    expect(entete.find('[data-ajouter-nouveau-groupe-territoire]').exists()).toBe(false)
+    expect(entete.find('[data-groupe-plein]').exists()).toBe(false)
+    // Le groupe plein affiche simplement ses trois anneaux.
+    expect(w.findAll('[data-territoire-ligne]')).toHaveLength(3)
+    // La toile garde ses actions de cible inchangées.
     await w.find('[data-onglet="toile"]').trigger('click')
     expect(w.find('[data-ajouter-dans-groupe-anneau]').exists()).toBe(false)
     expect(w.find('[data-ajouter-nouveau-groupe]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-groupe-plein]').text()).toContain('trois anneaux')
     await w.find('[data-empiler-anneau]').trigger('click')
     await nextTick()
     expect(w.find('[data-ajouter-nouveau-groupe]').attributes('aria-pressed')).toBe('false')
     expect(w.find('[data-note-cible]').text()).not.toContain('nouveau groupe')
     await w.find('[data-onglet="territoire"]').trigger('click')
-    expect(w.find('[data-groupe-territoire="g1"] [data-ajouter-nouveau-groupe-territoire]').attributes('aria-pressed')).toBe('false')
-    await w.find('[data-groupe-territoire="g1"] [data-ajouter-nouveau-groupe-territoire]').trigger('click')
-    await nextTick()
-    expect(w.find('[data-groupe-territoire="g1"] [data-ajouter-nouveau-groupe-territoire]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-groupe-territoire="g1"] [data-ajouter-nouveau-groupe-territoire]').exists()).toBe(false)
+    expect(w.find('[data-groupe-territoire="g1"] [data-groupe-plein]').exists()).toBe(false)
+    // Retour à la toile : la cible « nouveau groupe » se choisit là-bas.
     await w.find('[data-onglet="toile"]').trigger('click')
+    expect(w.find('[data-ajouter-nouveau-groupe]').attributes('aria-pressed')).toBe('false')
+    await w.find('[data-ajouter-nouveau-groupe]').trigger('click')
+    await nextTick()
     expect(w.find('[data-ajouter-nouveau-groupe]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-note-cible]').text()).toContain('nouveau groupe')
   })
@@ -1866,12 +1872,21 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     }
     const hote = readFileSync(resolve(process.cwd(), 'src/cahier/figure/DataChooser.vue'), 'utf8')
     expect(hote).not.toContain("import './toile/toile.css'")
+    // L'en-tête de groupe Territoire(s) ne porte plus d'action de cible (#1592).
+    const entete = readFileSync(resolve(process.cwd(), 'src/cahier/figure/territoire/EnteteGroupeTerritoire.vue'), 'utf8')
+    expect(entete).not.toContain('data-ajouter-dans-groupe-territoire')
+    expect(entete).not.toContain('data-ajouter-nouveau-groupe-territoire')
+    expect(onglet).not.toContain('cibleGroupe')
+    expect(onglet).not.toContain('cibleNouvelle')
+    expect(hote).not.toContain('cibleGroupe')
+    expect(hote).not.toContain('cibleNouvelle')
   })
 
   it('les composants Territoire montés seuls portent les classes partagées (le CSS voyage avec eux)', () => {
     const entete = mount(EnteteGroupeTerritoire, { props: { nom: 'Groupe', groupeId: 'g1' } })
     expect(entete.find('.toile-entete').exists()).toBe(true)
-    expect(entete.find('.toile-bouton').exists()).toBe(true)
+    expect(entete.find('[data-groupe-nom]').text()).toBe('Groupe')
+    expect(entete.find('button').exists()).toBe(false)
     entete.unmount()
     const ligne = mount(LigneTerritoire, {
       props: {
