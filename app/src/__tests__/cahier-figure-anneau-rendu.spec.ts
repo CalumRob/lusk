@@ -30,7 +30,10 @@ import { definirTourComplet } from '../cahier/figure/anneau/brouillon'
 import AnneauCanvas from '../cahier/figure/anneau/AnneauCanvas.vue'
 import CahierAnneauChart from '../cahier/figure/anneau/CahierAnneauChart.vue'
 import CahierDonutChart from '../cahier/figure/marks/CahierDonutChart.vue'
-import { CAHIER_DONUT_DIAMETERS, type CahierDonutGroupe, type CahierDonutReading, type CahierDonutRing } from '../cahier/figure/marks/cahierDonut'
+import {
+  CAHIER_DONUT_DIAMETERS, CAHIER_DONUT_ECHELLE_FIGURE,
+  type CahierDonutGroupe, type CahierDonutReading, type CahierDonutRing,
+} from '../cahier/figure/marks/cahierDonut'
 import { CAHIER_SCATTER_HEIGHTS } from '../cahier/figure/marks/cahierScatterGeometry'
 
 const cellA = { resource: 'part_a', coordinates: { mode: 'a' } }
@@ -437,42 +440,53 @@ describe('CahierAnneauChart — modèle composé rendu et états honnêtes (#157
   })
 })
 
-describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1595)', () => {
+describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1595, #1598)', () => {
   const diametre = (w: VueWrapper) => (w.find('.cahier-donut').element as HTMLElement).style.getPropertyValue('--cahier-donut-max-size')
+  const px = (valeur: string) => Number.parseFloat(valeur)
+  const HAUTEURS = ['compact', 'normal', 'tall'] as const
 
-  it('la carte des diamètres couvre les trois hauteurs, Normale reste 19rem et garde la proportion des autres marques', () => {
+  it('la carte des diamètres dérive chaque hauteur du multiplicateur unique sur la base des hauteurs partagée', () => {
     expect(Object.keys(CAHIER_DONUT_DIAMETERS).sort()).toEqual(['compact', 'normal', 'tall'])
-    expect(CAHIER_DONUT_DIAMETERS.normal).toBe('19rem')
-    const rem = (valeur: string) => Number.parseFloat(valeur)
-    const normal = rem(CAHIER_DONUT_DIAMETERS.normal)
-    expect(rem(CAHIER_DONUT_DIAMETERS.compact)).toBeLessThan(normal)
-    expect(rem(CAHIER_DONUT_DIAMETERS.tall)).toBeGreaterThan(normal)
-    expect(rem(CAHIER_DONUT_DIAMETERS.compact) / normal)
-      .toBeCloseTo(CAHIER_SCATTER_HEIGHTS.compact / CAHIER_SCATTER_HEIGHTS.normal, 1)
-    expect(rem(CAHIER_DONUT_DIAMETERS.tall) / normal)
-      .toBeCloseTo(CAHIER_SCATTER_HEIGHTS.tall / CAHIER_SCATTER_HEIGHTS.normal, 1)
+    expect(CAHIER_DONUT_ECHELLE_FIGURE).toBeCloseTo(0.66, 10)
+    for (const height of HAUTEURS) {
+      expect(CAHIER_DONUT_DIAMETERS[height].endsWith('px')).toBe(true)
+      expect(px(CAHIER_DONUT_DIAMETERS[height]))
+        .toBeCloseTo(CAHIER_SCATTER_HEIGHTS[height] * CAHIER_DONUT_ECHELLE_FIGURE, 1)
+    }
+    const normal = px(CAHIER_DONUT_DIAMETERS.normal)
+    // La Normale vaut ~14rem (224,4px à 16px de racine) : l'échelle a baissé d'environ 26 %.
+    expect(normal).toBeCloseTo(224.4, 1)
+    expect(px(CAHIER_DONUT_DIAMETERS.compact)).toBeLessThan(normal)
+    expect(px(CAHIER_DONUT_DIAMETERS.tall)).toBeGreaterThan(normal)
+    // Une seule échelle : le rapport de chaque hauteur à la Normale est exactement celui des hauteurs des figures.
+    expect(px(CAHIER_DONUT_DIAMETERS.compact) / normal)
+      .toBeCloseTo(CAHIER_SCATTER_HEIGHTS.compact / CAHIER_SCATTER_HEIGHTS.normal, 3)
+    expect(px(CAHIER_DONUT_DIAMETERS.tall) / normal)
+      .toBeCloseTo(CAHIER_SCATTER_HEIGHTS.tall / CAHIER_SCATTER_HEIGHTS.normal, 3)
   })
 
-  it('CahierAnneauChart dérive le diamètre de la Hauteur : absente = Normale = 19rem, size explicite l’emporte', () => {
+  it('CahierAnneauChart dérive le diamètre de la Hauteur : absente = Normale dérivée, size explicite l’emporte', () => {
     const spec = specAnneau({
       groupes: [groupe([ring('r1', [part(cellA), part(cellB)])])],
     })
     const modele = composer(spec).anneau!
     const defaut = mount(CahierAnneauChart, { props: { anneau: modele, title: 'Figure' } })
-    expect(diametre(defaut)).toBe('19rem')
-    for (const height of ['compact', 'normal', 'tall'] as const) {
+    expect(diametre(defaut)).toBe(CAHIER_DONUT_DIAMETERS.normal)
+    expect(px(diametre(defaut))).toBeCloseTo(CAHIER_SCATTER_HEIGHTS.normal * CAHIER_DONUT_ECHELLE_FIGURE, 1)
+    for (const height of HAUTEURS) {
       const w = mount(CahierAnneauChart, { props: { anneau: modele, title: 'Figure', height } })
       expect(diametre(w)).toBe(CAHIER_DONUT_DIAMETERS[height])
+      expect(px(diametre(w))).toBeCloseTo(CAHIER_SCATTER_HEIGHTS[height] * CAHIER_DONUT_ECHELLE_FIGURE, 1)
     }
     const explicite = mount(CahierAnneauChart, { props: { anneau: modele, title: 'Figure', size: '8rem' } })
     expect(diametre(explicite)).toBe('8rem')
   })
 
-  it('Aperçu et Modifier : la Hauteur de la Figure change le diamètre dessiné (Compacte / Haute)', async () => {
+  it('Aperçu et Modifier : la Hauteur de la Figure change le diamètre dessiné (Compacte / Normale / Haute)', async () => {
     const spec = specAnneau({
       groupes: [groupe([ring('r1', [part(cellA), part(cellB)])])],
     })
-    const documentPour = (height: 'compact' | 'tall') => ({
+    const documentPour = (height: 'compact' | 'normal' | 'tall') => ({
       type: 'doc',
       content: [{
         type: 'figure',
@@ -487,7 +501,7 @@ describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1
         ],
       }],
     })
-    for (const height of ['compact', 'tall'] as const) {
+    for (const height of HAUTEURS) {
       const apercu = mount(DocumentRenderer, {
         props: {
           document: documentPour(height) as never,
@@ -499,6 +513,7 @@ describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1
       })
       try {
         expect(diametre(apercu)).toBe(CAHIER_DONUT_DIAMETERS[height])
+        expect(px(diametre(apercu))).toBeCloseTo(CAHIER_SCATTER_HEIGHTS[height] * CAHIER_DONUT_ECHELLE_FIGURE, 1)
       } finally {
         apercu.unmount()
       }
@@ -529,6 +544,7 @@ describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1
         for (let i = 0; i < 3; i++) await nextTick()
         await new Promise((resolve) => setTimeout(resolve, 0))
         expect(diametre(editeur)).toBe(CAHIER_DONUT_DIAMETERS[height])
+        expect(px(diametre(editeur))).toBeCloseTo(CAHIER_SCATTER_HEIGHTS[height] * CAHIER_DONUT_ECHELLE_FIGURE, 1)
       } finally {
         editeur.unmount()
       }

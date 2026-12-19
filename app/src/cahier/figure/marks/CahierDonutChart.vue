@@ -27,7 +27,7 @@ import {
   figureDonutPartAriaLabel, figurePourcentageLabel,
 } from '@/cahier/content'
 import {
-  CAHIER_DONUT_DIM_OPACITY,
+  CAHIER_DONUT_DIAMETERS, CAHIER_DONUT_DIM_OPACITY,
   type CahierDonutGroupe, type CahierDonutReading, type CahierDonutRing,
 } from './cahierDonut'
 
@@ -37,7 +37,7 @@ const props = withDefaults(defineProps<{
   groupes: readonly CahierDonutGroupe[]
   /** L'infobulle d'une part, désignée par sa clé partagée entre anneaux. */
   describe: (partKey: string) => CahierDonutReading | null
-  /** Diamètre maximal rendu, en longueur CSS. Défaut du composant : 19rem. */
+  /** Diamètre maximal rendu, en longueur CSS. Défaut du composant : la Normale dérivée (#1598). */
   size?: string
   /** La toile de l'Atelier : les parts sont sélectionnables au clic / clavier. */
   selectable?: boolean
@@ -53,6 +53,9 @@ const emit = defineEmits<{
   toucheSegment: [key: string, touche: ' ' | 'Enter' | 'ArrowUp' | 'ArrowDown', modifs: { shift: boolean }]
   clicAilleurs: []
 }>()
+
+/** Le diamètre appliqué : le `size` explicite, sinon la Normale dérivée de la base partagée (#1598). */
+const taille = computed(() => props.size ?? CAHIER_DONUT_DIAMETERS.normal)
 
 /** Instance-unique id prefix: two charts with the same title must not collide on one page. */
 const instanceId = useId()
@@ -392,7 +395,7 @@ function onArcKeydown(arc: Arc, event: KeyboardEvent): void {
 <template>
   <figure
     class="cahier-donut"
-    :style="props.size ? { '--cahier-donut-max-size': props.size } : undefined"
+    :style="{ '--cahier-donut-max-size': taille }"
   >
     <div class="cahier-donut__plots">
       <div
@@ -476,7 +479,7 @@ function onArcKeydown(arc: Arc, event: KeyboardEvent): void {
 .cahier-donut__plots { display: grid; gap: var(--space-4); min-width: 0; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); align-items: start; }
 .cahier-donut__groupe-plot { display: grid; gap: var(--space-1, 4px); min-width: 0; }
 .cahier-donut__plot { position: relative; width: 100%; min-width: 0; }
-.cahier-donut__svg { display: block; width: min(var(--cahier-donut-max-size, 19rem), 100%); height: auto; margin-inline: auto; overflow: visible; }
+.cahier-donut__svg { display: block; width: min(var(--cahier-donut-max-size), 100%); height: auto; margin-inline: auto; overflow: visible; }
 .cahier-donut__groupe-nom { margin: 0; text-align: center; color: var(--cahier-default, var(--text-secondary)); }
 .cahier-donut__track { fill: color-mix(in srgb, var(--ink, var(--editorial-ink)) 8%, transparent); stroke: none; pointer-events: none; }
 .cahier-donut__arc { stroke: none; pointer-events: none; }

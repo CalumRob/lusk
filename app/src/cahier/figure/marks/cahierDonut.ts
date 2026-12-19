@@ -8,6 +8,7 @@
  */
 import type { HauteurFigure } from '@/cahier/document'
 import type { CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
+import { CAHIER_SCATTER_HEIGHTS } from './cahierScatterGeometry'
 
 /**
  * La valeur d'atténuation du dessin : l'opacité d'une part non survolée (ou
@@ -16,16 +17,26 @@ import type { CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
 export const CAHIER_DONUT_DIM_OPACITY = 0.55
 
 /**
- * Le diamètre maximal d'un anneau par Hauteur de Figure (#1595) : la Hauteur
- * (Compacte / Normale / Haute) règle le diamètre comme elle règle la hauteur
- * des autres marques, en gardant leur proportion (240 / 340 / 480). Normale
- * vaut le défaut historique du composant, 19rem. Le SVG reste borné par
- * `min(size, 100 %)` : un anneau Haute ne déborde jamais de sa colonne.
+ * L'unique multiplicateur du diamètre d'un anneau sur la hauteur de figure
+ * partagée (#1598) : la Hauteur (Compacte / Normale / Haute) donne le diamètre
+ * par `CAHIER_SCATTER_HEIGHTS[height] × ce multiplicateur`, en pixels CSS.
+ * Une seule échelle règle les trois hauteurs ; à 0,66 la Normale fait
+ * 224,4 px (≈ 14 rem), l'échelle entière descend de ~26 % par rapport à #1595.
+ * Le SVG reste borné par `min(size, 100 %)` : un anneau Haute ne déborde
+ * jamais de sa colonne.
  */
+export const CAHIER_DONUT_ECHELLE_FIGURE = 0.66
+
+function diametreAnneau(height: HauteurFigure): string {
+  const valeur = Math.round(CAHIER_SCATTER_HEIGHTS[height] * CAHIER_DONUT_ECHELLE_FIGURE * 100) / 100
+  return `${valeur}px`
+}
+
+/** Le diamètre maximal d'un anneau par Hauteur de Figure, dérivé de la base partagée. */
 export const CAHIER_DONUT_DIAMETERS: Record<HauteurFigure, string> = {
-  compact: '13.5rem',
-  normal: '19rem',
-  tall: '27rem',
+  compact: diametreAnneau('compact'),
+  normal: diametreAnneau('normal'),
+  tall: diametreAnneau('tall'),
 }
 
 export interface CahierDonutSegment {
