@@ -15,6 +15,7 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import EditorToolbar from './EditorToolbar.vue'
 import { extensionsCahier, dansTableau, META_FIGURE_AUTO_SUPPRESS } from './editorSchema'
 import { setFigureAttrs } from './figureAttrs'
+import { insetClavierMobile, type ViewportVisuel } from './clavierMobile'
 import { dupliquerFigureJson } from './figureDuplication'
 import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
 import { categoriesFigure, typeCouleurFigure } from '@/cahier/figure/couleurFigure'
@@ -60,6 +61,54 @@ let mq: MediaQueryList | null = null
 function syncPhone() { isPhone.value = typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches }
 onMounted(() => { mq = window.matchMedia('(max-width: 760px)'); syncPhone(); mq.addEventListener('change', syncPhone) })
 onBeforeUnmount(() => { mq?.removeEventListener('change', syncPhone) })
+
+/**
+ * Boîte à outils mobile au-dessus du clavier virtuel (#1587) : on observe
+ * `visualViewport` (resize/scroll) et la fenêtre (resize) seulement quand la
+ * barre est affichée (éditable, téléphone, éditeur prêt), et on retire tout
+ * au démontage ou quand la barre disparaît.
+ */
+const insetClavier = ref(0)
+let vvEcoute: VisualViewport | null = null
+let ecouteClavier = false
+
+function majInsetClavier() {
+  if (!props.editable || !isPhone.value) { insetClavier.value = 0; return }
+  const vv = typeof window !== 'undefined' ? window.visualViewport : null
+  const viewport: ViewportVisuel | null = vv ? { height: vv.height, offsetTop: vv.offsetTop } : null
+  insetClavier.value = insetClavierMobile(typeof window !== 'undefined' ? window.innerHeight : 0, viewport)
+}
+
+function brancherClavier() {
+  if (ecouteClavier || typeof window === 'undefined') return
+  ecouteClavier = true
+  vvEcoute = window.visualViewport ?? null
+  vvEcoute?.addEventListener('resize', majInsetClavier)
+  vvEcoute?.addEventListener('scroll', majInsetClavier)
+  window.addEventListener('resize', majInsetClavier)
+  majInsetClavier()
+}
+
+function debrancherClavier() {
+  if (!ecouteClavier) return
+  ecouteClavier = false
+  vvEcoute?.removeEventListener('resize', majInsetClavier)
+  vvEcoute?.removeEventListener('scroll', majInsetClavier)
+  vvEcoute = null
+  if (typeof window !== 'undefined') window.removeEventListener('resize', majInsetClavier)
+  insetClavier.value = 0
+}
+
+watch(
+  () => props.editable && isPhone.value && editor.value != null,
+  (actif) => { if (actif) brancherClavier(); else debrancherClavier() },
+  { immediate: true },
+)
+onBeforeUnmount(() => { debrancherClavier() })
+
+const styleBarreMobile = computed(() => (
+  insetClavier.value > 0 ? { '--cahier-mobile-bar-bottom': `${insetClavier.value}px` } : undefined
+))
 
 const ALLOWED_NODE_NAMES = new Set<string>(NOMS_NOEUDS)
 const ALLOWED_MARK_NAMES = new Set<string>(NOMS_MARQUES)
@@ -896,7 +945,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
     <div class="cahier-doc-root">
       <EditorContent v-if="editor" :editor="editor" />
     </div>
-    <div v-if="editable && editor && isPhone" class="cahier-editor__mobile-bar">
+    <div v-if="editable && editor && isPhone" class="cahier-editor__mobile-bar" :style="styleBarreMobile">
       <EditorToolbar
         :editor="editor"
         :in-table="inTable"
@@ -981,7 +1030,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
 .cahier-editor :deep(.ProseMirror.resize-cursor) { cursor: col-resize; }
 .cahier-editor :deep(.ProseMirror .ProseMirror-selectednode) { outline: 2px solid var(--accent-primary, #b3261e); outline-offset: 2px; }
 @media (max-width: 760px) {
-  .cahier-editor__mobile-bar { position: fixed; bottom: 0; left: 0; right: 0; z-index: 120; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .cahier-editor__mobile-bar { position: fixed; bottom: var(--cahier-mobile-bar-bottom, 0px); left: 0; right: 0; z-index: 120; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
   .cahier-editor__mobile-bar::-webkit-scrollbar { display: none; }
   .cahier-editor__mobile-bar :deep(.ed-toolbar) { flex-wrap: nowrap; min-width: max-content; }
   .cahier-editor__mobile-bar :deep(.ed-toolbar__main),
