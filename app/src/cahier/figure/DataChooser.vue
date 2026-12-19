@@ -341,6 +341,9 @@ function surCourbe(courbe: FigureCourbeSpec): void {
 function surAnneau(anneau: FigureAnneauSpec): void {
   controleurActif.value.surPartieAnneau?.(anneau)
 }
+function surCiblerGroupe(groupeId: string): void {
+  controleurActif.value.definirCibleGroupe?.(groupeId)
+}
 
 /* ---------------------------------------------- indicateurs (navigation) */
 
@@ -1329,6 +1332,7 @@ watch(() => props.open, (open) => {
           @update:anneau="surAnneau"
           @maj-filtre="surDraftFiltre"
           @maj-portee-filtre="surSelectionTerritoireFiltre"
+          @cibler-groupe="surCiblerGroupe"
         />
       </template>
       <div v-else-if="isInsertStart" class="choix-donnees__debut">

@@ -5,6 +5,8 @@
  * filtre effectif, et « Replier ».
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 
@@ -156,7 +158,7 @@ function docCourbe(series: FigureCourbeSerie[], filtre?: FiltreSpecData): Cahier
 
 function docAnneau(rings: FigureAnneauRing[]): CahierFigureSpec {
   const specAnneau: FigureAnneauSpec = {
-    rings, disposition: 'concentriques', echelle: 'chacun-le-sien', tri: 'manuel',
+    groupes: rings.length ? [{ id: 'g1', rings }] : [], echelle: 'chacun-le-sien', tri: 'manuel',
   }
   return {
     prereglage: 'anneau', mark: 'arc', rows: { kind: 'level', level: 'region' },
@@ -719,7 +721,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
 
     await boutonTexte(w, 'Valider').trigger('click')
     const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
-    expect(saved.anneau!.rings[0]!.parts[0]!.territory).toEqual(CAHIER)
+    expect(saved.anneau!.groupes[0]!.rings[0]!.parts[0]!.territory).toEqual(CAHIER)
   })
 
   it('Replier : un segment générateur revient à sa source unique, un segment non développé n’offre pas Replier', async () => {
@@ -1629,6 +1631,149 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     expect(filtreSegment?.conditions.A?.condition).toEqual({ kind: 'dans', valeurs: ['C'] })
     expect(saved.filtre).toBeUndefined()
     expect(saved.bars!.bars[0]!.barres[1]!.segments[0]!.filtre).toBeUndefined()
+  })
+})
+
+describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
+  it('Barres : une ligne par barre, territoire et alpha de toute la barre (mixte lu comme tel), détail repliable par segment', async () => {
+    const base = docBarres([
+      groupe('g1', [
+        barre('b1', [segment(CELL, FIXED_REGION), { ...segment(CELL2, CAHIER), alpha: 45 }]),
+        barre('b2', [segment(CELL, FIXED_REGION)]),
+      ]),
+    ])
+    const w = monterChoix(base)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    // Un en-tête de groupe partagé : nom + cible « Ajouter dans le groupe ».
+    const entete = w.find('[data-groupe-territoire="g1"]')
+    expect(entete.exists()).toBe(true)
+    expect(entete.find('[data-groupe-nom]').text()).toBeTruthy()
+    expect(entete.find('[data-ajouter-dans-groupe-territoire]').text()).toBe('Ajouter dans le groupe')
+
+    // Une ligne par barre, avec les contrôles de toute la barre.
+    const ligne = w.find('[data-territoire-ligne="b1"]')
+    expect(ligne.exists()).toBe(true)
+    expect(w.find('[data-territoire-ligne="b2"]').exists()).toBe(true)
+    // Territoires et alphas distincts : la ligne lit « plusieurs » / « Mixte », jamais une valeur inventée.
+    expect(ligne.find('[data-territoire-ligne-menu="b1"]').text()).toBe('Plusieurs territoires')
+    const alphaLigne = ligne.find('[data-alpha-ligne="b1"]')
+    expect((alphaLigne.element as HTMLInputElement).value).toBe('')
+    expect(alphaLigne.attributes('placeholder')).toBe('Mixte')
+
+    // Le détail est replié par défaut (compact), puis s'ouvre.
+    const bascule = ligne.find('[data-ligne-detail-toggle]')
+    expect(bascule.attributes('aria-expanded')).toBe('false')
+    const detail = ligne.find('[data-ligne-detail]')
+    expect((detail.element as HTMLElement).style.display).toBe('none')
+    await bascule.trigger('click')
+    expect(bascule.attributes('aria-expanded')).toBe('true')
+    expect((detail.element as HTMLElement).style.display).not.toBe('none')
+    expect(detail.find('[data-territoire-cible="b1::0"]').exists()).toBe(true)
+    expect(detail.find('[data-alpha-detail="b1::0"]').exists()).toBe(true)
+
+    // L'alpha de la ligne s'applique à tous les segments de la barre, pas aux autres barres.
+    await alphaLigne.setValue('60')
+    await alphaLigne.trigger('change')
+    // Le territoire de la ligne s'applique à tous les segments de la barre.
+    await ligne.find('[data-territoire-ligne-menu="b1"]').trigger('click')
+    await new DOMWrapper(document.body).find('[data-option-cahier]').trigger('click')
+    await flushPromises()
+    // Le détail reste par segment : modifier un segment ne touche pas l'autre.
+    const detailApres = w.find('[data-territoire-ligne="b1"] [data-ligne-detail]')
+    await detailApres.find('[data-alpha-detail="b1::0"]').setValue('30')
+    await detailApres.find('[data-alpha-detail="b1::0"]').trigger('change')
+    await boutonTexte(w, 'Valider').trigger('click')
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const segmentsB1 = saved.bars!.bars[0]!.barres[0]!.segments
+    expect(segmentsB1.map((seg) => seg.territory)).toEqual([CAHIER, CAHIER])
+    expect(segmentsB1.map((seg) => seg.alpha)).toEqual([30, 60])
+    const segmentsB2 = saved.bars!.bars[0]!.barres[1]!.segments
+    expect(segmentsB2[0]!.territory).toEqual(FIXED_REGION)
+    expect(segmentsB2[0]!.alpha).toBeUndefined()
+  })
+
+  it('Anneau : une ligne par anneau sous son groupe, territoire de ligne pour toutes ses parts, Cercle complet dans la ligne, groupe ciblé partagé', async () => {
+    const spec = docAnneau([
+      { id: 'r1', parts: [partAnneau(CELL, FIXED_REGION), partAnneau(CELL2, FIXED_REGION)], tourComplet: { kind: 'somme' } },
+      { id: 'r2', parts: [partAnneau(CELL, CAHIER)], tourComplet: { kind: 'somme' } },
+    ])
+    spec.anneau!.groupes[0]!.libelle = 'Mon groupe'
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    // En-tête de groupe : son nom et la cible partagée « Ajouter dans le groupe ».
+    const entete = w.find('[data-groupe-territoire="g1"]')
+    expect(entete.find('[data-groupe-nom]').text()).toBe('Mon groupe')
+    await entete.find('[data-ajouter-dans-groupe-territoire]').trigger('click')
+    await w.find('[data-onglet="toile"]').trigger('click')
+    expect(w.find('[data-ajouter-dans-groupe-anneau]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('.toile-note-cible').text()).toContain('Mon groupe')
+    await w.find('[data-onglet="territoire"]').trigger('click')
+
+    // Une ligne par anneau : territoires communs lus, alpha commun lu.
+    const ligneR1 = w.find('[data-territoire-ligne="r1"]')
+    const ligneR2 = w.find('[data-territoire-ligne="r2"]')
+    expect(ligneR1.exists()).toBe(true)
+    expect(ligneR2.exists()).toBe(true)
+    expect(ligneR1.find('[data-territoire-ligne-menu="r1"]').text()).toBe('Bretagne')
+    expect(ligneR2.find('[data-territoire-ligne-menu="r2"]').text()).toBe('Territoire du Cahier')
+    // Le détail par part est repliable ; il expose les cibles de sélection existantes.
+    const bascule = ligneR1.find('[data-ligne-detail-toggle]')
+    expect(bascule.attributes('aria-expanded')).toBe('false')
+    await bascule.trigger('click')
+    expect(ligneR1.find('[data-ligne-detail] [data-territoire-cible="r1::0"]').exists()).toBe(true)
+
+    // Le territoire de la ligne r1 s'applique à toutes ses parts, pas à r2.
+    await ligneR1.find('[data-territoire-ligne-menu="r1"]').trigger('click')
+    await new DOMWrapper(document.body).find('[data-option-cahier]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-territoire-cible="r1::0"] [data-binding]').text()).toBe('Territoire du Cahier')
+    expect(w.find('[data-territoire-cible="r1::1"] [data-binding]').text()).toBe('Territoire du Cahier')
+    expect(w.find('[data-territoire-cible="r2::0"] [data-binding]').text()).toBe('Territoire du Cahier')
+
+    // Les options de la marque (Cercle complet) vivent dans la même ligne : le total d'un indicateur s'écrit sur r1 seul.
+    expect(ligneR1.find('[data-tour-anneau="somme"]').exists()).toBe(true)
+    await ligneR1.find('[data-tour-anneau="cellule"]').trigger('click')
+    await flushPromises()
+    const ligneApres = w.find('[data-territoire-ligne="r1"]')
+    expect(ligneApres.find('[data-tour-indicateur]').exists()).toBe(true)
+    await ligneApres.find('[data-tour-indicateur]').setValue('part_b')
+    await flushPromises()
+    await boutonTexte(w, 'Valider').trigger('click')
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const [r1, r2] = saved.anneau!.groupes[0]!.rings
+    expect(r1!.parts.map((p) => p.territory)).toEqual([CAHIER, CAHIER])
+    expect(r1!.tourComplet.kind).toBe('cellule')
+    expect(r2!.tourComplet).toEqual({ kind: 'somme' })
+  })
+
+  it('le Préréglage Anneau est nommé au pluriel : « Anneaux » (chooser, titres, libellés)', async () => {
+    expect(FIGURE_PREREGLAGES.find((p) => p.mark === 'arc')!.label).toBe('Anneaux')
+    const spec = docAnneau([{ id: 'r1', parts: [partAnneau(CELL, CAHIER)], tourComplet: { kind: 'somme' } }])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    expect(w.findAll('button').some((b) => b.text() === 'Anneaux')).toBe(true)
+    const ongletToile = w.find('[data-onglet="toile"]')
+    expect(ongletToile.text()).toContain('Anneaux')
+  })
+
+  it('les deux marques partagent le même composant de ligne et le même en-tête de groupe (aucune copie par marque)', () => {
+    const lignes = readFileSync(resolve(process.cwd(), 'src/cahier/figure/territoire/LigneTerritoire.vue'), 'utf8')
+    const onglet = readFileSync(resolve(process.cwd(), 'src/cahier/figure/territoire/OngletTerritoire.vue'), 'utf8')
+    // L'onglet ne réimplémente ni le menu de territoire ni le champ alpha par marque : il passe par la ligne partagée.
+    expect(onglet).toContain('LigneTerritoire')
+    expect(onglet).toContain('EnteteGroupeTerritoire')
+    expect(lignes).toContain('MenuTerritoireBouton')
+    expect(lignes).toContain('ChampAlpha')
+    // Les canvas partagent aussi leurs primitives (menu, alpha, ligne de part/segment, note de cible).
+    for (const canvas of ['barres/BarresCanvas.vue', 'anneau/AnneauCanvas.vue']) {
+      const source = readFileSync(resolve(process.cwd(), 'src/cahier/figure', canvas), 'utf8')
+      expect(source).toContain('LigneSegmentToile')
+      expect(source).toContain('GroupeControles')
+      expect(source).toContain('NoteCibleToile')
+      expect(source).not.toContain("from '@/cahier/MenuTerritoire.vue'")
+    }
   })
 })
 
