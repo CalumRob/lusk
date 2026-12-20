@@ -1,6 +1,6 @@
 /*
  * La boîte d'édition en place d'un libellé de Figure (#1598), partagée par
- * Barres et Anneau. Enregistrée une seule fois via `EditionNomEnPlace.vue` ;
+ * Barres. Enregistrée une seule fois via `EditionNomEnPlace.vue` ;
  * les marques ne portent que la position de leur étiquette.
  */
 .cahier-edition-nom {

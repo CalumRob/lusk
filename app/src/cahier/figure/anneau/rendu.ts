@@ -15,9 +15,7 @@ export const renduAnneau: DescripteurRenduMarque = {
       anneau: ctx.modele.anneau,
       title: ctx.modele.title,
       height: ctx.height,
-      editableLabels: ctx.editable,
       loading: ctx.loading,
-      onEditGroupLabel: ctx.onEditGroupLabel,
     }
   },
   propsLecteur(ctx) {

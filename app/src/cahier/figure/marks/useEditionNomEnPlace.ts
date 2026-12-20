@@ -1,9 +1,8 @@
 /**
- * L'édition en place du nom d'une étiquette de Figure (#1598) : un seul
- * mécanisme pour les Barres et l'Anneau — ouvrir sur le libellé, valider
- * (Entrée / flou) ou annuler (Échap), retirer la surcharge (vide ou nom
- * automatique, « Automatique »), et rendre le focus au libellé après une
- * validation ou un abandon explicite.
+ * L'édition en place du nom d'une étiquette de Figure (#1598), pour les
+ * Barres — ouvrir sur le libellé, valider (Entrée / flou) ou annuler (Échap),
+ * retirer la surcharge (vide ou nom automatique, « Automatique »), et rendre
+ * le focus au libellé après une validation ou un abandon explicite.
  */
 import { nextTick, ref, type Ref } from 'vue'
 

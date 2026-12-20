@@ -231,18 +231,16 @@ describe('facette de rendu — Anneau (arc)', () => {
     expect(renduAnneau.peutRendre(modeleNuage)).toBe(false)
   })
 
-  it('propsEditeur fournit les props de l’anneau, dont la Hauteur de la Figure (#1595) et le nom éditable (#1598)', () => {
+  it('propsEditeur fournit les props de l’anneau, dont la Hauteur de la Figure (#1595), sans édition de nom dessinée (#1600)', () => {
     const onEditGroupLabel = () => undefined
     for (const height of ['compact', 'normal', 'tall'] as const) {
       const props = renduAnneau.propsEditeur({ ...ctxEditeurNuage, modele: modeleAnneau, height, editable: true, onEditGroupLabel })
       expect(props.class).toBe('cahier-figure__anneau')
       expect(props.anneau).toBe((modeleAnneau as any).anneau)
       expect(props.height).toBe(height)
-      expect(props.editableLabels).toBe(true)
-      expect(props.onEditGroupLabel).toBe(onEditGroupLabel)
+      expect(props.editableLabels).toBeUndefined()
+      expect(props.onEditGroupLabel).toBeUndefined()
     }
-    const lecture = renduAnneau.propsEditeur({ ...ctxEditeurNuage, modele: modeleAnneau, height: 'normal', editable: false, onEditGroupLabel })
-    expect(lecture.editableLabels).toBe(false)
   })
 
   it('propsLecteur fournit les props de l’anneau, dont la Hauteur de la Figure (#1595)', () => {

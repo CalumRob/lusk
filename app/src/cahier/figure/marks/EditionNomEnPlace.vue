@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * La boîte d'édition en place d'un libellé de Figure (#1598), partagée par
- * Barres et Anneau : le champ (Entrée/flou valident, Échap annule) et le
- * bouton « Automatique » quand un libellé écrit surcharge le nom automatique.
+ * La boîte d'édition en place d'un libellé de Figure (#1598), pour les Barres :
+ * le champ (Entrée/flou valident, Échap annule) et le bouton « Automatique »
+ * quand un libellé écrit surcharge le nom automatique.
  * Le parent fournit le positionnement (`style`) et pilote l'état avec
  * `useEditionNomEnPlace` ; les styles de la boîte vivent une seule fois dans
  * `editionNomEnPlace.css`.
