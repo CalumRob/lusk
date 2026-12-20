@@ -103,6 +103,7 @@
     "title"
     "subtitle"
     "chart"
+    "groupnames"
     "axisx"
     "legend"
     "colourscale"
@@ -180,6 +181,32 @@
   overflow-wrap: break-word;
 }
 .cahier-doc .cahier-figure-chart-area { grid-area: chart; margin-top: 8px; min-width: 0; }
+/* Noms des groupes d'Anneau (#1600) : une rangée sous le graphique, la même
+   grille de colonnes que les anneaux côte à côte (un nom sous chaque groupe),
+   en texte de graduation centré. Texte éditable du document, jamais dessiné. */
+.cahier-doc .cahier-figure-group-names {
+  grid-area: groupnames;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+  min-width: 0;
+  margin-top: var(--space-1, 4px);
+}
+.cahier-doc .cahier-figure-group-names:empty { display: none; }
+.cahier-doc .cahier-figure-group-name {
+  margin: 0;
+  min-width: 0;
+  text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--cahier-default, var(--text-secondary));
+  font: var(--type-figure-label);
+  letter-spacing: var(--type-figure-label-tracking, 0.08em);
+}
+@media (max-width: 760px) {
+  .cahier-doc .cahier-figure-group-names { grid-template-columns: minmax(0, 1fr); }
+}
 /* The in-plot controls fade at rest, as on origin/main. */
 .cahier-doc .cahier-figure-node .cahier-scatter-tools { opacity: 0; transition: opacity 120ms ease-out; }
 .cahier-doc .cahier-figure-node:hover .cahier-scatter-tools,

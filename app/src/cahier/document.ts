@@ -39,7 +39,11 @@ export const ATTRS_TEXTE_FIGURE = ['textAlign', 'auto'] as const
 /** Une entrée de légende de Figure (#1369) : un nœud de texte du document, par clé. */
 const NOM_NOEUD_ENTREE_LEGENDE = 'figureLegendEntry' as const
 const ATTRS_ENTREE_LEGENDE_FIGURE = ['key', 'auto'] as const
-export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure', 'image', ...NOMS_NOEUDS_TEXTE_FIGURE, NOM_NOEUD_ENTREE_LEGENDE] as const
+/** Le nom d'un groupe d'Anneau (#1600) : un texte du document, dans son conteneur. */
+export const NOM_NOEUD_GROUPES_NOM_FIGURE = 'figureGroupNames' as const
+export const NOM_NOEUD_NOM_GROUPE_FIGURE = 'figureGroupName' as const
+const ATTRS_NOM_GROUPE_FIGURE = ['groupeId', 'auto'] as const
+export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure', 'image', ...NOMS_NOEUDS_TEXTE_FIGURE, NOM_NOEUD_ENTREE_LEGENDE, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE] as const
 export const NOMS_MARQUES = ['bold', 'italic', 'underline', 'textStyle', 'highlight', 'figureLegendTitle'] as const
 export const NIVEAUX_TITRE = [2, 3] as const
 export const PADDINGS_CELLULE = ['none', 'small', 'normal'] as const
@@ -572,6 +576,38 @@ function validateLegendEntryNode(node: Record<string, unknown>, path: string): s
   return validateInlineNodes(node.content, `${path}.content`)
 }
 
+function validateGroupNameNode(node: Record<string, unknown>, path: string): string | null {
+  if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
+  if (!isRecord(node.attrs) || !hasOnlyKeys(node.attrs, ATTRS_NOM_GROUPE_FIGURE)) return invalid(`${path}.attrs`)
+  if (typeof node.attrs.groupeId !== 'string' || node.attrs.groupeId.trim() === '' || node.attrs.groupeId.length > 120) {
+    return invalid(`${path}.attrs.groupeId`)
+  }
+  if (node.attrs.auto !== undefined && typeof node.attrs.auto !== 'boolean') return invalid(`${path}.attrs.auto`)
+  if (node.content === undefined) return null
+  return validateInlineNodes(node.content, `${path}.content`)
+}
+
+function validateGroupNamesNode(node: Record<string, unknown>, path: string): string | null {
+  if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
+  if (node.attrs !== undefined && node.attrs !== null && (!isRecord(node.attrs) || !hasOnlyKeys(node.attrs, []))) {
+    return invalid(`${path}.attrs`)
+  }
+  if (node.content === undefined) return null
+  if (!Array.isArray(node.content)) return invalid(`${path}.content`)
+  const ids = new Set<string>()
+  for (let i = 0; i < node.content.length; i++) {
+    const child = node.content[i]
+    const p = `${path}.content[${i}]`
+    if (!isRecord(child) || child.type !== NOM_NOEUD_NOM_GROUPE_FIGURE) return invalid(`${p}.type`)
+    const err = validateGroupNameNode(child, p)
+    if (err) return err
+    const id = String((child.attrs as Record<string, unknown>).groupeId)
+    if (ids.has(id)) return invalid(`${p}.attrs.groupeId`)
+    ids.add(id)
+  }
+  return null
+}
+
 function validateFigureTextNode(node: Record<string, unknown>, path: string): string | null {
   if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
   if (node.attrs !== undefined) {
@@ -615,16 +651,31 @@ function validateFigureNode(node: Record<string, unknown>, path: string): string
   if (node.attrs.width !== undefined && !LARGEURS_FIGURE.includes(String(node.attrs.width) as LargeurFigure)) return invalid(`${path}.attrs.width`)
   if (node.attrs.align !== undefined && !ALIGNEMENTS_FIGURE.includes(String(node.attrs.align) as AlignementFigure)) return invalid(`${path}.attrs.align`)
   if (node.attrs.height !== undefined && !HAUTEURS_FIGURE.includes(String(node.attrs.height) as HauteurFigure)) return invalid(`${path}.attrs.height`)
-  // Content: either absent (legacy v3, migrated on open) or the 6 figure text nodes in order.
+  // Content: either absent (legacy v3, migrated on open) or the 6 figure text
+  // nodes in order, optionally with the figureGroupNames container after
+  // figureAxisY (Anneau, #1600).
   if (node.content === undefined) return null
   if (!Array.isArray(node.content)) return invalid(`${path}.content`)
-  if (node.content.length !== NOMS_NOEUDS_TEXTE_FIGURE.length) return invalid(`${path}.content`)
+  const attenduAvecNoms = [
+    ...NOMS_NOEUDS_TEXTE_FIGURE.slice(0, 4),
+    NOM_NOEUD_GROUPES_NOM_FIGURE,
+    ...NOMS_NOEUDS_TEXTE_FIGURE.slice(4),
+  ]
+  const types = node.content.map((child) => (isRecord(child) && typeof child.type === 'string' ? child.type : null))
+  const sansNoms = types.length === NOMS_NOEUDS_TEXTE_FIGURE.length
+    && types.every((type, i) => type === NOMS_NOEUDS_TEXTE_FIGURE[i])
+  const avecNoms = types.length === attenduAvecNoms.length
+    && types.every((type, i) => type === attenduAvecNoms[i])
+  if (!sansNoms && !avecNoms) return invalid(`${path}.content`)
   for (let i = 0; i < node.content.length; i++) {
     const child = node.content[i]
     const p = `${path}.content[${i}]`
     if (!isRecord(child) || typeof child.type !== 'string') return invalid(p)
-    const expected = NOMS_NOEUDS_TEXTE_FIGURE[i]
-    if (child.type !== expected) return invalid(`${p}.type`)
+    if (child.type === NOM_NOEUD_GROUPES_NOM_FIGURE) {
+      const childErr = validateGroupNamesNode(child, p)
+      if (childErr) return childErr
+      continue
+    }
     if (!FIGURE_TEXT_SET.has(child.type)) return invalid(`${p}.type`)
     const childErr = validateFigureTextNode(child, p)
     if (childErr) return childErr

@@ -2,6 +2,7 @@
 import { nextFigureId } from '@/cahier/document'
 import { commettreFigure } from '@/cahier/figure/operations'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
+import { noeudGroupesNomPourSpec } from '@/cahier/figure/anneau/noms'
 
 /**
  * Insère une Figure dans un document de Cahier (chemin hors « modifier »).
@@ -15,6 +16,7 @@ export function insererFigureDansDocument(doc: CahierDocument, spec: CahierFigur
   const specFinale = commettreFigure(null, spec)
   const copie = JSON.parse(JSON.stringify(doc)) as CahierDocument & { content: unknown[] }
   copie.content = Array.isArray(copie.content) ? copie.content : []
+  const nomsGroupes = noeudGroupesNomPourSpec(specFinale)
   copie.content.push({
     type: 'figure',
     attrs: { spec: specFinale, id: nextFigureId() },
@@ -23,6 +25,7 @@ export function insererFigureDansDocument(doc: CahierDocument, spec: CahierFigur
       { type: 'figureSubtitle' },
       { type: 'figureAxisX' },
       { type: 'figureAxisY' },
+      ...(nomsGroupes ? [nomsGroupes] : []),
       { type: 'figureLegend' },
       { type: 'figureSource' },
     ],

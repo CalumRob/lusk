@@ -10,8 +10,9 @@ import { isRecord } from '@/payload/semanticRows'
 import { FIGURE_ALIGNMENTS, FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark } from './figure/types'
 import { normaliserSpecFigure } from './figure/persistanceMarque'
 import { SOURCES_LABEL } from './content'
-import { emptyDocument, type CahierDocument, type CahierNode, type CahierMark , nextFigureId } from './document'
+import { emptyDocument, type CahierDocument, type CahierNode, type CahierMark , nextFigureId, NOM_NOEUD_GROUPES_NOM_FIGURE } from './document'
 import { attributReference } from './figure/referencesCouleur'
+import { noeudGroupesNomPourSpec } from './figure/anneau/noms'
 
 /* ------------------------------------------------------------------ v1/v2 */
 
@@ -374,11 +375,15 @@ function prefixSourceLabel(text: string | undefined): string | undefined {
   return text.startsWith(prefix) || text.startsWith(`${SOURCES_LABEL} :`) ? text : `${prefix}${text}`
 }
 
-/** Build the 6 figure text child nodes from a legacy figure spec. */
+/**
+ * Build the figure text child nodes from a legacy figure spec. An Anneau
+ * figure also carries its group-names container (#1600), with one automatic
+ * child per current group.
+ */
 export function figureTextContentFromSpec(spec: unknown): CahierNode[] {
   const alignTitle = specAlign(spec, 'title')
   const alignSubtitle = specAlign(spec, 'subtitle')
-  return [
+  const textes = [
     figureTextBlock('figureTitle', specText(spec, 'title'), alignTitle && alignTitle !== 'gauche' ? (alignTitle === 'centre' ? 'center' : alignTitle) : undefined, !specHasText(spec, 'title')),
     figureTextBlock('figureSubtitle', specText(spec, 'subtitle'), alignSubtitle && alignSubtitle !== 'gauche' ? (alignSubtitle === 'centre' ? 'center' : alignSubtitle) : undefined, !specHasText(spec, 'subtitle')),
     figureTextBlock('figureAxisX', specText(spec, 'x'), undefined, !specHasText(spec, 'x')),
@@ -386,6 +391,9 @@ export function figureTextContentFromSpec(spec: unknown): CahierNode[] {
     figureTextBlock('figureLegend', specText(spec, 'legend'), undefined, !specHasText(spec, 'legend')),
     figureTextBlock('figureSource', prefixSourceLabel(specText(spec, 'source')), undefined, !specHasText(spec, 'source')),
   ]
+  const nomsGroupes = noeudGroupesNomPourSpec(spec)
+  if (!nomsGroupes) return textes
+  return [...textes.slice(0, 4), nomsGroupes, ...textes.slice(4)]
 }
 
 /**
@@ -407,15 +415,27 @@ function upgradeFigureNode(node: CahierNode): CahierNode {
     const migre = upgradeFigureSpec(spec)
     if (migre !== spec) attrs.spec = migre
   }
-  // Already has content -> keep, but ensure id.
+  // Already has content -> keep, but ensure the Anneau group-names container
+  // exists on documents written before #1600.
   if (Array.isArray(node.content) && node.content.length > 0) {
+    const content = node.content as CahierNode[]
+    const aNomsGroupes = content.some((child) => isRecord(child) && child.type === NOM_NOEUD_GROUPES_NOM_FIGURE)
+    if (!aNomsGroupes) {
+      const nomsGroupes = noeudGroupesNomPourSpec(attrs.spec)
+      if (nomsGroupes) {
+        const indexLegende = content.findIndex((child) => isRecord(child) && child.type === 'figureLegend')
+        const suivant = [...content]
+        suivant.splice(indexLegende >= 0 ? indexLegende : Math.min(4, suivant.length), 0, nomsGroupes)
+        return { ...node, attrs, content: suivant }
+      }
+    }
     return { ...node, attrs }
   }
   const spec = attrs.spec
   return { ...node, attrs, content: figureTextContentFromSpec(spec) }
 }
 
-/** Upgrade v3 documents: figures with texts in spec.texts but no content get content nodes. */
+/** Upgrade v3 documents: figures with texts in spec.texts but no content get content nodes (and an Anneau carries its group-names container, #1600). */
 export function upgradeV3FigureNodes(doc: CahierDocument): CahierDocument {
   if (!doc || !Array.isArray(doc.content)) return doc
   const walk = (node: CahierNode): CahierNode => {

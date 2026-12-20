@@ -28,7 +28,10 @@ import {
 import { descripteurMarqueOptionnel } from '@/cahier/figure/operations/registreMarques'
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
-import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
+import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE, type CahierDocument } from '@/cahier/document'
+import {
+  groupesAnneauIdentifies, noeudGroupesNomPourSpec, specAvecNomsGroupesDocument, type NomGroupeDocument,
+} from '@/cahier/figure/anneau/noms'
 import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
 import type { CahierFigureSpec, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
@@ -373,6 +376,33 @@ function territoireDuCahier() { return cahierTerritoire?.value ?? null }
 
 const META_AUTO_SYNC = 'cahierFigureAutoSync'
 
+/** Les noms de groupe Anneau portés par les nœuds du document d'une Figure (éditeur). */
+function nomsGroupesDeFigurePm(node: PMNode): NomGroupeDocument[] {
+  let conteneur: PMNode | null = null
+  for (let i = 0; i < node.childCount; i++) {
+    const child = node.child(i)
+    if (child.type.name === NOM_NOEUD_GROUPES_NOM_FIGURE) { conteneur = child; break }
+  }
+  if (!conteneur) return []
+  const noms: NomGroupeDocument[] = []
+  for (let i = 0; i < conteneur.childCount; i++) {
+    const child = conteneur.child(i)
+    if (child.type.name !== NOM_NOEUD_NOM_GROUPE_FIGURE) continue
+    noms.push({
+      groupeId: String(child.attrs.groupeId ?? ''),
+      texte: child.textContent,
+      auto: child.attrs.auto !== false,
+    })
+  }
+  return noms
+}
+
+/** La spec affichée/éditée d'une Figure : ses noms de groupe écrits priment sur le libellé stocké. */
+function specEffectiveDeFigure(node: PMNode, spec: CahierFigureSpec | null | undefined): CahierFigureSpec | null {
+  if (!spec) return null
+  return specAvecNomsGroupesDocument(spec, nomsGroupesDeFigurePm(node))
+}
+
 /** The Figure carrying this id, anywhere in the document (a Tableau cell included). */
 function figureParId(ed: Editor, id: string): { node: PMNode; pos: number } | null {
   let found: { node: PMNode; pos: number } | null = null
@@ -506,11 +536,64 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
       if (current === wanted) return
       replacements.push({ from, to, text: wanted })
     })
+    // Noms de groupe Anneau (#1600) : réconciliation par `groupeId` depuis les
+    // groupes du modèle composé — un nœud écrit (`auto: false`) garde son
+    // contenu et son formatage ; les nœuds automatiques suivent le modèle ; un
+    // groupe neuf gagne son nœud, un groupe retiré perd le sien, dans l'ordre
+    // des groupes.
+    if (spec.mark === 'arc') {
+      const typeConteneur = state.schema.nodes[NOM_NOEUD_GROUPES_NOM_FIGURE]
+      const typeNom = state.schema.nodes[NOM_NOEUD_NOM_GROUPE_FIGURE]
+      if (typeConteneur && typeNom) {
+        const groupes = model.anneau?.groupes ?? []
+        let conteneur: { node: PMNode; offset: number } | null = null
+        let offsetLegende = -1
+        let offsetCourant = 0
+        node.forEach((child) => {
+          if (child.type.name === NOM_NOEUD_GROUPES_NOM_FIGURE && !conteneur) conteneur = { node: child, offset: offsetCourant }
+          if (child.type.name === 'figureLegend' && offsetLegende < 0) offsetLegende = offsetCourant
+          offsetCourant += child.nodeSize
+        })
+        const existants = new Map<string, PMNode>()
+        if (conteneur) {
+          ;(conteneur as { node: PMNode }).node.forEach((petit) => {
+            if (petit.type.name !== NOM_NOEUD_NOM_GROUPE_FIGURE) return
+            const id = String(petit.attrs.groupeId ?? '')
+            if (id && !existants.has(id)) existants.set(id, petit)
+          })
+        }
+        const enfants: PMNode[] = groupes.map((groupe) => {
+          const existant = existants.get(groupe.id)
+          if (existant && (existant.attrs as { auto?: boolean }).auto === false) return existant
+          const wanted = String(groupe.name ?? '')
+          if (existant && existant.textContent === wanted) return existant
+          return typeNom.create(
+            { ...((existant?.attrs as Record<string, unknown> | undefined) ?? {}), groupeId: groupe.id, auto: true },
+            wanted ? [state.schema.text(wanted)] : [],
+          )
+        })
+        const frag = Fragment.fromArray(enfants)
+        if (conteneur) {
+          const c = conteneur as { node: PMNode; offset: number }
+          if (!c.node.content.eq(frag)) {
+            const from = pos + 1 + c.offset + 1
+            const to = from + c.node.content.size
+            replacements.push({ from, to, text: '', frag })
+          }
+        } else {
+          const nouveau = typeConteneur.create(null, frag)
+          const avant = offsetLegende >= 0 ? pos + 1 + offsetLegende : pos + 1 + node.content.size
+          replacements.push({ from: avant, to: avant, text: '', frag: Fragment.fromArray([nouveau]) })
+        }
+      }
+    }
   })
   if (!replacements.length) return
   let tr = state.tr
-  for (let i = replacements.length - 1; i >= 0; i--) {
-    const r = replacements[i]!
+  // Les positions sont celles du document d'origine : on applique du plus haut
+  // au plus bas pour qu'une insertion/remplacement ne décale jamais une autre.
+  const ordonnes = [...replacements].sort((a, b) => b.from - a.from)
+  for (const r of ordonnes) {
     if (r.frag) tr = tr.replaceWith(r.from, r.to, r.frag)
     else if (r.text) tr = tr.insertText(r.text, r.from, r.to)
     else if (r.from !== r.to) tr = tr.delete(r.from, r.to)
@@ -572,7 +655,10 @@ let modeleCacheReference: FigureContext['reference']['value'] | null = null
 let modeleCacheDiscovery: FigureContext['discovery']['value'] | null = null
 let modeleCache: import('@/cahier/figure/grammar').FigureModel | null = null
 function selectedFigureModel(): import('@/cahier/figure/grammar').FigureModel | null {
-  const spec = figureAttrs.value?.spec as CahierFigureSpec | undefined
+  void selTick.value
+  const ed = editor.value
+  const found = ed ? findFigureSelection(ed) : null
+  const spec = found ? specEffectiveDeFigure(found.node, found.node.attrs.spec as CahierFigureSpec | undefined) : null
   if (!spec || !figureCtx) return null
   const reference = figureCtx.reference.value
   const cohorts = figureCtx.cohorts.value
@@ -677,6 +763,15 @@ function setFontSizePx(px: number) {
   const clamped = Math.max(10, Math.min(72, Math.round(px)))
   ;(editor.value?.chain().focus() as any).setFontSize(`${clamped}px`).run()
 }
+/** La spec lue par la boîte à outils et le dialogue : noms de groupe depuis les nœuds du document. */
+const figureSpecEffective = computed<CahierFigureSpec | null>(() => {
+  void selTick.value
+  const ed = editor.value
+  if (!ed) return null
+  const found = findFigureSelection(ed)
+  if (!found) return null
+  return specEffectiveDeFigure(found.node, found.node.attrs.spec as CahierFigureSpec | undefined)
+})
 const toolbarState = computed(() => ({
   editor: editor.value,
   inTable: inTable.value,
@@ -705,7 +800,7 @@ const toolbarState = computed(() => ({
   figureYAxis: figureYAxis.value,
   figureXAxis: figureXAxis.value,
   figureReference: figureCtx?.reference.value ?? null,
-  figureSpec: (figureAttrs.value?.spec as CahierFigureSpec | undefined) ?? null,
+  figureSpec: figureSpecEffective.value,
 }))
 
 /**
@@ -717,6 +812,96 @@ function specCommise(avant: CahierFigureSpec | null, apres: CahierFigureSpec): C
   return commettreFigure(avant, apres)
 }
 
+interface ChangementNomGroupe {
+  nodePos: number
+  tailleContenu: number
+  attrs: Record<string, unknown>
+  texte: string
+}
+
+/**
+ * Les changements de nœuds `figureGroupName` demandés par un « Valider » du
+ * dialogue : on compare le libellé reçu à la spec affichée avant (qui reflète
+ * déjà les noms écrits sur la page). Un libellé non vide devient un nœud écrit
+ * (`auto: false`) ; un libellé vidé redevient automatique (le modèle le nomme).
+ */
+function changementsNomsGroupes(
+  pos: number,
+  node: PMNode,
+  avant: CahierFigureSpec | null,
+  specFinale: CahierFigureSpec,
+): ChangementNomGroupe[] {
+  if (!avant || avant.mark !== 'arc' || specFinale.mark !== 'arc' || !specFinale.anneau) return []
+  const derive = specAvecNomsGroupesDocument(avant, nomsGroupesDeFigurePm(node))
+  const libellesAvant = new Map<string, string>()
+  if (derive.anneau) {
+    for (const { id, groupe } of groupesAnneauIdentifies(derive.anneau)) {
+      libellesAvant.set(id, (groupe.libelle ?? '').trim())
+    }
+  }
+  const libellesApres = new Map<string, string>()
+  for (const { id, groupe } of groupesAnneauIdentifies(specFinale.anneau)) {
+    libellesApres.set(id, (groupe.libelle ?? '').trim())
+  }
+  let offset = 0
+  let conteneur: PMNode | null = null
+  for (let i = 0; i < node.childCount; i++) {
+    const child = node.child(i)
+    if (child.type.name === NOM_NOEUD_GROUPES_NOM_FIGURE) { conteneur = child; break }
+    offset += child.nodeSize
+  }
+  if (!conteneur) return []
+  const conteneurPos = pos + 1 + offset
+  const changements: ChangementNomGroupe[] = []
+  let offsetEnfant = 0
+  conteneur.forEach((child) => {
+    const nodePos = conteneurPos + 1 + offsetEnfant
+    offsetEnfant += child.nodeSize
+    if (child.type.name !== NOM_NOEUD_NOM_GROUPE_FIGURE) return
+    const id = String(child.attrs.groupeId ?? '')
+    const avantLibelle = libellesAvant.get(id) ?? ''
+    const apresLibelle = libellesApres.get(id) ?? ''
+    if (avantLibelle === apresLibelle) return
+    const texte = apresLibelle
+    changements.push({
+      nodePos,
+      tailleContenu: child.content.size,
+      attrs: { ...(child.attrs as Record<string, unknown>), auto: texte === '' },
+      texte,
+    })
+  })
+  return changements
+}
+
+/** Applique la spec et les changements de noms de groupe du dialogue en un seul pas. */
+function ecrireFigureEtNoms(
+  ed: Editor,
+  pos: number,
+  attrs: Record<string, unknown>,
+  avant: CahierFigureSpec | null,
+  specFinale: CahierFigureSpec,
+): void {
+  const node = ed.state.doc.nodeAt(pos)
+  const changements = node ? changementsNomsGroupes(pos, node, avant, specFinale) : []
+  if (!node || !changements.length) {
+    setFigureAttrs(ed, pos, { ...attrs, spec: specFinale })
+    return
+  }
+  let tr = ed.state.tr.setNodeMarkup(pos, undefined, { ...attrs, spec: specFinale })
+  const ordonnes = [...changements].sort((a, b) => b.nodePos - a.nodePos)
+  for (const changement of ordonnes) {
+    tr = tr.setNodeMarkup(changement.nodePos, undefined, changement.attrs)
+    tr = tr.replaceWith(
+      changement.nodePos + 1,
+      changement.nodePos + 1 + changement.tailleContenu,
+      changement.texte ? [ed.schema.text(changement.texte)] : [],
+    )
+  }
+  tr.setMeta(META_FIGURE_AUTO_SUPPRESS, true)
+  tr.setSelection(NodeSelection.create(tr.doc, pos))
+  ed.view.dispatch(tr)
+}
+
 /**
  * L'unique écrivain de figure de l'éditeur (ADR-0058) : applique la
  * Cohérence de figure puis synchronise les textes/entrées par défaut.
@@ -726,10 +911,12 @@ function ecrireFigure(
   ed: Editor,
   cible: { pos: number; attrs: Record<string, unknown> } | 'insertion',
   apres: CahierFigureSpec,
+  reconcilierNomsGroupes = false,
 ): void {
   if (cible === 'insertion') {
     const specFinale = specCommise(null, apres)
     const id = nextFigureId()
+    const nomsGroupes = noeudGroupesNomPourSpec(specFinale)
     ;(ed.storage as any).figureTextAuto.suppress = true
     try {
       ed.chain().focus().insertContent({
@@ -740,6 +927,7 @@ function ecrireFigure(
           { type: 'figureSubtitle', attrs: { auto: true } },
           { type: 'figureAxisX', attrs: { auto: true } },
           { type: 'figureAxisY', attrs: { auto: true } },
+          ...(nomsGroupes ? [nomsGroupes] : []),
           { type: 'figureLegend', attrs: { auto: true } },
           { type: 'figureSource', attrs: { auto: true } },
         ],
@@ -770,7 +958,9 @@ function ecrireFigure(
     return
   }
   const avant = (cible.attrs.spec as CahierFigureSpec | undefined) ?? null
-  setFigureAttrs(ed, cible.pos, { ...cible.attrs, spec: specCommise(avant, apres) })
+  const specFinale = specCommise(avant, apres)
+  if (reconcilierNomsGroupes) ecrireFigureEtNoms(ed, cible.pos, cible.attrs, avant, specFinale)
+  else setFigureAttrs(ed, cible.pos, { ...cible.attrs, spec: specFinale })
   syncFigureDefaults(ed)
 }
 
@@ -904,7 +1094,7 @@ const toolbarActions = {
     const found = (figureEnEdition ? figureParId(ed, figureEnEdition) : null) ?? findFigureSelection(ed)
     figureEnEdition = null
     if (!found) return
-    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, spec)
+    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, spec, true)
     figureEditEncoding.value = null
   },
   removeFigure: () => {

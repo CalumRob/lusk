@@ -4,7 +4,10 @@
  * Used by Apercu and must never import @tiptap/* or prosemirror-*.
  */
 import { computed, defineComponent, h, ref, type PropType } from 'vue'
-import { INTERLIGNES, styleDeCellule, type CahierDocument, type CahierNode, type HauteurFigure } from '@/cahier/document'
+import {
+  INTERLIGNES, styleDeCellule, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE,
+  type CahierDocument, type CahierNode, type HauteurFigure,
+} from '@/cahier/document'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
@@ -189,8 +192,55 @@ const CahierDocNodes = defineComponent({
           const titleBox = titleBoxes.value[i] ?? scatterAxisTitleGeometry(CAHIER_SCATTER_HEIGHTS[figureAttrs.height ?? 'normal'])
           const rendu = descripteurRenduOptionnel(spec.mark)
           const legendeDoc = rendu?.legendeDocumentaire(spec, model) ?? null
+          const conteneurNoms = rawChildren.find((c) => c.type === NOM_NOEUD_GROUPES_NOM_FIGURE) ?? null
+          const groupesModele = model.anneau?.groupes ?? null
+          const pNomGroupe = (key: string, contenu: any[], auto: boolean, repli: string, rang: number | string) => {
+            const inner = inline(contenu)
+            const enfants = inner.length ? inner : (auto && repli ? [repli] : [h('br')])
+            return h('p', {
+              key: `gn-${key}-${rang}`,
+              class: 'cahier-figure-group-name cahier-figure-tick-label',
+              'data-figure-text': NOM_NOEUD_NOM_GROUPE_FIGURE,
+              'data-figure-group-name': key,
+              'data-auto': String(auto),
+            }, enfants)
+          }
+          const renderGroupNames = (): any => {
+            let rendus: any[] = []
+            if (conteneurNoms) {
+              const entriesDoc = ((conteneurNoms.content ?? []) as CahierNode[])
+                .filter((n) => n.type === NOM_NOEUD_NOM_GROUPE_FIGURE)
+                .map((n) => ({
+                  key: String((n.attrs as { groupeId?: string } | undefined)?.groupeId ?? ''),
+                  contenu: (n.content ?? []) as CahierNode[],
+                  auto: (n.attrs as { auto?: boolean } | undefined)?.auto !== false,
+                }))
+              if (groupesModele && groupesModele.length) {
+                const parCle = new Map<string, (typeof entriesDoc)[number]>()
+                for (const entree of entriesDoc) if (entree.key && !parCle.has(entree.key)) parCle.set(entree.key, entree)
+                rendus = groupesModele.map((groupe) => {
+                  const entree = parCle.get(groupe.id)
+                  if (!entree) return pNomGroupe(groupe.id, [], true, groupe.name, 'm')
+                  return pNomGroupe(groupe.id, entree.contenu, entree.auto, groupe.name, 'm')
+                })
+              } else {
+                rendus = entriesDoc.map((entree, rang) => pNomGroupe(entree.key, entree.contenu, entree.auto, '', rang))
+              }
+            } else if (groupesModele && groupesModele.length) {
+              rendus = groupesModele.map((groupe) => pNomGroupe(groupe.id, [], true, groupe.name, 'm'))
+            } else {
+              return null
+            }
+            return h('div', {
+              key: 'gns',
+              class: 'cahier-figure-group-names',
+              'data-figure-text': NOM_NOEUD_GROUPES_NOM_FIGURE,
+              'data-figure-group-names': '',
+            }, rendus)
+          }
           const textChildren = children.map((c, j) => {
             if (!c) return null
+            if (c.type === NOM_NOEUD_GROUPES_NOM_FIGURE) return renderGroupNames()
             const figureTextAttrs = c.attrs as { textAlign?: string; auto?: boolean } | undefined
             const ta2 = figureTextAttrs?.textAlign ? { textAlign: String(figureTextAttrs.textAlign) } : {}
             const cls = 'cahier-figure-text cahier-figure-text--' + String(c.type).replace('figure', '').replace(/[A-Z]/g, (m: string) => '-' + m.toLowerCase()).replace(/^-/, '')
@@ -254,6 +304,13 @@ const CahierDocNodes = defineComponent({
             const fallback = (!inner.length && (isAuto || (roleTexte === 'subtitle' && sansEcrit))) ? (defauts[c.type as NomNoeudTexteFigure] ?? '') : ''
             return h(tag, { key: 't' + j, class: cls, style: ta2, ...dataAttrs }, inner.length ? inner : (fallback ? [fallback] : [h('br')]))
           })
+          if (!children.some((c) => c && c.type === NOM_NOEUD_GROUPES_NOM_FIGURE)) {
+            const blocNoms = renderGroupNames()
+            if (blocNoms) {
+              const indexLegende = children.findIndex((c) => c && c.type === 'figureLegend')
+              textChildren.splice(indexLegende >= 0 ? indexLegende : textChildren.length, 0, blocNoms)
+            }
+          }
           return h('figure', {
             key: i,
             class: 'cahier-figure-node cahier-figure',
