@@ -25,6 +25,7 @@ import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type {
   FigureAnneauGroupe, FigureAnneauPart, FigureAnneauRing, FigureAnneauSpec,
 } from '@/cahier/figure/anneau/types'
+import { ajouterAnneauParts, groupesAnneau } from '@/cahier/figure/anneau/brouillon'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
 
 const cellA = { resource: 'part_a', coordinates: { mode: 'a' } }
@@ -151,12 +152,12 @@ async function settle(): Promise<void> {
   for (let i = 0; i < 4; i++) { await nextTick(); await new Promise((resolve) => setTimeout(resolve, 0)) }
 }
 
-async function monterEditeur(doc: CahierDocument) {
+async function monterEditeur(doc: CahierDocument, options: { loading?: boolean } = {}) {
   const ctx = {
     reference: ref(atelierReferenceFixture),
     cohorts: ref(cohorts),
     discovery: ref(discovery),
-    loading: ref(false),
+    loading: ref(options.loading ?? false),
     erreur: ref<string | null>(null),
     editable: ref(true),
   }
@@ -880,6 +881,136 @@ describe('Noms de groupe Anneau — le champ « Nom du groupe » et le nœud du 
       const noms = nomsDuDoc(ed)
       expect(noms[0]).toEqual({ groupeId: 'g1', texte: 'Nom automatique', auto: true, gras: false })
       expect((figureDuDoc(ed).attrs.spec as CahierFigureSpec).anneau!.groupes[0]!.libelle).toBeUndefined()
+    } finally { wrapper.unmount() }
+  })
+
+  it('un groupe ajouté au dialogue avec un « Nom du groupe » tapé garde ce nom écrit : Valider, rechargement, Aperçu, Modifier', async () => {
+    const docInitial = figDoc(spec, [
+      ...TEXTES_SIX.slice(0, 4),
+      conteneurNoms([{ groupeId: 'g1', texte: 'Nom écrit', auto: false }]),
+      ...TEXTES_SIX.slice(4),
+    ])
+    const { wrapper, docRef, vm, ed } = await monterEditeur(docInitial)
+    try {
+      selectionnerFigure(ed)
+      await settle()
+      // Le dialogue ajoute un groupe (cible « nouvelle ») puis tape son « Nom du groupe ».
+      const derive = vm.toolbarState.figureSpec as CahierFigureSpec
+      const anneauAvecNouveau = ajouterAnneauParts(
+        derive.anneau!, { kind: 'nouvelle' }, [part(cellB)], discovery as any,
+      )
+      const nouveauGroupe = groupesAnneau(anneauAvecNouveau).find((g) => g.id !== 'g1')!
+      expect(nouveauGroupe).toBeTruthy()
+      const specBrouillon: CahierFigureSpec = { ...derive, anneau: anneauAvecNouveau }
+      const toile = await monterToileAnneau(specBrouillon.anneau!, specBrouillon)
+      try {
+        const champ = toile.w.find(`[data-groupe-anneau="${nouveauGroupe.id}"] [data-libelle-groupe-anneau]`)
+        expect(champ.exists()).toBe(true)
+        await champ.setValue('Mon groupe neuf')
+        await champ.trigger('change')
+        const anneauModifie = toile.w.emitted('update:spec')?.at(-1)?.[0] as FigureAnneauSpec
+        vm.toolbarActions.applyFigureSpec({ ...derive, anneau: anneauModifie })
+        await settle()
+      } finally { toile.w.unmount() }
+
+      // Le nœud écrit du nouveau groupe porte le nom tapé ; l'ancien nom écrit reste.
+      expect(nomsDuDoc(ed).map((n) => [n.groupeId, n.texte, n.auto])).toEqual([
+        ['g1', 'Nom écrit', false],
+        [nouveauGroupe.id, 'Mon groupe neuf', false],
+      ])
+      const specStockee = figureDuDoc(ed).attrs.spec as CahierFigureSpec
+      expect(specStockee.anneau!.groupes[0]!.libelle).toBeUndefined()
+      expect(JSON.stringify(specStockee.anneau).includes('libelle')).toBe(false)
+
+      // Modifier affiche le nom tapé comme texte du document, l'Aperçu aussi.
+      expect(wrapper.find(`[data-figure-group-name="${nouveauGroupe.id}"]`).text()).toBe('Mon groupe neuf')
+      const apercu = mount(DocumentRenderer, {
+        props: { document: docRef.value, reference: atelierReferenceFixture, cohorts, discovery, territoire: cahier },
+      })
+      try {
+        expect(apercu.find('[data-figure-group-name="g1"]').text()).toBe('Nom écrit')
+        expect(apercu.find(`[data-figure-group-name="${nouveauGroupe.id}"]`).text()).toBe('Mon groupe neuf')
+      } finally { apercu.unmount() }
+
+      // Rechargement par le parseur du cahier : le nom tapé survit, et le
+      // dialogue rouvert le montre dans le champ du groupe neuf.
+      const parse = parseCahier({ schemaVersion: 3, id: 'c1', title: 'Cahier', pages: [{ id: 'p1', title: 'Page', document: docRef.value }] })
+      expect(parse.ok).toBe(true)
+      if (!parse.ok) return
+      const recharge = parse.cahier.pages[0]!.document
+      expect(documentInvalidPath(recharge)).toBeNull()
+      const deuxieme = await monterEditeur(recharge)
+      try {
+        expect(nomsDuDoc(deuxieme.ed).map((n) => [n.groupeId, n.texte, n.auto])).toEqual([
+          ['g1', 'Nom écrit', false],
+          [nouveauGroupe.id, 'Mon groupe neuf', false],
+        ])
+        selectionnerFigure(deuxieme.ed)
+        await settle()
+        const deriveRecharge = deuxieme.vm.toolbarState.figureSpec as CahierFigureSpec
+        expect(deriveRecharge.anneau!.groupes[nouveauGroupe.index]!.libelle).toBe('Mon groupe neuf')
+      } finally { deuxieme.wrapper.unmount() }
+    } finally { wrapper.unmount() }
+  })
+
+  it('ancien document Anneau sans conteneur : le nom tapé pour un groupe neuf crée le conteneur et son nœud écrit', async () => {
+    const base = specAnneau({ groupes: [groupe([ring('r1', [part(cellA)], { kind: 'somme' }, 'Nom auto')], 'g1')] })
+    const legacy: CahierFigureSpec = {
+      ...base,
+      anneau: { ...base.anneau!, groupes: [{ ...base.anneau!.groupes[0]!, libelle: 'Ancien nom' }] },
+    }
+    // Contexte encore en chargement : la synchro de montage n'a pas créé le
+    // conteneur, on est exactement dans le cas d'un ancien document lisible.
+    const { wrapper, docRef, vm, ed } = await monterEditeur(figDoc(legacy, TEXTES_SIX), { loading: true })
+    try {
+      selectionnerFigure(ed)
+      await settle()
+      let enTeteConteneur = false
+      figureDuDoc(ed).forEach((child: any) => { if (child.type.name === 'figureGroupNames') enTeteConteneur = true })
+      expect(enTeteConteneur).toBe(false)
+
+      const derive = vm.toolbarState.figureSpec as CahierFigureSpec
+      expect(derive.anneau!.groupes[0]!.libelle).toBe('Ancien nom')
+      const anneauAvecNouveau = ajouterAnneauParts(
+        derive.anneau!, { kind: 'nouvelle' }, [part(cellB)], discovery as any,
+      )
+      const nouveauGroupe = groupesAnneau(anneauAvecNouveau).find((g) => g.id !== 'g1')!
+      const specBrouillon: CahierFigureSpec = { ...derive, anneau: anneauAvecNouveau }
+      const toile = await monterToileAnneau(specBrouillon.anneau!, specBrouillon)
+      try {
+        const champ = toile.w.find(`[data-groupe-anneau="${nouveauGroupe.id}"] [data-libelle-groupe-anneau]`)
+        await champ.setValue('Nom tapé neuf')
+        await champ.trigger('change')
+        const anneauModifie = toile.w.emitted('update:spec')?.at(-1)?.[0] as FigureAnneauSpec
+        vm.toolbarActions.applyFigureSpec({ ...derive, anneau: anneauModifie })
+        await settle()
+      } finally { toile.w.unmount() }
+
+      // Le « Valider » crée le conteneur et les deux nœuds écrits (ancien nom
+      // migré + nom tapé), et la spec perd ses libellés.
+      expect(nomsDuDoc(ed).map((n) => [n.groupeId, n.texte, n.auto])).toEqual([
+        ['g1', 'Ancien nom', false],
+        [nouveauGroupe.id, 'Nom tapé neuf', false],
+      ])
+      const specStockee = figureDuDoc(ed).attrs.spec as CahierFigureSpec
+      expect(JSON.stringify(specStockee.anneau).includes('libelle')).toBe(false)
+
+      const apercu = mount(DocumentRenderer, {
+        props: { document: docRef.value, reference: atelierReferenceFixture, cohorts, discovery, territoire: cahier },
+      })
+      try {
+        expect(apercu.find('[data-figure-group-name="g1"]').text()).toBe('Ancien nom')
+        expect(apercu.find(`[data-figure-group-name="${nouveauGroupe.id}"]`).text()).toBe('Nom tapé neuf')
+      } finally { apercu.unmount() }
+
+      // Rechargement normal : la synchro complète conserve les noms écrits.
+      const recharge = await monterEditeur(docRef.value)
+      try {
+        expect(nomsDuDoc(recharge.ed).map((n) => [n.groupeId, n.texte, n.auto])).toEqual([
+          ['g1', 'Ancien nom', false],
+          [nouveauGroupe.id, 'Nom tapé neuf', false],
+        ])
+      } finally { recharge.wrapper.unmount() }
     } finally { wrapper.unmount() }
   })
 })

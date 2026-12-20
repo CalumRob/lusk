@@ -212,6 +212,62 @@ export function specDialogueAvecNomsGroupes(
   return change ? { ...spec, anneau: { ...anneau, groupes } } : spec
 }
 
+/** Ce que « Valider » demande pour le nom d'un groupe Anneau dans le document. */
+export interface NomGroupeDialogue {
+  groupeId: string
+  /** `conserver` : le nœud existant reste tel quel ; `ecrire` : texte écrit ; `auto` : un nœud écrit vidé redevient automatique. */
+  sorte: 'conserver' | 'ecrire' | 'auto'
+  texte: string
+}
+
+/**
+ * La loi du dialogue « Nom du groupe » : un résultat pour chaque groupe de la
+ * spec finale qui a déjà un nœud dans le document ou un nom écrit à porter —
+ * y compris un groupe neuf absent du conteneur et un ancien document sans
+ * conteneur. Un libellé non vide devient un nœud écrit ; un nœud écrit vidé
+ * redevient automatique ; un nœud écrit déjà vide ou auto reste tel quel.
+ * Un groupe neuf sans nom écrit n'apparaît pas ici : la synchro du modèle
+ * créera son nœud automatique, comme pour tout groupe sans nœud.
+ */
+export function planNomsGroupesDialogue(
+  specFinale: unknown,
+  entrees: readonly NomGroupeDocument[],
+): NomGroupeDialogue[] {
+  const groupes = groupesNomModeleDepuisSpec(specFinale)
+  if (!groupes || groupes.length === 0) return []
+  const libellesApres = new Map<string, string>()
+  const anneau = (specFinale as { anneau: FigureAnneauSpec }).anneau
+  for (const { id, groupe } of groupesAnneauIdentifies(anneau)) {
+    const libelle = (groupe.libelle ?? '').trim()
+    if (libelle) libellesApres.set(id, libelle)
+  }
+  const parId = new Map<string, NomGroupeDocument>()
+  for (const entree of entrees) {
+    if (!entree.groupeId || entree.legacy) continue
+    if (!parId.has(entree.groupeId)) parId.set(entree.groupeId, entree)
+  }
+  const plan: NomGroupeDialogue[] = []
+  for (const { id } of groupes) {
+    const source = parId.get(id) ?? null
+    const apresTexte = libellesApres.get(id) ?? ''
+    if (apresTexte) {
+      if (source && source.auto === false && source.texte.trim() === apresTexte) {
+        plan.push({ groupeId: id, sorte: 'conserver', texte: apresTexte })
+      } else {
+        plan.push({ groupeId: id, sorte: 'ecrire', texte: apresTexte })
+      }
+      continue
+    }
+    if (!source) continue
+    if (source.auto === false && source.texte.trim() !== '') {
+      plan.push({ groupeId: id, sorte: 'auto', texte: '' })
+    } else {
+      plan.push({ groupeId: id, sorte: 'conserver', texte: source.texte })
+    }
+  }
+  return plan
+}
+
 /**
  * Le conteneur JSON `figureGroupNames` d'une spec Anneau : réconcilie les
  * entrées existantes (et les anciens `libelle`) avec les groupes de la spec.
