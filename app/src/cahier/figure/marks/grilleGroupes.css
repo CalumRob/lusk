@@ -1,0 +1,16 @@
+/*
+ * La grille de colonnes des groupes d'Anneau (#1600) : les anneaux côte à côte
+ * de `CahierDonutChart` (`.cahier-donut__plots`) et la rangée de leurs noms
+ * dans la Figure (`.cahier-figure-group-names`) partagent une seule définition,
+ * pour que chaque nom reste sous son groupe sans dériver.
+ */
+.cahier-grille-groupes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .cahier-grille-groupes { grid-template-columns: minmax(0, 1fr); }
+}

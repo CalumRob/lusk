@@ -308,7 +308,7 @@ const lignesAnneau = computed<GroupeLignesTerritoire[]>(() => {
   props.anneau.groupes.forEach((groupe, indexGroupe) => {
     const groupeId = idGroupeAnneau(groupe, indexGroupe)
     const modeleGroupe = props.modeleAnneau?.groupes?.find((candidat) => candidat.id === groupeId)
-    const nom = nomGroupeAnneau(groupe, indexGroupe, modeleGroupe?.rings[0]?.label ?? groupe.rings[0]?.label)
+    const nom = nomGroupeAnneau(indexGroupe, modeleGroupe?.rings[0]?.label ?? groupe.rings[0]?.label)
     const entree: GroupeLignesTerritoire = {
       id: groupeId,
       nom,

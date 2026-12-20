@@ -770,7 +770,7 @@ describe('AnneauCanvas — groupes, unité par anneau et sélection (#1575, #158
     expect(w.emitted('ciblerGroupe')?.[0]).toEqual(['g1'])
   })
 
-  it('le nom du groupe s’édite et le modèle affiché suit', async () => {
+  it('le champ « Nom du groupe » écrit la valeur transitoire du dialogue (portée au nœud au Valider)', async () => {
     const spec = specAnneau({
       groupes: [groupe([ring('r1', [part(cellA)])], 'g1')],
     })

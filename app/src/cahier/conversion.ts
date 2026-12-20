@@ -12,7 +12,9 @@ import { normaliserSpecFigure } from './figure/persistanceMarque'
 import { SOURCES_LABEL } from './content'
 import { emptyDocument, type CahierDocument, type CahierNode, type CahierMark , nextFigureId, NOM_NOEUD_GROUPES_NOM_FIGURE } from './document'
 import { attributReference } from './figure/referencesCouleur'
-import { noeudGroupesNomPourSpec } from './figure/anneau/noms'
+import {
+  construireConteneurNomsGroupesJson, entreesNomsGroupesContenu, noeudGroupesNomPourSpec, sansLibellesGroupesAnneau,
+} from './figure/anneau/noms'
 
 /* ------------------------------------------------------------------ v1/v2 */
 
@@ -406,33 +408,40 @@ function upgradeFigureSpec(spec: unknown): unknown {
   return normaliserSpecFigure(spec)
 }
 
+/** Replace le conteneur de noms de groupe d'un contenu de Figure (ou le retire s'il n'a plus lieu). */
+function contenuAvecNomsGroupes(content: CahierNode[], spec: unknown): CahierNode[] {
+  const entrees = entreesNomsGroupesContenu(content)
+  const conteneur = construireConteneurNomsGroupesJson(spec, entrees)
+  const sansConteneur = content.filter((child) => !(isRecord(child) && child.type === NOM_NOEUD_GROUPES_NOM_FIGURE))
+  if (!conteneur) return sansConteneur
+  const indexLegende = sansConteneur.findIndex((child) => isRecord(child) && child.type === 'figureLegend')
+  const position = indexLegende >= 0 ? indexLegende : Math.min(4, sansConteneur.length)
+  return [...sansConteneur.slice(0, position), conteneur, ...sansConteneur.slice(position)]
+}
+
 function upgradeFigureNode(node: CahierNode): CahierNode {
   if (node.type !== 'figure') return node
   const attrs = isRecord(node.attrs) ? { ...(node.attrs as Record<string, unknown>) } : {}
   if (typeof attrs.id !== 'string' || !attrs.id) attrs.id = nextFigureId()
+  let specPourNoms: unknown = attrs.spec
   if ('spec' in attrs) {
     const spec = attrs.spec
     const migre = upgradeFigureSpec(spec)
-    if (migre !== spec) attrs.spec = migre
+    specPourNoms = migre
+    // Un ancien libelle écrit migre vers le nœud `figureGroupName` ; la spec
+    // ne le garde jamais (#1600).
+    attrs.spec = sansLibellesGroupesAnneau(migre)
   }
-  // Already has content -> keep, but ensure the Anneau group-names container
-  // exists on documents written before #1600.
+  // Already has content -> reconcile the group-names container through the one
+  // shared owner (creates it for an old Anneau, drops it for a stale non-Anneau).
   if (Array.isArray(node.content) && node.content.length > 0) {
     const content = node.content as CahierNode[]
-    const aNomsGroupes = content.some((child) => isRecord(child) && child.type === NOM_NOEUD_GROUPES_NOM_FIGURE)
-    if (!aNomsGroupes) {
-      const nomsGroupes = noeudGroupesNomPourSpec(attrs.spec)
-      if (nomsGroupes) {
-        const indexLegende = content.findIndex((child) => isRecord(child) && child.type === 'figureLegend')
-        const suivant = [...content]
-        suivant.splice(indexLegende >= 0 ? indexLegende : Math.min(4, suivant.length), 0, nomsGroupes)
-        return { ...node, attrs, content: suivant }
-      }
-    }
+    const suivant = contenuAvecNomsGroupes(content, specPourNoms)
+    const identique = suivant.length === content.length && suivant.every((child, index) => child === content[index])
+    if (!identique) return { ...node, attrs, content: suivant }
     return { ...node, attrs }
   }
-  const spec = attrs.spec
-  return { ...node, attrs, content: figureTextContentFromSpec(spec) }
+  return { ...node, attrs, content: figureTextContentFromSpec(specPourNoms) }
 }
 
 /** Upgrade v3 documents: figures with texts in spec.texts but no content get content nodes (and an Anneau carries its group-names container, #1600). */

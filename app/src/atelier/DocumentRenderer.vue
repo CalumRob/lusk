@@ -20,11 +20,16 @@ import {
 import { NOMS_TYPES } from '@/fiche/onglets'
 import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
 import { descripteurRenduOptionnel } from '@/cahier/figure/renduMarque'
+import {
+  appliquerLibellesLegacy, entreesNomsGroupesContenu, libellesGroupesLegacy, reconcilierNomsGroupes,
+  type GroupeNomModele, type NomGroupeResolu,
+} from '@/cahier/figure/anneau/noms'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import type { AdmittedCohort } from '@/atelier/types'
 
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
+import '@/cahier/figure/marks/grilleGroupes.css'
 import './cahierDoc.css'
 
 const props = defineProps<{
@@ -192,51 +197,45 @@ const CahierDocNodes = defineComponent({
           const titleBox = titleBoxes.value[i] ?? scatterAxisTitleGeometry(CAHIER_SCATTER_HEIGHTS[figureAttrs.height ?? 'normal'])
           const rendu = descripteurRenduOptionnel(spec.mark)
           const legendeDoc = rendu?.legendeDocumentaire(spec, model) ?? null
-          const conteneurNoms = rawChildren.find((c) => c.type === NOM_NOEUD_GROUPES_NOM_FIGURE) ?? null
-          const groupesModele = model.anneau?.groupes ?? null
-          const pNomGroupe = (key: string, contenu: any[], auto: boolean, repli: string, rang: number | string) => {
-            const inner = inline(contenu)
-            const enfants = inner.length ? inner : (auto && repli ? [repli] : [h('br')])
+          // Noms de groupe Anneau (#1600) : même loi partagée que l'éditeur et
+          // la conversion ; hors Anneau ou sans groupe, rien n'est rendu même si
+          // un vieux document porte encore un conteneur.
+          const groupesModeleNoms: GroupeNomModele[] = spec.mark === 'arc'
+            ? (model.anneau?.groupes ?? []).map((groupe) => ({ id: groupe.id, name: groupe.name }))
+            : []
+          const nomsResolus = groupesModeleNoms.length
+            ? reconcilierNomsGroupes(
+              groupesModeleNoms,
+              appliquerLibellesLegacy(entreesNomsGroupesContenu(rawChildren), libellesGroupesLegacy(spec)),
+            )
+            : []
+          const pNomGroupe = (res: NomGroupeResolu) => {
+            const entree = res.entree
+            const source = entree?.noeud && !entree.legacy ? (entree.noeud as { content?: unknown }).content : undefined
+            const contenuSource = Array.isArray(source)
+              ? source as CahierNode[]
+              : (entree?.legacy ? [{ type: 'text', text: res.texte }] : [])
+            const inner = inline(contenuSource)
+            let enfants: any[]
+            if (inner.length) enfants = inner
+            else if (res.auto) enfants = res.texte ? [res.texte] : [h('br')]
+            else enfants = [h('br')]
             return h('p', {
-              key: `gn-${key}-${rang}`,
+              key: `gn-${res.groupeId}`,
               class: 'cahier-figure-group-name cahier-figure-tick-label',
               'data-figure-text': NOM_NOEUD_NOM_GROUPE_FIGURE,
-              'data-figure-group-name': key,
-              'data-auto': String(auto),
+              'data-figure-group-name': res.groupeId,
+              'data-auto': String(res.auto),
             }, enfants)
           }
           const renderGroupNames = (): any => {
-            let rendus: any[] = []
-            if (conteneurNoms) {
-              const entriesDoc = ((conteneurNoms.content ?? []) as CahierNode[])
-                .filter((n) => n.type === NOM_NOEUD_NOM_GROUPE_FIGURE)
-                .map((n) => ({
-                  key: String((n.attrs as { groupeId?: string } | undefined)?.groupeId ?? ''),
-                  contenu: (n.content ?? []) as CahierNode[],
-                  auto: (n.attrs as { auto?: boolean } | undefined)?.auto !== false,
-                }))
-              if (groupesModele && groupesModele.length) {
-                const parCle = new Map<string, (typeof entriesDoc)[number]>()
-                for (const entree of entriesDoc) if (entree.key && !parCle.has(entree.key)) parCle.set(entree.key, entree)
-                rendus = groupesModele.map((groupe) => {
-                  const entree = parCle.get(groupe.id)
-                  if (!entree) return pNomGroupe(groupe.id, [], true, groupe.name, 'm')
-                  return pNomGroupe(groupe.id, entree.contenu, entree.auto, groupe.name, 'm')
-                })
-              } else {
-                rendus = entriesDoc.map((entree, rang) => pNomGroupe(entree.key, entree.contenu, entree.auto, '', rang))
-              }
-            } else if (groupesModele && groupesModele.length) {
-              rendus = groupesModele.map((groupe) => pNomGroupe(groupe.id, [], true, groupe.name, 'm'))
-            } else {
-              return null
-            }
+            if (!nomsResolus.length) return null
             return h('div', {
               key: 'gns',
-              class: 'cahier-figure-group-names',
+              class: 'cahier-figure-group-names cahier-grille-groupes',
               'data-figure-text': NOM_NOEUD_GROUPES_NOM_FIGURE,
               'data-figure-group-names': '',
-            }, rendus)
+            }, nomsResolus.map((res) => pNomGroupe(res)))
           }
           const textChildren = children.map((c, j) => {
             if (!c) return null

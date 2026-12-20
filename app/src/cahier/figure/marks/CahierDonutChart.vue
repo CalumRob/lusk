@@ -30,6 +30,7 @@ import {
   CAHIER_DONUT_DIAMETERS, CAHIER_DONUT_DIM_OPACITY,
   type CahierDonutGroupe, type CahierDonutReading, type CahierDonutRing,
 } from './cahierDonut'
+import './grilleGroupes.css'
 
 const props = withDefaults(defineProps<{
   title: string
@@ -398,7 +399,7 @@ function onArcKeydown(arc: Arc, event: KeyboardEvent): void {
     class="cahier-donut"
     :style="{ '--cahier-donut-max-size': taille }"
   >
-    <div class="cahier-donut__plots">
+    <div class="cahier-donut__plots cahier-grille-groupes">
       <div
         v-for="zone in zones"
         :key="zone.key"
@@ -472,7 +473,6 @@ function onArcKeydown(arc: Arc, event: KeyboardEvent): void {
 
 <style scoped>
 .cahier-donut { display: grid; gap: var(--space-3); margin: 0; min-width: 0; }
-.cahier-donut__plots { display: grid; gap: var(--space-4); min-width: 0; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); align-items: start; }
 .cahier-donut__groupe-plot { position: relative; min-width: 0; }
 .cahier-donut__plot { position: relative; width: 100%; min-width: 0; }
 .cahier-donut__svg { display: block; width: min(var(--cahier-donut-max-size), 100%); height: auto; margin-inline: auto; overflow: visible; }
@@ -483,7 +483,4 @@ function onArcKeydown(arc: Arc, event: KeyboardEvent): void {
 .cahier-donut__arc.is-selected { stroke: var(--ink, var(--editorial-ink)); stroke-width: 2; }
 .cahier-donut__hit { fill: transparent; pointer-events: all; cursor: help; }
 .cahier-donut__tooltip { width: min(320px, calc(100vw - 32px)); max-width: calc(100% - 16px); pointer-events: none; }
-@media (max-width: 760px) {
-  .cahier-donut__plots { grid-template-columns: minmax(0, 1fr); }
-}
 </style>

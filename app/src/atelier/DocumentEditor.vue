@@ -30,13 +30,17 @@ import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/type
 import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE, type CahierDocument } from '@/cahier/document'
 import {
-  groupesAnneauIdentifies, noeudGroupesNomPourSpec, specAvecNomsGroupesDocument, type NomGroupeDocument,
+  appliquerLibellesLegacy, entreesNomsGroupesConteneur, groupesAnneauIdentifies,
+  groupesNomModeleDepuisSpec, libellesGroupesLegacy, noeudGroupesNomPourSpec,
+  reconcilierNomsGroupes, sansLibellesGroupesAnneau, specDialogueAvecNomsGroupes,
+  type GroupeNomModele, type NomGroupeDocument,
 } from '@/cahier/figure/anneau/noms'
 import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
 import type { CahierFigureSpec, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL } from '@/cahier/content'
 import { sanitizePastedHtml } from './pasteSanitize'
+import '@/cahier/figure/marks/grilleGroupes.css'
 import './cahierDoc.css'
 
 export interface DocumentEditorExpose {
@@ -376,31 +380,19 @@ function territoireDuCahier() { return cahierTerritoire?.value ?? null }
 
 const META_AUTO_SYNC = 'cahierFigureAutoSync'
 
-/** Les noms de groupe Anneau portés par les nœuds du document d'une Figure (éditeur). */
+/** Les noms de groupe portés par le conteneur d'une Figure (adaptateur PM → JSON partagé). */
 function nomsGroupesDeFigurePm(node: PMNode): NomGroupeDocument[] {
-  let conteneur: PMNode | null = null
   for (let i = 0; i < node.childCount; i++) {
     const child = node.child(i)
-    if (child.type.name === NOM_NOEUD_GROUPES_NOM_FIGURE) { conteneur = child; break }
+    if (child.type.name === NOM_NOEUD_GROUPES_NOM_FIGURE) return entreesNomsGroupesConteneur(child.toJSON())
   }
-  if (!conteneur) return []
-  const noms: NomGroupeDocument[] = []
-  for (let i = 0; i < conteneur.childCount; i++) {
-    const child = conteneur.child(i)
-    if (child.type.name !== NOM_NOEUD_NOM_GROUPE_FIGURE) continue
-    noms.push({
-      groupeId: String(child.attrs.groupeId ?? ''),
-      texte: child.textContent,
-      auto: child.attrs.auto !== false,
-    })
-  }
-  return noms
+  return []
 }
 
-/** La spec affichée/éditée d'une Figure : ses noms de groupe écrits priment sur le libellé stocké. */
+/** La spec de dialogue d'une Figure : ses noms de groupe écrits y priment (jamais persistée). */
 function specEffectiveDeFigure(node: PMNode, spec: CahierFigureSpec | null | undefined): CahierFigureSpec | null {
   if (!spec) return null
-  return specAvecNomsGroupesDocument(spec, nomsGroupesDeFigurePm(node))
+  return specDialogueAvecNomsGroupes(spec, nomsGroupesDeFigurePm(node))
 }
 
 /** The Figure carrying this id, anywhere in the document (a Tableau cell included). */
@@ -428,12 +420,13 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
   if (!reference || !discovery || loading) return
   const { state } = ed
   const replacements: { from: number; to: number; text: string; frag?: Fragment }[] = []
+  const updatesSpec: { pos: number; attrs: Record<string, unknown> }[] = []
   state.doc.descendants((node, pos) => {
     if (node.type.name !== 'figure') return
     const spec = (node.attrs as any).spec as CahierFigureSpec | undefined
     if (!spec) return
     const model = composeFigure({ spec, reference, cohorts, discovery, cahierTerritory: territoireDuCahier() })
-    if (!model) return
+    if (model) {
     const defaults = textesParDefautDeFigure(model, (model?.sources?.entries ?? []) as any, { loading, ecrit: {} })
     const legendeMarque = descripteurMarqueOptionnel(spec.mark)?.legendeDocument(spec, model)
     node.forEach((child, offset) => {
@@ -536,59 +529,72 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
       if (current === wanted) return
       replacements.push({ from, to, text: wanted })
     })
-    // Noms de groupe Anneau (#1600) : réconciliation par `groupeId` depuis les
-    // groupes du modèle composé — un nœud écrit (`auto: false`) garde son
-    // contenu et son formatage ; les nœuds automatiques suivent le modèle ; un
-    // groupe neuf gagne son nœud, un groupe retiré perd le sien, dans l'ordre
-    // des groupes.
-    if (spec.mark === 'arc') {
-      const typeConteneur = state.schema.nodes[NOM_NOEUD_GROUPES_NOM_FIGURE]
-      const typeNom = state.schema.nodes[NOM_NOEUD_NOM_GROUPE_FIGURE]
-      if (typeConteneur && typeNom) {
-        const groupes = model.anneau?.groupes ?? []
-        let conteneur: { node: PMNode; offset: number } | null = null
-        let offsetLegende = -1
-        let offsetCourant = 0
-        node.forEach((child) => {
-          if (child.type.name === NOM_NOEUD_GROUPES_NOM_FIGURE && !conteneur) conteneur = { node: child, offset: offsetCourant }
-          if (child.type.name === 'figureLegend' && offsetLegende < 0) offsetLegende = offsetCourant
-          offsetCourant += child.nodeSize
-        })
-        const existants = new Map<string, PMNode>()
-        if (conteneur) {
-          ;(conteneur as { node: PMNode }).node.forEach((petit) => {
-            if (petit.type.name !== NOM_NOEUD_NOM_GROUPE_FIGURE) return
-            const id = String(petit.attrs.groupeId ?? '')
-            if (id && !existants.has(id)) existants.set(id, petit)
-          })
+    }
+    // Noms de groupe Anneau (#1600) : la loi partagée `reconcilierNomsGroupes`
+    // (noms.ts) met l'éditeur, l'aperçu et la conversion d'accord. Un nœud
+    // écrit (`auto: false`) garde son contenu et son formatage ; les nœuds
+    // automatiques suivent le modèle ; un groupe neuf gagne son nœud, un
+    // orphelin tombe, dans l'ordre des groupes. Hors Anneau ou sans groupe,
+    // le conteneur est retiré (aucun nom résiduel sur une autre marque).
+    const typeConteneur = state.schema.nodes[NOM_NOEUD_GROUPES_NOM_FIGURE]
+    const typeNom = state.schema.nodes[NOM_NOEUD_NOM_GROUPE_FIGURE]
+    const legacy = libellesGroupesLegacy(spec)
+    if (typeConteneur && typeNom) {
+      let conteneurPm: { node: PMNode; offset: number } | null = null
+      let offsetLegende = -1
+      let offsetCourant = 0
+      for (let i = 0; i < node.childCount; i++) {
+        const child = node.child(i)
+        if (child.type.name === NOM_NOEUD_GROUPES_NOM_FIGURE && !conteneurPm) conteneurPm = { node: child, offset: offsetCourant }
+        if (child.type.name === 'figureLegend' && offsetLegende < 0) offsetLegende = offsetCourant
+        offsetCourant += child.nodeSize
+      }
+      const conteneur = conteneurPm as { node: PMNode; offset: number } | null
+      const groupesModele: GroupeNomModele[] = spec.mark === 'arc'
+        ? (model?.anneau?.groupes?.map((groupe) => ({ id: groupe.id, name: groupe.name }))
+          ?? groupesNomModeleDepuisSpec(spec)?.map((groupe) => ({ id: groupe.id, name: groupe.name }))
+          ?? [])
+        : []
+      const entreesDoc = conteneur ? entreesNomsGroupesConteneur(conteneur.node.toJSON()) : []
+      const resolus = reconcilierNomsGroupes(groupesModele, appliquerLibellesLegacy(entreesDoc, legacy))
+      const enfants: PMNode[] = resolus.map((res) => {
+        let source: PMNode | null = null
+        const entree = res.entree
+        if (entree && !entree.legacy && typeof entree.index === 'number' && conteneur) {
+          if (entree.index >= 0 && entree.index < conteneur.node.childCount) source = conteneur.node.child(entree.index)
         }
-        const enfants: PMNode[] = groupes.map((groupe) => {
-          const existant = existants.get(groupe.id)
-          if (existant && (existant.attrs as { auto?: boolean }).auto === false) return existant
-          const wanted = String(groupe.name ?? '')
-          if (existant && existant.textContent === wanted) return existant
-          return typeNom.create(
-            { ...((existant?.attrs as Record<string, unknown> | undefined) ?? {}), groupeId: groupe.id, auto: true },
-            wanted ? [state.schema.text(wanted)] : [],
-          )
-        })
-        const frag = Fragment.fromArray(enfants)
-        if (conteneur) {
-          const c = conteneur as { node: PMNode; offset: number }
-          if (!c.node.content.eq(frag)) {
-            const from = pos + 1 + c.offset + 1
-            const to = from + c.node.content.size
-            replacements.push({ from, to, text: '', frag })
-          }
-        } else {
-          const nouveau = typeConteneur.create(null, frag)
-          const avant = offsetLegende >= 0 ? pos + 1 + offsetLegende : pos + 1 + node.content.size
-          replacements.push({ from: avant, to: avant, text: '', frag: Fragment.fromArray([nouveau]) })
+        if (!res.auto) {
+          if (source && source.type.name === NOM_NOEUD_NOM_GROUPE_FIGURE && (source.attrs as { auto?: boolean }).auto === false) return source
+          return typeNom.create({ groupeId: res.groupeId, auto: false }, res.texte ? [state.schema.text(res.texte)] : [])
         }
+        if (source && source.type.name === NOM_NOEUD_NOM_GROUPE_FIGURE
+          && (source.attrs as { auto?: boolean }).auto !== false && source.textContent === res.texte) return source
+        return typeNom.create({ groupeId: res.groupeId, auto: true }, res.texte ? [state.schema.text(res.texte)] : [])
+      })
+      const frag = Fragment.fromArray(enfants)
+      if (resolus.length === 0) {
+        if (conteneur) {
+          const from = pos + 1 + conteneur.offset
+          replacements.push({ from, to: from + conteneur.node.nodeSize, text: '' })
+        }
+      } else if (conteneur) {
+        if (!conteneur.node.content.eq(frag)) {
+          const from = pos + 1 + conteneur.offset + 1
+          const to = from + conteneur.node.content.size
+          replacements.push({ from, to, text: '', frag })
+        }
+      } else {
+        const nouveau = typeConteneur.create(null, frag)
+        const avant = offsetLegende >= 0 ? pos + 1 + offsetLegende : pos + 1 + node.content.size
+        replacements.push({ from: avant, to: avant, text: '', frag: Fragment.fromArray([nouveau]) })
       }
     }
+    if (legacy.size > 0) {
+      const specPropre = sansLibellesGroupesAnneau(spec)
+      if (specPropre !== spec) updatesSpec.push({ pos, attrs: { ...(node.attrs as Record<string, unknown>), spec: specPropre } })
+    }
   })
-  if (!replacements.length) return
+  if (!replacements.length && !updatesSpec.length) return
   let tr = state.tr
   // Les positions sont celles du document d'origine : on applique du plus haut
   // au plus bas pour qu'une insertion/remplacement ne décale jamais une autre.
@@ -597,6 +603,9 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
     if (r.frag) tr = tr.replaceWith(r.from, r.to, r.frag)
     else if (r.text) tr = tr.insertText(r.text, r.from, r.to)
     else if (r.from !== r.to) tr = tr.delete(r.from, r.to)
+  }
+  for (const update of updatesSpec) {
+    tr = tr.setNodeMarkup(tr.mapping.map(update.pos), undefined, update.attrs)
   }
   if (!tr.docChanged) return
   tr.setMeta(META_AUTO_SYNC, true)
@@ -832,7 +841,7 @@ function changementsNomsGroupes(
   specFinale: CahierFigureSpec,
 ): ChangementNomGroupe[] {
   if (!avant || avant.mark !== 'arc' || specFinale.mark !== 'arc' || !specFinale.anneau) return []
-  const derive = specAvecNomsGroupesDocument(avant, nomsGroupesDeFigurePm(node))
+  const derive = specDialogueAvecNomsGroupes(avant, nomsGroupesDeFigurePm(node))
   const libellesAvant = new Map<string, string>()
   if (derive.anneau) {
     for (const { id, groupe } of groupesAnneauIdentifies(derive.anneau)) {
@@ -883,11 +892,14 @@ function ecrireFigureEtNoms(
 ): void {
   const node = ed.state.doc.nodeAt(pos)
   const changements = node ? changementsNomsGroupes(pos, node, avant, specFinale) : []
+  // La spec stockée ne porte jamais de libellé de groupe Anneau : le nom vit
+  // dans le nœud `figureGroupName` (#1600).
+  const specStockee = sansLibellesGroupesAnneau(specFinale)
   if (!node || !changements.length) {
-    setFigureAttrs(ed, pos, { ...attrs, spec: specFinale })
+    setFigureAttrs(ed, pos, { ...attrs, spec: specStockee })
     return
   }
-  let tr = ed.state.tr.setNodeMarkup(pos, undefined, { ...attrs, spec: specFinale })
+  let tr = ed.state.tr.setNodeMarkup(pos, undefined, { ...attrs, spec: specStockee })
   const ordonnes = [...changements].sort((a, b) => b.nodePos - a.nodePos)
   for (const changement of ordonnes) {
     tr = tr.setNodeMarkup(changement.nodePos, undefined, changement.attrs)
@@ -914,9 +926,10 @@ function ecrireFigure(
   reconcilierNomsGroupes = false,
 ): void {
   if (cible === 'insertion') {
-    const specFinale = specCommise(null, apres)
+    const specCommiseFinale = specCommise(null, apres)
+    const nomsGroupes = noeudGroupesNomPourSpec(specCommiseFinale)
+    const specFinale = sansLibellesGroupesAnneau(specCommiseFinale)
     const id = nextFigureId()
-    const nomsGroupes = noeudGroupesNomPourSpec(specFinale)
     ;(ed.storage as any).figureTextAuto.suppress = true
     try {
       ed.chain().focus().insertContent({
@@ -960,7 +973,7 @@ function ecrireFigure(
   const avant = (cible.attrs.spec as CahierFigureSpec | undefined) ?? null
   const specFinale = specCommise(avant, apres)
   if (reconcilierNomsGroupes) ecrireFigureEtNoms(ed, cible.pos, cible.attrs, avant, specFinale)
-  else setFigureAttrs(ed, cible.pos, { ...cible.attrs, spec: specFinale })
+  else setFigureAttrs(ed, cible.pos, { ...cible.attrs, spec: sansLibellesGroupesAnneau(specFinale) })
   syncFigureDefaults(ed)
 }
 

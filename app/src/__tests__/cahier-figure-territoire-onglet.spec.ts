@@ -1701,13 +1701,13 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
       { id: 'r1', parts: [partAnneau(CELL, FIXED_REGION), partAnneau(CELL2, FIXED_REGION)], tourComplet: { kind: 'somme' } },
       { id: 'r2', parts: [partAnneau(CELL, CAHIER)], tourComplet: { kind: 'somme' } },
     ])
-    spec.anneau!.groupes[0]!.libelle = 'Mon groupe'
     const w = monterChoix(spec)
     await attendreAcquisitions()
     await w.find('[data-onglet="territoire"]').trigger('click')
-    // En-tête de groupe : son nom seul, aucune action de cible dans cet onglet (#1592).
+    // En-tête de groupe : son nom automatique (premier anneau) seul, aucune
+    // action de cible dans cet onglet (#1592, #1600).
     const entete = w.find('[data-groupe-territoire="g1"]')
-    expect(entete.find('[data-groupe-nom]').text()).toBe('Mon groupe')
+    expect(entete.find('[data-groupe-nom]').text()).toBe('Bretagne')
     expect(entete.find('[data-ajouter-dans-groupe-territoire]').exists()).toBe(false)
     expect(entete.find('[data-ajouter-nouveau-groupe-territoire]').exists()).toBe(false)
     // Les actions de cible restent dans la toile, onglet Toile.
@@ -1717,7 +1717,7 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     await boutonGroupe.trigger('click')
     await nextTick()
     expect(w.find('[data-ajouter-dans-groupe-anneau]').attributes('aria-pressed')).toBe('true')
-    expect(w.find('[data-note-cible]').text()).toContain('Mon groupe')
+    expect(w.find('[data-note-cible]').text()).toContain('Bretagne')
     await w.find('[data-onglet="territoire"]').trigger('click')
     expect(w.find('[data-groupe-territoire="g1"] [data-ajouter-dans-groupe-territoire]').exists()).toBe(false)
 

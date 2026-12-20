@@ -1,9 +1,13 @@
 /**
  * Les noms de groupe d'Anneau comme texte du document (#1600) : un conteneur
  * `figureGroupNames` dans la Figure, un nœud `figureGroupName` par groupe
- * (clé `groupeId` stable, drapeau `auto`). Le document est la source affichée
- * et éditée ; la spec n'en porte le libellé que pour le dialogue et le repli
- * automatique du modèle. Module pur : ni Vue, ni Tiptap, ni I/O.
+ * (clé `groupeId` stable, drapeau `auto`). Le document est la seule source
+ * écrite du nom ; le modèle ne nomme automatiquement un groupe que par ses
+ * anneaux / son territoire (aucun libellé persisté dans la spec).
+ *
+ * Ce module est le propriétaire unique de la réconciliation et des replis
+ * (éditeur, aperçu, conversion) : il ne dépend ni de Vue, ni de Tiptap, ni
+ * d'une I/O, et un seul jeu de règles met les trois chemins d'accord.
  */
 import { isRecord } from '@/payload/semanticRows'
 
@@ -12,11 +16,33 @@ import type { CahierFigureSpec } from '../types'
 import { assurerIdsAnneau, idGroupeAnneau } from './brouillon'
 import type { FigureAnneauGroupe, FigureAnneauSpec } from './types'
 
-/** Un nom de groupe lu dans un nœud du document. */
+/** Un groupe du modèle composé : son id stable et son nom automatique. */
+export interface GroupeNomModele {
+  id: string
+  name: string
+}
+
+/** Un nom de groupe lu dans le document ou issu d'un libellé legacy de spec. */
 export interface NomGroupeDocument {
   groupeId: string
   texte: string
   auto: boolean
+  /** Rang du nœud dans le conteneur (quand il vient du document). */
+  index?: number
+  /** Le nœud JSON source (quand il vient du document). */
+  noeud?: Record<string, unknown>
+  /** Vrai pour une entrée virtuelle issue d'un ancien `libelle` de spec. */
+  legacy?: boolean
+}
+
+/** Un nom de groupe après réconciliation avec les groupes du modèle. */
+export interface NomGroupeResolu {
+  groupeId: string
+  auto: boolean
+  /** Le texte que porte un nœud automatique (nom du modèle) ou le texte écrit. */
+  texte: string
+  /** L'entrée du document appariée, ou null si le groupe n'en avait pas. */
+  entree: NomGroupeDocument | null
 }
 
 interface NoeudTexte {
@@ -35,6 +61,21 @@ export function groupesAnneauIdentifies(anneau: FigureAnneauSpec): Array<{ id: s
   return assure.groupes.map((groupe, index) => ({ id: idGroupeAnneau(groupe, index), groupe }))
 }
 
+/**
+ * Les groupes modèles d'une spec Anneau (ids stables, noms vides tant que le
+ * modèle composé n'est pas là) ; `null` pour toute autre marque.
+ */
+export function groupesNomModeleDepuisSpec(spec: unknown): GroupeNomModele[] | null {
+  if (!isRecord(spec) || spec.mark !== 'arc') return null
+  const anneau = spec.anneau
+  if (!isRecord(anneau) || !Array.isArray(anneau.groupes)) return []
+  try {
+    return groupesAnneauIdentifies(anneau as unknown as FigureAnneauSpec).map(({ id }) => ({ id, name: '' }))
+  } catch {
+    return []
+  }
+}
+
 function texteDeNoeud(node: unknown): string {
   if (!isRecord(node)) return ''
   const brut = node as NoeudTexte
@@ -43,43 +84,123 @@ function texteDeNoeud(node: unknown): string {
   return brut.content.map((enfant) => texteDeNoeud(enfant)).join('')
 }
 
-/** Les noms de groupe portés par le contenu d'une Figure (document JSON). */
-export function nomsGroupesDepuisContenu(contenu: readonly unknown[] | undefined): NomGroupeDocument[] {
-  if (!Array.isArray(contenu)) return []
-  const conteneur = contenu.find((noeud) => isRecord(noeud) && noeud.type === NOM_NOEUD_GROUPES_NOM_FIGURE)
-  if (!isRecord(conteneur) || !Array.isArray(conteneur.content)) return []
+/** Les noms de groupe portés par un conteneur `figureGroupNames` (JSON). */
+export function entreesNomsGroupesConteneur(conteneur: unknown): NomGroupeDocument[] {
+  if (!isRecord(conteneur) || conteneur.type !== NOM_NOEUD_GROUPES_NOM_FIGURE || !Array.isArray(conteneur.content)) return []
   const out: NomGroupeDocument[] = []
-  for (const enfant of conteneur.content) {
-    if (!isRecord(enfant) || enfant.type !== NOM_NOEUD_NOM_GROUPE_FIGURE) continue
+  conteneur.content.forEach((enfant, index) => {
+    if (!isRecord(enfant) || enfant.type !== NOM_NOEUD_NOM_GROUPE_FIGURE) return
     const attrs = isRecord(enfant.attrs) ? enfant.attrs : {}
     out.push({
       groupeId: String(attrs.groupeId ?? ''),
       texte: texteDeNoeud(enfant),
       auto: attrs.auto !== false,
+      index,
+      noeud: enfant as Record<string, unknown>,
     })
+  })
+  return out
+}
+
+/** Les noms de groupe portés par le contenu d'une Figure (document JSON). */
+export function entreesNomsGroupesContenu(contenu: readonly unknown[] | undefined): NomGroupeDocument[] {
+  if (!Array.isArray(contenu)) return []
+  const conteneur = contenu.find((noeud) => isRecord(noeud) && noeud.type === NOM_NOEUD_GROUPES_NOM_FIGURE)
+  return entreesNomsGroupesConteneur(conteneur)
+}
+
+/** Les anciens `libelle` écrits dans une spec Anneau (migration, jamais persistés). */
+export function libellesGroupesLegacy(spec: unknown): Map<string, string> {
+  const out = new Map<string, string>()
+  if (!isRecord(spec) || spec.mark !== 'arc' || !isRecord(spec.anneau) || !Array.isArray(spec.anneau.groupes)) return out
+  try {
+    for (const { id, groupe } of groupesAnneauIdentifies(spec.anneau as unknown as FigureAnneauSpec)) {
+      const libelle = (groupe as unknown as { libelle?: unknown }).libelle
+      if (typeof libelle === 'string' && libelle.trim()) out.set(id, libelle.trim())
+    }
+  } catch { /* forme legacy illisible : rien à migrer */ }
+  return out
+}
+
+/** Retire les `libelle` de groupe Anneau d'une spec (la valeur appartient au document). */
+export function sansLibellesGroupesAnneau<T>(spec: T): T {
+  if (!isRecord(spec) || spec.mark !== 'arc' || !isRecord(spec.anneau) || !Array.isArray(spec.anneau.groupes)) return spec
+  let change = false
+  const groupes = spec.anneau.groupes.map((groupe) => {
+    if (!isRecord(groupe) || !('libelle' in groupe)) return groupe
+    change = true
+    const { libelle: _libelle, ...reste } = groupe
+    return reste
+  })
+  if (!change) return spec
+  return { ...spec, anneau: { ...spec.anneau, groupes } } as T
+}
+
+/**
+ * Fait entrer les anciens `libelle` de spec dans les entrées du document : un
+ * nœud déjà écrit garde sa valeur ; sinon le libellé devient un nom écrit, ce
+ * qui le préserve pendant la migration vers le document.
+ */
+export function appliquerLibellesLegacy(
+  entrees: readonly NomGroupeDocument[],
+  libelles: ReadonlyMap<string, string>,
+): NomGroupeDocument[] {
+  if (!libelles.size) return entrees.map((entree) => entree)
+  const ecrites = new Set(entrees.filter((entree) => entree.auto === false && entree.groupeId).map((entree) => entree.groupeId))
+  const out = entrees.filter((entree) => !libelles.has(entree.groupeId) || entree.auto === false).map((entree) => entree)
+  for (const [groupeId, texte] of libelles) {
+    if (ecrites.has(groupeId)) continue
+    out.push({ groupeId, texte, auto: false, legacy: true })
   }
   return out
 }
 
 /**
- * La spec dont les libellés de groupes reflètent les nœuds du document : un
- * nœud écrit (`auto: false`) surcharge le libellé de la spec ; un nœud
- * automatique laisse le modèle nommer le groupe. Le dialogue lit cette spec,
- * sans valeur divergente.
+ * La loi unique de réconciliation des noms de groupe : un résultat par groupe
+ * du modèle, dans l'ordre des groupes. Un nœud écrit (`auto: false`) garde son
+ * texte ; un nœud automatique (ou absent) porte le nom automatique du modèle ;
+ * un groupe retiré du modèle n'apparaît plus (déterministe pour l'éditeur,
+ * l'aperçu et la conversion).
  */
-export function specAvecNomsGroupesDocument(
+export function reconcilierNomsGroupes(
+  groupesModele: readonly GroupeNomModele[],
+  entrees: readonly NomGroupeDocument[],
+): NomGroupeResolu[] {
+  const parId = new Map<string, NomGroupeDocument>()
+  for (const entree of entrees) {
+    if (!entree.groupeId) continue
+    const existante = parId.get(entree.groupeId)
+    if (!existante) parId.set(entree.groupeId, entree)
+    else if (existante.auto && entree.auto === false) parId.set(entree.groupeId, entree)
+  }
+  return groupesModele.map((groupe) => {
+    const entree = parId.get(groupe.id) ?? null
+    if (entree && entree.auto === false) {
+      return { groupeId: groupe.id, auto: false, texte: entree.texte, entree }
+    }
+    return { groupeId: groupe.id, auto: true, texte: groupe.name ?? '', entree }
+  })
+}
+
+/**
+ * La spec de dialogue (jamais stockée) dont les `libelle` reflètent les noms
+ * écrits du document pour le champ « Nom du groupe ». La spec d'une Figure ne
+ * persiste jamais ce libellé : seul le nœud du document fait foi.
+ */
+export function specDialogueAvecNomsGroupes(
   spec: CahierFigureSpec,
   noms: readonly NomGroupeDocument[],
 ): CahierFigureSpec {
   const anneau = spec.anneau
   if (!anneau || !Array.isArray(anneau.groupes)) return spec
-  const parId = new Map<string, NomGroupeDocument>()
+  const ecrits = new Map<string, NomGroupeDocument>()
   for (const nom of noms) {
-    if (nom.groupeId && !parId.has(nom.groupeId)) parId.set(nom.groupeId, nom)
+    if (!nom.groupeId || nom.auto) continue
+    if (!ecrits.has(nom.groupeId)) ecrits.set(nom.groupeId, nom)
   }
   const groupes = groupesAnneauIdentifies(anneau).map(({ id, groupe }) => {
-    const nom = parId.get(id)
-    if (!nom || nom.auto) return groupe
+    const nom = ecrits.get(id)
+    if (!nom) return groupe
     const texte = nom.texte.trim()
     const suivant: FigureAnneauGroupe = { ...groupe }
     if (texte) suivant.libelle = texte
@@ -92,20 +213,37 @@ export function specAvecNomsGroupesDocument(
 }
 
 /**
- * Le conteneur `figureGroupNames` d'une spec Anneau : un enfant automatique par
- * groupe courant, dans l'ordre écrit. `null` pour toute autre marque.
+ * Le conteneur JSON `figureGroupNames` d'une spec Anneau : réconcilie les
+ * entrées existantes (et les anciens `libelle`) avec les groupes de la spec.
+ * `null` hors Anneau ou sans groupe — le conteneur n'a alors rien à faire.
  */
-export function noeudGroupesNomPourSpec(spec: unknown): CahierNode | null {
-  if (!isRecord(spec) || spec.mark !== 'arc') return null
-  const anneau = spec.anneau
-  const groupes = isRecord(anneau) && Array.isArray(anneau.groupes)
-    ? groupesAnneauIdentifies(anneau as unknown as FigureAnneauSpec)
-    : []
-  return {
-    type: NOM_NOEUD_GROUPES_NOM_FIGURE,
-    content: groupes.map(({ id }): CahierNode => ({
+export function construireConteneurNomsGroupesJson(
+  spec: unknown,
+  entreesExistantes: readonly NomGroupeDocument[] = [],
+): CahierNode | null {
+  const groupes = groupesNomModeleDepuisSpec(spec)
+  if (!groupes || groupes.length === 0) return null
+  const entrees = appliquerLibellesLegacy(entreesExistantes, libellesGroupesLegacy(spec))
+  const resolus = reconcilierNomsGroupes(groupes, entrees)
+  const content: CahierNode[] = resolus.map((res) => {
+    const source = res.entree?.noeud && !res.entree.legacy ? res.entree.noeud : null
+    if (res.auto) {
+      if (source && source.type === NOM_NOEUD_NOM_GROUPE_FIGURE && isRecord(source.attrs) && source.attrs.auto !== false) {
+        return source as CahierNode
+      }
+      return { type: NOM_NOEUD_NOM_GROUPE_FIGURE, attrs: { groupeId: res.groupeId, auto: true } }
+    }
+    if (source && source.type === NOM_NOEUD_NOM_GROUPE_FIGURE) return source as CahierNode
+    return {
       type: NOM_NOEUD_NOM_GROUPE_FIGURE,
-      attrs: { groupeId: id, auto: true },
-    })),
-  }
+      attrs: { groupeId: res.groupeId, auto: false },
+      ...(res.texte ? { content: [{ type: 'text', text: res.texte }] } : {}),
+    }
+  })
+  return { type: NOM_NOEUD_GROUPES_NOM_FIGURE, content }
+}
+
+/** Le conteneur `figureGroupNames` initial d'une spec Anneau (sans existant). */
+export function noeudGroupesNomPourSpec(spec: unknown): CahierNode | null {
+  return construireConteneurNomsGroupesJson(spec, [])
 }

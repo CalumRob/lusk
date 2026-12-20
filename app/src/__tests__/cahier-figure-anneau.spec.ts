@@ -19,7 +19,7 @@ import type {
 } from '../cahier/figure/anneau/types'
 import {
   ajouterAnneauParts, anneauVide, anneauxPlats, appliquerFiltrePartsAnneau, clePartAnneau, coherencerEchelleAnneau,
-  definirAlphaPart, definirEchelleAnneau, definirLibelleGroupeAnneau, definirTerritoirePart,
+  definirAlphaPart, definirEchelleAnneau, definirTerritoirePart,
   definirTourComplet, definirTriAnneau, retirerPartAnneau, unitesPartageesAnneau, uniteEffectiveAnneau,
 } from '../cahier/figure/anneau/brouillon'
 import { normaliserPartieAnneau } from '../cahier/figure/anneau/persistance'
@@ -472,30 +472,21 @@ describe('Anneau — ordre, disposition, opérations et filtre', () => {
       .toEqual([10, 50, null])
   })
 
-  it('groupes d’anneaux : un groupe porte un nom, ses anneaux restent concentriques et gardent leur nom', () => {
+  it('groupes d’anneaux : un groupe porte son nom automatique, ses anneaux restent concentriques et gardent leur nom', () => {
     const an = anneau([ring([part(cellA)], { kind: 'somme' }, 'r1'), ring([part(cellB)], { kind: 'somme' }, 'r2')])
     const modele = compose(spec(an))
     expect(modele.anneau!.groupes).toHaveLength(1)
     expect(modele.anneau!.groupes[0]!.rings).toHaveLength(2)
     expect(modele.anneau!.groupes[0]!.name).toBe('Commune A')
-    expect(modele.anneau!.groupes[0]!.defaultName).toBe('Commune A')
-    expect(modele.anneau!.groupes[0]!.customLabel).toBe(false)
     expect(modele.anneau!.rings.map((r) => r.groupeId)).toEqual(['groupe-1', 'groupe-1'])
 
-    const nomme = definirLibelleGroupeAnneau(an, 'groupe-1', 'Mon groupe')
-    const modeleNomme = compose(spec(nomme))
-    expect(modeleNomme.anneau!.groupes[0]!.name).toBe('Mon groupe')
-    expect(modeleNomme.anneau!.groupes[0]!.defaultName).toBe('Commune A')
-    expect(modeleNomme.anneau!.groupes[0]!.customLabel).toBe(true)
+    // Un ancien libellé de spec ne nomme plus le modèle : le nom écrit vit dans
+    // le document (#1600), le modèle nomme par le premier anneau.
+    const avecAncienLibelle = { ...an, groupes: [{ ...an.groupes[0]!, libelle: 'Mon groupe' }] }
+    const modeleAncien = compose(spec(avecAncienLibelle))
+    expect(modeleAncien.anneau!.groupes[0]!.name).toBe('Commune A')
     // L'anneau garde son propre nom pour l'infobulle et l'aria.
-    expect(modeleNomme.anneau!.rings[0]!.label).toBe('Commune A')
-
-    // Blanc ou null retire la surcharge : le groupe retrouve son nom automatique.
-    const efface = definirLibelleGroupeAnneau(nomme, 'groupe-1', '   ')
-    expect(efface.groupes[0]!.libelle).toBeUndefined()
-    const modeleEfface = compose(spec(efface))
-    expect(modeleEfface.anneau!.groupes[0]!.name).toBe('Commune A')
-    expect(modeleEfface.anneau!.groupes[0]!.customLabel).toBe(false)
+    expect(modeleAncien.anneau!.rings[0]!.label).toBe('Commune A')
   })
 
   it('aucune cible crée un nouveau groupe côte à côte ; un groupe cible ajoute un anneau (3 au plus) ; un anneau cible empile des parts', () => {

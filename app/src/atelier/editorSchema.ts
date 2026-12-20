@@ -358,7 +358,7 @@ const FigureGroupNamesNode = Node.create({
     return [{ tag: 'div[data-figure-text="figureGroupNames"]' }, { tag: 'div[data-figure-group-names]' }]
   },
   renderHTML({ HTMLAttributes }) {
-    return ['div', mergeAttributes(HTMLAttributes, { 'data-figure-text': 'figureGroupNames', 'data-figure-group-names': '', class: 'cahier-figure-group-names' }), 0]
+    return ['div', mergeAttributes(HTMLAttributes, { 'data-figure-text': 'figureGroupNames', 'data-figure-group-names': '', class: 'cahier-figure-group-names cahier-grille-groupes' }), 0]
   },
 })
 

@@ -250,7 +250,7 @@ function partSelectionnee(anneauId: string, partIndex: number): boolean {
 
 function nomGroupeAffiche(groupe: FigureAnneauSpec['groupes'][number], groupeId: string, index: number): string {
   const modeleGroupe = groupeModele(groupeId)
-  return nomGroupeAnneau(groupe, index, modeleGroupe?.rings[0]?.label ?? groupe.rings[0]?.label)
+  return nomGroupeAnneau(index, modeleGroupe?.rings[0]?.label ?? groupe.rings[0]?.label)
 }
 </script>
 
