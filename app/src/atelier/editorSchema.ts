@@ -14,6 +14,7 @@ import { TableCell } from '@tiptap/extension-table-cell'
 import { TableHeader } from '@tiptap/extension-table-header'
 import { TableMap, addColumn, addRow } from 'prosemirror-tables'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { isHistoryTransaction } from '@tiptap/pm/history'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 
 import {
@@ -23,6 +24,8 @@ import {
   DEFAUTS_CELLULE,
   NIVEAUX_TITRE as NIVEAUX_TITRE_DOC,
   NOMS_NOEUDS_TEXTE_FIGURE,
+  NOM_NOEUD_GROUPES_NOM_FIGURE,
+  NOM_NOEUD_NOM_GROUPE_FIGURE,
   PADDINGS_CELLULE,
   styleDeCellule,
 } from '@/cahier/document'
@@ -310,11 +313,60 @@ const FigureLegendEntryNode = Node.create({
   addNodeView() { return VueNodeViewRenderer(FigureLegendEntryNodeView) },
 })
 
+/**
+ * Le nom d'un groupe d'Anneau (#1600) : un paragraphe du document, un enfant
+ * par groupe (`groupeId`), éditable comme les autres textes de Figure (caret,
+ * sélection, undo natifs). `auto` suit la même loi que les textes de Figure.
+ */
+const FigureGroupNameNode = Node.create({
+  name: NOM_NOEUD_NOM_GROUPE_FIGURE,
+  content: 'inline*',
+  defining: true,
+  isolating: false,
+  marks: '_',
+  selectable: false,
+  addAttributes() {
+    return {
+      groupeId: {
+        default: '',
+        parseHTML: (element: HTMLElement) => element.getAttribute('data-figure-group-name') ?? '',
+        renderHTML: (attributes: Record<string, unknown>) => ({ 'data-figure-group-name': String(attributes.groupeId ?? '') }),
+      },
+      auto: {
+        default: true,
+        parseHTML: (element: HTMLElement) => element.getAttribute('data-auto') !== 'false',
+        renderHTML: (attributes: Record<string, unknown>) => ({ 'data-auto': String(attributes.auto) }),
+      },
+    }
+  },
+  parseHTML() {
+    return [{ tag: 'p[data-figure-group-name]' }, { tag: 'p[data-figure-text="figureGroupName"]' }]
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['p', mergeAttributes(HTMLAttributes, { 'data-figure-text': 'figureGroupName', class: 'cahier-figure-group-name cahier-figure-tick-label' }), 0]
+  },
+  // Un nom de groupe est UN nœud : Entrée ne le scinde pas en un orphelin sans groupe.
+  addKeyboardShortcuts() { return { Enter: () => true } },
+})
+
+const FigureGroupNamesNode = Node.create({
+  name: NOM_NOEUD_GROUPES_NOM_FIGURE,
+  content: 'figureGroupName*',
+  defining: true,
+  selectable: false,
+  parseHTML() {
+    return [{ tag: 'div[data-figure-text="figureGroupNames"]' }, { tag: 'div[data-figure-group-names]' }]
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['div', mergeAttributes(HTMLAttributes, { 'data-figure-text': 'figureGroupNames', 'data-figure-group-names': '', class: 'cahier-figure-group-names cahier-grille-groupes' }), 0]
+  },
+})
+
 const FigureNode = Node.create({
   name: 'figure',
   group: 'block',
   isolating: true,
-  content: 'figureTitle figureSubtitle figureAxisX figureAxisY figureLegend figureSource',
+  content: 'figureTitle figureSubtitle figureAxisX figureAxisY figureGroupNames? figureLegend figureSource',
   draggable: true,
   selectable: true,
   addAttributes() {
@@ -385,7 +437,7 @@ const CommandesTable = Extension.create({
 })
 
 const FIGURE_TEXT_NAMES = new Set<string>(NOMS_NOEUDS_TEXTE_FIGURE)
-const FIGURE_AUTO_NAMES = new Set<string>([...FIGURE_TEXT_NAMES, 'figureLegendEntry'])
+const FIGURE_AUTO_NAMES = new Set<string>([...FIGURE_TEXT_NAMES, 'figureLegendEntry', NOM_NOEUD_NOM_GROUPE_FIGURE])
 export const META_FIGURE_AUTO_SUPPRESS = 'cahierFigureAutoSuppress'
 const isSuppressedFigureAuto = (tr: Transaction): boolean =>
   Boolean(tr.getMeta(META_FIGURE_AUTO_SUPPRESS) || tr.getMeta('cahierFigureAutoSync') || tr.getMeta('cahierLoad'))
@@ -409,8 +461,12 @@ const FigureTextAutoExt = Extension.create({
         key: new PluginKey('figureTextAuto'),
         appendTransaction(transactions, _oldState, newState) {
           if ((editor?.storage as any)?.figureTextAuto?.suppress) return null
+          // Annuler / rétablir restaure l'état antérieur du document : le texte
+          // redevient tel qu'il était (auto compris) au lieu d'être figé par
+          // l'annulation elle-même.
+          const estHistoire = transactions.some((tr) => isHistoryTransaction(tr))
           const userChanged = transactions.some((tr) => tr.docChanged && !isSuppressedFigureAuto(tr))
-          if (!userChanged) return null
+          if (!userChanged || estHistoire) return null
           let tr: Transaction | null = null
           const markAutoFalse = (node: any, pos: number, toucheEntree = false) => {
             if (!FIGURE_AUTO_NAMES.has(node.type.name)) return
@@ -510,6 +566,8 @@ export function extensionsCahier(): Extensions {
     FigureLegendNode,
     FigureLegendEntryNode,
     FigureSourceNode,
+    FigureGroupNameNode,
+    FigureGroupNamesNode,
     FigureNode,
     ImageNode,
     TableExt.configure({ resizable: true, allowTableNodeSelection: true, cellMinWidth: 48 }),

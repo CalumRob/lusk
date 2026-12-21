@@ -18,14 +18,13 @@ export const CAHIER_DONUT_DIM_OPACITY = 0.55
 
 /**
  * L'unique multiplicateur du diamètre d'un anneau sur la hauteur de figure
- * partagée (#1598) : la Hauteur (Compacte / Normale / Haute) donne le diamètre
- * par `CAHIER_SCATTER_HEIGHTS[height] × ce multiplicateur`, en pixels CSS.
- * Une seule échelle règle les trois hauteurs ; à 0,66 la Normale fait
- * 224,4 px (≈ 14 rem), l'échelle entière descend de ~26 % par rapport à #1595.
- * Le SVG reste borné par `min(size, 100 %)` : un anneau Haute ne déborde
- * jamais de sa colonne.
+ * partagée (#1598, #1600) : la Hauteur (Compacte / Normale / Haute) donne le
+ * diamètre par `CAHIER_SCATTER_HEIGHTS[height] × ce multiplicateur`, en pixels
+ * CSS. Une seule échelle règle les trois hauteurs ; à 0,5 elle donne 120 / 170
+ * / 240 px. Le SVG reste borné par `min(size, 100 %)` : un anneau Haute ne
+ * déborde jamais de sa colonne.
  */
-export const CAHIER_DONUT_ECHELLE_FIGURE = 0.66
+export const CAHIER_DONUT_ECHELLE_FIGURE = 0.5
 
 function diametreAnneau(height: HauteurFigure): string {
   const valeur = Math.round(CAHIER_SCATTER_HEIGHTS[height] * CAHIER_DONUT_ECHELLE_FIGURE * 100) / 100
@@ -65,14 +64,13 @@ export interface CahierDonutRing {
   total?: number | null
 }
 
-/** Un groupe d'anneaux (#1581, nom éditable #1598) : son nom affiché et ses anneaux concentriques (3 au plus). */
+/**
+ * Un groupe d'anneaux (#1581) : sa clé et ses anneaux concentriques (3 au
+ * plus). Le nom du groupe n'est pas dessiné ici : c'est un texte du document
+ * de la Figure (#1600), hors du graphique.
+ */
 export interface CahierDonutGroupe {
   key: string
-  label: string
-  /** Le nom automatique que « Automatique » restaure ; défaut : `label`. */
-  defaultLabel?: string
-  /** Vrai quand `label` est un libellé écrit qui surcharge le nom automatique. */
-  customLabel?: boolean
   rings: readonly CahierDonutRing[]
 }
 

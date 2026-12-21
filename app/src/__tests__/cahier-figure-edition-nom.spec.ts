@@ -124,11 +124,16 @@ describe('EditionNomEnPlace — la boîte partagée (#1598)', () => {
 
     const barres = readFileSync(join(dossier, 'CahierBarChart.vue'), 'utf8')
     const donut = readFileSync(join(dossier, 'CahierDonutChart.vue'), 'utf8')
-    for (const source of [barres, donut]) {
+    for (const source of [barres]) {
       expect(source).toContain('EditionNomEnPlace')
       expect(source).not.toContain('.cahier-edition-nom {')
       expect(source).not.toContain('.cahier-edition-nom__champ')
       expect(source).not.toContain('.cahier-edition-nom__auto')
     }
+    // L'Anneau n'a plus de boîte d'édition en place : son nom de groupe est un texte du document (#1600).
+    expect(donut).not.toContain('EditionNomEnPlace')
+    expect(donut).not.toContain('editableLabels')
+    expect(donut).not.toContain('editGroupLabel')
+    expect(donut).not.toContain('data-donut-groupe-nom')
   })
 })

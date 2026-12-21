@@ -103,6 +103,7 @@
     "title"
     "subtitle"
     "chart"
+    "groupnames"
     "axisx"
     "legend"
     "colourscale"
@@ -180,6 +181,26 @@
   overflow-wrap: break-word;
 }
 .cahier-doc .cahier-figure-chart-area { grid-area: chart; margin-top: 8px; min-width: 0; }
+/* Noms des groupes d'Anneau (#1600) : une rangée sous le graphique ; la
+   grille de colonnes (11rem, gap, une colonne sur téléphone) est partagée avec
+   `.cahier-donut__plots` dans `figure/marks/grilleGroupes.css` via la classe
+   `.cahier-grille-groupes` — le nom ne peut pas dériver de son groupe. Texte
+   éditable du document, jamais dessiné. */
+.cahier-doc .cahier-figure-group-names {
+  grid-area: groupnames;
+  margin-top: var(--space-1, 4px);
+}
+.cahier-doc .cahier-figure-group-names:empty { display: none; }
+.cahier-doc .cahier-figure-group-name {
+  margin: 0;
+  min-width: 0;
+  text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--cahier-default, var(--text-secondary));
+  font: var(--type-figure-label);
+  letter-spacing: var(--type-figure-label-tracking, 0.08em);
+}
 /* The in-plot controls fade at rest, as on origin/main. */
 .cahier-doc .cahier-figure-node .cahier-scatter-tools { opacity: 0; transition: opacity 120ms ease-out; }
 .cahier-doc .cahier-figure-node:hover .cahier-scatter-tools,

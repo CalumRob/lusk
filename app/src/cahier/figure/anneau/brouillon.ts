@@ -63,17 +63,15 @@ export function idGroupeAnneau(groupe: FigureAnneauGroupe, index: number): strin
 }
 
 /**
- * Le nom affiché d'un groupe d'anneaux, une seule loi pour le modèle, la
- * toile et l'onglet Territoire(s) (#1581) : son libellé écrit, sinon celui de
- * son premier anneau, sinon « Groupe N ».
+ * Le nom automatique d'un groupe d'anneaux, une seule loi pour le modèle, la
+ * toile et l'onglet Territoire(s) (#1581, #1600) : le nom de son premier
+ * anneau (territoire / libellé d'anneau), sinon « Groupe N ». Un nom écrit
+ * vit dans le nœud `figureGroupName` du document, jamais dans la spec.
  */
 export function nomGroupeAnneau(
-  groupe: Pick<FigureAnneauGroupe, 'libelle'>,
   indexGroupe: number,
   nomPremierAnneau?: string | null,
 ): string {
-  const libelle = groupe.libelle?.trim()
-  if (libelle) return libelle
   const premier = nomPremierAnneau?.trim()
   if (premier) return premier
   return figureAnneauGroupeLabel(indexGroupe + 1)
@@ -629,7 +627,11 @@ export function definirLibelleAnneau(
   })
 }
 
-/** Écrit (ou efface) le libellé d'un groupe d'anneaux ; blanc = nom du premier anneau. */
+/**
+ * Écrit (ou efface) le libellé transitoire d'un groupe dans la spec de
+ * dialogue (le champ « Nom du groupe ») ; jamais persisté dans la spec d'une
+ * Figure — le nœud `figureGroupName` du document est la source écrite.
+ */
 export function definirLibelleGroupeAnneau(
   spec: FigureAnneauSpec,
   groupeId: string,

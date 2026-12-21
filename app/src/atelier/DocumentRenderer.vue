@@ -4,7 +4,10 @@
  * Used by Apercu and must never import @tiptap/* or prosemirror-*.
  */
 import { computed, defineComponent, h, ref, type PropType } from 'vue'
-import { INTERLIGNES, styleDeCellule, type CahierDocument, type CahierNode, type HauteurFigure } from '@/cahier/document'
+import {
+  INTERLIGNES, styleDeCellule, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE,
+  type CahierDocument, type CahierNode, type HauteurFigure,
+} from '@/cahier/document'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
@@ -17,11 +20,16 @@ import {
 import { NOMS_TYPES } from '@/fiche/onglets'
 import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
 import { descripteurRenduOptionnel } from '@/cahier/figure/renduMarque'
+import {
+  appliquerLibellesLegacy, entreesNomsGroupesContenu, libellesGroupesLegacy, reconcilierNomsGroupes,
+  type GroupeNomModele, type NomGroupeResolu,
+} from '@/cahier/figure/anneau/noms'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import type { AdmittedCohort } from '@/atelier/types'
 
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
+import '@/cahier/figure/marks/grilleGroupes.css'
 import './cahierDoc.css'
 
 const props = defineProps<{
@@ -189,8 +197,49 @@ const CahierDocNodes = defineComponent({
           const titleBox = titleBoxes.value[i] ?? scatterAxisTitleGeometry(CAHIER_SCATTER_HEIGHTS[figureAttrs.height ?? 'normal'])
           const rendu = descripteurRenduOptionnel(spec.mark)
           const legendeDoc = rendu?.legendeDocumentaire(spec, model) ?? null
+          // Noms de groupe Anneau (#1600) : même loi partagée que l'éditeur et
+          // la conversion ; hors Anneau ou sans groupe, rien n'est rendu même si
+          // un vieux document porte encore un conteneur.
+          const groupesModeleNoms: GroupeNomModele[] = spec.mark === 'arc'
+            ? (model.anneau?.groupes ?? []).map((groupe) => ({ id: groupe.id, name: groupe.name }))
+            : []
+          const nomsResolus = groupesModeleNoms.length
+            ? reconcilierNomsGroupes(
+              groupesModeleNoms,
+              appliquerLibellesLegacy(entreesNomsGroupesContenu(rawChildren), libellesGroupesLegacy(spec)),
+            )
+            : []
+          const pNomGroupe = (res: NomGroupeResolu) => {
+            const entree = res.entree
+            const source = entree?.noeud && !entree.legacy ? (entree.noeud as { content?: unknown }).content : undefined
+            const contenuSource = Array.isArray(source)
+              ? source as CahierNode[]
+              : (entree?.legacy ? [{ type: 'text', text: res.texte }] : [])
+            const inner = inline(contenuSource)
+            let enfants: any[]
+            if (inner.length) enfants = inner
+            else if (res.auto) enfants = res.texte ? [res.texte] : [h('br')]
+            else enfants = [h('br')]
+            return h('p', {
+              key: `gn-${res.groupeId}`,
+              class: 'cahier-figure-group-name cahier-figure-tick-label',
+              'data-figure-text': NOM_NOEUD_NOM_GROUPE_FIGURE,
+              'data-figure-group-name': res.groupeId,
+              'data-auto': String(res.auto),
+            }, enfants)
+          }
+          const renderGroupNames = (): any => {
+            if (!nomsResolus.length) return null
+            return h('div', {
+              key: 'gns',
+              class: 'cahier-figure-group-names cahier-grille-groupes',
+              'data-figure-text': NOM_NOEUD_GROUPES_NOM_FIGURE,
+              'data-figure-group-names': '',
+            }, nomsResolus.map((res) => pNomGroupe(res)))
+          }
           const textChildren = children.map((c, j) => {
             if (!c) return null
+            if (c.type === NOM_NOEUD_GROUPES_NOM_FIGURE) return renderGroupNames()
             const figureTextAttrs = c.attrs as { textAlign?: string; auto?: boolean } | undefined
             const ta2 = figureTextAttrs?.textAlign ? { textAlign: String(figureTextAttrs.textAlign) } : {}
             const cls = 'cahier-figure-text cahier-figure-text--' + String(c.type).replace('figure', '').replace(/[A-Z]/g, (m: string) => '-' + m.toLowerCase()).replace(/^-/, '')
@@ -254,6 +303,13 @@ const CahierDocNodes = defineComponent({
             const fallback = (!inner.length && (isAuto || (roleTexte === 'subtitle' && sansEcrit))) ? (defauts[c.type as NomNoeudTexteFigure] ?? '') : ''
             return h(tag, { key: 't' + j, class: cls, style: ta2, ...dataAttrs }, inner.length ? inner : (fallback ? [fallback] : [h('br')]))
           })
+          if (!children.some((c) => c && c.type === NOM_NOEUD_GROUPES_NOM_FIGURE)) {
+            const blocNoms = renderGroupNames()
+            if (blocNoms) {
+              const indexLegende = children.findIndex((c) => c && c.type === 'figureLegend')
+              textChildren.splice(indexLegende >= 0 ? indexLegende : textChildren.length, 0, blocNoms)
+            }
+          }
           return h('figure', {
             key: i,
             class: 'cahier-figure-node cahier-figure',

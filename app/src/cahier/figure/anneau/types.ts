@@ -56,13 +56,18 @@ export interface FigureAnneauRing {
 
 /**
  * Un groupe d'anneaux (#1581), comme un groupe de barres : les groupes sont
- * côte à côte, les anneaux d'un même groupe concentriques. Le groupe porte un
- * nom affiché (le libellé écrit, sinon le nom du premier anneau).
+ * côte à côte, les anneaux d'un même groupe concentriques. Le nom écrit du
+ * groupe est un texte du document de la Figure (#1600) ; le modèle le nomme
+ * automatiquement par son premier anneau / son territoire.
  */
 export interface FigureAnneauGroupe {
   /** L'identité stable du groupe : la cible d'ajout et l'édition le nomment par cet id. */
   id?: string
-  /** Le libellé écrit du groupe (nom affiché sur le dessin) ; absent = nom du premier anneau. */
+  /**
+   * Ancienne valeur écrite du nom (#1598), tolérée à la lecture pour migrer
+   * vers le nœud `figureGroupName` et portée en mémoire par la spec dérivée du
+   * dialogue pour le champ « Nom du groupe » ; jamais persistée (#1600).
+   */
   libelle?: string
   /** Les anneaux du groupe, dans l'ordre écrit (3 au plus en dessin). */
   rings: FigureAnneauRing[]
@@ -131,15 +136,11 @@ export interface FigureAnneauRingModel {
   missingPartLabels: string[]
 }
 
-/** Un groupe rendu : son nom affiché et ses anneaux concentriques. */
+/** Un groupe rendu : son nom automatique et ses anneaux concentriques. */
 export interface FigureAnneauGroupeModel {
   id: string
-  /** Le nom affiché du groupe (libellé écrit, sinon nom du premier anneau). */
+  /** Le nom automatique du groupe (premier anneau / territoire, sinon « Groupe N »). */
   name: string
-  /** Le nom automatique (premier anneau, sinon « Groupe N ») : ce que « Automatique » restaure (#1598). */
-  defaultName?: string
-  /** Vrai quand un libellé écrit surcharge le nom automatique (#1598). */
-  customLabel?: boolean
   rings: FigureAnneauRingModel[]
 }
 

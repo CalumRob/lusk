@@ -362,18 +362,15 @@ export function composeFigureAnneau(input: ComposeFigureInput): FigureModel {
     ringsModel.push(ringModel)
   }
 
-  // Les groupes rendus : leur nom affiché (libellé écrit, sinon premier anneau).
+  // Les groupes rendus : leur nom automatique (premier anneau / territoire).
+  // Un nom écrit vit dans le nœud du document, jamais dans la spec (#1600).
   const groupesModel: FigureAnneauGroupeModel[] = []
   anneauSpec.groupes.forEach((groupe, indexGroupe) => {
     const groupeId = idGroupeAnneau(groupe, indexGroupe)
     const rings = ringsModel.filter((ring) => ring.groupeId === groupeId)
-    const nom = nomGroupeAnneau(groupe, indexGroupe, rings[0]?.label)
-    const nomAuto = nomGroupeAnneau({}, indexGroupe, rings[0]?.label)
     groupesModel.push({
       id: groupeId,
-      name: nom,
-      defaultName: nomAuto,
-      customLabel: Boolean(groupe.libelle?.trim()),
+      name: nomGroupeAnneau(indexGroupe, rings[0]?.label),
       rings,
     })
   })

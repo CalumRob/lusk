@@ -10,7 +10,6 @@ import { setFigureAttrs } from './figureAttrs'
 import { META_SELECTION_FIGURE_TACTILE } from './figureSelection'
 import { NodeSelection } from '@tiptap/pm/state'
 import { definirLibelleBarre, definirLibelleGroupe } from '@/cahier/figure/barres/brouillon'
-import { definirLibelleGroupeAnneau } from '@/cahier/figure/anneau/brouillon'
 import type { CahierFigureSpec, FigureDisplay } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure, lignesInfobulleNuage, recolourFigure } from '@/cahier/figure/grammar'
@@ -50,8 +49,8 @@ function shouldSelectFigure(event: Event): boolean {
   if (!target) return false
   // Clicks inside editable figure texts keep normal caret placement.
   if (target.closest('.cahier-figure-texts')) return false
-  // Une étiquette de barre, de créneau ou de groupe d'anneaux éditable reçoit son propre clic (caret + saisie) (#1452 revue, #1598).
-  if (target.closest('[data-nom-barre], [data-nom-groupe], [data-donut-groupe-nom], [data-edition-nom-boite]')) return false
+  // Une étiquette de barre ou de créneau éditable reçoit son propre clic (caret + saisie) (#1452 revue).
+  if (target.closest('[data-nom-barre], [data-nom-groupe], [data-edition-nom-boite]')) return false
   // Keep native controls/links working.
   if (target.closest('button, a, input, select, textarea')) return false
   return typeof props.getPos === 'function'
@@ -342,14 +341,8 @@ function onEditBarLabel(barId: string, libelle: string | null): void {
 
 function onEditGroupLabel(groupeId: string, libelle: string | null): void {
   const current = spec.value
-  if (!current) return
-  if (current.bars) {
-    mettreAJourSpec({ ...current, bars: definirLibelleGroupe(current.bars, groupeId, libelle) })
-    return
-  }
-  if (current.anneau) {
-    mettreAJourSpec({ ...current, anneau: definirLibelleGroupeAnneau(current.anneau, groupeId, libelle) })
-  }
+  if (!current?.bars) return
+  mettreAJourSpec({ ...current, bars: definirLibelleGroupe(current.bars, groupeId, libelle) })
 }
 const layoutStyle = computed<Record<string, string>>(() => ({
   '--figure-plot-height': `${titleBox.value.plotHeight}px`,

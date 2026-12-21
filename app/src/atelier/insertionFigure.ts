@@ -2,6 +2,7 @@
 import { nextFigureId } from '@/cahier/document'
 import { commettreFigure } from '@/cahier/figure/operations'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
+import { noeudGroupesNomPourSpec, sansLibellesGroupesAnneau } from '@/cahier/figure/anneau/noms'
 
 /**
  * Insère une Figure dans un document de Cahier (chemin hors « modifier »).
@@ -12,7 +13,9 @@ export function insererFigureDansDocument(doc: CahierDocument, spec: CahierFigur
   // avant = null : figure neuve. commettreFigure purge les couleurs d'une
   // spec héritée (pas de cellule Couleur « avant » à comparer) — c'est la
   // règle d'insertion voulue ; une figure insérée repart sans palette.
-  const specFinale = commettreFigure(null, spec)
+  const specCommise = commettreFigure(null, spec)
+  const nomsGroupes = noeudGroupesNomPourSpec(specCommise)
+  const specFinale = sansLibellesGroupesAnneau(specCommise)
   const copie = JSON.parse(JSON.stringify(doc)) as CahierDocument & { content: unknown[] }
   copie.content = Array.isArray(copie.content) ? copie.content : []
   copie.content.push({
@@ -23,6 +26,7 @@ export function insererFigureDansDocument(doc: CahierDocument, spec: CahierFigur
       { type: 'figureSubtitle' },
       { type: 'figureAxisX' },
       { type: 'figureAxisY' },
+      ...(nomsGroupes ? [nomsGroupes] : []),
       { type: 'figureLegend' },
       { type: 'figureSource' },
     ],

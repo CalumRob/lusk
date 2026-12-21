@@ -130,6 +130,48 @@ describe('figure textes dans le document (#1325)', () => {
     }
   })
 
+  it('annuler restaure l’état auto d’un texte de Figure (titre), pas seulement son texte (#1600)', async () => {
+    const { Editor } = await import('@tiptap/core')
+    const { extensionsCahier } = await import('../atelier/editorSchema')
+    const doc = {
+      type: 'doc',
+      content: [{
+        type: 'figure',
+        attrs: { spec: FIGURE_SPEC, width: 'full', align: 'left', height: 'normal', id: 'fig-undo-auto' },
+        content: [
+          { type: 'figureTitle', attrs: { auto: true, textAlign: 'left' }, content: [{ type: 'text', text: 'Titre auto' }] },
+          { type: 'figureSubtitle', attrs: { auto: true, textAlign: 'left' } },
+          { type: 'figureAxisX', attrs: { auto: true, textAlign: 'left' } },
+          { type: 'figureAxisY', attrs: { auto: true, textAlign: 'left' } },
+          { type: 'figureLegend', attrs: { auto: true, textAlign: 'left' } },
+          { type: 'figureSource', attrs: { auto: true, textAlign: 'left' } },
+        ],
+      }],
+    }
+    const editor = new Editor({ extensions: extensionsCahier(), content: doc as any })
+    try {
+      let pos = -1
+      editor.state.doc.descendants((node, p) => { if (node.type.name === 'figureTitle') pos = p })
+      const node = editor.state.doc.nodeAt(pos)!
+      editor.view.dispatch(editor.state.tr.insertText('Modifié', pos + 1, pos + 1 + node.content.size))
+      let titre = (editor.getJSON().content as any[])[0].content[0]
+      expect(titre.attrs.auto).toBe(false)
+      expect(titre.content[0].text).toBe('Modifié')
+
+      editor.commands.undo()
+      titre = (editor.getJSON().content as any[])[0].content[0]
+      expect(titre.attrs.auto).toBe(true)
+      expect(titre.content[0].text).toBe('Titre auto')
+
+      editor.commands.redo()
+      titre = (editor.getJSON().content as any[])[0].content[0]
+      expect(titre.attrs.auto).toBe(false)
+      expect(titre.content[0].text).toBe('Modifié')
+    } finally {
+      editor.destroy()
+    }
+  })
+
   it('data change rewrites only auto nodes and is a no-op when unchanged', async () => {
     const { Editor } = await import('@tiptap/core')
     const { extensionsCahier } = await import('../atelier/editorSchema')
