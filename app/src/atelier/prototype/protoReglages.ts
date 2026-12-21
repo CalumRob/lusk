@@ -3,12 +3,8 @@
  * « Présentation » (l'organisation du dialogue Données), leurs résumés et leurs
  * lignes de réglage. Jetable.
  */
-import { ANCRE_MARQUE } from '@/couleurs/atomes'
 import {
-  ECHELLE_COULEUR_DEFAUT,
-  PRESETS_ECHELLES,
   PRESETS_PALETTES_CATEGORIELLES,
-  paletteCategorielleParDefaut,
 } from '@/cahier/figure/echellesCouleur'
 import {
   PROTO_Y_DOMAIN,
@@ -43,10 +39,6 @@ export interface ProtoGroupe {
   summary: string
   rows: ProtoRow[]
 }
-
-const PALETTE_DEFAUT_ID = paletteCategorielleParDefaut().id
-const ECHELLE_SEQ_DEFAUT_ID =
-  (PRESETS_ECHELLES.find((preset) => preset.kind === 'sequentielle') ?? PRESETS_ECHELLES[0])?.id ?? ''
 
 const LARGEUR: Record<ProtoState['width'], string> = {
   full: '100 %',
@@ -123,12 +115,6 @@ export function resumeMiseEnPage(state: ProtoState): string {
 }
 
 export function resumeCouleurs(state: ProtoState): string {
-  const parDefaut =
-    state.markColor.toLowerCase() === ANCRE_MARQUE.toLowerCase()
-    && state.scaleKind === (ECHELLE_COULEUR_DEFAUT.kind ?? 'sequentielle')
-    && state.scalePresetId === ECHELLE_SEQ_DEFAUT_ID
-    && state.categoryPaletteId === PALETTE_DEFAUT_ID
-  if (parDefaut) return 'Défaut'
   return state.scaleKind === 'divergente' ? 'Divergente' : 'Séquentielle'
 }
 

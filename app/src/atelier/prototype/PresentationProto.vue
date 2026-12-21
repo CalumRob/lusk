@@ -1,22 +1,16 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
-import PresentationProtoVariantA from './PresentationProtoVariantA.vue'
-import PresentationProtoVariantB from './PresentationProtoVariantB.vue'
-import PresentationProtoVariantC from './PresentationProtoVariantC.vue'
+import PresentationProtoLayout from './PresentationProtoLayout.vue'
 import {
   PROTO_MARKS,
-  PROTO_VARIANTS,
   createDefaultState,
   type ProtoMark,
   type ProtoState,
-  type ProtoVariant,
 } from './presentationProtoState'
 import './presentationProto.css'
-
-const props = defineProps<{ variant: ProtoVariant }>()
 
 const route = useRoute()
 const router = useRouter()
@@ -25,26 +19,9 @@ const isDev = import.meta.env.DEV
 const state = reactive<ProtoState>(createDefaultState())
 const mark = ref<ProtoMark>('bar')
 
-const activeVariant = computed<ProtoVariant>(() =>
-  PROTO_VARIANTS.some((item) => item.id === props.variant) ? props.variant : 'A')
-const variantName = computed(() =>
-  PROTO_VARIANTS.find((item) => item.id === activeVariant.value)?.name ?? '')
-
 function updateQuery(next: Record<string, string>): void {
   if (!isDev) return
   void router.replace({ path: route.path, hash: route.hash, query: next })
-}
-
-function switchVariant(next: ProtoVariant): void {
-  const key = 'variant' in route.query ? 'variant' : 'presentation-proto'
-  updateQuery({ ...route.query, [key]: next } as Record<string, string>)
-}
-
-function cycle(delta: 1 | -1): void {
-  const ids = PROTO_VARIANTS.map((item) => item.id)
-  const index = ids.indexOf(activeVariant.value)
-  const next = ids[(index + delta + ids.length) % ids.length]!
-  switchVariant(next)
 }
 
 function fermer(): void {
@@ -57,21 +34,6 @@ function fermer(): void {
 function reinitialiser(): void {
   Object.assign(state, createDefaultState())
 }
-
-function onKeydown(event: KeyboardEvent): void {
-  if (!isDev) return
-  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-  const target = event.target as HTMLElement | null
-  if (target && (
-    target.isContentEditable
-    || target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')
-  )) return
-  event.preventDefault()
-  cycle(event.key === 'ArrowRight' ? 1 : -1)
-}
-
-onMounted(() => window.addEventListener('keydown', onKeydown))
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
@@ -83,10 +45,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     @close="fermer"
   >
     <div class="pp-shell">
-      <div class="pp-variant">
-        <PresentationProtoVariantA v-if="activeVariant === 'A'" :state="state" :mark="mark" />
-        <PresentationProtoVariantB v-else-if="activeVariant === 'B'" :state="state" :mark="mark" />
-        <PresentationProtoVariantC v-else :state="state" :mark="mark" />
+      <div class="pp-layout">
+        <PresentationProtoLayout :state="state" :mark="mark" />
       </div>
 
       <footer class="pp-foot">
@@ -111,11 +71,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           :aria-pressed="mark === item.id"
           @click="mark = item.id"
         >{{ item.label }}</button>
-      </div>
-      <div class="pp-chrome pp-chrome--switcher" role="group" aria-label="Prototype : variante">
-        <button type="button" class="pp-chrome__arrow" aria-label="Variante précédente" @click="cycle(-1)">←</button>
-        <span class="pp-chrome__variant">{{ activeVariant }} — {{ variantName }}</span>
-        <button type="button" class="pp-chrome__arrow" aria-label="Variante suivante" @click="cycle(1)">→</button>
       </div>
     </template>
   </CahierDialog>

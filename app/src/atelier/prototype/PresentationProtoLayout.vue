@@ -1,7 +1,12 @@
 <script setup lang="ts">
-/** PROTOTYPE — variante B « Aperçu d’abord » : grand aperçu à gauche, liste à droite. */
+/**
+ * PROTOTYPE — l'unique disposition du dialogue « Présentation » : l'organisation
+ * du dialogue Données (en-tête Type + OngletsDonnees, toile plein corps en haut,
+ * puis deux colonnes liste / réglages). Jetable.
+ */
 import { computed, ref, watch } from 'vue'
 
+import '@/cahier/figure/toile/toile.css'
 import ProtoApercuFigure from './ProtoApercuFigure.vue'
 import ProtoEnteteDimensions from './ProtoEnteteDimensions.vue'
 import ProtoListeChoix from './ProtoListeChoix.vue'
@@ -26,6 +31,7 @@ const props = defineProps<{
 
 const dimension = ref<ProtoDimensionId>('textes')
 const selection = ref('el:title')
+const mobileStep = ref<'list' | 'detail'>('list')
 
 const groupes = computed(() => construireGroupes(props.state, props.mark))
 const groupeActif = computed(() => trouverGroupe(groupes.value, dimension.value))
@@ -41,6 +47,7 @@ const selectionRow = computed(() =>
 
 watch(dimension, () => {
   selection.value = premiereLigne(groupeActif.value)
+  mobileStep.value = 'list'
 })
 
 watch(() => props.mark, () => {
@@ -56,6 +63,7 @@ function surOnglet(id: string): void {
 
 function choisir(id: string): void {
   selection.value = id
+  mobileStep.value = 'detail'
 }
 
 function basculer(id: string): void {
@@ -67,16 +75,22 @@ function basculer(id: string): void {
 </script>
 
 <template>
-  <div class="pp-dc pp-dc--b">
+  <div class="pp-dc pp-dc--presentation">
     <ProtoEnteteDimensions :mark="props.mark" :onglets="onglets" @select="surOnglet" />
 
-    <div class="pp-b__corps">
-      <div class="pp-b__apercu choix-donnees__resultat">
-        <p class="choix-donnees__label">APERÇU</p>
+    <div class="choix-donnees__corps pp-dc__corps">
+      <section class="pp-toile toile-canvas" aria-label="Aperçu de la figure">
+        <header class="pp-toile__entete toile-entete">
+          <span class="choix-donnees__label pp-toile__label">APERÇU</span>
+          <p class="toile-aide">Figure complète — les réglages s’appliquent en direct.</p>
+        </header>
         <ProtoApercuFigure :state="props.state" :mark="props.mark" />
-      </div>
+      </section>
 
-      <div class="pp-b__liste">
+      <div
+        class="choix-donnees__gauche"
+        :class="{ 'choix-donnees__pane--hidden-mobile': mobileStep === 'detail' }"
+      >
         <ProtoListeChoix
           :groupes="[groupeActif]"
           :selected-id="selection"
@@ -85,14 +99,23 @@ function basculer(id: string): void {
         />
       </div>
 
-      <div class="pp-b__reglages choix-donnees__details">
-        <p class="choix-donnees__label">RÉGLAGES</p>
-        <ProtoReglageDetail
-          v-if="selectionRow"
-          :row="selectionRow"
-          :state="props.state"
-          :mark="props.mark"
-        />
+      <div
+        class="choix-donnees__droite"
+        :class="{ 'choix-donnees__pane--hidden-mobile': mobileStep === 'list' }"
+      >
+        <button type="button" class="choix-donnees__back pp-back" @click="mobileStep = 'list'">
+          ← {{ groupeActif.label }}
+        </button>
+
+        <div class="choix-donnees__details">
+          <p class="choix-donnees__label">RÉGLAGES</p>
+          <ProtoReglageDetail
+            v-if="selectionRow"
+            :row="selectionRow"
+            :state="props.state"
+            :mark="props.mark"
+          />
+        </div>
       </div>
     </div>
   </div>

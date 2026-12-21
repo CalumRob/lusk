@@ -18,7 +18,7 @@ dialog.presentation-proto-dialog .cahier-dialog__content {
   height: min(calc(88dvh - 124px), 700px);
   min-height: 0;
 }
-.presentation-proto-dialog .pp-variant { min-height: 0; min-width: 0; height: 100%; }
+.presentation-proto-dialog .pp-layout { min-height: 0; min-width: 0; height: 100%; }
 .presentation-proto-dialog :is(button, input, select):focus-visible {
   outline: 2px solid var(--red, var(--accent-primary));
   outline-offset: 2px;
@@ -321,9 +321,12 @@ dialog.presentation-proto-dialog .cahier-dialog__content {
 .pp-dc__corps {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-4);
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
   min-width: 0;
   min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 .pp-dc .choix-donnees__gauche,
 .pp-dc .choix-donnees__droite {
@@ -332,10 +335,21 @@ dialog.presentation-proto-dialog .cahier-dialog__content {
   align-content: start;
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: visible;
   padding-right: 2px;
 }
+
+/* La toile du dialogue Données : plein corps, au-dessus des deux colonnes. */
+.pp-toile {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.pp-toile__entete {
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.pp-toile__label { margin: 0; }
+.pp-toile .pp-apercu { padding: 4px 2px 0; }
 
 .pp-dc .choix-donnees__liste { max-height: none; overflow: visible; min-width: 0; }
 .pp-dc .choix-donnees__groupe { min-width: 0; }
@@ -442,37 +456,6 @@ dialog.presentation-proto-dialog .cahier-dialog__content {
 .pp-detail__etat { font: 500 0.9rem/1.3 var(--font-body); }
 .pp-detail__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* ---------------------------------------------------- Variante B — grille */
-
-.pp-b__corps {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  grid-template-areas:
-    'apercu liste'
-    'reglages liste';
-  gap: var(--space-3) var(--space-4);
-  min-width: 0;
-  min-height: 0;
-}
-.pp-b__apercu { grid-area: apercu; min-width: 0; }
-.pp-b__liste {
-  grid-area: liste;
-  min-width: 0;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding-right: 2px;
-}
-.pp-b__reglages {
-  grid-area: reglages;
-  min-width: 0;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  align-content: start;
-}
-
 /* ============================================ APERÇU — figure factice */
 
 .pp-apercu {
@@ -564,8 +547,24 @@ dialog.presentation-proto-dialog .cahier-dialog__content {
   color: var(--red);
   font: 600 0.62rem/1.3 var(--font-body);
 }
+.pp-fig__grid {
+  position: absolute;
+  inset: 16px 6px 4px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.pp-fig__grid span {
+  display: block;
+  border-top: 1px dashed color-mix(in srgb, var(--ink) 15%, transparent);
+}
+.pp-fig--compact .pp-fig__grid { inset: 12px 4px 3px; }
+.pp-fig--aere .pp-fig__grid { inset: 20px 8px 6px; }
 
 .pps-bars {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: flex-end;
   gap: clamp(4px, 3%, 14px);
@@ -605,19 +604,13 @@ dialog.presentation-proto-dialog .cahier-dialog__content {
 .pps-axisline { stroke: color-mix(in srgb, var(--ink) 40%, transparent); stroke-width: 1; }
 .pps-gridline { stroke: color-mix(in srgb, var(--ink) 15%, transparent); stroke-width: 1; stroke-dasharray: 3 3; }
 
-.pps-ring-wrap { flex: 1 1 auto; display: grid; place-items: center; min-width: 0; }
-.pps-ring {
-  position: relative;
-  height: 72%;
+.pps-ring-wrap { flex: 1 1 auto; display: grid; place-items: center; min-width: 0; padding: 4px; box-sizing: border-box; }
+.pps-ring-svg {
+  display: block;
+  height: 100%;
+  max-height: 100%;
   aspect-ratio: 1 / 1;
-  border-radius: 50%;
-}
-.pps-ring::after {
-  content: '';
-  position: absolute;
-  inset: 29%;
-  border-radius: 50%;
-  background: var(--paper);
+  min-height: 0;
 }
 
 .pp-fig__xlabels {
@@ -678,6 +671,14 @@ dialog.presentation-proto-dialog .cahier-dialog__content {
 }
 .pps-legend-dots { display: inline-flex; align-items: center; gap: 3px; }
 .pps-legend-dots i { display: block; width: 10px; height: 10px; }
+.pps-legend-serie {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+  font: 500 0.68rem/1.2 var(--font-body);
+}
+.pps-legend-serie i { display: block; width: 18px; height: 3px; }
 .pp-fig__sources {
   margin: 0;
   padding-top: 3px;
@@ -706,7 +707,6 @@ dialog.presentation-proto-dialog .cahier-dialog__content {
   white-space: nowrap;
 }
 .pp-chrome--mark { top: 10px; }
-.pp-chrome--switcher { bottom: 12px; }
 .pp-chrome__tag { font-size: 10px; letter-spacing: 0.08em; color: color-mix(in srgb, var(--paper) 62%, transparent); }
 .pp-chrome__label { color: color-mix(in srgb, var(--paper) 74%, transparent); }
 .pp-chrome button {
@@ -721,28 +721,16 @@ dialog.presentation-proto-dialog .cahier-dialog__content {
 }
 .pp-chrome button:hover { background: color-mix(in srgb, var(--paper) 14%, transparent); }
 .pp-chrome button[aria-pressed="true"] { background: var(--paper); color: var(--ink); border-color: var(--paper); }
-.pp-chrome__arrow { width: 26px; padding: 0 !important; display: inline-grid; place-items: center; font-size: 14px !important; }
-.pp-chrome__variant { min-width: 188px; text-align: center; font-weight: 600; }
 
 /* ============================================ Téléphone (comme le dialogue Données) */
 
 @media (max-width: 760px) {
   .pp-dc .choix-donnees__pane--hidden-mobile { display: none !important; }
   .pp-dc__corps { grid-template-columns: minmax(0, 1fr); }
+  .pp-toile { grid-column: 1; }
   .pp-dc .choix-donnees__details { overflow: visible; }
-  .pp-b__corps {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto;
-    grid-template-areas:
-      'apercu'
-      'liste'
-      'reglages';
-    overflow-y: auto;
-    overflow-x: hidden;
-    padding-right: 2px;
-  }
-  .pp-b__liste,
-  .pp-b__reglages { overflow: visible; padding-right: 0; }
+  .pp-dc .choix-donnees__gauche,
+  .pp-dc .choix-donnees__droite { padding-right: 0; }
   .pp-back { display: inline-block; }
 }
 
@@ -759,6 +747,4 @@ dialog.presentation-proto-dialog .cahier-dialog__content {
     min-height: 0;
   }
   .pp-chrome--mark { top: 8px; }
-  .pp-chrome--switcher { bottom: 8px; }
-  .pp-chrome__variant { min-width: 150px; }
 }

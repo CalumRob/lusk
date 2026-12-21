@@ -73,7 +73,6 @@ import EditableText from '@/atelier/EditableText.vue'
 import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
 import PresentationProto from '@/atelier/prototype/PresentationProto.vue'
-import type { ProtoVariant } from '@/atelier/prototype/presentationProtoState'
 
 const DocumentEditor = defineAsyncComponent(() => import('@/atelier/DocumentEditor.vue'))
 
@@ -100,13 +99,11 @@ const variableRepereOuvert = ref(false)
 const variableRepereAxe = ref<'x' | 'y'>('y')
 const suppression = ref<{ kind: 'page'; pageId: string; titre: string } | { kind: 'cahier'; id: string; titre: string; nombrePages: number } | null>(null)
 const restauree = ref(false)
-/** PROTOTYPE — dialogue « Présentation » jetable, dev uniquement, via ?presentation-proto=A|B|C (ou ?variant=). */
-const presentationProto = computed<ProtoVariant | null>(() => {
-  if (!import.meta.env.DEV) return null
+/** PROTOTYPE — dialogue « Présentation » jetable, dev uniquement, via ?presentation-proto (ex. ?presentation-proto=A). */
+const presentationProto = computed<boolean>(() => {
+  if (!import.meta.env.DEV) return false
   const raw = route.query['presentation-proto'] ?? route.query.variant
-  if (typeof raw !== 'string') return null
-  const value = raw.toUpperCase()
-  return value === 'A' || value === 'B' || value === 'C' ? value : null
+  return typeof raw === 'string' && raw.trim() !== ''
 })
 let cahierPropre = true
 let minuteur: ReturnType<typeof setTimeout> | undefined
@@ -839,7 +836,7 @@ onBeforeRouteLeave(async () => { await flush() })
       </div>
     </CahierDialog>
 
-    <PresentationProto v-if="presentationProto" :variant="presentationProto ?? 'A'" />
+    <PresentationProto v-if="presentationProto" />
   </article>
 </template>
 

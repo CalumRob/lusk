@@ -1,6 +1,6 @@
 /**
  * PROTOTYPE — état en mémoire du dialogue « Présentation » (jetable).
- * Trois variantes sur /atelier : ?presentation-proto=A|B|C.
+ * Sur /atelier : ?presentation-proto=A (dev uniquement).
  */
 import { ANCRE_MARQUE } from '@/couleurs/atomes'
 import {
@@ -10,19 +10,12 @@ import {
 } from '@/cahier/figure/echellesCouleur'
 
 export type ProtoMark = 'bar' | 'line' | 'arc'
-export type ProtoVariant = 'A' | 'B' | 'C'
 
 export const PROTO_MARKS = [
   { id: 'bar', label: 'Barres' },
   { id: 'line', label: 'Courbe' },
   { id: 'arc', label: 'Anneau' },
 ] as const satisfies ReadonlyArray<{ id: ProtoMark; label: string }>
-
-export const PROTO_VARIANTS = [
-  { id: 'A', name: 'Miroir' },
-  { id: 'B', name: 'Aperçu d’abord' },
-  { id: 'C', name: 'Liste groupée' },
-] as const
 
 export type ProtoTextKey = 'title' | 'subtitle' | 'axisX' | 'axisY' | 'legend' | 'sources' | 'groupNames'
 export type ProtoCanvasKey = 'points' | 'barNames'
