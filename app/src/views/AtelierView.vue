@@ -72,6 +72,8 @@ import IconButton from '@/atelier/IconButton.vue'
 import EditableText from '@/atelier/EditableText.vue'
 import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
+import PresentationProto from '@/atelier/prototype/PresentationProto.vue'
+import type { ProtoVariant } from '@/atelier/prototype/presentationProtoState'
 
 const DocumentEditor = defineAsyncComponent(() => import('@/atelier/DocumentEditor.vue'))
 
@@ -98,6 +100,14 @@ const variableRepereOuvert = ref(false)
 const variableRepereAxe = ref<'x' | 'y'>('y')
 const suppression = ref<{ kind: 'page'; pageId: string; titre: string } | { kind: 'cahier'; id: string; titre: string; nombrePages: number } | null>(null)
 const restauree = ref(false)
+/** PROTOTYPE — dialogue « Présentation » jetable, dev uniquement, via ?presentation-proto=A|B|C (ou ?variant=). */
+const presentationProto = computed<ProtoVariant | null>(() => {
+  if (!import.meta.env.DEV) return null
+  const raw = route.query['presentation-proto'] ?? route.query.variant
+  if (typeof raw !== 'string') return null
+  const value = raw.toUpperCase()
+  return value === 'A' || value === 'B' || value === 'C' ? value : null
+})
 let cahierPropre = true
 let minuteur: ReturnType<typeof setTimeout> | undefined
 let minuteurCopie: ReturnType<typeof setTimeout> | undefined
@@ -446,7 +456,7 @@ async function ecrireFragment(): Promise<void> {
   try {
     const hash = withCahierPage(await encodeCahierFragment(cahier.value), pageSelectionnee.value || null)
     if (detruit || sequence !== sequenceFragment) return
-    if (route.hash !== hash) await router.replace({ path: route.path, hash })
+    if (route.hash !== hash) await router.replace({ path: route.path, hash, query: route.query })
   } catch { /* ignore */ }
 }
 
@@ -828,6 +838,8 @@ onBeforeRouteLeave(async () => { await flush() })
         <button type="button" class="atelier-dialog__supprimer" @click="confirmerSuppression">{{ SUPPRIMER_LABEL }}</button>
       </div>
     </CahierDialog>
+
+    <PresentationProto v-if="presentationProto" :variant="presentationProto ?? 'A'" />
   </article>
 </template>
 

@@ -84,6 +84,8 @@ function onNativeClose() {
       </header>
       <slot />
     </div>
+    <!-- Prototype only : chrome fixed (variante + marque) rendu dans la couche du dialogue. -->
+    <slot name="chrome" />
   </dialog>
 </template>
 
