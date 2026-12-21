@@ -1,93 +1,99 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+/** PROTOTYPE — variante B « Aperçu d’abord » : grand aperçu à gauche, liste à droite. */
+import { computed, ref, watch } from 'vue'
 
-import ProtoAxesFields from './ProtoAxesFields.vue'
-import ProtoCouleursFields from './ProtoCouleursFields.vue'
-import ProtoDessinFields from './ProtoDessinFields.vue'
-import ProtoDimensionsFields from './ProtoDimensionsFields.vue'
-import ProtoElementsList from './ProtoElementsList.vue'
-import ProtoSpacingFields from './ProtoSpacingFields.vue'
+import ProtoApercuFigure from './ProtoApercuFigure.vue'
+import ProtoEnteteDimensions from './ProtoEnteteDimensions.vue'
+import ProtoListeChoix from './ProtoListeChoix.vue'
+import ProtoReglageDetail from './ProtoReglageDetail.vue'
 import {
-  canvasKeysPourMarque,
-  textKeysPourMarque,
+  basculerNue,
   type ProtoMark,
   type ProtoState,
 } from './presentationProtoState'
+import {
+  construireGroupes,
+  premiereLigne,
+  trouverGroupe,
+  trouverLigne,
+  type ProtoDimensionId,
+} from './protoReglages'
 
 const props = defineProps<{
   state: ProtoState
   mark: ProtoMark
 }>()
 
-type TabId = 'elements' | 'axes' | 'dimensions' | 'espacement' | 'couleurs' | 'dessin'
-const ONGLETS: ReadonlyArray<{ id: TabId; label: string; num: string }> = [
-  { id: 'elements', label: 'Éléments', num: '01' },
-  { id: 'axes', label: 'Axes', num: '02' },
-  { id: 'dimensions', label: 'Dimensions', num: '03' },
-  { id: 'espacement', label: 'Espacement', num: '04' },
-  { id: 'couleurs', label: 'Couleurs', num: '05' },
-  { id: 'dessin', label: 'Dessin', num: '06' },
-]
-const onglet = ref<TabId>('elements')
+const dimension = ref<ProtoDimensionId>('textes')
+const selection = ref('el:title')
 
-const ongletActif = computed(() => ONGLETS.find((item) => item.id === onglet.value) ?? ONGLETS[0]!)
+const groupes = computed(() => construireGroupes(props.state, props.mark))
+const groupeActif = computed(() => trouverGroupe(groupes.value, dimension.value))
+const onglets = computed(() =>
+  groupes.value.map((groupe) => ({
+    id: groupe.id,
+    label: groupe.label,
+    choix: groupe.summary,
+    actif: groupe.id === dimension.value,
+  })))
+const selectionRow = computed(() =>
+  trouverLigne(groupes.value, selection.value) ?? groupeActif.value.rows[0] ?? null)
 
-const resume = computed(() => {
-  const textKeys = textKeysPourMarque(props.mark)
-  const canvasKeys = canvasKeysPourMarque(props.mark)
-  const on = textKeys.filter((key) => props.state[key]).length + canvasKeys.filter((key) => props.state[key]).length
-  const total = textKeys.length + canvasKeys.length
-  const width = { full: '100 %', 'two-thirds': '2/3', half: '1/2', third: '1/3' }[props.state.width]
-  const hauteur = { compact: 'Compacte', normal: 'Normale', tall: 'Haute' }[props.state.height]
-  const densite = { compact: 'Compact', normal: 'Normal', aere: 'Aéré' }[props.state.density]
-  return { elements: `${on} / ${total} affichés`, mise: `${width} · ${hauteur} · ${densite}` }
+watch(dimension, () => {
+  selection.value = premiereLigne(groupeActif.value)
 })
+
+watch(() => props.mark, () => {
+  const rows = groupes.value.flatMap((groupe) => groupe.rows)
+  if (!rows.some((row) => row.id === selection.value)) {
+    selection.value = premiereLigne(groupeActif.value)
+  }
+})
+
+function surOnglet(id: string): void {
+  dimension.value = id as ProtoDimensionId
+}
+
+function choisir(id: string): void {
+  selection.value = id
+}
+
+function basculer(id: string): void {
+  const row = trouverLigne(groupes.value, id)
+  if (!row?.toggle) return
+  if (row.toggle.kind === 'nue') basculerNue(props.state, props.mark)
+  else props.state[row.toggle.key] = !props.state[row.toggle.key]
+}
 </script>
 
 <template>
-  <div class="pp-b">
-    <div class="pb-rail">
-      <div class="pb-tabs" role="tablist" aria-label="Présentation de la figure">
-        <button
-          v-for="item in ONGLETS"
-          :id="`pb-tab-${item.id}`"
-          :key="item.id"
-          type="button"
-          role="tab"
-          class="pb-tab"
-          :aria-selected="onglet === item.id"
-          :aria-controls="`pb-panel-${item.id}`"
-          :tabindex="onglet === item.id ? 0 : -1"
-          @click="onglet = item.id"
-        >
-          <span class="pb-tab__num" aria-hidden="true">{{ item.num }}</span>
-          <span class="pb-tab__label">{{ item.label }}</span>
-        </button>
-      </div>
-      <div class="pb-summary" aria-live="polite">
-        <span class="pb-summary__line">{{ resume.elements }}</span>
-        <span class="pb-summary__line pb-summary__line--muted">{{ resume.mise }}</span>
-        <span class="pb-summary__line pb-summary__line--muted">{{ props.mark === 'bar' ? 'Barres' : props.mark === 'line' ? 'Courbe' : 'Anneau' }} · {{ props.state.scaleKind === 'sequentielle' ? 'Séquentielle' : 'Divergente' }}</span>
-      </div>
-    </div>
+  <div class="pp-dc pp-dc--b">
+    <ProtoEnteteDimensions :mark="props.mark" :onglets="onglets" @select="surOnglet" />
 
-    <div
-      :id="`pb-panel-${onglet}`"
-      class="pb-panel"
-      role="tabpanel"
-      :aria-labelledby="`pb-tab-${onglet}`"
-    >
-      <h3 class="pb-panel__titre">
-        <span class="pb-panel__num" aria-hidden="true">{{ ongletActif.num }}</span>
-        {{ ongletActif.label }}
-      </h3>
+    <div class="pp-b__corps">
+      <div class="pp-b__apercu choix-donnees__resultat">
+        <p class="choix-donnees__label">APERÇU</p>
+        <ProtoApercuFigure :state="props.state" :mark="props.mark" />
+      </div>
 
-      <ProtoElementsList v-if="onglet === 'elements'" :state="props.state" :mark="props.mark" />
-      <ProtoAxesFields v-else-if="onglet === 'axes'" :state="props.state" :mark="props.mark" />
-      <ProtoDimensionsFields v-else-if="onglet === 'dimensions'" :state="props.state" />
-      <ProtoSpacingFields v-else-if="onglet === 'espacement'" :state="props.state" />
-      <ProtoCouleursFields v-else-if="onglet === 'couleurs'" :state="props.state" />
-      <ProtoDessinFields v-else :state="props.state" :mark="props.mark" />
+      <div class="pp-b__liste">
+        <ProtoListeChoix
+          :groupes="[groupeActif]"
+          :selected-id="selection"
+          @select="choisir"
+          @basculer="basculer"
+        />
+      </div>
+
+      <div class="pp-b__reglages choix-donnees__details">
+        <p class="choix-donnees__label">RÉGLAGES</p>
+        <ProtoReglageDetail
+          v-if="selectionRow"
+          :row="selectionRow"
+          :state="props.state"
+          :mark="props.mark"
+        />
+      </div>
     </div>
   </div>
 </template>

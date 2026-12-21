@@ -3,7 +3,11 @@ import { AlignCenter, AlignLeft, AlignRight } from 'lucide-vue-next'
 
 import type { ProtoState } from './presentationProtoState'
 
-const props = defineProps<{ state: ProtoState }>()
+const props = defineProps<{
+  state: ProtoState
+  /** Réglage seul (détail d'une ligne) ; sans champ, les trois. */
+  field?: 'width' | 'height' | 'align'
+}>()
 
 const WIDTHS = [
   { value: 'full', label: '100 %', title: 'Pleine largeur' },
@@ -20,9 +24,9 @@ const HEIGHTS = [
 </script>
 
 <template>
-  <div class="pp-dims">
-    <div class="pp-field">
-      <span class="pp-label">Largeur</span>
+  <div class="pp-dims" :class="{ 'pp-dims--single': props.field }">
+    <div v-if="!props.field || props.field === 'width'" class="pp-field">
+      <span v-if="!props.field" class="pp-label">Largeur</span>
       <div class="pp-seg" role="group" aria-label="Largeur">
         <button
           v-for="item in WIDTHS"
@@ -37,8 +41,8 @@ const HEIGHTS = [
       </div>
     </div>
 
-    <div class="pp-field">
-      <span class="pp-label">Alignement</span>
+    <div v-if="!props.field || props.field === 'align'" class="pp-field">
+      <span v-if="!props.field" class="pp-label">Alignement</span>
       <div class="pp-seg" role="group" aria-label="Alignement">
         <button
           type="button"
@@ -67,8 +71,8 @@ const HEIGHTS = [
       </div>
     </div>
 
-    <div class="pp-field">
-      <span class="pp-label">Hauteur</span>
+    <div v-if="!props.field || props.field === 'height'" class="pp-field">
+      <span v-if="!props.field" class="pp-label">Hauteur</span>
       <div class="pp-seg" role="group" aria-label="Hauteur">
         <button
           v-for="item in HEIGHTS"

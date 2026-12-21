@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import type { ProtoMark, ProtoState } from './presentationProtoState'
 
 const props = defineProps<{
   state: ProtoState
   mark: ProtoMark
+  /** Réglage seul (détail d'une ligne) ; sans champ, tout le dessin de la marque. */
+  field?: 'barWidth' | 'nameSource' | 'arcScale'
 }>()
 
 const LARGEURS = [
@@ -13,7 +17,7 @@ const LARGEURS = [
 ] as const
 
 const SOURCES = [
-  { value: 'cellule', label: 'Indicateur' },
+  { value: 'cellule', label: 'Cellule' },
   { value: 'territoire', label: 'Territoire' },
 ] as const
 
@@ -21,13 +25,23 @@ const ECHELLES_ANNEAU = [
   { value: 'chacun-le-sien', label: 'Chacun le sien' },
   { value: 'commun', label: 'Commune' },
 ] as const
+
+const montreLargeur = computed(
+  () => props.mark === 'bar' && (!props.field || props.field === 'barWidth'),
+)
+const montreSource = computed(
+  () => (props.mark === 'bar' || props.mark === 'line') && (!props.field || props.field === 'nameSource'),
+)
+const montreEchelle = computed(
+  () => props.mark === 'arc' && (!props.field || props.field === 'arcScale'),
+)
 </script>
 
 <template>
   <div class="pp-drawn">
     <template v-if="props.mark === 'bar'">
-      <div class="pp-field">
-        <span class="pp-label">Largeur des barres</span>
+      <div v-if="montreLargeur" class="pp-field">
+        <span v-if="!props.field" class="pp-label">Largeur des barres</span>
         <div class="pp-seg" role="group" aria-label="Largeur des barres">
           <button
             v-for="item in LARGEURS"
@@ -39,9 +53,9 @@ const ECHELLES_ANNEAU = [
           >{{ item.label }}</button>
         </div>
       </div>
-      <div class="pp-field">
-        <span class="pp-label">Nom des barres</span>
-        <div class="pp-seg" role="group" aria-label="Nom des barres">
+      <div v-if="montreSource" class="pp-field">
+        <span v-if="!props.field" class="pp-label">Nom source</span>
+        <div class="pp-seg" role="group" aria-label="Nom source des barres">
           <button
             v-for="item in SOURCES"
             :key="item.value"
@@ -55,9 +69,9 @@ const ECHELLES_ANNEAU = [
     </template>
 
     <template v-else-if="props.mark === 'line'">
-      <div class="pp-field">
-        <span class="pp-label">Nom des séries</span>
-        <div class="pp-seg" role="group" aria-label="Nom des séries">
+      <div v-if="montreSource" class="pp-field">
+        <span v-if="!props.field" class="pp-label">Nom source</span>
+        <div class="pp-seg" role="group" aria-label="Nom source des séries">
           <button
             v-for="item in SOURCES"
             :key="item.value"
@@ -71,8 +85,8 @@ const ECHELLES_ANNEAU = [
     </template>
 
     <template v-else>
-      <div class="pp-field">
-        <span class="pp-label">Échelle des anneaux</span>
+      <div v-if="montreEchelle" class="pp-field">
+        <span v-if="!props.field" class="pp-label">Échelle des anneaux</span>
         <div class="pp-seg" role="group" aria-label="Échelle des anneaux">
           <button
             v-for="item in ECHELLES_ANNEAU"

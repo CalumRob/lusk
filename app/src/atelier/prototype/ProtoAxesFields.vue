@@ -14,6 +14,8 @@ import {
 const props = defineProps<{
   state: ProtoState
   mark: ProtoMark
+  /** Bloc seul (détail d'une ligne) ; sans partie, les deux blocs. */
+  part?: 'categories' | 'values'
   /** Variante compacte (panneau latéral du schéma). */
   compact?: boolean
 }>()
@@ -33,6 +35,9 @@ const FORMATS = [
   { value: 'pourcentage', label: 'Pourcentage' },
 ]
 
+const montreCategories = computed(() => !props.part || props.part === 'categories')
+const montreValeurs = computed(() => yAvecAxe.value && (!props.part || props.part === 'values'))
+
 function renommer(i: number, event: Event): void {
   props.state.categories[i]!.label = (event.target as HTMLInputElement).value
 }
@@ -40,8 +45,8 @@ function renommer(i: number, event: Event): void {
 
 <template>
   <div class="pp-axes" :class="{ 'pp-axes--compact': props.compact }">
-    <div class="pp-axis">
-      <h3 class="pp-axis__title">{{ catAxisLabel }}</h3>
+    <div v-if="montreCategories" class="pp-axis">
+      <h3 v-if="!props.part" class="pp-axis__title">{{ catAxisLabel }}</h3>
       <div class="pp-rows">
         <div class="pp-row">
           <span class="pp-row__label">Étiquettes</span>
@@ -83,8 +88,8 @@ function renommer(i: number, event: Event): void {
       </ul>
     </div>
 
-    <div v-if="yAvecAxe" class="pp-axis">
-      <h3 class="pp-axis__title">Axe des valeurs (Y)</h3>
+    <div v-if="montreValeurs" class="pp-axis">
+      <h3 v-if="!props.part" class="pp-axis__title">Axe des valeurs (Y)</h3>
       <div class="pp-rows">
         <div class="pp-row">
           <span class="pp-row__label">Graduations</span>

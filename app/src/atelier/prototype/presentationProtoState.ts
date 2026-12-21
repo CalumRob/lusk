@@ -19,9 +19,9 @@ export const PROTO_MARKS = [
 ] as const satisfies ReadonlyArray<{ id: ProtoMark; label: string }>
 
 export const PROTO_VARIANTS = [
-  { id: 'A', name: 'Sections empilées' },
-  { id: 'B', name: 'Onglets' },
-  { id: 'C', name: 'Schéma de la figure' },
+  { id: 'A', name: 'Miroir' },
+  { id: 'B', name: 'Aperçu d’abord' },
+  { id: 'C', name: 'Liste groupée' },
 ] as const
 
 export type ProtoTextKey = 'title' | 'subtitle' | 'axisX' | 'axisY' | 'legend' | 'sources' | 'groupNames'
@@ -132,6 +132,22 @@ export function estNue(state: ProtoState, mark: ProtoMark): boolean {
 
 export function passerNue(state: ProtoState, mark: ProtoMark): void {
   for (const key of textKeysPourMarque(mark)) state[key] = false
+}
+
+export function restaurerNue(state: ProtoState, mark: ProtoMark): void {
+  for (const key of textKeysPourMarque(mark)) state[key] = true
+}
+
+export function basculerNue(state: ProtoState, mark: ProtoMark): void {
+  if (estNue(state, mark)) restaurerNue(state, mark)
+  else passerNue(state, mark)
+}
+
+/** Les teintes du préréglage d'échelle actif (repli sur le premier du type). */
+export function teintesActuelles(state: ProtoState): readonly string[] {
+  const current = PRESETS_ECHELLES.find((preset) => preset.id === state.scalePresetId)
+  if (current && current.kind === state.scaleKind) return current.colors
+  return PRESETS_ECHELLES.find((preset) => preset.kind === state.scaleKind)?.colors ?? []
 }
 
 export function parseRange(raw: string): number | null {

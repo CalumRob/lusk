@@ -7,21 +7,22 @@ import {
   PRESETS_ECHELLES,
   PRESETS_PALETTES_CATEGORIELLES,
 } from '@/cahier/figure/echellesCouleur'
-import type { ProtoState } from './presentationProtoState'
+import { teintesActuelles, type ProtoState } from './presentationProtoState'
 
 const props = defineProps<{
   state: ProtoState
-  compact?: boolean
+  /** Réglage seul (détail d'une ligne) ; sans champ, les trois. */
+  field?: 'mark' | 'scale' | 'categories'
 }>()
 
 const echellesDuType = computed(() =>
   PRESETS_ECHELLES.filter((preset) => preset.kind === props.state.scaleKind))
 
-const teintes = computed(() => {
-  const current = PRESETS_ECHELLES.find((preset) => preset.id === props.state.scalePresetId)
-  if (current && current.kind === props.state.scaleKind) return current.colors
-  return echellesDuType.value[0]?.colors ?? []
-})
+const teintes = computed(() => teintesActuelles(props.state))
+
+const montreMarque = computed(() => !props.field || props.field === 'mark')
+const montreTeintes = computed(() => !props.field || props.field === 'scale')
+const montreCategories = computed(() => !props.field || props.field === 'categories')
 
 function choisirType(kind: 'sequentielle' | 'divergente'): void {
   if (props.state.scaleKind === kind) return
@@ -51,17 +52,17 @@ function changerCouleurCategorie(index: number, event: Event): void {
 </script>
 
 <template>
-  <div class="pp-colors" :class="{ 'pp-colors--compact': props.compact }">
-    <div class="pp-field">
-      <span class="pp-label">Couleur de marque</span>
+  <div class="pp-colors">
+    <div v-if="montreMarque" class="pp-field">
+      <span v-if="!props.field" class="pp-label">Couleur de marque</span>
       <div class="pp-mark-color">
         <span class="pp-swatch" :style="{ background: props.state.markColor }" aria-hidden="true"></span>
         <PresetsCouleur :selection="props.state.markColor" @choisir="(hex) => (props.state.markColor = hex)" />
       </div>
     </div>
 
-    <div class="pp-field">
-      <span class="pp-label">Teintes</span>
+    <div v-if="montreTeintes" class="pp-field">
+      <span v-if="!props.field" class="pp-label">Teintes</span>
       <div class="pp-seg" role="group" aria-label="Type d’échelle de teintes">
         <button
           type="button"
@@ -95,8 +96,8 @@ function changerCouleurCategorie(index: number, event: Event): void {
       </div>
     </div>
 
-    <div class="pp-field">
-      <span class="pp-label">Couleurs de catégorie</span>
+    <div v-if="montreCategories" class="pp-field">
+      <span v-if="!props.field" class="pp-label">Couleurs de catégorie</span>
       <div class="pp-presets pp-presets--palettes" role="group" aria-label="Palettes des catégories">
         <button
           v-for="palette in PRESETS_PALETTES_CATEGORIELLES"
