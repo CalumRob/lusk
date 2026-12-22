@@ -234,7 +234,7 @@ describe('Dupliquer une figure de Nuage (#1448)', () => {
     await settle()
     // La copie est sélectionnée : toutes les actions ci-dessous la visent.
 
-    vm.toolbarActions.setFigureElement('legend', false)
+    vm.toolbarActions.setFigureTextElement('figureLegend', false)
     await settle()
     vm.toolbarActions.removeFigureFilter()
     await settle()

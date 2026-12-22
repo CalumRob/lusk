@@ -233,6 +233,32 @@ describe('Figure — présence des nœuds de texte (#1607)', () => {
     expect(autoEnfant('figureTitle')).toBe(true)
   })
 
+  it('dans une cellule de tableau : ajouter/retirer un texte passe par le même chemin annulable (#1607)', async () => {
+    const tableau = docAvec([{
+      type: 'table',
+      content: [{
+        type: 'tableRow',
+        content: [{
+          type: 'tableCell',
+          attrs: {},
+          content: [nodeFigure(specNuage(), [{ type: 'figureTitle', attrs: { auto: true } }])],
+        }],
+      }],
+    }])
+    const { vm, ed, typesEnfants, texteEnfant } = await monterEditeur(tableau)
+    expect(typesEnfants()).toEqual(['figureTitle'])
+    vm.toolbarActions.addFigureTextElement('figureSource')
+    await settle()
+    expect(typesEnfants()).toEqual(['figureTitle', 'figureSource'])
+    expect(texteEnfant('figureSource')).toContain('Sources')
+    vm.toolbarActions.removeFigureTextElement('figureTitle')
+    await settle()
+    expect(typesEnfants()).toEqual(['figureSource'])
+    ed.chain().focus().undo().run()
+    await settle()
+    expect(typesEnfants()).toEqual(['figureTitle', 'figureSource'])
+  })
+
   it('« Afficher » : les cinq textes pilotent la présence des nœuds (une transaction, annulable) ; Points/Noms gardent leur drapeau', async () => {
     const { vm, ed, docRef, typesEnfants, texteEnfant, figureNode } = await monterEditeur(docAvec([
       nodeFigure(specNuage(), [
@@ -244,7 +270,7 @@ describe('Figure — présence des nœuds de texte (#1607)', () => {
     expect(texteEnfant('figureLegend')).toBe('Légende écrite')
     expect(vm.toolbarState.figureElements).toEqual({ title: true, subtitle: false, axisTitles: false, legend: true, sources: true })
 
-    vm.toolbarActions.setFigureElement('legend', false)
+    vm.toolbarActions.setFigureTextElement('figureLegend', false)
     await settle()
     expect(typesEnfants()).toEqual(['figureTitle', 'figureSource'])
     expect(vm.toolbarState.figureElements.legend).toBe(false)
@@ -256,7 +282,7 @@ describe('Figure — présence des nœuds de texte (#1607)', () => {
     expect(texteEnfant('figureLegend')).toBe('Légende écrite')
 
     // Les titres d'axes : deux nœuds ajoutés et retirés en une transaction (un undo).
-    vm.toolbarActions.setFigureElement('axisTitles', true)
+    vm.toolbarActions.setFigureTextElement(['figureAxisX', 'figureAxisY'], true)
     await settle()
     expect(typesEnfants()).toEqual(['figureTitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource'])
     expect(texteEnfant('figureAxisX').length).toBeGreaterThan(0)
@@ -274,10 +300,6 @@ describe('Figure — présence des nœuds de texte (#1607)', () => {
     await settle()
     expect(figureNode().attrs.spec.display.names).toBe(false)
     expect(typesEnfants()).toEqual(['figureTitle', 'figureLegend', 'figureSource'])
-    // L'ancien point d'entrée de l'Afficher route aussi les clés de texte vers les nœuds.
-    vm.toolbarActions.setFigureDisplay('legend', false)
-    await settle()
-    expect(typesEnfants()).toEqual(['figureTitle', 'figureSource'])
     expect(docRef.value).toBeTruthy()
   })
 
@@ -356,6 +378,25 @@ describe('Figure nue — rendu Modifier et Aperçu sans rangée ni rail (#1607)'
     expect(figure.attributes('data-hide-sources')).toBeUndefined()
     // Sans nœud figureAxisY, le dessin ne reçoit aucun titre d'axe : pas de rail réservé.
     expect(wrapper.findComponent(ScatterStub).props('yTitle')).toBe('')
+  })
+
+  it('Aperçu : un contenu absent (legacy) garde le repli des textes, filtré par l’ancien display', async () => {
+    const legacy = { ...specNuage(), display: { title: false, legend: false, points: true } as any }
+    const doc = docAvec([{
+      type: 'figure',
+      attrs: { spec: legacy, id: 'fig-1', width: 'full', align: 'left', height: 'normal' },
+    }])
+    const ScatterStub = { name: 'CahierScatterCloud', props: ['points', 'yTitle'], template: '<div class="scatter-stub" />' }
+    const wrapper = mount(DocumentRenderer, {
+      props: { document: doc, reference, cohorts, discovery, loading: false, erreur: null },
+      global: { stubs: { CahierScatterCloud: ScatterStub } },
+    })
+    montages.push(wrapper)
+    await nextTick()
+    expect(wrapper.find('[data-figure-text="figureTitle"]').exists()).toBe(false)
+    expect(wrapper.find('[data-figure-text="figureLegend"]').exists()).toBe(false)
+    expect(wrapper.find('[data-figure-text="figureSubtitle"]').exists()).toBe(true)
+    expect(wrapper.find('[data-figure-text="figureSource"]').exists()).toBe(true)
   })
 
   it('Aperçu : avec le nœud figureAxisY seul, le rail reçoit son défaut auto', async () => {
@@ -496,6 +537,13 @@ describe('« Nue » dans Ajouter une figure et chemins d’insertion (#1607)', (
     const edition = monter(specNuage())
     montages.push(edition)
     expect(edition.find('[data-figure-nue]').exists()).toBe(false)
+
+    // L'état pressé de « Nue » a un style visible (pas seulement aria-pressed).
+    const { readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const css = readFileSync(join(process.cwd(), 'src/cahier/figure/dialogue/dialogueFigure.css'), 'utf8')
+    expect(css).toMatch(/\.choix-donnees__btn--secondaire\[aria-pressed="true"\]\s*\{[^}]*background:\s*var\(--ink\)/s)
+    expect(boutonNue.classes()).toContain('choix-donnees__btn--secondaire')
   })
 
   it('Modifier : insertFigure(spec, { nue: true }) insère une figure sans texte ; normal garde les six nœuds', async () => {

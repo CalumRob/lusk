@@ -285,6 +285,17 @@ describe('Noms de groupe Anneau — schéma, conversion et migration (#1600)', (
       content: [{ type: 'text', text: 'Ancien nom' }],
     })
     expect(documentInvalidPath(migre)).toBeNull()
+
+    // Un contenu vide est une Figure nue (#1607) : sans libellé legacy il reste
+    // vide, avec un libellé legacy le conteneur est créé pour migrer le nom.
+    const vide = upgradeV3FigureNodes(figDoc(specAnneau({ groupes: [groupe([ring('r1', [part(cellA)], { kind: 'somme' }, 'Nom auto')], 'g1')] }), [])) as any
+    expect(vide.content[0].content).toEqual([])
+    expect(documentInvalidPath(vide)).toBeNull()
+    const videMigre = upgradeV3FigureNodes(figDoc(legacy, [])) as any
+    const conteneurVide = videMigre.content[0].content.find((n: any) => n.type === 'figureGroupNames')
+    expect(conteneurVide.content[0].attrs).toEqual({ groupeId: 'g1', auto: false })
+    expect(conteneurVide.content[0].content).toEqual([{ type: 'text', text: 'Ancien nom' }])
+    expect(documentInvalidPath(videMigre)).toBeNull()
   })
 
   it('valide la forme du conteneur et des noms (groupeId unique et non vide, auto booléen, ordre des textes)', () => {

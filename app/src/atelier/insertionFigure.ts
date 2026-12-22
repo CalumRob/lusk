@@ -1,5 +1,5 @@
 ﻿import type { CahierDocument } from '@/cahier/document'
-import { nextFigureId } from '@/cahier/document'
+import { contenuTexteFigureInitialJson, nextFigureId } from '@/cahier/document'
 import { commettreFigure } from '@/cahier/figure/operations'
 import type { CahierFigureSpec, OptionsInsertionFigure } from '@/cahier/figure/types'
 import { noeudGroupesNomPourSpec, sansLibellesGroupesAnneau } from '@/cahier/figure/anneau/noms'
@@ -26,15 +26,7 @@ export function insererFigureDansDocument(
   copie.content.push({
     type: 'figure',
     attrs: { spec: specFinale, id: nextFigureId() },
-    content: nue ? [] : [
-      { type: 'figureTitle' },
-      { type: 'figureSubtitle' },
-      { type: 'figureAxisX' },
-      { type: 'figureAxisY' },
-      ...(nomsGroupes ? [nomsGroupes] : []),
-      { type: 'figureLegend' },
-      { type: 'figureSource' },
-    ],
+    content: nue ? [] : contenuTexteFigureInitialJson({ avecNomsGroupes: nomsGroupes }),
   })
   return copie
 }

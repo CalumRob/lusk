@@ -5,9 +5,10 @@
  */
 import { computed, defineComponent, h, ref, type PropType } from 'vue'
 import {
-  INTERLIGNES, styleDeCellule, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE,
+  contenuTexteFigureInitialJson, INTERLIGNES, styleDeCellule, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE,
   type CahierDocument, type CahierNode, type HauteurFigure,
 } from '@/cahier/document'
+import { migrerDisplayTexte } from '@/cahier/figure/elementsTexte'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
@@ -173,13 +174,15 @@ const CahierDocNodes = defineComponent({
           }
           const uid = `r-${i}-${spec.prereglage ?? 'f'}`
           // Un contenu absent (legacy v3, migré à l'ouverture) garde le repli
-          // des six textes ; un contenu vide est une Figure nue (#1607) et ne
-          // synthétise aucun nœud.
+          // des textes, tiré de l'ordre canonique et filtré par l'ancien
+          // `display` de texte s'il est encore là ; un contenu vide est une
+          // Figure nue (#1607) et ne synthétise aucun nœud.
           const contenuPresent = Array.isArray(figureNode.content)
           const rawChildren = (contenuPresent ? figureNode.content : []) as CahierNode[]
+          const legacy = migrerDisplayTexte(spec.display)
           const children = contenuPresent
             ? rawChildren
-            : (['figureTitle','figureSubtitle','figureAxisX','figureAxisY','figureLegend','figureSource'].map((type) => ({ type, attrs: { auto: true } })) as CahierNode[])
+            : contenuTexteFigureInitialJson().filter((child) => !legacy.retires.has(child.type))
           const hasLegend = children.some((child) => child.type === 'figureLegend')
           const chartFirst = !children.some((child) => child.type === 'figureTitle' || child.type === 'figureSubtitle')
           function authoredText(child: CahierNode): string {

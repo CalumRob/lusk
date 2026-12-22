@@ -151,13 +151,13 @@ describe('toucher le graphique d’une Figure ne laisse aucune sélection de tex
 
     // Une transaction suivante qui garde la Figure sélectionnée (option de la
     // boîte à outils) ne restaure pas la plage native sur ses textes.
-    await sansReentranceSelection(() => vm.toolbarActions.setFigureElement('legend', false))
+    await sansReentranceSelection(() => vm.toolbarActions.setFigureTextElement('figureLegend', false))
     expect(ed.state.selection).toBeInstanceOf(NodeSelection)
     expect((ed.state.selection as NodeSelection).node.type.name).toBe('figure')
     expect(selectionNative()).toEqual({ rangeCount: 0, texte: '' })
     // Même refocalisé, une option ne laisse pas revenir la plage native.
     ;(ed.view.dom as HTMLElement).focus()
-    await sansReentranceSelection(() => vm.toolbarActions.setFigureElement('legend', true))
+    await sansReentranceSelection(() => vm.toolbarActions.setFigureTextElement('figureLegend', true))
     expect(ed.state.selection).toBeInstanceOf(NodeSelection)
     expect(selectionNative()).toEqual({ rangeCount: 0, texte: '' })
     wrapper.unmount()

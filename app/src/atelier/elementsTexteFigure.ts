@@ -14,35 +14,20 @@ import { NodeSelection } from '@tiptap/pm/state'
 import {
   NOM_NOEUD_GROUPES_NOM_FIGURE,
   ORDRE_NOEUDS_CONTENU_FIGURE,
+  positionInsertionContenuFigure,
   type CahierNode,
 } from '@/cahier/document'
+import {
+  elementsTextePresentsDepuisTypes,
+  type ElementTexteFigure,
+  type ElementsTextePresents,
+} from '@/cahier/figure/elementsTexte'
 import { noeudGroupesNomPourSpec } from '@/cahier/figure/anneau/noms'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 
 import { META_FIGURE_AUTO_SUPPRESS } from './editorSchema'
 
-export type ElementTexteFigure = (typeof ORDRE_NOEUDS_CONTENU_FIGURE)[number]
-
-/** Les clés de la section « Afficher » qui portent sur des nœuds de texte. */
-export type CleTexteAfficher = 'title' | 'subtitle' | 'axisTitles' | 'legend' | 'sources'
-
-/** Éléments texte présents dans une Figure (pour les bascules de la boîte). */
-export interface ElementsTextePresents {
-  title: boolean
-  subtitle: boolean
-  axisTitles: boolean
-  legend: boolean
-  sources: boolean
-}
-
-/** Les nœuds de texte d'une clé « Afficher » (les titres d'axes en portent deux). */
-export const ELEMENTS_PAR_CLE_AFFICHER: Readonly<Record<CleTexteAfficher, readonly ElementTexteFigure[]>> = {
-  title: ['figureTitle'],
-  subtitle: ['figureSubtitle'],
-  axisTitles: ['figureAxisX', 'figureAxisY'],
-  legend: ['figureLegend'],
-  sources: ['figureSource'],
-}
+export type { CleTexteAfficher, ElementTexteFigure, ElementsTextePresents } from '@/cahier/figure/elementsTexte'
 
 /** Les nœuds texte présents dans le contenu d'une Figure, par type. */
 export function typesContenuFigure(node: PMNode): string[] {
@@ -52,14 +37,7 @@ export function typesContenuFigure(node: PMNode): string[] {
 }
 
 export function elementsTextePresents(node: PMNode): ElementsTextePresents {
-  const types = new Set(typesContenuFigure(node))
-  return {
-    title: types.has('figureTitle'),
-    subtitle: types.has('figureSubtitle'),
-    axisTitles: types.has('figureAxisX') || types.has('figureAxisY'),
-    legend: types.has('figureLegend'),
-    sources: types.has('figureSource'),
-  }
+  return elementsTextePresentsDepuisTypes(typesContenuFigure(node))
 }
 
 /**
@@ -67,14 +45,10 @@ export function elementsTextePresents(node: PMNode): ElementsTextePresents {
  * respecter l'ordre canonique, en sautant les nœuds absents.
  */
 export function offsetInsertionElementFigure(node: PMNode, element: ElementTexteFigure): number {
-  const ordre = ORDRE_NOEUDS_CONTENU_FIGURE as readonly string[]
-  const rang = ordre.indexOf(element)
+  const types = typesContenuFigure(node)
+  const position = positionInsertionContenuFigure(types, element)
   let offset = 0
-  for (let i = 0; i < node.childCount; i += 1) {
-    const child = node.child(i)
-    if (ordre.indexOf(child.type.name) > rang) return offset
-    offset += child.nodeSize
-  }
+  for (let i = 0; i < position; i += 1) offset += node.child(i).nodeSize
   return offset
 }
 

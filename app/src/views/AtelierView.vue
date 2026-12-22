@@ -47,6 +47,7 @@ import { emptyCahier, emptyPage, type Cahier, type CahierPage } from '@/cahier/c
 import { CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
 import type { Editor } from '@tiptap/core'
 import type { CahierFigureSpec, FigureCell, FigureEncoding } from '@/cahier/figure/types'
+import type { ElementTexteFigure } from '@/cahier/figure/elementsTexte'
 import { repereDe, type ChangementCouleurs } from '@/cahier/figure/operations'
 import { insererFigureDansDocument } from '@/atelier/insertionFigure'
 import { cahierFragmentPage, cahierFragmentToken, decodeCahierFragment, encodeCahierFragment, withCahierPage } from '@/cahier/fragment'
@@ -683,7 +684,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 @remove-figure="() => editorRef!.toolbarActions.removeFigure()"
                 @duplicate-figure="() => editorRef!.toolbarActions.duplicateFigure()"
                 @set-figure-display="(k: string, v: boolean) => editorRef!.toolbarActions.setFigureDisplay(k, v)"
-                @set-figure-element="(k: string, v: boolean) => editorRef!.toolbarActions.setFigureElement(k, v)"
+                @set-figure-text-element="(elements: readonly ElementTexteFigure[], present: boolean) => editorRef!.toolbarActions.setFigureTextElement(elements, present)"
                 @set-figure-bars="(change: ChangementBarres) => editorRef!.toolbarActions.setFigureBars(change)"
                 @set-figure-courbe="(change: ChangementCourbe) => editorRef!.toolbarActions.setFigureCourbe(change)"
                 @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => editorRef!.toolbarActions.setFigureRepere(axe, repere)"

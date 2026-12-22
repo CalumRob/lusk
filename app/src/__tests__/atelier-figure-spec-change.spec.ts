@@ -107,7 +107,7 @@ describe('figure attribute changes keep automatic texts automatic (#1327)', () =
 
     // « Afficher » pilote la présence d'un nœud (#1607) sans figer les autres textes.
     selectFigure()
-    editorVm.toolbarActions.setFigureElement('legend', false)
+    editorVm.toolbarActions.setFigureTextElement('figureLegend', false)
     await settle()
     expect(figureAttr('figureTitle').auto).toBe(true)
     expect(figureAttr('figureAxisY').auto).toBe(true)

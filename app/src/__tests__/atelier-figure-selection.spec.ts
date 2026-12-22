@@ -94,7 +94,7 @@ describe('la Figure reste sélectionnée après une option (#1369)', () => {
   it('toute option du nuage garde la Figure sélectionnée', async () => {
     const { wrapper, vm, ed, selectionner } = await monter([figure(SPEC_NUAGE, 'fig-n')])
     selectionner(0)
-    vm.toolbarActions.setFigureElement('legend', false)
+    vm.toolbarActions.setFigureTextElement('figureLegend', false)
     await settle()
     expect(ed.state.selection).toBeInstanceOf(NodeSelection)
     vm.toolbarActions.setFigureAttr('width', 'half')
@@ -113,7 +113,7 @@ describe('la Figure reste sélectionnée après une option (#1369)', () => {
     vm.toolbarActions.setFigureBars({ nameSource: 'territoire' })
     await settle()
     const premier = JSON.parse(JSON.stringify(doc.value))
-    vm.toolbarActions.setFigureElement('legend', false)
+    vm.toolbarActions.setFigureTextElement('figureLegend', false)
     await settle()
     // Le parent renvoie le premier document émis, après que l'éditeur a avancé.
     doc.value = premier
