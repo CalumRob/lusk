@@ -68,7 +68,7 @@ const gradient = computed(() => {
 </template>
 
 <style scoped>
-.echelle-couleur { display: grid; gap: 2px; width: 100%; min-width: 0; max-width: 20rem; margin-inline: auto; }
+.echelle-couleur { display: grid; gap: var(--figure-gap-serre, calc(var(--space-1) / 2)); width: 100%; min-width: 0; max-width: 20rem; margin-inline: auto; }
 /* La barre d'une Figure est compacte et centrée sous son titre, comme la
    légende de carte de l'AEDAR ; celle de la boîte à outils remplit sa colonne. */
 .echelle-couleur[data-compact] { max-width: none; margin-inline: 0; }

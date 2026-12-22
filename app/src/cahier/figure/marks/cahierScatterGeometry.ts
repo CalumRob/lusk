@@ -55,11 +55,22 @@ const TOOLTIP_POINT_GAP = 10
 /** Plot geometry for a rendered width: the height steps down on narrow plots. */
 export const CAHIER_SCATTER_HEIGHTS = { compact: 240, normal: 340, tall: 480 } as const
 
-export function scatterGeometry(renderedWidth: number, heightOverride?: number): CahierScatterGeometry {
+/**
+ * La géométrie du nuage, avec sa marge basse propre quand la Figure la
+ * fournit (#1613 round 3) : sans paramètre, la marge partagée de la fiche
+ * s'applique telle quelle.
+ */
+export function scatterGeometry(
+  renderedWidth: number,
+  heightOverride?: number,
+  bottomMargin?: number,
+): CahierScatterGeometry {
   return {
     width: renderedWidth,
     height: heightOverride ?? (renderedWidth < 500 ? 300 : 340),
-    margin: CAHIER_FIGURE_GEOMETRY.margin,
+    margin: bottomMargin === undefined
+      ? CAHIER_FIGURE_GEOMETRY.margin
+      : { ...CAHIER_FIGURE_GEOMETRY.margin, bottom: bottomMargin },
   }
 }
 
@@ -153,8 +164,8 @@ export interface ScatterTitleBox {
   centreFromTop: number
 }
 
-export function scatterAxisTitleGeometry(height: number): ScatterTitleBox {
-  const geometry = scatterGeometry(0, height)
+export function scatterAxisTitleGeometry(height: number, bottomMargin?: number): ScatterTitleBox {
+  const geometry = scatterGeometry(0, height, bottomMargin)
   const plotHeight = geometry.height - geometry.margin.top - geometry.margin.bottom
   return {
     plotHeight,

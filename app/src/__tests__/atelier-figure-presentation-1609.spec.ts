@@ -219,7 +219,7 @@ describe('Dialogue Présentation — dimension Mise en page (#1609)', () => {
     const w = monterDialog({ figureNode: figureNode(specBarres()) })
     expect(w.find('[data-onglet="textes"]').text()).toContain('Textes')
     expect(w.find('[data-onglet="mise-en-page"]').text()).toContain('Mise en page')
-    expect(w.find('[data-onglet="mise-en-page"]').text()).toContain('100 % · Normale · Gauche')
+    expect(w.find('[data-onglet="mise-en-page"]').text()).toContain('100 % · Normale · Gauche · Normal')
     expect(w.find('[data-onglet="style"]').text()).toContain('Style')
     expect(w.find('[data-onglet="style"]').text()).toContain('Colonnes · Moyennes · Indicateur')
     expect(w.find('[data-onglet="textes"]').classes()).toContain('choix-donnees__enc--actif')
@@ -229,7 +229,7 @@ describe('Dialogue Présentation — dimension Mise en page (#1609)', () => {
     const defauts = monterDialog({
       figureNode: { type: 'figure', attrs: { spec: specBarres(), id: 'fig-1' }, content: [] },
     })
-    expect(defauts.find('[data-onglet="mise-en-page"]').text()).toContain('100 % · Normale · Gauche')
+    expect(defauts.find('[data-onglet="mise-en-page"]').text()).toContain('100 % · Normale · Gauche · Normal')
   })
 
   it('Mise en page : Largeur, Hauteur et Alignement — résumés, détail et émission des attributs', async () => {
@@ -237,8 +237,8 @@ describe('Dialogue Présentation — dimension Mise en page (#1609)', () => {
     await choisirDimension(w, 'mise-en-page')
     expect(w.find('[data-onglet="mise-en-page"]').classes()).toContain('choix-donnees__enc--actif')
     expect(w.find('[data-onglet="textes"]').classes()).not.toContain('choix-donnees__enc--actif')
-    expect(nomsLignes(w)).toEqual(['Largeur', 'Hauteur', 'Alignement'])
-    expect(resumesLignes(w)).toEqual(['100 %', 'Normale', 'Gauche'])
+    expect(nomsLignes(w)).toEqual(['Largeur', 'Hauteur', 'Alignement', 'Espacement'])
+    expect(resumesLignes(w)).toEqual(['100 %', 'Normale', 'Gauche', 'Normal'])
 
     // Première ligne sélectionnée : le détail porte le contrôle et son état.
     expect(w.find('[data-presentation-detail]').text()).toContain('Largeur')
@@ -264,8 +264,8 @@ describe('Dialogue Présentation — dimension Mise en page (#1609)', () => {
     await w.setProps({
       figureNode: figureNode(specBarres(), { width: 'half', height: 'tall', align: 'right' }),
     })
-    expect(w.find('[data-onglet="mise-en-page"]').text()).toContain('1/2 · Haute · Droite')
-    expect(resumesLignes(w)).toEqual(['1/2', 'Haute', 'Droite'])
+    expect(w.find('[data-onglet="mise-en-page"]').text()).toContain('1/2 · Haute · Droite · Normal')
+    expect(resumesLignes(w)).toEqual(['1/2', 'Haute', 'Droite', 'Normal'])
     expect(w.find('[data-presentation-controle="mise-alignement"] [data-presentation-option="right"]').attributes('aria-pressed')).toBe('true')
   })
 
@@ -514,7 +514,7 @@ describe('Présentation — Mise en page et Style appliqués en direct et annula
     await cliquerOption(wrapper as any, 'mise-largeur', 'half')
     await settle()
     expect(figureNodeCourant().attrs.width).toBe('half')
-    expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('1/2 · Normale · Gauche')
+    expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('1/2 · Normale · Gauche · Normal')
     expect(wrapper.find('[data-presentation-apercu] [data-cahier-figure]').attributes('data-largeur')).toBe('half')
 
     await choisirLigne(wrapper as any, 'mise-hauteur')
@@ -525,7 +525,7 @@ describe('Présentation — Mise en page et Style appliqués en direct et annula
     await settle()
     expect(figureNodeCourant().attrs.height).toBe('tall')
     expect(figureNodeCourant().attrs.align).toBe('center')
-    expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('1/2 · Haute · Centrée')
+    expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('1/2 · Haute · Centrée · Normal')
 
     // Un pas d'annulation par geste.
     ed.commands.undo()

@@ -144,7 +144,7 @@ describe('Atelier — Mise en page et Style appliqués en direct depuis le dialo
     await wrapper.find('[data-figure-presentation]').trigger('click')
     await settle(wrapper)
     expect(wrapper.find('dialog.atelier-dialog-figure').exists()).toBe(true)
-    expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('100 % · Normale · Gauche')
+    expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('100 % · Normale · Gauche · Normal')
 
     const figureCourante = () => {
       let trouve: any = null
@@ -160,7 +160,7 @@ describe('Atelier — Mise en page et Style appliqués en direct depuis le dialo
     await wrapper.find('[data-presentation-controle="mise-largeur"] [data-presentation-option="half"]').trigger('click')
     await settle(wrapper)
     expect(figureCourante().attrs.width).toBe('half')
-    expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('1/2 · Normale · Gauche')
+    expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('1/2 · Normale · Gauche · Normal')
     expect(wrapper.find('[data-presentation-apercu] [data-cahier-figure]').attributes('data-largeur')).toBe('half')
 
     // Style : orientation, largeur des barres, nom source et échelle 0–100 % (unité « % »).

@@ -7,7 +7,7 @@
 .cahier-grille-groupes {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
-  gap: var(--space-4);
+  gap: var(--figure-gap-groupes, var(--space-4));
   align-items: start;
   min-width: 0;
 }

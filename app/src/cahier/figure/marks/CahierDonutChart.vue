@@ -472,7 +472,7 @@ function onArcKeydown(arc: Arc, event: KeyboardEvent): void {
 </template>
 
 <style scoped>
-.cahier-donut { display: grid; gap: var(--space-3); margin: 0; min-width: 0; }
+.cahier-donut { display: grid; gap: var(--figure-gap-large, var(--space-3)); margin: 0; min-width: 0; }
 .cahier-donut__groupe-plot { position: relative; min-width: 0; }
 .cahier-donut__plot { position: relative; width: 100%; min-width: 0; }
 .cahier-donut__svg { display: block; width: min(var(--cahier-donut-max-size), 100%); height: auto; margin-inline: auto; overflow: visible; }

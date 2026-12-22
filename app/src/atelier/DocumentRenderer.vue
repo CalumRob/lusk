@@ -10,6 +10,7 @@ import {
   type CahierDocument, type CahierNode, type HauteurFigure,
 } from '@/cahier/document'
 import { migrerDisplayTexte } from '@/cahier/figure/elementsTexte'
+import { ecartHauteurDessinFigure, resoudreEspacementFigure } from '@/cahier/figure/espacement'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
@@ -198,7 +199,10 @@ const CahierDocNodes = defineComponent({
           const yAuto = ((yChild?.attrs as { auto?: boolean } | undefined)?.auto !== false)
           // Sans nœud figureAxisY, aucun titre n'est réservé au rail (#1607).
           const axisYText = yChild ? (yText || (yAuto ? (defauts.figureAxisY ?? '') : '')) : ''
-          const titleBox = titleBoxes.value[i] ?? scatterAxisTitleGeometry(CAHIER_SCATTER_HEIGHTS[figureAttrs.height ?? HAUTEUR_FIGURE_DEFAUT])
+          const titleBox = titleBoxes.value[i] ?? scatterAxisTitleGeometry(
+            CAHIER_SCATTER_HEIGHTS[figureAttrs.height ?? HAUTEUR_FIGURE_DEFAUT]
+              + ecartHauteurDessinFigure(resoudreEspacementFigure(spec)),
+          )
           const rendu = descripteurRenduOptionnel(spec.mark)
           const legendeDoc = rendu?.legendeDocumentaire(spec, model) ?? null
           // Noms de groupe Anneau (#1600) : même loi partagée que l'éditeur et
@@ -317,6 +321,8 @@ const CahierDocNodes = defineComponent({
             'data-largeur': String(figureAttrs.width ?? LARGEUR_FIGURE_DEFAUT),
             'data-align': String(figureAttrs.align ?? ALIGNEMENT_FIGURE_DEFAUT),
             'data-hauteur': String(figureAttrs.height ?? HAUTEUR_FIGURE_DEFAUT),
+            // Même loi qu'en Modifier (#1613) : la densité résolue de la spec.
+            'data-espacement': resoudreEspacementFigure(spec),
             style: {
               ...sizeStyle,
               '--cahier-figure-mark-color': markColor,
@@ -338,6 +344,7 @@ const CahierDocNodes = defineComponent({
                         modele: model,
                         axisYText,
                         height: (figureAttrs.height as HauteurFigure | undefined) ?? HAUTEUR_FIGURE_DEFAUT,
+                        espacement: resoudreEspacementFigure(spec),
                         plotLabel: figurePlotLabel(model.points.length, model.title),
                         loading: Boolean(props.loading),
                         erreur: props.erreur ?? null,

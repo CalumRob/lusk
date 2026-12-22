@@ -847,6 +847,7 @@ onBeforeRouteLeave(async () => { await flush() })
         @set-text-element="(elements: readonly ElementTexteFigure[], present: boolean) => editorRef?.toolbarActions.setFigureTextElement(elements, present)"
         @set-display="(key: 'points' | 'names', value: boolean) => editorRef?.toolbarActions.setFigureDisplay(key, value)"
         @set-figure-attr="(name: string, value: unknown) => editorRef?.toolbarActions.setFigureAttr(name, value)"
+        @set-figure-spacing="(value: unknown) => editorRef?.toolbarActions.setFigureSpacing(value)"
         @set-figure-bars="(change: ChangementBarres) => editorRef?.toolbarActions.setFigureBars(change)"
         @set-figure-courbe="(change: ChangementCourbe) => editorRef?.toolbarActions.setFigureCourbe(change)"
         @set-axis-presentation="(axe: 'x' | 'y', change: ChangementPresentationAxe) => editorRef?.toolbarActions.setFigureAxisPresentation(axe, change)"

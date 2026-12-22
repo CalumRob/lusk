@@ -66,6 +66,42 @@
 .cahier-doc .cahier-figure-node { margin-left: 0; margin-right: 0; }
 .cahier-doc .cahier-figure-node > .cahier-figure { margin: 0; }
 
+/* Espacement (#1613) : la densité résolue de la spec, posée sur le nœud par
+   Modifier, l'Aperçu et l'aperçu du dialogue, choisit les écarts internes
+   dans les jetons partagés — une seule table pour toutes les marques.
+   Normal (et l'absence d'attribut) garde les jetons d'aujourd'hui, au
+   pixel : serré = ½ pas (2 px), bloc = 2 pas (8 px), texte = 6 px,
+   large = 3 pas (12 px), groupes = 4 pas (16 px) — sauf l'écart
+   étiquettes → légende, dont l'espace mort fixe a disparu (round 3,
+   `figure/margeBasse.ts`) : ~11 px en Normal au lieu de 26.
+   Compact colle vraiment (bloc = ½ pas, serré nul) et Aéré respire vraiment
+   (bloc = 5 pas, serré = 2 pas) : l'écart entre densités se lit à 100 %
+   sur la Figure entière, pas seulement sur un écart isolé (round 2). */
+.cahier-doc .cahier-figure-node,
+.cahier-figure[data-espacement] {
+  --figure-gap-serre: calc(var(--space-1) / 2);
+  --figure-gap: var(--space-2);
+  --figure-gap-texte: calc(var(--space-2) * 0.75);
+  --figure-gap-large: var(--space-3);
+  --figure-gap-groupes: var(--space-4);
+}
+.cahier-doc .cahier-figure-node[data-espacement="compact"],
+.cahier-figure[data-espacement="compact"] {
+  --figure-gap-serre: 0;
+  --figure-gap: calc(var(--space-1) / 2);
+  --figure-gap-texte: var(--space-1);
+  --figure-gap-large: var(--space-2);
+  --figure-gap-groupes: var(--space-2);
+}
+.cahier-doc .cahier-figure-node[data-espacement="aere"],
+.cahier-figure[data-espacement="aere"] {
+  --figure-gap-serre: var(--space-2);
+  --figure-gap: var(--space-5);
+  --figure-gap-texte: var(--space-3);
+  --figure-gap-large: var(--space-6);
+  --figure-gap-groupes: var(--space-8);
+}
+
 
 /* Image (stub / ADR-0052) */
 .cahier-doc .cahier-image { margin-left: 0; margin-right: 0; }
@@ -114,7 +150,7 @@
 .cahier-doc .cahier-figure-texts { display: contents; }
 .cahier-doc .cahier-figure-text { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .cahier-doc .cahier-figure-text--title { grid-area: title; font: var(--type-figure-title); letter-spacing: normal; text-align: left; color: var(--text-primary); }
-.cahier-doc .cahier-figure-text--subtitle { grid-area: subtitle; margin-top: 2px; font: var(--type-figure-legend); text-align: left; color: var(--cahier-default, var(--text-secondary)); }
+.cahier-doc .cahier-figure-text--subtitle { grid-area: subtitle; margin-top: var(--figure-gap-serre); font: var(--type-figure-legend); text-align: left; color: var(--cahier-default, var(--text-secondary)); }
 /* Rotated in the frame's rail: the layout box lies across the plot, then turns
  * about its top-left corner, so its left edge stays at 8px and its vertical
  * extent fills the plot's inner height. Editable: the caret follows the text. */
@@ -138,7 +174,7 @@
   color: var(--cahier-default, var(--text-secondary));
   pointer-events: auto;
 }
-.cahier-doc .cahier-figure-text--axis-x { grid-area: axisx; margin-top: 4px; text-align: center; font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); text-transform: uppercase; color: var(--cahier-default, var(--text-secondary)); }
+.cahier-doc .cahier-figure-text--axis-x { grid-area: axisx; margin-top: calc(var(--figure-gap-serre) * 2); text-align: center; font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); text-transform: uppercase; color: var(--cahier-default, var(--text-secondary)); }
 /* Barres sans titre d'axe des catégories (le défaut) : pas de rangée vide
    entre les étiquettes et la légende (#1369). Dès qu'un titre est écrit, la
    rangée revient. Le nœud vide ne porte que le <br> de remplissage. */
@@ -147,7 +183,7 @@
    de gauche, titre X sous le dessin. Sa légende est le nœud de légende portant
    une entrée par clé (#1369) : glyphe carré de la teinte de la clé, hors texte,
    puis le texte de l'entrée — Modifier et Aperçu rendent les mêmes nœuds. */
-.cahier-doc .cahier-figure-legend-entry { display: inline-flex; align-items: center; gap: 6px; }
+.cahier-doc .cahier-figure-legend-entry { display: inline-flex; align-items: center; gap: var(--figure-gap-texte); }
 .cahier-doc .cahier-figure-legend-mark--square {
   width: 8px; height: 8px; border-radius: 1px; flex: 0 0 auto;
   background: var(--cahier-figure-mark-color, var(--cahier-theme-strong, #57726f));
@@ -161,7 +197,7 @@
 .cahier-doc .cahier-figure-legend-title,
 .cahier-figure-legend-title { flex: 0 0 100%; display: block; width: 100%; text-align: center; }
 .cahier-doc .cahier-figure-text--legend:has(.cahier-figure-legend-entry) > br { display: none; }
-.cahier-doc .cahier-figure-text--legend { grid-area: legend; margin-top: 8px; padding-inline-start: 1.4em; font: var(--text-caption); letter-spacing: normal; color: var(--cahier-default, var(--editorial-muted)); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
+.cahier-doc .cahier-figure-text--legend { grid-area: legend; margin-top: var(--figure-gap); padding-inline-start: 1.4em; font: var(--text-caption); letter-spacing: normal; color: var(--cahier-default, var(--editorial-muted)); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--figure-gap-texte); }
 .cahier-doc .cahier-figure-text--legend::before { content: ''; width: 8px; height: 8px; border-radius: 999px; background: var(--cahier-figure-mark-color, var(--cahier-theme-strong, #57726f)); flex: 0 0 auto; }
 /* ProseMirror's empty-block break is a flex item here; it would add a second gap. */
 .cahier-doc .cahier-figure-text--legend > br.ProseMirror-trailingBreak { display: none; }
@@ -172,7 +208,7 @@
 .cahier-doc [data-colour-scale] .cahier-figure-text--legend::before { display: none; }
 .cahier-doc .cahier-figure-text--source {
   grid-area: source;
-  margin-top: 8px;
+  margin-top: var(--figure-gap);
   display: block;
   font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata);
   letter-spacing: var(--text-caption-tracking);
@@ -180,7 +216,7 @@
   white-space: normal;
   overflow-wrap: break-word;
 }
-.cahier-doc .cahier-figure-chart-area { grid-area: chart; margin-top: 8px; min-width: 0; }
+.cahier-doc .cahier-figure-chart-area { grid-area: chart; margin-top: var(--figure-gap); min-width: 0; }
 /* Sans titre ni sous-titre avant elle (#1607 : Figure nue), la zone de dessin
    est la première rangée : aucun blanc de marge au-dessus. */
 .cahier-doc [data-cahier-figure][data-chart-first] .cahier-figure-chart-area { margin-top: 0; }
@@ -191,7 +227,7 @@
    éditable du document, jamais dessiné. */
 .cahier-doc .cahier-figure-group-names {
   grid-area: groupnames;
-  margin-top: var(--space-1, 4px);
+  margin-top: calc(var(--figure-gap-serre) * 2);
 }
 .cahier-doc .cahier-figure-group-names:empty { display: none; }
 .cahier-doc .cahier-figure-group-name {

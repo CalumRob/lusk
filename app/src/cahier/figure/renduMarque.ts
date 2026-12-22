@@ -3,7 +3,7 @@ import type { Component } from 'vue'
 import type { HauteurFigure } from '../document'
 import type { CahierScatterPoint, CahierScatterTooltipContent, ScatterTitleBox } from './marks/cahierScatterGeometry'
 import type { FigureModel } from './core/types'
-import type { CahierFigureSpec, FigureMark } from './types'
+import type { CahierFigureSpec, FigureMark, FigureSpacing } from './types'
 import { renduNuage } from './nuage/rendu'
 import { renduBarres } from './barres/rendu'
 import { renduCourbe } from './courbe/rendu'
@@ -16,6 +16,8 @@ export interface ContexteRenduEditeur {
   modele: FigureModel
   axisYText: string
   height: HauteurFigure
+  /** La densité résolue (#1613) : elle porte le respir du dessin, la Hauteur reste la base. */
+  espacement: FigureSpacing
   plotLabel: string
   loading: boolean
   erreur: string | null
@@ -35,6 +37,8 @@ export interface ContexteRenduLecteur {
   modele: FigureModel
   axisYText: string
   height: HauteurFigure
+  /** La densité résolue (#1613) : elle porte le respir du dessin, la Hauteur reste la base. */
+  espacement: FigureSpacing
   plotLabel: string
   loading: boolean
   erreur: string | null

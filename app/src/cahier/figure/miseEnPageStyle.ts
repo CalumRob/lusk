@@ -1,9 +1,10 @@
 /**
  * La langue unique des dimensions « Mise en page » et « Style » du dialogue
  * Présentation (#1609) : les clés de lignes, leur applicabilité par marque,
- * l'état des attributs de Figure (largeur, hauteur, alignement) et les
- * réglages propres à la part de marque, retombés sur les défauts partagés des
- * marques (`barresVides`, `courbeVide`, `FIGURE_BAR_WIDTH_DEFAUT`).
+ * l'état des attributs de Figure (largeur, hauteur, alignement), l'Espacement
+ * de la spec (#1613) et les réglages propres à la part de marque, retombés sur
+ * les défauts partagés des marques (`barresVides`, `courbeVide`,
+ * `FIGURE_BAR_WIDTH_DEFAUT`).
  *
  * Le module est nommé par ses deux dimensions (jamais « Présentation », qui
  * nomme le dialogue entier) pour laisser Axes (#1611) vivre à côté.
@@ -30,7 +31,8 @@ import {
 } from './barres/types'
 import { courbeVide } from './courbe/brouillon'
 import type { FigureDiscoveryResource } from './discovery'
-import type { CahierFigureSpec, FigureMark } from './types'
+import { resoudreEspacementFigure } from './espacement'
+import type { CahierFigureSpec, FigureMark, FigureSpacing } from './types'
 
 /** Les dimensions du dialogue Présentation (#1609 ; Couleurs #1610 ; Axes #1611). */
 export type CleDimensionPresentation = 'textes' | 'axes' | 'mise-en-page' | 'couleurs' | 'style'
@@ -40,8 +42,8 @@ export function estDimensionPresentation(id: string): id is CleDimensionPresenta
 }
 
 /** Les lignes de la dimension Mise en page, dans l'ordre canonique. */
-export type CleLigneMiseEnPage = 'mise-largeur' | 'mise-hauteur' | 'mise-alignement'
-export const CLES_MISE_EN_PAGE: readonly CleLigneMiseEnPage[] = ['mise-largeur', 'mise-hauteur', 'mise-alignement']
+export type CleLigneMiseEnPage = 'mise-largeur' | 'mise-hauteur' | 'mise-alignement' | 'mise-espacement'
+export const CLES_MISE_EN_PAGE: readonly CleLigneMiseEnPage[] = ['mise-largeur', 'mise-hauteur', 'mise-alignement', 'mise-espacement']
 
 /** Les lignes possibles de la dimension Style (par marque, voir `clesStylePourMarque`). */
 export type CleLigneStyle = 'style-orientation' | 'style-largeur' | 'style-nom-source' | 'style-echelle-pourcent'
@@ -50,6 +52,8 @@ export interface EtatMiseEnPage {
   largeur: LargeurFigure
   hauteur: HauteurFigure
   alignement: AlignementFigure
+  /** L'Espacement vit dans la spec (#1613), pas dans les attributs de Figure. */
+  espacement: FigureSpacing
 }
 
 function valeurParmi<T extends string>(valeur: unknown, offertes: readonly T[], defaut: T): T {
@@ -58,12 +62,19 @@ function valeurParmi<T extends string>(valeur: unknown, offertes: readonly T[], 
     : defaut
 }
 
-/** L'état de Mise en page d'une Figure : ses attributs, retombés sur les défauts partagés. */
-export function etatMiseEnPage(attrs: Record<string, unknown> | null | undefined): EtatMiseEnPage {
+/**
+ * L'état de Mise en page d'une Figure : ses attributs (largeur, hauteur,
+ * alignement) et l'Espacement de sa spec, retombés sur les défauts partagés.
+ */
+export function etatMiseEnPage(
+  attrs: Record<string, unknown> | null | undefined,
+  spec?: CahierFigureSpec | null,
+): EtatMiseEnPage {
   return {
     largeur: valeurParmi(attrs?.width, LARGEURS_FIGURE, LARGEUR_FIGURE_DEFAUT),
     hauteur: valeurParmi(attrs?.height, HAUTEURS_FIGURE, HAUTEUR_FIGURE_DEFAUT),
     alignement: valeurParmi(attrs?.align, ALIGNEMENTS_FIGURE, ALIGNEMENT_FIGURE_DEFAUT),
+    espacement: resoudreEspacementFigure(spec),
   }
 }
 

@@ -201,6 +201,15 @@ export function presentationAxeParDefaut(): FigureAxisPresentationResolue {
   return { ticksVisible: true, labelsVisible: true, format: 'auto', inclineLabels: false }
 }
 
+/* --------------------------------------------------- Espacement (#1613) */
+
+/** Les densités d'espacement interne d'une Figure : une seule loi, aucun réglage par écart. */
+export const FIGURE_SPACINGS = ['compact', 'normal', 'aere'] as const
+export type FigureSpacing = (typeof FIGURE_SPACINGS)[number]
+
+/** La densité appliquée quand l'auteur n'en a pas choisi : l'espacement d'aujourd'hui. */
+export const ESPACEMENT_FIGURE_DEFAUT: FigureSpacing = 'normal'
+
 /* ------------------------------------------------------- Barres (#1369) */
 
 // La part Barres vit dans son module ; la spec de Figure ne fait que la nommer.
@@ -240,6 +249,8 @@ export interface CahierFigureSpec {
   colours?: FigureColours
   /** Facultatif : présentation des axes (graduations, étiquettes, format, renommages). */
   axes?: FigureAxesPresentation
+  /** Facultatif : densité d'espacement interne (#1613) ; absent = Normal, l'espacement d'aujourd'hui. */
+  spacing?: FigureSpacing
   /** La part Barres : présente seulement quand `mark` vaut « bar » (#1369). */
   bars?: FigureBarsSpec
   /** La part Courbe : présente seulement quand `mark` vaut « line » (#1471). */

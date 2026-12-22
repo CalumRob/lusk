@@ -26,9 +26,21 @@ export const CAHIER_DONUT_DIM_OPACITY = 0.55
  */
 export const CAHIER_DONUT_ECHELLE_FIGURE = 0.5
 
-function diametreAnneau(height: HauteurFigure): string {
-  const valeur = Math.round(CAHIER_SCATTER_HEIGHTS[height] * CAHIER_DONUT_ECHELLE_FIGURE * 100) / 100
+function diametrePourHauteur(valeurHauteur: number): string {
+  const valeur = Math.round(valeurHauteur * CAHIER_DONUT_ECHELLE_FIGURE * 100) / 100
   return `${valeur}px`
+}
+
+function diametreAnneau(height: HauteurFigure): string {
+  return diametrePourHauteur(CAHIER_SCATTER_HEIGHTS[height])
+}
+
+/**
+ * Le diamètre avec le respir du dessin de l'Espacement (#1613) : même écart
+ * en unités viewBox que les autres marques, appliqué à la même base partagée.
+ */
+export function diametreAnneauAvecEcart(height: HauteurFigure, ecart: number): string {
+  return diametrePourHauteur(CAHIER_SCATTER_HEIGHTS[height] + ecart)
 }
 
 /** Le diamètre maximal d'un anneau par Hauteur de Figure, dérivé de la base partagée. */

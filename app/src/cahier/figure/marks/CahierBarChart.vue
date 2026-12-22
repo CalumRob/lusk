@@ -51,6 +51,13 @@ import { rotatedAxisTitleRail, wrapRotatedAxisTitle } from '@/cahier/figure/cahi
 import {
   CAHIER_SCATTER_HEIGHTS, pointerToViewBox, scatterTooltipAnchor, type ScatterTitleBox,
 } from './cahierScatterGeometry'
+import {
+  BASE_ETIQUETTE_BASSE, DECALAGE_ETIQUETTE_LIGNE, DESCENTE_ETIQUETTE, GARDE_SOUS_ETIQUETTE,
+  INTERLIGNE_ETIQUETTE, caracteresInclinesMax,
+  extensionEtiquettesDroites, extensionEtiquettesInclinees, extensionEtiquettesInclineesLignes,
+  extensionEtiquettesSpanAxe, extensionEtiquettesVerticales, extensionTraitsAxe,
+  margeBasseFigure, reserveMargeBasse,
+} from '../margeBasse'
 import { useCahierRenderedBox } from './useCahierRenderedBox'
 import EditionNomEnPlace from './EditionNomEnPlace.vue'
 import { elementDeclencheur, useEditionNomEnPlace } from './useEditionNomEnPlace'
@@ -199,21 +206,14 @@ const hauteurTotale = computed(() => props.heightPx ?? CAHIER_SCATTER_HEIGHTS[pr
 const MARGE = CAHIER_FIGURE_GEOMETRY.margin
 const HAUT = 16
 const LARGEUR_CARACTERE = 7.4
-const INTERLIGNE = 13
-
-const titreTourne = computed(() => wrapRotatedAxisTitle(
-  props.yTitle, Math.max(1, hauteurTotale.value - HAUT - MARGE.bottom - 12), measureAxisTitle,
-))
+const INTERLIGNE = INTERLIGNE_ETIQUETTE
 
 /** La part gauche des noms (Lignes) : de quoi enrouler, jamais une ellipse. */
 const zoneNoms = computed(() => Math.min(180, Math.max(104, Math.round(largeur.value * 0.34))))
 
-/** Marge gauche d'un créneau de Colonnes : la base, ou celle qui accueille les noms inclinés à 45°. */
-function margeGaucheColonnes(inclinee: boolean): number {
-  let gauche = Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left))
-  if (!inclinee) return gauche
-  // La première étiquette inclinée file vers la gauche : sa marge lui laisse
-  // la place de s'étendre dans la Figure.
+/** Élargissement pour les noms inclinés à 45° : la première étiquette file vers la gauche. */
+function elargirMargeGaucheInclinees(gaucheDepart: number): number {
+  let gauche = gaucheDepart
   const plafond = Math.max(gauche, Math.floor(largeur.value * 0.35))
   for (let passe = 0; passe < 2; passe++) {
     const creneauEstime = Math.max(1, largeur.value - gauche - MARGE.right) / emplacements.value
@@ -222,16 +222,32 @@ function margeGaucheColonnes(inclinee: boolean): number {
   return gauche
 }
 
-/** Le créneau de Colonnes à marge gauche de base (sans l'élargissement des noms inclinés). */
+/** Marge gauche d'un créneau de Colonnes : la base, ou celle qui accueille les noms inclinés à 45°. */
+function margeGaucheColonnes(inclinee: boolean): number {
+  const gauche = Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left))
+  return inclinee ? elargirMargeGaucheInclinees(gauche) : gauche
+}
+
+/**
+ * La même marge SANS le rail du titre d'axe Y (#1613 round 5) : la décision
+ * de rotation et l'enroulement des noms se jouent sur cette place bien
+ * fondée — aucun cycle titreTourne → basNoms → rotation → rail (valeur
+ * périmée au premier rendu). Le rail réel ne sert qu'à la marge rendue.
+ */
+function margeGaucheBaseColonnes(inclinee: boolean): number {
+  return inclinee ? elargirMargeGaucheInclinees(MARGE.left) : MARGE.left
+}
+
+/** Le créneau de Colonnes à marge gauche de base (sans l'élargissement des noms inclinés ni le rail du titre). */
 const creneauColonnes = computed(() => Math.max(
   1,
-  largeur.value - margeGaucheColonnes(false) - MARGE.right,
+  largeur.value - margeGaucheBaseColonnes(false) - MARGE.right,
 ) / emplacements.value)
 
-/** Le créneau qu'aurait le même dessin avec des noms inclinés à 45°, marge élargie comprise. */
+/** Le créneau qu'aurait le même dessin avec des noms inclinés à 45°, marge élargie comprise (hors rail du titre). */
 const creneauColonnesIncline = computed(() => Math.max(
   1,
-  largeur.value - margeGaucheColonnes(true) - MARGE.right,
+  largeur.value - margeGaucheBaseColonnes(true) - MARGE.right,
 ) / emplacements.value)
 
 const presentationValeur = computed<FigureAxisPresentationResolue>(() => props.bars.valueAxisPresentation ?? presentationAxeParDefaut())
@@ -243,9 +259,10 @@ const presentationCategorie = computed<FigureAxisPresentationResolue>(() => prop
  * Comment les noms de Colonnes sont posés : enroulés, inclinés à 45° ou
  * verticaux. En densité automatique, les étiquettes inclinées ne sont gardées
  * que si l'espacement perpendiculaire qu'elles auront VRAIMENT — marge gauche
- * élargie comprise — suffit (≥ hauteur d'une ligne) ; sans cela elles passent
- * verticales, où tout l'espace horizontal du créneau sépare les lignes : aucune
- * étiquette n'est éclaircie silencieusement (#1564).
+ * élargie comprise, hors rail du titre d'axe Y (#1613 round 5 : décision sur
+ * la place de base, acyclique) — suffit (≥ hauteur d'une ligne) ; sans cela
+ * elles passent verticales, où tout l'espace horizontal du créneau sépare
+ * les lignes : aucune étiquette n'est éclaircie silencieusement (#1564).
  */
 type RotationNoms = 'aucune' | 'inclinee' | 'verticale'
 const rotationColonnes = computed<RotationNoms>(() => {
@@ -326,7 +343,7 @@ function longueurMaxIncline(indexGroupe: number): number {
  * La place maximale réservée aux noms sous le tracé : le bas de la Figure peut
  * grandir jusqu'à cette limite, jamais écraser le tracé.
  */
-const reserveNoms = computed(() => Math.max(96, hauteurTotale.value - HAUT - 64))
+const reserveNoms = computed(() => reserveMargeBasse(hauteurTotale.value, HAUT))
 
 /**
  * Longueur d'un nom vertical : la hauteur du bas de Figure disponible, plafonnée
@@ -334,37 +351,95 @@ const reserveNoms = computed(() => Math.max(96, hauteurTotale.value - HAUT - 64)
  */
 const longueurMaxVerticale = computed(() => Math.max(
   1,
-  Math.min(LONGUEUR_MAX_LIBELLE, Math.floor((reserveNoms.value - 24) / LARGEUR_CARACTERE)),
+  Math.min(
+    LONGUEUR_MAX_LIBELLE,
+    Math.floor(
+      (reserveNoms.value - (BASE_ETIQUETTE_BASSE + DESCENTE_ETIQUETTE + GARDE_SOUS_ETIQUETTE)) / LARGEUR_CARACTERE,
+    ),
+  ),
 ))
+
+/**
+ * Les noms inclinés en Lignes sont tronqués à ce qui tient dans la réserve
+ * (#1613 round 4) : leur projection descend sous le dernier créneau, la
+ * marge basse doit la contenir sans jamais plafonner dessous.
+ */
+const caracteresInclineMaxLignes = computed(() => Math.min(
+  LONGUEUR_MAX_LIBELLE,
+  caracteresInclinesMax(
+    reserveNoms.value, DECALAGE_ETIQUETTE_LIGNE + DESCENTE_ETIQUETTE, LARGEUR_CARACTERE,
+  ),
+))
+
+const debordementLignesInclinees = computed(() => {
+  if (!horizontale.value || !inclinees.value) return 0
+  const maximum = groupesDessines.value.reduce(
+    (max, groupe, i) => (nomVisible(i)
+      ? Math.max(max, tronquerLibelle(groupe.name, caracteresInclineMaxLignes.value).length)
+      : max),
+    0,
+  )
+  return maximum * LARGEUR_CARACTERE * Math.SQRT1_2
+})
 
 function lignesNom(indexGroupe: number): string[] {
   const nom = groupesDessines.value[indexGroupe]?.name ?? ''
   if (horizontale.value) {
-    return inclinees.value ? [tronquerLibelle(nom)] : envelopper(tronquerLibelle(nom), maxLignes.value, 3)
+    return inclinees.value
+      ? [tronquerLibelle(nom, caracteresInclineMaxLignes.value)]
+      : envelopper(tronquerLibelle(nom), maxLignes.value, 3)
   }
   if (verticales.value) return [tronquerLibelle(nom, longueurMaxVerticale.value)]
   if (inclinees.value) return [tronquerLibelle(nom, longueurMaxIncline(indexGroupe))]
   return envelopper(tronquerLibelle(nom), maxLignes.value, 3)
 }
 
+/**
+ * La marge basse (#1613 round 3) : elle épouse l'extension réelle des
+ * étiquettes sous le tracé plus la garde partagée — plus d'espace mort
+ * fixe, l'écart étiquettes → légende vient de la loi de densité.
+ */
 const basNoms = computed(() => {
-  if (horizontale.value) return MARGE.bottom
-  if (!groupesDessines.value.some((_, i) => nomVisible(i))) return MARGE.bottom
+  if (horizontale.value) {
+    // Lignes : les graduations de valeur vivent en spans HTML sous l'axe ;
+    // les noms de catégories explicitement inclinés descendent aussi sous
+    // le dernier créneau — la marge basse les compte tous (#1613 round 4).
+    const extensionSpans = presentationValeur.value.labelsVisible
+      ? extensionEtiquettesSpanAxe()
+      : extensionTraitsAxe()
+    const extensionInclinees = debordementLignesInclinees.value > 0
+      ? extensionEtiquettesInclineesLignes(debordementLignesInclinees.value)
+      : 0
+    return margeBasseFigure(Math.max(extensionSpans, extensionInclinees), reserveNoms.value)
+  }
+  if (!groupesDessines.value.some((_, i) => nomVisible(i))) {
+    return margeBasseFigure(extensionTraitsAxe())
+  }
   if (verticales.value) {
-    return Math.min(reserveNoms.value, 24 + longueurMaxVerticale.value * LARGEUR_CARACTERE)
+    return margeBasseFigure(
+      extensionEtiquettesVerticales(longueurMaxVerticale.value * LARGEUR_CARACTERE),
+      reserveNoms.value,
+    )
   }
   if (inclinees.value) {
-    return Math.min(Math.max(96, Math.ceil(debordementIncline.value) + 30), reserveNoms.value)
+    return margeBasseFigure(extensionEtiquettesInclinees(debordementIncline.value), reserveNoms.value)
   }
   const lignes = Math.max(0, ...groupesDessines.value.map((_, i) => (nomVisible(i) ? lignesNom(i).length : 0)))
-  if (!lignes) return MARGE.bottom
-  return Math.max(MARGE.bottom, 26 + lignes * INTERLIGNE)
+  return margeBasseFigure(extensionEtiquettesDroites(lignes))
 })
+
+/**
+ * Le titre d'axe Y se replie sur la hauteur réelle du tracé (#1613 round 4 :
+ * marge basse émise, plus le 36 fixe partagé) — même loi que le nuage.
+ */
+const titreTourne = computed(() => wrapRotatedAxisTitle(
+  props.yTitle, Math.max(1, hauteurTotale.value - HAUT - basNoms.value - 12), measureAxisTitle,
+))
 
 const marges = computed<CahierFigureGeometry['margin']>(() => {
   if (horizontale.value) {
     const rail = rotatedAxisTitleRail(titreTourne.value, 0)
-    return { top: HAUT, right: MARGE.right, bottom: MARGE.bottom, left: zoneNoms.value + rail }
+    return { top: HAUT, right: MARGE.right, bottom: basNoms.value, left: zoneNoms.value + rail }
   }
   return {
     top: HAUT,
@@ -611,9 +686,10 @@ function rectangles(indexGroupe: number, indexSousBarre: number): Rectangle[] {
 const repere = computed(() => props.bars.repere)
 
 function yNom(indexGroupe: number): number {
-  if (horizontale.value) return centre(indexGroupe) + 4 - (lignesNom(indexGroupe).length - 1) * (INTERLIGNE / 2)
-  // Même resserrement que les graduations X du cadre partagé (#1391 retour).
-  return marges.value.top + zone.value.hauteur + 18
+  if (horizontale.value) return centre(indexGroupe) + DECALAGE_ETIQUETTE_LIGNE - (lignesNom(indexGroupe).length - 1) * (INTERLIGNE / 2)
+  // Même resserrement que les graduations X du cadre partagé (#1391 retour) :
+  // la baseline de départ de la marge basse partagée (#1613 round 3).
+  return marges.value.top + zone.value.hauteur + BASE_ETIQUETTE_BASSE
 }
 function xNom(indexGroupe: number): number {
   return horizontale.value ? marges.value.left - 14 : centre(indexGroupe)

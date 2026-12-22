@@ -17,12 +17,14 @@ import {
   figurePourcentageLabel, figureValeurIndisponibleLabel,
 } from '@/cahier/content'
 import type { HauteurFigure } from '@/cahier/document'
+import type { FigureSpacing } from '@/cahier/figure/types'
+import { ecartHauteurDessinFigure } from '@/cahier/figure/espacement'
 import type {
   FigureAnneauModel, FigureAnneauPartModel, FigureAnneauRingModel,
 } from './types'
 import CahierDonutChart from '../marks/CahierDonutChart.vue'
 import {
-  CAHIER_DONUT_DIAMETERS, type CahierDonutGroupe, type CahierDonutReading, type CahierDonutRing,
+  diametreAnneauAvecEcart, type CahierDonutGroupe, type CahierDonutReading, type CahierDonutRing,
 } from '../marks/cahierDonut'
 
 const props = withDefaults(defineProps<{
@@ -31,6 +33,8 @@ const props = withDefaults(defineProps<{
   loading?: boolean
   /** Hauteur de la Figure (Compacte / Normale / Haute) : règle le diamètre de l'anneau (#1595). */
   height?: HauteurFigure
+  /** Densité résolue (#1613) : le respir du dessin s'ajoute à la Hauteur, sans la remplacer. */
+  espacement?: FigureSpacing
   /** Diamètre explicite ; sans lui, la Hauteur de la Figure donne le diamètre. */
   size?: string
   selectable?: boolean
@@ -39,11 +43,13 @@ const props = withDefaults(defineProps<{
   title: '',
   loading: false,
   height: 'normal',
+  espacement: 'normal',
   selectable: false,
   selectedKeys: () => [],
 })
 
-const diametre = computed(() => props.size ?? CAHIER_DONUT_DIAMETERS[props.height])
+const diametre = computed(() => props.size
+  ?? diametreAnneauAvecEcart(props.height, ecartHauteurDessinFigure(props.espacement)))
 
 const emit = defineEmits<{
   selectSegment: [key: string, modifs: { ctrl: boolean; shift: boolean }]

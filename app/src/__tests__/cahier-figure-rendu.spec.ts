@@ -9,6 +9,7 @@ import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import CahierLineChart from '@/cahier/figure/marks/CahierLineChart.vue'
 import CahierAnneauChart from '@/cahier/figure/anneau/CahierAnneauChart.vue'
 import { styleVariablesGlyphesLegende } from '@/cahier/figure/renduMarque'
+import { CAHIER_SCATTER_HEIGHTS } from '@/cahier/figure/marks/cahierScatterGeometry'
 import type { FigureModel } from '@/cahier/figure/core/types'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 
@@ -72,6 +73,7 @@ const ctxEditeurNuage = {
   modele: modeleNuage,
   axisYText: 'Axe Y',
   height: 'normal',
+  espacement: 'normal',
   plotLabel: 'plot',
   loading: false,
   erreur: null,
@@ -90,6 +92,7 @@ const ctxLecteurNuage = {
   modele: modeleNuage,
   axisYText: 'Axe Y',
   height: 'normal',
+  espacement: 'normal',
   plotLabel: 'plot',
   loading: true,
   erreur: 'oups',
@@ -252,6 +255,32 @@ describe('facette de rendu — Anneau (arc)', () => {
       expect(props.editableLabels).toBeUndefined()
       expect(props.onEditGroupLabel).toBeUndefined()
     }
+  })
+})
+
+describe('facette de rendu — respir du dessin de l’Espacement (#1613)', () => {
+  it('chaque marque reçoit la même hauteur de dessin : Normal inchangé, Compact −24, Aéré +24', () => {
+    for (const [espacement, ecart] of [['compact', -24], ['normal', 0], ['aere', 24]] as const) {
+      const attendue = CAHIER_SCATTER_HEIGHTS.normal + ecart
+      expect(renduNuage.propsLecteur({ ...ctxLecteurNuage, espacement }).plotHeight).toBe(attendue)
+      expect(renduNuage.propsEditeur({ ...ctxEditeurNuage, espacement }).plotHeight).toBe(attendue)
+      expect(renduBarres.propsLecteur({ ...ctxLecteurNuage, modele: modeleBarres, espacement }).heightPx).toBe(attendue)
+      expect(renduBarres.propsEditeur({ ...ctxEditeurNuage, modele: modeleBarres, espacement }).heightPx).toBe(attendue)
+      expect(renduCourbe.propsLecteur({ ...ctxLecteurNuage, modele: modeleCourbe, espacement }).heightPx).toBe(attendue)
+      expect(renduCourbe.propsEditeur({ ...ctxEditeurNuage, modele: modeleCourbe, espacement }).heightPx).toBe(attendue)
+      const anneau = renduAnneau.propsLecteur({ ...ctxLecteurNuage, modele: modeleAnneau, espacement })
+      // L’Anneau lit sa densité (son diamètre suit la même loi) sans que la
+      // Hauteur de Figure soit remplacée : elle reste la base du calcul.
+      expect(anneau.espacement).toBe(espacement)
+      expect(anneau.height).toBe('normal')
+    }
+  })
+
+  it('sans densité portée par le contexte, le respir retombe sur Normal (zéro)', () => {
+    const sans = { ...ctxLecteurNuage } as Record<string, unknown>
+    delete sans.espacement
+    expect(renduBarres.propsLecteur(sans as never).heightPx).toBe(CAHIER_SCATTER_HEIGHTS.normal)
+    expect(renduNuage.propsLecteur(sans as never).plotHeight).toBe(CAHIER_SCATTER_HEIGHTS.normal)
   })
 })
 

@@ -25,7 +25,7 @@ const props = defineProps<{ legend: FigureColourLegend }>()
 </template>
 
 <style scoped>
-.cahier-figure__colour-scale { display: grid; gap: var(--space-2); min-width: 0; margin-top: var(--space-2); }
+.cahier-figure__colour-scale { display: grid; gap: var(--figure-gap, var(--space-2)); min-width: 0; margin-top: var(--figure-gap, var(--space-2)); }
 .cahier-colour-scale__title { margin: 0; text-align: center; }
 .cahier-colour-scale__note { margin: 0; text-align: center; }
 </style>

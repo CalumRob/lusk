@@ -23,7 +23,7 @@ import { categoriesFigure, domaineCouleurFigure, typeCouleurFigure } from '@/cah
 import {
   changerPartieBarres, changerPartieCourbe, commettreFigure,
   definirAffichage, definirCouleurCategorie, definirCouleurMarque, definirCouleurs,
-  definirLibelleCategorie, definirPresentationAxe,
+  definirEspacement, definirLibelleCategorie, definirPresentationAxe,
   definirRepere, reinitialiserPresentationFigure, retirerEncodage, retirerFiltre,
   type ChangementBarres, type ChangementCourbe, type ChangementCouleurs, type ChangementPresentationAxe,
 } from '@/cahier/figure/operations'
@@ -43,7 +43,7 @@ import {
   specDialogueAvecNomsGroupes, type GroupeNomModele, type NomGroupeDocument,
 } from '@/cahier/figure/anneau/noms'
 import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
-import type { CahierFigureSpec, FigureDisplay, FigureEncoding, OptionsInsertionFigure } from '@/cahier/figure/types'
+import type { CahierFigureSpec, FigureDisplay, FigureEncoding, FigureSpacing, OptionsInsertionFigure } from '@/cahier/figure/types'
 import {
   ajouterElementsTexteFigure, offsetInsertionElementFigure,
   retirerElementsTexteFigure, type ElementTexteFigure,
@@ -1124,6 +1124,15 @@ const toolbarActions = {
     if (!found) return
     const spec = found.node.attrs.spec as CahierFigureSpec
     ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, definirAffichage(spec, key, value))
+  },
+  /** Espacement interne (#1613) : la densité unique de la spec, un pas d'annulation. */
+  setFigureSpacing: (value: unknown) => {
+    const ed = editor.value
+    if (!ed) return
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec = found.node.attrs.spec as CahierFigureSpec
+    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, definirEspacement(spec, value as FigureSpacing))
   },
   /** Présentation d'un axe (#1611) : graduations, étiquettes, format, inclinées. */
   setFigureAxisPresentation: (axe: 'x' | 'y', change: ChangementPresentationAxe) => {

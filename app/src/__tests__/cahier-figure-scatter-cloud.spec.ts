@@ -507,7 +507,9 @@ describe('CahierScatterCloud (shared, domain-neutral)', () => {
 
     expect(lines.length).toBeGreaterThan(1)
     expect(title.attributes('data-line-count')).toBe(String(lines.length))
-    expect(Number(title.attributes('data-title-width'))).toBeLessThanOrEqual(206)
+    // Le titre se replie dans la hauteur du tracé moins 12 : 300 (hauteur
+    // par défaut à cette largeur) − 38 (haut) − 27 (bas #1613 round 3) − 12.
+    expect(Number(title.attributes('data-title-width'))).toBeLessThanOrEqual(223)
     expect(lines.every((line) => line.text().length > 0)).toBe(true)
 
     const style = wrapper.get('.cahier-figure-frame').attributes('style') ?? ''

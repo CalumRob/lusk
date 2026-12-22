@@ -373,7 +373,9 @@ describe('CahierBarChart', () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modele(), height: 'normal', yTitle: 'Unité' } })
     const boite = wrapper.emitted('geometry')!.at(-1)![0] as { plotHeight: number; bottomMargin: number }
     expect(boite.plotHeight).toBeGreaterThan(100)
-    expect(boite.bottomMargin).toBeGreaterThanOrEqual(36)
+    // #1613 round 3 : noms sur une ligne droite — la marge basse épouse
+    // les étiquettes (18 + descente 3 + garde 3), plus le plancher 36.
+    expect(boite.bottomMargin).toBe(24)
   })
 
   it('« Étiquettes inclinées » tourne les noms à −45° en Colonnes comme en Lignes (#1611)', () => {
