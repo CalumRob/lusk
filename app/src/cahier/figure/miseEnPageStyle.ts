@@ -32,9 +32,9 @@ import { courbeVide } from './courbe/brouillon'
 import type { FigureDiscoveryResource } from './discovery'
 import type { CahierFigureSpec, FigureMark } from './types'
 
-/** Les dimensions du dialogue Présentation (#1609 ; Axes et Couleurs à venir). */
-export type CleDimensionPresentation = 'textes' | 'mise-en-page' | 'style'
-export const DIMENSIONS_PRESENTATION: readonly CleDimensionPresentation[] = ['textes', 'mise-en-page', 'style']
+/** Les dimensions du dialogue Présentation (#1609 ; Couleurs #1610 ; Axes à venir). */
+export type CleDimensionPresentation = 'textes' | 'mise-en-page' | 'style' | 'couleurs'
+export const DIMENSIONS_PRESENTATION: readonly CleDimensionPresentation[] = ['textes', 'mise-en-page', 'style', 'couleurs']
 export function estDimensionPresentation(id: string): id is CleDimensionPresentation {
   return (DIMENSIONS_PRESENTATION as readonly string[]).includes(id)
 }

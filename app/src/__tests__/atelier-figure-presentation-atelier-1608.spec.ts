@@ -15,6 +15,7 @@ import type { CahierNode } from '@/cahier/document'
 import { createDeviceCahierStore } from '@/cahier/deviceStore'
 import { routes } from '@/router'
 import AtelierView from '@/views/AtelierView.vue'
+import { valeurAtome } from '@/couleurs/atomes'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
 import { creerApiV2Fixture, type FakeFetchV2, type RessourceV2Fixture } from './helpers/v2ApiFixture'
 
@@ -189,5 +190,53 @@ describe('Atelier — dialogue Présentation depuis la boîte à outils (#1608)'
     expect(wrapper.find('dialog.atelier-dialog-figure').exists()).toBe(false)
     expect(wrapper.find('[data-presentation-apercu]').exists()).toBe(false)
     expect(document.activeElement).toBe(boutonElement)
+  })
+
+  it('Couleurs : la dimension applique couleur du repère et teintes en direct dans l’Atelier (#1610)', async () => {
+    vi.stubGlobal('fetch', fakeApi())
+    const wrapper = await monterAtelier()
+    await vi.waitFor(() => {
+      expect(wrapper.findComponent(DocumentEditor).exists()).toBe(true)
+    }, { timeout: 5000, interval: 20 })
+    const ed = (wrapper.findComponent(DocumentEditor).vm as any).editor
+    let posFigure = -1
+    ed.state.doc.descendants((node: any, pos: number) => {
+      if (node.type.name === 'figure') posFigure = pos
+      return true
+    })
+    ed.chain().focus().setNodeSelection(posFigure).run()
+    await settle(wrapper)
+
+    await wrapper.find('[data-figure-presentation]').trigger('click')
+    await settle(wrapper)
+    await wrapper.find('[data-onglet="couleurs"]').trigger('click')
+    await settle(wrapper)
+    expect(wrapper.find('[data-onglet="couleurs"]').text()).toContain('Par défaut')
+    await wrapper.find('[data-presentation-ligne="couleur-marque"]').trigger('click')
+    await settle(wrapper)
+
+    const hex = valeurAtome('mobilite', 'pale')!
+    const pastille = wrapper.find(`[data-presentation-detail] [data-preset-color="${hex}"]`)
+    expect(pastille.exists()).toBe(true)
+    await pastille.trigger('click')
+    await settle(wrapper)
+
+    // Le nœud de Figure du document porte la couleur ; l'aperçu du dialogue et la Figure de l'éditeur la suivent.
+    let specCourante: CahierFigureSpec | null = null
+    ed.state.doc.descendants((node: any) => {
+      if (node.type.name === 'figure') specCourante = node.attrs.spec
+      return true
+    })
+    expect(specCourante!.colours?.mark).toBe(hex)
+    expect(wrapper.find('[data-onglet="couleurs"]').text()).toContain(hex.toUpperCase())
+    expect(wrapper.find('[data-presentation-apercu] [data-cahier-figure]').attributes('style')).toContain(hex)
+    expect(wrapper.find('.cahier-editor [data-cahier-figure]').attributes('style')).toContain(hex)
+
+    // Une seule transaction : annuler revient à la couleur précédente.
+    ed.commands.undo()
+    await settle(wrapper)
+    expect(wrapper.find('[data-onglet="couleurs"]').text()).toContain('Par défaut')
+    expect(wrapper.find('[data-presentation-apercu] [data-cahier-figure]').attributes('style')).not.toContain(hex)
+    expect(wrapper.find('.cahier-editor [data-cahier-figure]').attributes('style')).not.toContain(hex)
   })
 })

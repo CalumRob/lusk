@@ -3,7 +3,8 @@
  * que les variables (#1468) : la grille unique PresetsCouleur (#1458) —
  * 80 pastilles dédupliquées, infobulles d'atomes, contour sur la couleur
  * courante de l'hôte — dans les panneaux couleur du texte, surlignage,
- * remplissage et bordure de cellule, et couleur du repère de la Figure.
+ * remplissage et bordure de cellule. La couleur du repère de la Figure et
+ * l'échelle de teintes vivent désormais dans le dialogue Présentation (#1610).
  * Le clic émet exactement ce qu'émettait l'ancienne pastille prédéfinie
  * (même emit, même fermeture : la bordure ne referme pas), et les actions
  * « Aucune » / « Aucun » / « Par défaut » ainsi que la pipette native
@@ -165,38 +166,14 @@ describe('boîte à outils — surlignage : grille unique (#1468)', () => {
   })
 })
 
-describe('boîte à outils — couleur du repère de la Figure : grille unique (#1468)', () => {
-  async function ouvrirPanneauRepere(w: ReturnType<typeof monter>) {
-    const section = w.findAll('button.ed-btn--section').find((b) => b.text().includes('Couleurs'))!
-    await section.trigger('click')
-    await w.find('button[aria-label="Couleur du repère"]').trigger('click')
-  }
-
-  it('80 pastilles PresetsCouleur, contour sur la couleur courante ; le clic émet setFigureMarkColor et referme', async () => {
+describe('boîte à outils — la section Couleurs a quitté la boîte (#1610)', () => {
+  it('aucune section Couleurs ni contrôle de couleur du repère dans la boîte à outils', () => {
     const w = monter({
       isFigure: true, figureAttrs: { spec: specSansCouleur() }, figureDiscovery: [],
-      figureMarkColor: '#93BEBD',
     })
-    await ouvrirPanneauRepere(w)
-    const p = grilleUnique('Couleur du repère')
-    contourSelection(p, '#93bebd')
-    const hex = await cliquerMobilitePale(p)
-    expect(w.emitted('setFigureMarkColor')).toEqual([[hex]])
-    expect(panneauFerme('Couleur du repère')).toBe(true)
-  })
-
-  it('« Par défaut » émet null et referme ; « Personnalisée… » émet la valeur de la pipette', async () => {
-    const w = monter({
-      isFigure: true, figureAttrs: { spec: specSansCouleur() }, figureDiscovery: [],
-      figureMarkColor: null,
-    })
-    await ouvrirPanneauRepere(w)
-    const p = grilleUnique('Couleur du repère')
-    await pipette(p, '#123456')
-    expect(w.emitted('setFigureMarkColor')).toEqual([['#123456']])
-    await boutonTexte(p, 'Par défaut').trigger('click')
-    expect(w.emitted('setFigureMarkColor')).toEqual([['#123456'], [null]])
-    expect(panneauFerme('Couleur du repère')).toBe(true)
+    expect(w.findAll('button.ed-btn--section').some((b) => b.text().includes('Couleurs'))).toBe(false)
+    expect(w.find('button[aria-label="Couleur du repère"]').exists()).toBe(false)
+    expect(w.find('[data-preset-color]').exists()).toBe(false)
   })
 })
 

@@ -792,7 +792,6 @@ export const FIGURE_SECTION_DONNEES_LABEL = 'Données'
 export const FIGURE_CHARGEMENT_COURT_TEXT = 'Chargement…'
 export const FIGURE_INDICATEURS_LABEL = 'Indicateurs'
 export const FIGURE_DETAIL_FALLBACK_LABEL = 'Détail'
-export const FIGURE_SECTION_COULEURS_LABEL = 'Couleurs'
 
 /* --------------------------------------------- Échelles de couleur (#1336) */
 
@@ -802,7 +801,11 @@ export const FIGURE_PERSONNALISE_LABEL = 'Personnalisé…'
 export const FIGURE_TEINTES_PANEL_LABEL = 'Teintes de l’échelle'
 export const FIGURE_CATEGORIES_LABEL = 'Catégories'
 export const FIGURE_COULEUR_REPERE_LABEL = 'Couleur du repère'
+export const FIGURE_COULEUR_CATEGORIES_LABEL = 'Couleurs de catégorie'
 export const FIGURE_COULEUR_CATEGORIE_LABEL = 'Couleur de catégorie'
+export const FIGURE_COULEUR_PAR_DEFAUT_LABEL = 'Par défaut'
+export const FIGURE_COULEUR_PERSONNALISEE_LABEL = 'Personnalisée…'
+export const FIGURE_COULEURS_PERSONNALISEES_LABEL = 'Personnalisées'
 export const FIGURE_CLASSES_NOMBRE_LABEL = 'Nombre de classes'
 /** L'option continue du sélecteur de classes : ∞ vaut le mode continu (#1391 retour). */
 export const FIGURE_CLASSES_INFINI_LABEL = '∞'
@@ -928,6 +931,7 @@ export const FIGURE_PRESENTATION_DIMENSIONS_LABEL = 'Dimensions de la présentat
 export const FIGURE_DIMENSION_TEXTES_LABEL = 'Textes'
 export const FIGURE_DIMENSION_MISE_EN_PAGE_LABEL = 'Mise en page'
 export const FIGURE_DIMENSION_STYLE_LABEL = 'Style'
+export const FIGURE_DIMENSION_COULEURS_LABEL = 'Couleurs'
 
 /* --- Dimension Mise en page (#1609) : largeur, hauteur, alignement --- */
 export const FIGURE_MISE_EN_PAGE_LARGEUR_LABEL = 'Largeur'

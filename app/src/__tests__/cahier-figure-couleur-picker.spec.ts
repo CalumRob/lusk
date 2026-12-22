@@ -7,14 +7,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DOMWrapper, mount } from '@vue/test-utils'
 
-import EditorToolbar from '@/atelier/EditorToolbar.vue'
+import DialoguePresentationFigure from '@/cahier/figure/DialoguePresentationFigure.vue'
 import { PRESETS_ECHELLES, PRESETS_PALETTES_CATEGORIELLES } from '@/cahier/figure/echellesCouleur'
 import type { CahierFigureSpec, FigureColourScale } from '@/cahier/figure/types'
 import { displayedByDefault } from '@/cahier/figure/types'
+import type { CahierNode } from '@/cahier/document'
 import { ENSEMBLES_CATEGORIELS, FAMILLES_ATOMES, atomeForte, atomePale, valeurAtome } from '@/couleurs/atomes'
 
 const cell = { resource: 'acces_voiture', coordinates: { mode: 'voiture' } }
-const editor = { state: { selection: {} }, isActive: () => false, getAttributes: () => ({}) } as any
 
 function specNuage(scale?: FigureColourScale): CahierFigureSpec {
   return {
@@ -25,19 +25,30 @@ function specNuage(scale?: FigureColourScale): CahierFigureSpec {
   }
 }
 
+function noeudFigure(spec: CahierFigureSpec): CahierNode {
+  return {
+    type: 'figure',
+    attrs: { spec, id: 'fig-couleur', width: 'full', align: 'left', height: 'normal' },
+    content: [],
+  }
+}
+
 const hotes: HTMLElement[] = []
 const montages: Array<{ unmount: () => void }> = []
 function monter(spec: CahierFigureSpec, extra: Record<string, unknown> = {}) {
   const hote = document.createElement('div')
   document.body.appendChild(hote)
   hotes.push(hote)
-  const wrapper = mount(EditorToolbar, {
+  const wrapper = mount(DialoguePresentationFigure, {
     attachTo: hote,
+    global: { stubs: { teleport: true } },
     props: {
-      editor, inTable: false, canUndo: false, canRedo: false, isBold: false, isItalic: false,
-      isUnderline: false, isBullet: false, isOrdered: false, isFigure: true,
-      figureAttrs: { spec }, figureDiscovery: [], figureColourType: 'numerique',
+      open: true,
+      figureNode: noeudFigure(spec),
+      reference: [], cohorts: [], discovery: [], loading: false, erreur: null,
+      figureColourType: 'numerique',
       figureColourDomain: { min: 0, max: 100 },
+      figureCategories: [],
       ...extra,
     },
   })
@@ -60,8 +71,8 @@ afterEach(() => {
 })
 
 async function ouvrirPanneau(w: ReturnType<typeof monter>) {
-  await w.findAll('button.ed-btn--section').find((b) => b.text().includes('Couleurs'))!.trigger('click')
-  await w.find('.ed-scale__barre').trigger('click')
+  await w.find('[data-onglet="couleurs"]').trigger('click')
+  await w.find('[data-presentation-ligne="couleur-teintes"]').trigger('click')
 }
 
 /** L'union dédupliquée attendue dans la grille unique (#1458) : atomes, catégoriels, échelles. */
@@ -152,7 +163,7 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
     expect(trois.colors[1]).not.toBe(trois.colors[0])
     expect(trois.colors[1]).not.toBe(trois.colors[2])
 
-    await w.setProps({ figureAttrs: { spec: specNuage(trois) } })
+    await w.setProps({ figureNode: noeudFigure(specNuage(trois)) })
     expect(panneauFind('[data-arret="1"]').attributes('aria-expanded')).toBe('true')
     expect(panneauFindAll('[data-arret]').map((b) => b.attributes('aria-label'))).toEqual([
       `Début — ${trois.colors[0]}`, `Arrêt — ${trois.colors[1]}`, `Fin — ${trois.colors[2]}`,
@@ -161,6 +172,9 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
     expect(panneauFind('[data-arret="1"]').attributes('title')).toBe(`Arrêt — ${trois.colors[1]}`)
     await panneauFind('[data-retirer-arret="1"]').trigger('click')
     expect(derniereEchelle(w).colors).toEqual([atomePale('#57726F'), atomeForte('#57726F')])
+    w.unmount()
+    montages.splice(montages.lastIndexOf(w), 1)
+    hotes.splice(hotes.lastIndexOf(w.element.parentElement as HTMLElement), 1)
 
     const cinq = monter(specNuage({
       preset: 'chaine', kind: 'sequentielle', mode: 'classes', classes: 5,
@@ -204,7 +218,7 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
     expect(derniereEchelle(w)).toMatchObject({ mode: 'continu' })
     expect(panneauFindAll('[data-classes-option="infini"]')).toHaveLength(0)
 
-    await w.setProps({ figureAttrs: { spec: specNuage(derniereEchelle(w)) } })
+    await w.setProps({ figureNode: noeudFigure(specNuage(derniereEchelle(w))) })
     expect(w.find('[data-classes-bouton]').text()).toContain('∞')
     await w.find('[data-classes-bouton]').trigger('click')
     expect(panneauFind('[data-classes-option="infini"]').attributes('aria-pressed')).toBe('true')
@@ -287,13 +301,16 @@ describe('sélecteur catégoriel — cinq rangées sans nom visible (#1391)', ()
     // chaque catégorie sur sa pastille des « Catégories ».
     expect(panneauFind('[data-palette-categorielle="pale10-alterne"]').attributes('title'))
       .toContain(`Pâle alterné, 10 couleurs — ${pale10.colors.join(' ')}`)
-    const boutonsCate = w.findAll('.ed-btn--category')
-    expect(boutonsCate[0]!.attributes('title')).toBe(`A — ${categories[0]!.color}`)
     await panneauFind('[data-palette-categorielle="pale8-alterne"]').trigger('click')
     const pale8 = PRESETS_PALETTES_CATEGORIELLES.find((p) => p.id === 'pale8-alterne')!
     expect((w.emitted('setFigureColours')!.at(-1)![0] as any)).toEqual({
       scale: null,
       categories: { a: pale8.colors[0], b: pale8.colors[1] },
     })
+    // Les catégories réelles et leurs infobulles vivent sur la rangée « Couleurs de catégorie ».
+    await w.find('[data-presentation-ligne="couleur-categories"]').trigger('click')
+    const boutonsCate = w.findAll('.ed-btn--category')
+    expect(boutonsCate[0]!.attributes('title')).toBe(`A — ${categories[0]!.color}`)
+    expect(boutonsCate[1]!.attributes('title')).toBe(`B — ${categories[1]!.color}`)
   })
 })
