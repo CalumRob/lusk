@@ -167,12 +167,13 @@ describe('boîte à outils — surlignage : grille unique (#1468)', () => {
 })
 
 describe('boîte à outils — la section Couleurs a quitté la boîte (#1610)', () => {
-  it('aucune section Couleurs ni contrôle de couleur du repère dans la boîte à outils', () => {
+  it('aucune section Couleurs ni contrôle de couleur de la figure dans la boîte à outils', () => {
     const w = monter({
       isFigure: true, figureAttrs: { spec: specSansCouleur() }, figureDiscovery: [],
     })
     expect(w.findAll('button.ed-btn--section').some((b) => b.text().includes('Couleurs'))).toBe(false)
     expect(w.find('button[aria-label="Couleur du repère"]').exists()).toBe(false)
+    expect(w.find('button[aria-label="Couleur de la figure"]').exists()).toBe(false)
     expect(w.find('[data-preset-color]').exists()).toBe(false)
   })
 })

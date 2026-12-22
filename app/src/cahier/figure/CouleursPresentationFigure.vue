@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * Les réglages de la dimension « Couleurs » du dialogue Présentation (#1610) :
- * une rangée à la fois — Couleur du repère, Teintes (chaîne d'arrêts ou
- * ensembles catégoriels) ou Couleurs de catégorie.
+ * une rangée à la fois — Couleur de la figure, Dégradé ou Palette (chaîne
+ * d'arrêts ou ensembles catégoriels) ou Couleurs par catégorie.
  *
  * Les éditeurs sont ceux de l'ancienne section Couleurs de la boîte à outils,
  * déplacés ici sans seconde implémentation : la grille unique PresetsCouleur,
@@ -21,7 +21,7 @@ import {
   FIGURE_COULEUR_CATEGORIE_LABEL,
   FIGURE_COULEUR_PAR_DEFAUT_LABEL,
   FIGURE_COULEUR_PERSONNALISEE_LABEL,
-  FIGURE_COULEUR_REPERE_LABEL,
+  FIGURE_COULEUR_FIGURE_LABEL,
   FIGURE_ECHELLE_DIVERGENTE_LABEL,
   FIGURE_ECHELLE_SEQUENTIELLE_LABEL,
   FIGURE_MILIEU_LABEL,
@@ -36,8 +36,6 @@ import {
   FIGURE_TEINTE_DEBUT_LABEL,
   FIGURE_TEINTE_FIN_LABEL,
   FIGURE_TEINTE_HAUT_LABEL,
-  FIGURE_TEINTES_LABEL,
-  FIGURE_TEINTES_PANEL_LABEL,
   FIGURE_VALEUR_SEUIL_LABEL,
 } from '@/cahier/content'
 import {
@@ -55,7 +53,11 @@ import {
 import { couleurAuRang, echelleNumerique } from '@/cahier/figure/grammar'
 import type { ChangementCouleurs } from '@/cahier/figure/operations'
 import type { CahierFigureSpec, FigureColourScaleCenter } from '@/cahier/figure/types'
-import type { CleLigneCouleurs } from '@/cahier/figure/couleursPresentation'
+import {
+  libelleEchelleCouleursFigure,
+  libellePanneauEchelleCouleursFigure,
+  type CleLigneCouleurs,
+} from '@/cahier/figure/couleursPresentation'
 import type { CategorieFigureCouleur } from '@/cahier/figure/couleurFigure'
 import EchelleCouleurBar from '@/cahier/figure/EchelleCouleurBar.vue'
 import PresetsCouleur from '@/atelier/PresetsCouleur.vue'
@@ -84,7 +86,7 @@ const emit = defineEmits<{
   ouvrirCategorie: [key: string]
 }>()
 
-/* --------------------------------------------------- couleur du repère */
+/* -------------------------------------------------- couleur de la figure */
 
 const markColorInput = computed(() => (
   typeof props.figureMarkColor === 'string' && props.figureMarkColor.startsWith('#')
@@ -99,6 +101,8 @@ const echelle = computed(() => echelleEffective(figureColourScale.value))
 const echelleDivergente = computed(() => estDivergente(echelle.value))
 const echelleKind = computed(() => echelle.value.kind ?? 'sequentielle')
 const categoriel = computed(() => props.figureColourType === 'categoriel')
+const libelleEchelle = computed(() => libelleEchelleCouleursFigure({ colourType: props.figureColourType }))
+const libellePanneauEchelle = computed(() => libellePanneauEchelleCouleursFigure({ colourType: props.figureColourType }))
 const teintesPerso = computed(() => teintesDeLaChaine(echelle.value))
 const modeleBarre = computed(() => echelleNumerique(
   props.figureColourDomain?.min ?? 0,
@@ -234,7 +238,7 @@ function libelleTeinte(index: number): string {
 const centre = computed<FigureColourScaleCenter>(() => echelle.value.center ?? { kind: 'milieu' })
 const valeurCentre = computed(() => (centre.value.kind === 'value' ? centre.value.value : 0))
 
-/* ------------------------------------------------ couleurs de catégorie */
+/* ---------------------------------------------- couleurs par catégorie */
 
 function basculerCategorie(key: string): void {
   categorieOuverte.value = categorieOuverte.value === key ? null : key
@@ -264,7 +268,7 @@ function couleurCategoriePersonnalisee(value: string): void {
 <template>
   <div class="couleurs-presentation" :data-couleurs-reglages="props.row">
     <template v-if="props.row === 'mark'">
-      <div class="couleurs-presentation__groupe" role="group" :aria-label="FIGURE_COULEUR_REPERE_LABEL">
+      <div class="couleurs-presentation__groupe" role="group" :aria-label="FIGURE_COULEUR_FIGURE_LABEL">
         <PresetsCouleur :selection="props.figureMarkColor" @choisir="choisirCouleurRepere" />
         <div class="ed-panel__actions">
           <button
@@ -281,15 +285,15 @@ function couleurCategoriePersonnalisee(value: string): void {
 
     <template v-else-if="props.row === 'teintes'">
       <div class="ed-field">
-        <span class="ed-panel__label">{{ FIGURE_TEINTES_LABEL }}</span>
-        <div class="ed-scale__barre" :aria-label="FIGURE_TEINTES_LABEL" data-echelle-barre>
+        <span class="ed-panel__label">{{ libelleEchelle }}</span>
+        <div class="ed-scale__barre" :aria-label="libelleEchelle" data-echelle-barre>
           <EchelleCouleurBar :colors="barreCouleurs" :mode="echelle.mode" compact />
         </div>
       </div>
 
-      <div class="ed-scale" role="group" :aria-label="FIGURE_TEINTES_PANEL_LABEL">
+      <div class="ed-scale" role="group" :aria-label="libellePanneauEchelle">
         <template v-if="!categoriel">
-          <div class="ed-segmented" role="group" :aria-label="FIGURE_TEINTES_LABEL">
+          <div class="ed-segmented" role="group" :aria-label="libelleEchelle">
             <button type="button" class="ed-btn ed-btn--text" data-echelle-kind="sequentielle" :aria-pressed="echelleKind === 'sequentielle'" @mousedown.prevent @click="changerKind('sequentielle')">{{ FIGURE_ECHELLE_SEQUENTIELLE_LABEL }}</button>
             <button type="button" class="ed-btn ed-btn--text" data-echelle-kind="divergente" :aria-pressed="echelleKind === 'divergente'" @mousedown.prevent @click="changerKind('divergente')">{{ FIGURE_ECHELLE_DIVERGENTE_LABEL }}</button>
           </div>

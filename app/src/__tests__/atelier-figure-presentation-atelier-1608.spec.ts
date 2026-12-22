@@ -192,7 +192,7 @@ describe('Atelier — dialogue Présentation depuis la boîte à outils (#1608)'
     expect(document.activeElement).toBe(boutonElement)
   })
 
-  it('Couleurs : la dimension applique couleur du repère et teintes en direct dans l’Atelier (#1610)', async () => {
+  it('Couleurs : la dimension applique la couleur de la figure en direct dans l’Atelier (#1610)', async () => {
     vi.stubGlobal('fetch', fakeApi())
     const wrapper = await monterAtelier()
     await vi.waitFor(() => {

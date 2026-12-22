@@ -1,6 +1,6 @@
 /**
  * #1610 — la dimension « Couleurs » du dialogue Présentation : rangées
- * Couleur du repère / Teintes / Couleurs de catégorie, résumés vivants et
+ * Couleur de la figure / Dégradé-Palette / Couleurs par catégorie, résumés vivants et
  * cellule de la bande, contrôles réutilisés de l'ancienne section Couleurs,
  * application en direct et annulation, aperçu vivant ; la boîte à outils ne
  * porte plus la section Couleurs.
@@ -146,7 +146,7 @@ function derniereEchelle(w: ReturnType<typeof monterDialog>): any {
 }
 
 describe('Dialogue Présentation — dimension Couleurs : rangées et résumés (#1610)', () => {
-  it('Figure mono-couleur : la seule rangée Couleur du repère, son résumé et la cellule de la bande suivent la couleur', async () => {
+  it('Figure mono-couleur : la seule rangée Couleur de la figure, son résumé et la cellule de la bande suivent la couleur', async () => {
     const w = monterDialog({ figureNode: figureNode(specNuage()) })
     await ouvrirCouleurs(w)
     const cellule = w.find('[data-onglet="couleurs"]')
@@ -158,7 +158,9 @@ describe('Dialogue Présentation — dimension Couleurs : rangées et résumés 
     expect(w.find('[data-presentation-ligne="couleur-teintes"]').exists()).toBe(false)
     expect(w.find('[data-presentation-ligne="couleur-categories"]').exists()).toBe(false)
     expect(w.find('[data-presentation-ligne="couleur-marque"] .choix-donnees__item-detail').text()).toBe('Par défaut')
-    expect(w.find('[data-presentation-detail]').text()).toContain('Couleur du repère')
+    expect(w.find('[data-presentation-ligne="couleur-marque"] .choix-donnees__item-label').text()).toBe('Couleur de la figure')
+    expect(w.find('[data-presentation-detail]').text()).toContain('Couleur de la figure')
+    expect(w.find('[data-presentation-detail]').text()).not.toContain('Couleur du repère')
     expect(w.find('[data-presentation-detail]').text()).toContain('Par défaut')
 
     await w.setProps({ figureNode: figureNode(specNuage({ colours: { mark: '#112233' } })) })
@@ -168,7 +170,7 @@ describe('Dialogue Présentation — dimension Couleurs : rangées et résumés 
     expect(w.find('[data-presentation-detail] [data-presentation-etat]').text()).toBe('#112233')
   })
 
-  it('Couleur du repère fournie par l’hôte : rangée, bande et contrôle lisent la même valeur effective', async () => {
+  it('Couleur de la figure fournie par l’hôte : rangée, bande et contrôle lisent la même valeur effective', async () => {
     const couleurHote = valeurAtome('mobilite', 'pale')!
     const couleurSpec = valeurAtome('mobilite', 'forte')!
     const w = monterDialog({
@@ -190,7 +192,7 @@ describe('Dialogue Présentation — dimension Couleurs : rangées et résumés 
     expect((detail.find('input[type="color"]').element as HTMLInputElement).value).toBe(couleurHote)
   })
 
-  it('Couleur du repère : grille unique, atome, Par défaut et pipette Personnalisée… (#1468 réutilisé)', async () => {
+  it('Couleur de la figure : grille unique, atome, Par défaut et pipette Personnalisée… (#1468 réutilisé)', async () => {
     const w = monterDialog({ figureNode: figureNode(specNuage({ colours: { mark: '#93BEBD' } })) })
     await ouvrirCouleurs(w)
     const detail = w.find('[data-presentation-detail]')
@@ -215,19 +217,22 @@ describe('Dialogue Présentation — dimension Couleurs : rangées et résumés 
     expect(w.emitted('setFigureMarkColor')!.at(-1)).toEqual(['#123456'])
   })
 
-  it('Figure à toile sans Couleur Cellule : la rangée Teintes remplace Couleur du repère', async () => {
+  it('Figure à toile sans Couleur Cellule : la rangée Palette remplace Couleur de la figure', async () => {
     const w = monterDialog({ figureNode: figureNode(specBarres()) })
     await ouvrirCouleurs(w)
     expect(w.find('[data-presentation-ligne="couleur-marque"]').exists()).toBe(false)
     expect(w.find('[data-presentation-ligne="couleur-teintes"]').exists()).toBe(true)
     const pale10 = PRESETS_PALETTES_CATEGORIELLES.find((p) => p.id === 'pale10-alterne')!
     // Une toilette sans Couleur Cellule reste catégorielle par défaut (#1539) :
-    // le résumé de Teintes nomme l'ensemble catégoriel en vigueur.
+    // le résumé de Palette nomme l'ensemble catégoriel en vigueur.
+    expect(w.find('[data-presentation-ligne="couleur-teintes"] .choix-donnees__item-label').text()).toBe('Palette')
+    expect(w.find('[data-presentation-detail]').text()).toContain('Palette')
+    expect(w.find('[data-presentation-detail]').text()).not.toContain('Teintes')
     expect(w.find('[data-presentation-ligne="couleur-teintes"] .choix-donnees__item-detail').text()).toBe(pale10.label)
     expect(w.find('[data-onglet="couleurs"]').text()).toContain(pale10.label)
   })
 
-  it('Couleur numérique : Teintes résume Séquentielle puis Divergente, la bande suit', async () => {
+  it('Couleur numérique : Dégradé résume Séquentielle puis Divergente, la bande suit', async () => {
     const w = monterDialog({
       figureNode: figureNode(specNuageCouleur()),
       figureColourType: 'numerique',
@@ -237,10 +242,14 @@ describe('Dialogue Présentation — dimension Couleurs : rangées et résumés 
     await ouvrirCouleurs(w)
     expect(w.find('[data-presentation-ligne="couleur-marque"]').exists()).toBe(false)
     expect(w.find('[data-presentation-ligne="couleur-categories"]').exists()).toBe(false)
+    expect(w.find('[data-presentation-ligne="couleur-teintes"] .choix-donnees__item-label').text()).toBe('Dégradé')
     expect(w.find('[data-presentation-ligne="couleur-teintes"] .choix-donnees__item-detail').text()).toBe('Séquentielle')
     expect(w.find('[data-onglet="couleurs"]').text()).toContain('Séquentielle')
 
     await ouvrirRangee(w, 'couleur-teintes')
+    expect(w.find('[data-presentation-detail] .choix-donnees__label').text()).toBe('Dégradé')
+    expect(w.find('[data-presentation-detail]').text()).not.toContain('Teintes')
+    expect(w.find('[data-presentation-detail] .ed-scale').attributes('aria-label')).toBe('Dégradé de l’échelle')
     expect(w.find('[data-presentation-detail] [data-echelle-kind="sequentielle"]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-presentation-detail] [data-echelle-kind="divergente"]').attributes('aria-pressed')).toBe('false')
     await w.find('[data-echelle-kind="divergente"]').trigger('click')
@@ -260,7 +269,7 @@ describe('Dialogue Présentation — dimension Couleurs : rangées et résumés 
     expect(w.find('[data-ajouter-arret]').exists()).toBe(false)
   })
 
-  it('Couleur catégorielle : Teintes et Couleurs de catégorie résument la palette active', async () => {
+  it('Couleur catégorielle : Palette et Couleurs par catégorie résument la palette active', async () => {
     const pale10 = PRESETS_PALETTES_CATEGORIELLES.find((p) => p.id === 'pale10-alterne')!
     const categories = [
       { key: 'a', label: 'A', color: pale10.colors[0]!.toLowerCase() },
@@ -272,6 +281,8 @@ describe('Dialogue Présentation — dimension Couleurs : rangées et résumés 
       figureCategories: categories,
     })
     await ouvrirCouleurs(w)
+    expect(w.find('[data-presentation-ligne="couleur-teintes"] .choix-donnees__item-label').text()).toBe('Palette')
+    expect(w.find('[data-presentation-ligne="couleur-categories"] .choix-donnees__item-label').text()).toBe('Couleurs par catégorie')
     expect(w.find('[data-presentation-ligne="couleur-teintes"] .choix-donnees__item-detail').text()).toBe(pale10.label)
     expect(w.find('[data-presentation-ligne="couleur-categories"] .choix-donnees__item-detail').text()).toBe(pale10.label)
     expect(w.find('[data-onglet="couleurs"]').text()).toContain(pale10.label)
@@ -289,7 +300,7 @@ describe('Dialogue Présentation — dimension Couleurs : rangées et résumés 
 })
 
 describe('Dialogue Présentation — dimension Couleurs : contrôles réutilisés (#1610)', () => {
-  it('Teintes numériques : chaîne d’arrêts, grille unique, classes et réglages avancés', async () => {
+  it('Dégradé numérique : chaîne d’arrêts, grille unique, classes et réglages avancés', async () => {
     const w = monterDialog({
       figureNode: figureNode(specNuageCouleur()),
       figureColourType: 'numerique',
@@ -415,7 +426,7 @@ describe('Dialogue Présentation — dimension Couleurs : contrôles réutilisé
     expect(derniereEchelle(div)).toMatchObject({ kind: 'divergente', center: { kind: 'zero' } })
   })
 
-  it('Teintes catégorielles : les cinq ensembles avec leur barre, « Personnalisé… » ouvre la catégorie', async () => {
+  it('Palette catégorielle : les cinq ensembles avec leur barre, « Personnalisé… » ouvre la catégorie', async () => {
     const pale10 = PRESETS_PALETTES_CATEGORIELLES.find((p) => p.id === 'pale10-alterne')!
     const categories = [
       { key: 'a', label: 'A', color: pale10.colors[0]!.toLowerCase() },
@@ -428,6 +439,9 @@ describe('Dialogue Présentation — dimension Couleurs : contrôles réutilisé
     })
     await ouvrirCouleurs(w)
     await ouvrirRangee(w, 'couleur-teintes')
+    expect(w.find('[data-presentation-detail] .choix-donnees__label').text()).toBe('Palette')
+    expect(w.find('[data-presentation-detail] .ed-scale').attributes('aria-label')).toBe('Palette de l’échelle')
+    expect(w.find('[data-presentation-detail]').text()).not.toContain('Teintes')
     const bandes = w.findAll('[data-palette-categorielle]')
     expect(bandes).toHaveLength(5)
     for (const bande of bandes) expect(bande.text()).toBe('')
@@ -452,7 +466,7 @@ describe('Dialogue Présentation — dimension Couleurs : contrôles réutilisé
     expect(panneau.findAll('[data-preset-color]')).toHaveLength(tailleGrilleUnique())
   })
 
-  it('Couleurs de catégorie : par catégorie, grille unique, Personnalisée… et Par défaut', async () => {
+  it('Couleurs par catégorie : grille unique, Personnalisée… et Par défaut', async () => {
     const categories = [
       { key: 'cle-voiture', label: 'Voiture', color: '#111111' },
       { key: 'cle-velo', label: 'Vélo', color: '#222222' },
@@ -464,6 +478,8 @@ describe('Dialogue Présentation — dimension Couleurs : contrôles réutilisé
     })
     await ouvrirCouleurs(w)
     await ouvrirRangee(w, 'couleur-categories')
+    expect(w.find('[data-presentation-detail] .choix-donnees__label').text()).toBe('Couleurs par catégorie')
+    expect(w.find('[data-presentation-detail]').text()).not.toContain('Couleurs de catégorie')
     const boutons = w.findAll('.ed-btn--category')
     expect(boutons).toHaveLength(2)
     expect(boutons[0]!.attributes('title')).toBe('Voiture — #111111')
@@ -499,12 +515,13 @@ describe('Dialogue Présentation — dimension Couleurs : contrôles réutilisé
     expect(w.find('.choix-donnees__back').text()).toBe('← Couleurs')
     expect(w.find('[data-presentation-ligne="couleur-teintes"]').exists()).toBe(true)
     await ouvrirRangee(w, 'couleur-teintes')
-    expect(w.find('[data-presentation-detail]').text()).toContain('Teintes')
+    expect(w.find('[data-presentation-detail]').text()).toContain('Dégradé')
+    expect(w.find('[data-presentation-detail]').text()).not.toContain('Teintes')
     await w.find('.choix-donnees__back').trigger('click')
     expect(w.find('.choix-donnees__left, .choix-donnees__gauche').classes()).not.toContain('choix-donnees__pane--hidden-mobile')
   })
 
-  it('l’aperçu reflète la couleur du repère du nœud vivant', async () => {
+  it('l’aperçu reflète la couleur de la figure du nœud vivant', async () => {
     const w = monterDialog({ figureNode: figureNode(specNuage(), [
       { type: 'figureTitle', attrs: { auto: true } },
       { type: 'figureLegend', attrs: { auto: true } },
@@ -630,7 +647,7 @@ async function monterEditeurAvecDialogue(
 }
 
 describe('Présentation — Couleurs appliquées en direct et annulables (#1610)', () => {
-  it('Couleur du repère : le document, le résumé et l’aperçu changent ; annuler/rétablir suivent', async () => {
+  it('Couleur de la figure : le document, le résumé et l’aperçu changent ; annuler/rétablir suivent', async () => {
     const { wrapper, ed, figureNodeCourant, apercu } = await monterEditeurAvecDialogue(
       figureNode(specNuage({
         display: displayedByDefault(),
@@ -673,7 +690,7 @@ describe('Présentation — Couleurs appliquées en direct et annulables (#1610)
     expect(figureEditeur().attributes('style')).toContain(hex)
   })
 
-  it('Teintes : le passage en Divergente s’applique en direct et s’annule en un pas', async () => {
+  it('Dégradé : le passage en Divergente s’applique en direct et s’annule en un pas', async () => {
     const { wrapper, ed, figureNodeCourant } = await monterEditeurAvecDialogue(
       figureNode(specNuageCouleur(), [
         { type: 'figureTitle', attrs: { auto: true } },
@@ -700,7 +717,7 @@ describe('Présentation — Couleurs appliquées en direct et annulables (#1610)
     expect(wrapper.find('[data-onglet="couleurs"]').text()).toContain('Séquentielle')
   })
 
-  it('Couleurs de catégorie : l’override s’applique en direct et s’annule', async () => {
+  it('Couleurs par catégorie : l’override s’applique en direct et s’annule', async () => {
     const categories = [
       { key: 'a', label: 'A', color: '#111111' },
       { key: 'b', label: 'B', color: '#222222' },
@@ -753,22 +770,26 @@ describe('Boîte à outils — plus de section Couleurs (#1610)', () => {
     expect(w.findAll('button.ed-btn--section').some((b) => b.text().includes('Couleurs'))).toBe(false)
     expect(w.find('[data-section-couleurs]').exists()).toBe(false)
     expect(w.text()).not.toContain('Couleur du repère')
+    expect(w.text()).not.toContain('Couleur de la figure')
     expect(w.text()).not.toContain('Teintes')
     expect(w.text()).not.toContain('Couleurs de catégorie')
+    expect(w.text()).not.toContain('Couleurs par catégorie')
     expect(w.find('[data-echelle-kind]').exists()).toBe(false)
     expect(w.find('[data-preset-color]').exists()).toBe(false)
     expect(w.find('.ed-scale').exists()).toBe(false)
   })
 
-  it('une fois les sections dépliées, la boîte ne porte aucun contrôle de couleur et garde ses sections de Figure', async () => {
+  it('une fois les sections dépliées, la boîte ne porte ni section Couleurs ni Mise en page et garde Données et le repère', async () => {
     const w = monterToolbar({ figureAttrs: { spec: specNuageCouleur() } })
     const sections = () => w.findAll('button.ed-btn--section')
     const libelles = sections().map((b) => b.text().trim())
     expect(libelles).toContain('Données')
-    expect(libelles).toContain('Mise en page')
+    expect(libelles).toContain('Ligne de repère')
     expect(libelles.some((l) => l.includes('Couleurs'))).toBe(false)
+    expect(libelles.some((l) => l.includes('Mise en page'))).toBe(false)
+    expect(libelles.some((l) => /Barres|Courbes/.test(l))).toBe(false)
 
-    for (const nom of ['Données', 'Mise en page', 'Ligne de repère']) {
+    for (const nom of ['Données', 'Ligne de repère']) {
       const bouton = sections().find((b) => b.text().includes(nom))
       expect(bouton, nom).toBeDefined()
       await bouton!.trigger('click')
@@ -792,5 +813,6 @@ describe('Boîte à outils — plus de section Couleurs (#1610)', () => {
     expect(w.find('input[type="color"]').exists()).toBe(false)
     expect(w.find('[data-preset-color]').exists()).toBe(false)
     expect(w.text()).not.toContain('Couleur du repère')
+    expect(w.text()).not.toContain('Couleur de la figure')
   })
 })

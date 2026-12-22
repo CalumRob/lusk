@@ -307,7 +307,7 @@ describe('sélecteur catégoriel — cinq rangées sans nom visible (#1391)', ()
       scale: null,
       categories: { a: pale8.colors[0], b: pale8.colors[1] },
     })
-    // Les catégories réelles et leurs infobulles vivent sur la rangée « Couleurs de catégorie ».
+    // Les catégories réelles et leurs infobulles vivent sur la rangée « Couleurs par catégorie ».
     await w.find('[data-presentation-ligne="couleur-categories"]').trigger('click')
     const boutonsCate = w.findAll('.ed-btn--category')
     expect(boutonsCate[0]!.attributes('title')).toBe(`A — ${categories[0]!.color}`)

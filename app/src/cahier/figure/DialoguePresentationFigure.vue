@@ -35,8 +35,8 @@ import {
   FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
   FIGURE_BARRES_LARGEUR_LABEL,
   FIGURE_BARRES_ORIENTATION_LABEL,
-  FIGURE_COULEUR_CATEGORIES_LABEL,
-  FIGURE_COULEUR_REPERE_LABEL,
+  FIGURE_COULEUR_FIGURE_LABEL,
+  FIGURE_COULEURS_PAR_CATEGORIE_LABEL,
   FIGURE_DIMENSION_COULEURS_LABEL,
   FIGURE_DIMENSION_MISE_EN_PAGE_LABEL,
   FIGURE_DIMENSION_STYLE_LABEL,
@@ -81,7 +81,6 @@ import {
   FIGURE_STYLE_NOM_SOURCE_LABEL,
   FIGURE_STYLE_ORIENTATION_LABELS,
   FIGURE_STYLE_SOURCE_LABELS,
-  FIGURE_TEINTES_LABEL,
   SOURCES_LABEL,
   figureMarkTypeLabel,
   figurePresentationBasculeLabel,
@@ -95,12 +94,14 @@ import type { CategorieFigureCouleur } from './couleurFigure'
 import type { ChangementCouleurs } from './operations'
 import {
   couleurRepereFigure,
+  libelleEchelleCouleursFigure,
   rangeesCouleursDisponibles,
   resumeCouleurRepere,
   resumePaletteCategorielle,
   resumeCouleursFigure,
   resumeTeintesFigure,
   type CleLigneCouleurs,
+  type ContexteCouleursFigure,
 } from './couleursPresentation'
 import CouleursPresentationFigure from './CouleursPresentationFigure.vue'
 import { composeFigure } from './grammar'
@@ -207,10 +208,10 @@ const libelleParDimension: Readonly<Record<CleDimensionPresentation, string>> = 
   style: FIGURE_DIMENSION_STYLE_LABEL,
   couleurs: FIGURE_DIMENSION_COULEURS_LABEL,
 }
-const libelleParCleCouleur: Readonly<Record<CleLigneCouleurs, string>> = {
-  mark: FIGURE_COULEUR_REPERE_LABEL,
-  teintes: FIGURE_TEINTES_LABEL,
-  categories: FIGURE_COULEUR_CATEGORIES_LABEL,
+function libelleParCleCouleur(cle: CleLigneCouleurs, contexte: ContexteCouleursFigure): string {
+  if (cle === 'mark') return FIGURE_COULEUR_FIGURE_LABEL
+  if (cle === 'teintes') return libelleEchelleCouleursFigure(contexte)
+  return FIGURE_COULEURS_PAR_CATEGORIE_LABEL
 }
 
 type IdLigneCouleurs = 'couleur-marque' | 'couleur-teintes' | 'couleur-categories'
@@ -332,7 +333,7 @@ const lignesCouleurs = computed<LignePresentation[]>(() => {
       id: ID_LIGNE_COULEURS[cle],
       kind: 'couleur',
       cleCouleur: cle,
-      label: libelleParCleCouleur[cle],
+      label: libelleParCleCouleur(cle, contexte),
       summary,
       actif: false,
     }

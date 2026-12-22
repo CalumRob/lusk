@@ -2,13 +2,18 @@
  * La dimension « Couleurs » du dialogue Présentation de la figure (#1610) :
  * les rangées disponibles pour la Figure, leur résumé vivant et le résumé de
  * la cellule de la bande. Module pur (aucun Vue, aucun I/O), partagé par le
- * dialogue et ses tests comme la loi de lecture des teintes.
+ * dialogue et ses tests comme la loi de lecture des teintes et le libellé
+ * adaptatif Dégradé / Palette de la rangée d'échelle.
  */
 import {
   FIGURE_COULEUR_PAR_DEFAUT_LABEL,
   FIGURE_COULEURS_PERSONNALISEES_LABEL,
+  FIGURE_DEGRADE_LABEL,
+  FIGURE_DEGRADE_PANEL_LABEL,
   FIGURE_ECHELLE_DIVERGENTE_LABEL,
   FIGURE_ECHELLE_SEQUENTIELLE_LABEL,
+  FIGURE_PALETTE_LABEL,
+  FIGURE_PALETTE_PANEL_LABEL,
   FIGURE_PRESENTATION_INDISPONIBLE_LABEL,
 } from '@/cahier/content'
 
@@ -61,6 +66,25 @@ export function resumeCouleurRepere(couleur: string | null | undefined): string 
 /** Le résumé d'un ensemble catégoriel : palette active, sinon « Personnalisées ». */
 export function resumePaletteCategorielle(categories: readonly CategorieFigureCouleur[]): string {
   return paletteCategorielleAppliquee(categories)?.label ?? FIGURE_COULEURS_PERSONNALISEES_LABEL
+}
+
+/**
+ * Le libellé de la rangée d'échelle, adapté au mode de Couleur : « Dégradé »
+ * pour une échelle numérique (Séquentielle / Divergente), « Palette » sinon
+ * (Couleur catégorielle, ensembles d'une toile sans Couleur Cellule).
+ * Même condition que les contrôles rendus : catégoriel ⇒ ensembles.
+ */
+export function libelleEchelleCouleursFigure(
+  contexte: Pick<ContexteCouleursFigure, 'colourType'>,
+): string {
+  return contexte.colourType === 'categoriel' ? FIGURE_PALETTE_LABEL : FIGURE_DEGRADE_LABEL
+}
+
+/** Le libellé du panneau d'échelle, pendant de `libelleEchelleCouleursFigure`. */
+export function libellePanneauEchelleCouleursFigure(
+  contexte: Pick<ContexteCouleursFigure, 'colourType'>,
+): string {
+  return contexte.colourType === 'categoriel' ? FIGURE_PALETTE_PANEL_LABEL : FIGURE_DEGRADE_PANEL_LABEL
 }
 
 export function resumeTeintesFigure(
