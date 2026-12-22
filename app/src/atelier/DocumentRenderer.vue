@@ -159,6 +159,7 @@ const CahierDocNodes = defineComponent({
           const markColor = spec.colours?.mark ?? 'var(--cahier-theme-strong)'
           const points: CahierScatterPoint[] = model.points.map((pt: FigurePoint) => ({
             key: pt.key, x: pt.x, y: pt.y, isFocal: Boolean(pt.isFocal), fill: pt.fill ?? markColor,
+            horsEtendue: pt.horsEtendue,
           }))
           const territoires = new Map<string, FigureTerritory>(model.points.map((pt) => [pt.key, pt.territory]))
           const fmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })

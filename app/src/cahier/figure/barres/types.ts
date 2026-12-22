@@ -338,6 +338,12 @@ export interface FigureBarModel {
   groupeId?: string
   /** L'id de la sous-barre parente quand cette sous-barre est générée (#1487). */
   generatedBy?: string
+  /**
+   * Le total tombe hors du domaine dessiné, décidé par le modèle (#1612
+   * retour, même loi que le compte `horsEtendue`) : la barre entière — pile
+   * comprise — n'est pas dessinée, jamais tronquée au bord.
+   */
+  horsEtendue?: boolean
 }
 
 /**
@@ -411,6 +417,8 @@ export interface FigureBarsModel {
   maximum: number
   /** Barres hors de l'Étendue dessinée, par côté (#1612) ; absent = aucune. */
   horsEtendue?: { bas: number; haut: number }
+  /** L'Étendue écrite ne laisse aucun domaine dessiné (#1612 retour) ; absent = appliquée ou aucune. */
+  etendueIgnoree?: boolean
   ticks: number[]
   /** Présentation résolue de l'axe des valeurs (#1611) : graduations, étiquettes, format. */
   valueAxisPresentation?: FigureAxisPresentationResolue

@@ -464,9 +464,18 @@ describe('CahierScatterCloud (shared, domain-neutral)', () => {
     wrapper.unmount()
   })
 
-  it('un repère hors domaine se plaque au bord du tracé au lieu de sortir (#1369)', () => {
+  it('un repère hors du domaine pleine vue n’est ni dessiné ni plaqué au bord (#1612 retour)', () => {
     const { wrapper } = mountCloud({ reperes: { y: { axis: 'y', value: 9999, label: 'Trop haut' } } })
-    const y1 = Number(wrapper.find('[data-repere] line').attributes('y1'))
+    expect(wrapper.find('[data-repere]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('un repère dans le domaine mais hors de la fenêtre zoomée se plaque toujours au bord visible (#1369)', async () => {
+    const { wrapper } = mountCloud({ reperes: { y: { axis: 'y', value: 29, label: 'Presque en haut' } } })
+    await wrapper.get('button[aria-label="Zoomer"]').trigger('click')
+    const repere = wrapper.find('[data-repere]')
+    expect(repere.exists()).toBe(true)
+    const y1 = Number(repere.find('line').attributes('y1'))
     expect(y1).toBeGreaterThanOrEqual(0)
     expect(y1).toBeLessThanOrEqual(300)
     wrapper.unmount()

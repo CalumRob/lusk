@@ -177,6 +177,8 @@ export interface FigureCourbeModel {
   maximum: number
   /** Points hors de l'Étendue dessinée, par côté (#1612) ; absent = aucun. */
   horsEtendue?: { bas: number; haut: number }
+  /** L'Étendue écrite ne laisse aucun domaine dessiné (#1612 retour) ; absent = appliquée ou aucune. */
+  etendueIgnoree?: boolean
   ticks: number[]
   /** Présentation résolue de l'axe des valeurs (#1611) : graduations, étiquettes, format. */
   valueAxisPresentation?: FigureAxisPresentationResolue

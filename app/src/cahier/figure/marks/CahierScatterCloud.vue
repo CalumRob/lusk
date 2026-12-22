@@ -108,6 +108,12 @@ const props = withDefaults(defineProps<{
   yLabelsVisible?: boolean
   /** Smallest nice-number step for the full-view maximum. */
   domainStep?: number
+  /**
+   * Comptes hors étendue du modèle, par axe et côté (#1612 retour) : les
+   * flèches se lisent ici, jamais recalculées depuis les points — dialogue
+   * et tracé ne peuvent pas diverger.
+   */
+  horsEtendue?: { x?: { bas: number; haut: number }; y?: { bas: number; haut: number } }
 }>(), {
   references: () => [],
   reperes: null,
@@ -211,7 +217,8 @@ const titleBox = computed<ScatterTitleBox>(() => scatterAxisTitleGeometry(geomet
 watch(titleBox, (box) => emit('geometry', box), { flush: 'post' })
 onMounted(() => emit('geometry', titleBox.value))
 const focalPoint = computed(() => props.points.find((point) => point.isFocal) ?? null)
-const focalPlot = computed(() => plotted.value.find((entry) => entry.point.isFocal && entry.inside) ?? null)
+// Le focal hors étendue n'a ni anneau ni étiquette : même loi que les autres points.
+const focalPlot = computed(() => plotted.value.find((entry) => entry.point.isFocal && entry.inside && entry.etendue) ?? null)
 const minimumX = computed(() => props.xMinimum ?? 0)
 const minimumY = computed(() => props.yMinimum ?? 0)
 const maximumX = computed(() => props.xMaximum ?? scatterMaximum(props.domainValues, props.domainStep, props.domainStep))
@@ -234,29 +241,31 @@ const plotted = computed(() => props.points.map((point) => {
   const py = y(point.y)
   const inside = px >= geometry.value.margin.left && px <= geometry.value.width - geometry.value.margin.right
     && py >= geometry.value.margin.top && py <= geometry.value.height - geometry.value.margin.bottom
-  // Hors du domaine pleine vue (l'Étendue auteur #1612 quand l'hôte la passe
-  // en minimum/maximum) : le point n'est jamais dessiné, zoom ou pas.
-  const etendue = point.x >= minimumX.value && point.x <= maximumX.value
-    && point.y >= minimumY.value && point.y <= maximumY.value
+  // Hors du domaine dessiné : le modèle l'a décidé (`horsEtendue` du point,
+  // posé par l'hôte depuis le modèle composé) — jamais dessiné, zoom ou pas.
+  // Le nuage ne recalcule aucune comparaison de bornes (#1612 retour).
+  const etendue = !point.horsEtendue
   return { point, x: px, y: py, inside, etendue }
 }))
 const pointsDessines = computed(() => plotted.value.filter((entry) => entry.etendue))
-/** Les flèches d'Étendue (#1612) : un côté seulement quand une valeur le dépasse. */
+/** Les flèches d'Étendue (#1612 retour) : lues du compte du modèle, par côté. */
 const flechesEtendue = computed(() => {
   const { margin, width, height } = geometry.value
   const milieuX = margin.left + plotWidth.value / 2
   const milieuY = margin.top + plotHeight.value / 2
   const fleches: Array<{ axe: 'x' | 'y'; cote: 'min' | 'max'; x: number; y: number; direction: 'haut' | 'bas' | 'gauche' | 'droite' }> = []
-  if (props.points.some((point) => point.x < minimumX.value)) {
+  const horsX = props.horsEtendue?.x
+  const horsY = props.horsEtendue?.y
+  if (horsX?.bas) {
     fleches.push({ axe: 'x', cote: 'min', x: margin.left, y: milieuY, direction: 'gauche' })
   }
-  if (props.points.some((point) => point.x > maximumX.value)) {
+  if (horsX?.haut) {
     fleches.push({ axe: 'x', cote: 'max', x: width - margin.right, y: milieuY, direction: 'droite' })
   }
-  if (props.points.some((point) => point.y < minimumY.value)) {
+  if (horsY?.bas) {
     fleches.push({ axe: 'y', cote: 'min', x: milieuX, y: height - margin.bottom, direction: 'bas' })
   }
-  if (props.points.some((point) => point.y > maximumY.value)) {
+  if (horsY?.haut) {
     fleches.push({ axe: 'y', cote: 'max', x: milieuX, y: margin.top, direction: 'haut' })
   }
   return fleches
@@ -298,7 +307,7 @@ const tooltipAnchor = computed(() => {
 
 const focalLabel = computed(() => {
   const point = focalPoint.value
-  if (!point) return null
+  if (!point || point.horsEtendue) return null
   const px = x(point.x)
   const py = y(point.y)
   const { margin, width, height } = geometry.value
@@ -342,7 +351,7 @@ function pointAtPointer(event: PointerEvent): P | null {
   // pour `none`, l'échelle la plus grande garde un rayon CSS au plus de 24 px).
   const transform = viewBoxTransform(box, geometry.value, preserveAspectRatio)
   const tolerance = 24 / Math.max(transform.scaleX, transform.scaleY)
-  const candidates = plotted.value.filter((plot) => plot.inside)
+  const candidates = plotted.value.filter((plot) => plot.inside && plot.etendue)
   return nearestScatterPoint(candidates, point.x, point.y, tolerance)?.point ?? null
 }
 
@@ -591,16 +600,20 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
                 />
               </g>
             </g>
+            <!-- Repère hors du domaine pleine vue (Étendue auteur comprise) :
+                 pas dessiné, surtout pas plaqué au bord comme s'il valait la
+                 borne (#1612 retour). Dans le domaine mais hors de la fenêtre
+                 zoomée, `RepereFigure` le plaque toujours au bord visible. -->
             <g :clip-path="`url(#${clipId})`">
               <RepereFigure
-                v-if="reperes?.y"
+                v-if="reperes?.y && reperes.y.value >= minimumY && reperes.y.value <= maximumY"
                 axis="y"
                 :at="y(reperes.y.value)"
                 :label="reperes.y.label"
                 :plot="{ left: geometry.margin.left, top: geometry.margin.top, right: geometry.width - geometry.margin.right, bottom: geometry.height - geometry.margin.bottom }"
               />
               <RepereFigure
-                v-if="reperes?.x"
+                v-if="reperes?.x && reperes.x.value >= minimumX && reperes.x.value <= maximumX"
                 axis="x"
                 :at="x(reperes.x.value)"
                 :label="reperes.x.label"

@@ -10,8 +10,10 @@
 import { computed, ref, watch } from 'vue'
 
 import {
+  FIGURE_AXE_ETENDUE_IGNOREE_TEXT,
   FIGURE_AXE_ETENDUE_INVALIDE_TEXT,
   FIGURE_AXE_ETENDUE_LABEL,
+  FIGURE_AXE_ETENDUE_NOMBRE_TEXT,
   FIGURE_AXE_ETIQUETTES_LABEL,
   FIGURE_AXE_FORMAT_LABEL,
   FIGURE_AXE_FORMAT_LABELS,
@@ -41,10 +43,13 @@ const props = withDefaults(defineProps<{
   domaineNaturel?: { minimum: number; maximum: number }
   /** Les valeurs hors de l'Étendue dessinée, par côté (#1612) ; absent = aucune. */
   horsEtendue?: { bas: number; haut: number }
+  /** L'Étendue écrite ne s'applique pas aux données actuelles (#1612 retour) : le modèle l'expose, le détail le dit. */
+  etendueIgnoree?: boolean
 }>(), {
   categories: () => [],
   domaineNaturel: undefined,
   horsEtendue: undefined,
+  etendueIgnoree: false,
 })
 
 const emit = defineEmits<{
@@ -79,31 +84,41 @@ const horsEtendueTotal = computed(() =>
  * raison — jamais écrite dans la spec.
  */
 /**
- * Valeur de retour forcé après un refus : le champ contrôlé est ramené à la
- * borne écrite ; si un `change` porte déjà cette valeur pendant l'erreur, ce
- * n'est pas une saisie — on l'ignore au lieu d'émettre un effacement.
+ * Le retour forcé après un refus écrit VRAIMENT dans le DOM : la liaison
+ * `:value` ne redescend pas toute seule puisque la borne écrite n'a pas
+ * changé — sans cela, la valeur refusée resterait visible à côté de l'erreur.
+ * Le `change` synthétique que ce ramenage peut déclencher porte déjà la
+ * borne écrite : il est reconnu (`retourAttendu`) et ignoré, jamais émis
+ * comme une saisie.
  */
-const retourForce = ref<string | null>(null)
-watch(() => props.axe, () => { retourForce.value = null })
+const retourAttendu = ref<string | null>(null)
+watch(() => props.axe, () => { retourAttendu.value = null })
+
+function refuser(cote: 'minimum' | 'maximum', cible: HTMLInputElement, message: string): void {
+  erreurEtendue.value = message
+  const ramenee = String(props.presentation[cote] ?? '')
+  retourAttendu.value = ramenee
+  cible.value = ramenee
+}
 
 function committerBorne(cote: 'minimum' | 'maximum', event: Event): void {
-  const texte = (event.target as HTMLInputElement).value
-  if (retourForce.value !== null && texte === retourForce.value) {
-    retourForce.value = null
+  const cible = event.target as HTMLInputElement
+  const texte = cible.value
+  if (retourAttendu.value !== null && texte === retourAttendu.value) {
+    retourAttendu.value = null
     return
   }
-  retourForce.value = null
+  retourAttendu.value = null
   const borne = parserBorneEtendue(texte)
   if (borne === null) {
-    erreurEtendue.value = FIGURE_AXE_ETENDUE_INVALIDE_TEXT
-    retourForce.value = String(props.presentation[cote] ?? '')
+    // Illisible ≠ inversée : chaque refus dit sa vraie raison (#1612 retour).
+    refuser(cote, cible, FIGURE_AXE_ETENDUE_NOMBRE_TEXT)
     return
   }
   const effMin = cote === 'minimum' ? (borne ?? props.domaineNaturel?.minimum) : (props.presentation.minimum ?? props.domaineNaturel?.minimum)
   const effMax = cote === 'maximum' ? (borne ?? props.domaineNaturel?.maximum) : (props.presentation.maximum ?? props.domaineNaturel?.maximum)
   if (effMin !== undefined && effMax !== undefined && !(effMin < effMax)) {
-    erreurEtendue.value = FIGURE_AXE_ETENDUE_INVALIDE_TEXT
-    retourForce.value = String(props.presentation[cote] ?? '')
+    refuser(cote, cible, FIGURE_AXE_ETENDUE_INVALIDE_TEXT)
     return
   }
   erreurEtendue.value = null
@@ -193,6 +208,11 @@ function committerBorne(cote: 'minimum' | 'maximum', event: Event): void {
           data-presentation-axe-hors-etendue
         >{{ figurePresentationHorsEtendueText(horsEtendueTotal) }}</p>
         <p
+          v-if="props.etendueIgnoree"
+          class="axe-presentation__ignoree"
+          data-presentation-axe-etendue-ignoree
+        >{{ FIGURE_AXE_ETENDUE_IGNOREE_TEXT }}</p>
+        <p
           v-if="erreurEtendue"
           class="axe-presentation__erreur"
           role="alert"
@@ -255,6 +275,7 @@ function committerBorne(cote: 'minimum' | 'maximum', event: Event): void {
 .axe-presentation__borne span { color: var(--text-secondary); font-size: 0.85rem; }
 .axe-presentation__borne input { min-width: 0; width: 100%; }
 .axe-presentation__hors { margin: 0; color: var(--text-secondary); font-size: 0.85rem; }
+.axe-presentation__ignoree { margin: 0; color: var(--text-secondary); font-size: 0.85rem; }
 .axe-presentation__erreur { margin: 0; color: var(--red); font-size: 0.85rem; }
 .axe-presentation__renommer { display: grid; gap: 6px; }
 .axe-presentation__categories { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }

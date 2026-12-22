@@ -1057,6 +1057,10 @@ export const FIGURE_AXE_MIN_LABEL = 'Min.'
 export const FIGURE_AXE_MAX_LABEL = 'Max.'
 export const FIGURE_AXE_ETENDUE_AUTO_LABEL = 'Étendue auto'
 export const FIGURE_AXE_ETENDUE_INVALIDE_TEXT = 'Le minimum doit être inférieur au maximum.'
+/** Une borne illisible n'est pas une inversion : elle le dit à part (#1612 retour). */
+export const FIGURE_AXE_ETENDUE_NOMBRE_TEXT = 'Saisissez un nombre.'
+/** L'Étendue écrite ne peut pas s'appliquer aux données actuelles (#1612 retour). */
+export const FIGURE_AXE_ETENDUE_IGNOREE_TEXT = 'Étendue ignorée : les bornes écrites ne laissent aucun domaine dessiné avec les données actuelles.'
 
 /** Le résumé de l'Étendue d'un axe numérique, bornes formatées sur la loi française des nombres. */
 export function figurePresentationResumeEtendue(minimum?: number, maximum?: number): string {

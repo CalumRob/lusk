@@ -661,9 +661,20 @@ const etiquettesY = computed(() => (
 /* ------------------------------------------------ rectangles d'une barre */
 interface Rectangle { key: string; segmentIndex: number; x: number; y: number; width: number; height: number; fill: string; alpha?: number }
 
+/**
+ * Une barre dont le TOTAL tombe hors du domaine dessiné n'est pas dessinée
+ * du tout (#1612 retour) : ni segment tronqué au bord — confondable avec une
+ * barre valant exactement la borne — ni pile partielle. Le modèle décide
+ * (`horsEtendue` de la barre, même loi que le compte `bars.horsEtendue` et
+ * la flèche) : le tracé ne recalcule rien.
+ */
+function barreHorsEtendue(barre: FigureBarModel): boolean {
+  return barre.horsEtendue === true
+}
+
 function rectangles(indexGroupe: number, indexSousBarre: number): Rectangle[] {
   const barre = groupesDessines.value[indexGroupe]?.barres[indexSousBarre]
-  if (!barre) return []
+  if (!barre || barreHorsEtendue(barre)) return []
   const c = centreSousBarre(indexGroupe, indexSousBarre)
   const epaisseur = epaisseurGroupe(indexGroupe)
   let cumul = 0
@@ -722,7 +733,8 @@ const tooltipId = `cahier-barres-tooltip-${Math.random().toString(36).slice(2, 9
 
 const contenu = computed<{ title: string; subtitle?: string; rows: CahierTooltipRow[] } | null>(() => {
   const barre = actif.value === null ? null : barresDessinees.value[actif.value]
-  if (!barre) return null
+  // Une barre cachée par l'Étendue n'a pas d'infobulle (#1612 retour).
+  if (!barre || barreHorsEtendue(barre)) return null
   const rows: CahierTooltipRow[] = barre.segments.map((segment) => ({
     label: sansPrefixe(segment.cellLabel, props.bars.sharedName),
     value: segment.value === null ? FIGURE_BARRES_NON_DISPONIBLE_LABEL : valeurAvecUnite(segment.value),
@@ -863,6 +875,9 @@ function surClicBarre(e: MouseEvent): void {
   const indexCible = cible ? Number(cible.getAttribute('data-barre')) : Number.NaN
   const index = indexBarreDepuisEvenement(e) ?? (Number.isInteger(indexCible) ? indexCible : null)
   if (index === null || index < 0 || index >= nombre.value) return
+  // Un clic dans le créneau vide d'une barre cachée ne sélectionne rien.
+  const barreCliquee = barresDessinees.value[index]
+  if (barreCliquee && barreHorsEtendue(barreCliquee)) return
   selectionner(index)
   toucher(index)
 }
@@ -996,7 +1011,10 @@ function selectionnerSegment(
   })
 }
 function survol(index: number | null): void {
-  if (glissee.value === null) actif.value = index
+  if (glissee.value !== null) return
+  // Aucune infobulle pour une barre que l'Étendue cache (#1612 retour).
+  if (index !== null && barresDessinees.value[index] && barreHorsEtendue(barresDessinees.value[index]!)) return
+  actif.value = index
 }
 /** Au toucher, l'infobulle reste après le doigt : un second appui la ferme. */
 let typePointeur = 'mouse'
@@ -1087,7 +1105,12 @@ function onKeydown(e: KeyboardEvent): void {
   if (!nombre.value) return
   e.preventDefault()
   const delta = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1
-  actif.value = ((actif.value ?? (delta > 0 ? -1 : 0)) + delta + nombre.value) % nombre.value
+  // Le cycle clavier ne visite que les barres dessinées (#1612 retour).
+  const dessinees = barresDessinees.value.flatMap((barre, index) => (barreHorsEtendue(barre) ? [] : [index]))
+  if (!dessinees.length) return
+  const courant = dessinees.indexOf(actif.value ?? -1)
+  const depart = courant >= 0 ? courant : (delta > 0 ? -1 : 0)
+  actif.value = dessinees[(depart + delta + dessinees.length) % dessinees.length]!
 }
 watch(() => props.bars, () => { actif.value = null })
 
@@ -1219,10 +1242,10 @@ const description = computed(() => {
                 :data-nom="barre.name"
                 :data-total="barre.total ?? 'absent'"
                 :data-indisponible="barre.missing ? '' : undefined"
-                :tabindex="interactive ? 0 : undefined"
-                :role="interactive ? 'button' : undefined"
+                :tabindex="interactive && !barreHorsEtendue(barre) ? 0 : undefined"
+                :role="interactive && !barreHorsEtendue(barre) ? 'button' : undefined"
                 :aria-label="libelleBarreAccessible(barre)"
-                :aria-pressed="interactive ? estSelectionnee(barre) : undefined"
+                :aria-pressed="interactive && !barreHorsEtendue(barre) ? estSelectionnee(barre) : undefined"
                 @keydown.enter.prevent="selectionner(indexPlat(indexGroupe, indexSousBarre))"
                 @keydown.space.prevent="selectionner(indexPlat(indexGroupe, indexSousBarre))"
                 @pointerdown="pointeurPose($event); onPointerDown(indexPlat(indexGroupe, indexSousBarre), $event)"
@@ -1231,8 +1254,9 @@ const description = computed(() => {
                 @focus="survol(indexPlat(indexGroupe, indexSousBarre))"
                 @blur="survol(null)"
               >
-                <!-- Toute la zone de la sous-barre se survole : son rectangle étendu aux bords du créneau (#1482). -->
+                <!-- Toute la zone de la sous-barre dessinée se survole : son rectangle étendu aux bords du créneau (#1482). Une barre cachée par l'Étendue n'a ni zone ni infobulle (#1612 retour). -->
                 <rect
+                  v-if="!barreHorsEtendue(barre)"
                   class="cahier-barres__zone"
                   :x="zoneSousBarre(indexGroupe, indexSousBarre).x"
                   :y="zoneSousBarre(indexGroupe, indexSousBarre).y"
@@ -1240,7 +1264,7 @@ const description = computed(() => {
                   :height="zoneSousBarre(indexGroupe, indexSousBarre).height"
                 />
                 <rect
-                  v-if="interactive && estSelectionnee(barre)"
+                  v-if="interactive && estSelectionnee(barre) && !barreHorsEtendue(barre)"
                   class="cahier-barres__choix"
                   :x="horizontale ? marges.left : centreSousBarre(indexGroupe, indexSousBarre) - epaisseurGroupe(indexGroupe) / 2 - 4"
                   :y="horizontale ? centreSousBarre(indexGroupe, indexSousBarre) - epaisseurGroupe(indexGroupe) / 2 - 4 : marges.top"
@@ -1339,8 +1363,9 @@ const description = computed(() => {
               />
             </template>
 
-            <!-- Flèches d'Étendue (#1612) : une barre tronquée au bord ne suffit
-                 pas à le dire — la flèche signale les valeurs au-delà. -->
+            <!-- Flèches d'Étendue (#1612 retour) : la barre cachée ne dit rien
+                 d'elle-même — la flèche, lue du compte du modèle, signale les
+                 totaux au-delà. -->
             <template v-if="bars.horsEtendue">
               <FlecheHorsEtendue
                 v-if="bars.horsEtendue.bas"

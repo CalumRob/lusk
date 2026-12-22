@@ -32,6 +32,7 @@ import type { FigureDiscoveryResource } from '../discovery'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import {
   compterHorsEtendue, etendueAxe, resoudreDomaineEtendue, resoudrePresentationNumerique,
+  valeurHorsDomaine,
 } from '../axesPresentation'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import type { CahierFigureSpec, FigureLevel } from '../types'
@@ -94,6 +95,7 @@ function axis(
     naturelMinimum: naturel.minimum,
     naturelMaximum: naturel.maximum,
     ...(hors.bas || hors.haut ? { horsEtendue: hors } : {}),
+    ...(domaine.etendueIgnoree ? { etendueIgnoree: true } : {}),
     presentation: resoudrePresentationNumerique(spec, encoding),
   }
 }
@@ -191,6 +193,15 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
   const axes: FigureModel['axes'] = {}
   if (xCell) axes.x = axis('x', xCell, spec, discovery, points.map((point) => point.x))
   if (yCell) axes.y = axis('y', yCell, spec, discovery, points.map((point) => point.y))
+  // L'éligibilité au dessin est décidée ici, une fois (même loi que le
+  // compte) : le tracé consomme `horsEtendue` du point, il ne recalcule rien.
+  for (const point of points) {
+    const axeX = axes.x
+    const axeY = axes.y
+    if ((axeX && valeurHorsDomaine(point.x, axeX)) || (axeY && valeurHorsDomaine(point.y, axeY))) {
+      point.horsEtendue = true
+    }
+  }
 
   const xText = xCell ? celluleTitreFigure(xResource, xCell) : null
   const yText = yCell ? celluleTitreFigure(yResource, yCell) : null

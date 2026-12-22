@@ -347,7 +347,8 @@ const tooltipId = `cahier-courbe-tooltip-${Math.random().toString(36).slice(2, 9
 
 const contenu = computed<{ title: string; subtitle?: string; rows: CahierTooltipRow[] } | null>(() => {
   const point = actif.value === null ? null : pointsRendus.value[actif.value]
-  if (!point) return null
+  // Un point hors étendue n'est pas dessiné : aucune infobulle pour lui (#1612 retour).
+  if (!point || (point.value !== null && !point.visible)) return null
   const modele = point.serie.points[point.index]
   if (!modele) return null
   const parties = [point.serie.territory?.nom ?? null].filter(Boolean)
@@ -412,8 +413,10 @@ function surClicSurface(e: MouseEvent): void {
       if (point) {
         const transform = viewBoxTransform(boite, viewBox, par)
         const tolerance = 12 / Math.max(transform.scaleX, transform.scaleY)
+        // Seuls les points dessinés sont des candidats au clic : un point hors
+        // étendue, plaqué au bord par `pos()`, ne désigne rien (#1612 retour).
         const candidats = pointsRendus.value
-          .filter((candidat): candidat is PointRendu & { y: number } => candidat.y !== null)
+          .filter((candidat): candidat is PointRendu & { y: number } => candidat.visible && candidat.y !== null)
           .map((candidat) => ({ x: candidat.x, y: candidat.y, serie: candidat.serie }))
         seriePointeur = nearestScatterPoint(candidats, point.x, point.y, tolerance)?.serie ?? null
       }
@@ -422,18 +425,30 @@ function surClicSurface(e: MouseEvent): void {
   const serie = seriePointeur ?? serieCible
   if (serie) selectionner(serie)
 }
-function survol(index: number | null): void { actif.value = index }
+function survol(index: number | null): void {
+  // Aucune infobulle pour un point non dessiné (#1612 retour) ; le point
+  // absent gardant sa zone, son infobulle d'absence reste possible.
+  const point = index === null ? null : pointsRendus.value[index]
+  if (point && point.value !== null && !point.visible) return
+  actif.value = index
+}
 const indexDePoint = (serieId: string, index: number): number =>
   pointsRendus.value.findIndex((candidat) => candidat.serie.id === serieId && candidat.index === index)
 
 function onKeydown(e: KeyboardEvent): void {
   if (e.key === 'Escape') { actif.value = null; return }
   if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-  const total = pointsRendus.value.length
-  if (!total) return
+  // Le cycle clavier ne visite que les points dessinés (et les absents, dont
+  // l'infobulle dit honnêtement l'absence) — jamais un point hors étendue.
+  const eligibles = pointsRendus.value.flatMap((point, index) => (
+    point.visible || point.value === null ? [index] : []
+  ))
+  if (!eligibles.length) return
   e.preventDefault()
   const delta = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1
-  actif.value = ((actif.value ?? (delta > 0 ? -1 : 0)) + delta + total) % total
+  const courant = eligibles.indexOf(actif.value ?? -1)
+  const depart = courant >= 0 ? courant : (delta > 0 ? -1 : 0)
+  actif.value = eligibles[(depart + delta + eligibles.length) % eligibles.length]!
 }
 watch(() => props.courbe, () => { actif.value = null })
 
@@ -554,8 +569,10 @@ const description = computed(() => figureCourbeDescriptionLabel(
                   fill="none"
                   :stroke="entree.serie.color"
                 />
-                <!-- Zone de survol (point absent compris : l'infobulle dit l'absence honnêtement). -->
+                <!-- Zone de survol (point absent compris : l'infobulle dit l'absence honnêtement).
+                     Un point hors étendue n'a AUCUNE zone : pas d'infobulle pour un point non dessiné. -->
                 <circle
+                  v-if="point.visible || point.value === null"
                   class="cahier-courbe__zone"
                   :data-zone-point="point.key"
                   :data-etat="point.value === null ? 'indisponible' : 'disponible'"

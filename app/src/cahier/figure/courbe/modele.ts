@@ -568,6 +568,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       naturelMinimum: naturel.minimum,
       naturelMaximum: naturel.maximum,
       ...(horsEtendue.bas || horsEtendue.haut ? { horsEtendue } : {}),
+      ...(domaine.etendueIgnoree ? { etendueIgnoree: true } : {}),
       presentation: presentationValeur,
     }
   }
@@ -639,6 +640,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       minimum: domaine.minimum,
       maximum: domaine.maximum,
       ...(horsEtendue.bas || horsEtendue.haut ? { horsEtendue } : {}),
+      ...(domaine.etendueIgnoree ? { etendueIgnoree: true } : {}),
       ticks,
       valueAxisPresentation: presentationValeur,
       categoryAxisPresentation: presentationCategorie,

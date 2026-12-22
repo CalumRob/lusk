@@ -178,7 +178,12 @@ describe('modèle — Étendue des axes numériques (#1612)', () => {
     expect(modele.axes.y?.naturelMinimum).toBe(0)
     expect(modele.axes.y?.naturelMaximum).toBe(0.4)
     expect(modele.axes.y?.horsEtendue).toEqual({ bas: 1, haut: 0 })
+    expect(modele.axes.y?.etendueIgnoree).toBeUndefined()
     expect(modele.axes.y?.presentation).toMatchObject({ minimum: 0.2, maximum: 0.4 })
+    // L'éligibilité au dessin vient du modèle, pas d'un recalcul dans le tracé.
+    expect(modele.points.find((point) => point.key === '22001')?.horsEtendue).toBe(true)
+    // Absent = dessiné : seul le point hors étendue porte le drapeau.
+    expect(modele.points.find((point) => point.key === '22002')?.horsEtendue).toBeFalsy()
     // L’autre axe garde son domaine naturel dérivé.
     expect(modele.axes.x?.minimum).toBe(0)
     expect(modele.axes.x?.maximum).toBe(3000)
@@ -192,15 +197,29 @@ describe('modèle — Étendue des axes numériques (#1612)', () => {
     expect(modele.axes.y?.horsEtendue).toBeUndefined()
   })
 
-  it('étendue invalide (min ≥ max, seule ou contre le naturel) : repli honnête sur le naturel, jamais une échelle cassée', () => {
+  it('étendue invalide (min ≥ max, seule ou contre le naturel) : repli sur le naturel, exposé comme ignorée, jamais une échelle cassée', () => {
     const paire = composer(specNuage({ axes: { y: { minimum: 5, maximum: 1 } } }))
     expect(paire.axes.y?.minimum).toBe(0)
     expect(paire.axes.y?.maximum).toBe(0.4)
     expect(paire.axes.y?.horsEtendue).toBeUndefined()
+    expect(paire.axes.y?.etendueIgnoree).toBe(true)
 
     const contreNaturel = composer(specNuage({ axes: { y: { minimum: 999 } } }))
     expect(contreNaturel.axes.y?.minimum).toBe(0)
     expect(contreNaturel.axes.y?.maximum).toBe(0.4)
+    expect(contreNaturel.axes.y?.etendueIgnoree).toBe(true)
+    // Aucun point n'est alors déclaré hors étendue : le domaine dessiné est le naturel.
+    expect(contreNaturel.points.every((point) => point.horsEtendue !== true)).toBe(true)
+
+    const barres = composer(specBarres({ axes: { y: { minimum: 99999 } } }))
+    expect(barres.bars?.maximum).toBe(1000)
+    expect(barres.bars?.etendueIgnoree).toBe(true)
+    expect(barres.axes.y?.etendueIgnoree).toBe(true)
+
+    const courbe = composer(specCourbe({ axes: { y: { maximum: -1 } } }))
+    expect(courbe.courbe?.maximum).toBe(0.3)
+    expect(courbe.courbe?.etendueIgnoree).toBe(true)
+    expect(courbe.axes.y?.etendueIgnoree).toBe(true)
   })
 
   it('Courbe : l’étendue y borne le domaine, les graduations et le compte des points dehors', () => {
@@ -220,6 +239,8 @@ describe('modèle — Étendue des axes numériques (#1612)', () => {
     expect(modele.bars?.horsEtendue).toEqual({ bas: 0, haut: 1 })
     expect(modele.axes.y?.naturelMaximum).toBe(1000)
     expect(modele.axes.y?.horsEtendue).toEqual({ bas: 0, haut: 1 })
+    // L'éligibilité vient du modèle (total contre domaine dessiné), pas du tracé.
+    expect(modele.bars?.bars[0]?.horsEtendue).toBe(true)
   })
 
   it('Barres lignes : l’étendue suit le rôle (axe x des valeurs) ; l’axe des catégories l’ignore', () => {
@@ -278,6 +299,21 @@ describe('modèle — Étendue des axes numériques (#1612)', () => {
     expect(modele.axes.y?.maximum).toBe(0.4)
   })
 
+  it('réinitialiser avec une étendue posée et des renommages préservés ensemble : l’étendue part, le renommage reste', () => {
+    const base = specBarres({
+      axes: {
+        x: { labelOverrides: { g1: 'Créneau renommé' } },
+        y: { minimum: 10, maximum: 500 },
+      },
+    })
+    const r = reinitialiserPresentationFigure(base)
+    expect(r.axes).toEqual({ x: { labelOverrides: { g1: 'Créneau renommé' } } })
+    const modele = composer(r)
+    expect(modele.bars?.groupes[0]?.name).toBe('Créneau renommé')
+    expect(modele.bars?.maximum).toBe(1000)
+    expect(modele.axes.y?.etendueIgnoree).toBeUndefined()
+  })
+
   it('le schéma accepte les bornes finies ordonnées et refuse le reste par son chemin', () => {
     expect(documentInvalidPath(documentPour(specNuage({
       axes: { y: { minimum: 0, maximum: 10 } },
@@ -296,28 +332,68 @@ describe('modèle — Étendue des axes numériques (#1612)', () => {
     expect(parserBorneEtendue('')).toBeUndefined()
     expect(parserBorneEtendue('   ')).toBeUndefined()
     expect(parserBorneEtendue('abc')).toBeNull()
+    // Le format visé est le décimal tapé : ni hexadécimal ni notation scientifique.
+    expect(parserBorneEtendue('0x10')).toBeNull()
+    expect(parserBorneEtendue('1e3')).toBeNull()
+    expect(parserBorneEtendue('1 000,5')).toBe(1000.5)
   })
 })
 
 describe('rendu — hors étendue non dessiné, flèche au bord (#1612)', () => {
-  it('Barres (Aperçu) : la barre dépassante est tronquée au bord, la flèche haut paraît, les graduations suivent', async () => {
+  it('Barres (Aperçu) : la barre dont le total dépasse l’étendue n’est pas dessinée, la flèche haut paraît, les graduations suivent', async () => {
     const w = monterApercu(specBarres({ axes: { y: { maximum: 500 } } }))
     await nextTick()
     const labels = w.findAll('.cahier-figure-tick-label--y').map((n) => n.text())
     expect(labels).toContain('500')
     expect(labels).not.toContain(formaterNombreFR(1000))
-    const segment = w.find('.cahier-barres__segment')
-    expect(segment.exists()).toBe(true)
-    const y = Number(segment.attributes('y'))
-    const height = Number(segment.attributes('height'))
-    expect(y).toBeGreaterThanOrEqual(0)
-    expect(y + height).toBeLessThanOrEqual(y + height)
-    // Tronquée au plafond : le haut du segment est le haut du tracé, pas au-delà.
-    expect(y).toBe(16)
+    // Aucun segment tronqué au plafond : la barre entière est cachée, jamais
+    // confondable avec une barre valant exactement le maximum.
+    expect(w.findAll('.cahier-barres__segment')).toHaveLength(0)
+    // La zone de survol de la barre cachée ne doit pas non plus parler pour elle.
+    expect(w.findAll('.cahier-barres__zone')).toHaveLength(0)
     const fleches = w.findAll('[data-etendue-fleche]')
     expect(fleches).toHaveLength(1)
     expect(fleches[0]!.attributes('data-etendue-fleche')).toBe('max')
     expect(fleches[0]!.attributes('data-etendue-axe')).toBe('y')
+  })
+
+  it('Barres empilées : une pile dont le total dépasse l’étendue est cachée entière, ses segments compris', async () => {
+    const base = specBarres()
+    const spec = specBarres({
+      bars: {
+        ...base.bars!,
+        bars: [{
+          id: 'g1',
+          barres: [{
+            id: 'b1',
+            segments: [
+              { cell: cellX, territory: { kind: 'cahier' } },
+              { cell: cellY, territory: { kind: 'cahier' } },
+            ],
+          }],
+        }],
+      },
+      axes: { y: { maximum: 500 } },
+    })
+    const modele = composer(spec)
+    expect(modele.bars?.horsEtendue).toEqual({ bas: 0, haut: 1 })
+    const w = monterApercu(spec)
+    await nextTick()
+    expect(w.findAll('.cahier-barres__segment')).toHaveLength(0)
+    expect(w.findAll('[data-etendue-fleche="max"]')).toHaveLength(1)
+  })
+
+  it('Barres : une barre dans l’étendue reste dessinée normalement', async () => {
+    const w = monterApercu(specBarres({ axes: { y: { maximum: 2000 } } }))
+    await nextTick()
+    const segments = w.findAll('.cahier-barres__segment')
+    expect(segments).toHaveLength(1)
+    const y = Number(segments[0]!.attributes('y'))
+    const height = Number(segments[0]!.attributes('height'))
+    // Le haut du segment reste dans le tracé (borne haute du tracé = 16).
+    expect(y).toBeGreaterThan(16)
+    expect(y + height).toBeGreaterThan(y)
+    expect(w.findAll('[data-etendue-fleche]')).toHaveLength(0)
   })
 
   it('Barres sans étendue : aucune flèche', async () => {
@@ -345,6 +421,19 @@ describe('rendu — hors étendue non dessiné, flèche au bord (#1612)', () => 
     expect(fleches[0]!.attributes('data-etendue-fleche')).toBe('max')
   })
 
+  it('Courbe : aucun survol n’est enregistré pour un point hors étendue (infobulle d’un point non dessiné impossible)', async () => {
+    const w = monterApercu(specCourbe({
+      display: { points: true },
+      axes: { y: { maximum: 0.25 } },
+    }))
+    await nextTick()
+    const zones = w.findAll('[data-zone-point]').map((n) => n.attributes('data-zone-point'))
+    // Le point 0,3 (horizon 15) est hors étendue : pas de zone, donc pas d'infobulle.
+    expect(zones).not.toContain('s1|15')
+    expect(zones).toContain('s1|5')
+    expect(zones).toContain('s1|30')
+  })
+
   it('Nuage (Aperçu) : le point hors étendue n’est pas dessiné, la flèche y paraît au bord haut', async () => {
     const w = monterApercu(specNuage({ axes: { y: { maximum: 0.2 } } }))
     await nextTick()
@@ -354,11 +443,71 @@ describe('rendu — hors étendue non dessiné, flèche au bord (#1612)', () => 
     expect(w.findAll('[data-etendue-fleche="min"]')).toHaveLength(0)
   })
 
+  it('Nuage (Aperçu) : côté bas, la flèche min paraît au bord bas et seul le point hors étendue disparaît', async () => {
+    const w = monterApercu(specNuage({ axes: { y: { minimum: 0.2 } } }))
+    await nextTick()
+    expect(w.findAll('.cahier-scatter-points circle')).toHaveLength(1)
+    const flechesMin = w.findAll('[data-etendue-fleche="min"][data-etendue-axe="y"]')
+    expect(flechesMin).toHaveLength(1)
+    expect(Number(flechesMin[0]!.attributes('points')?.split(' ')[0]?.split(',')[1])).toBeGreaterThan(0)
+    expect(w.findAll('[data-etendue-fleche="max"]')).toHaveLength(0)
+  })
+
   it('Nuage sans étendue : les deux points sont dessinés, aucune flèche', async () => {
     const w = monterApercu(specNuage())
     await nextTick()
     expect(w.findAll('.cahier-scatter-points circle')).toHaveLength(2)
     expect(w.findAll('[data-etendue-fleche]')).toHaveLength(0)
+  })
+
+  it('Barres : un repère hors de l’étendue dessinée n’est ni dessiné ni plaqué au bord ; dans l’étendue, il paraît', async () => {
+    const avecRepere = (axes?: CahierFigureSpec['axes']) => specBarres({
+      bars: { ...specBarres().bars!, reperes: { y: { value: 800, label: 'Seuil', axis: 'y' } } },
+      ...(axes ? { axes } : {}),
+    })
+    const dedans = monterApercu(avecRepere({ y: { maximum: 2000 } }))
+    await nextTick()
+    expect(dedans.find('[data-repere]').exists()).toBe(true)
+    expect(dedans.find('[data-repere]').text()).toContain('Seuil')
+
+    const dehors = monterApercu(avecRepere({ y: { maximum: 500 } }))
+    await nextTick()
+    // Jamais une ligne plaquée au plafond qui dirait « 500 » pour un repère à 800.
+    expect(dehors.find('[data-repere]').exists()).toBe(false)
+    expect(dehors.findAll('[data-etendue-fleche="max"]')).toHaveLength(1)
+  })
+
+  it('Courbe : un repère hors de l’étendue dessinée n’est ni dessiné ni plaqué au bord', async () => {
+    const avecRepere = (maximum?: number) => specCourbe({
+      courbe: {
+        ...courbeVide(),
+        axe: 'horizon',
+        series: [{ id: 's1', cell: { resource: 'acces', coordinates: {} }, territory: { kind: 'cahier' } }],
+        reperes: { y: { value: 0.35, label: 'Cible', axis: 'y' } },
+      },
+      ...(maximum !== undefined ? { axes: { y: { maximum } } } : {}),
+    })
+    const dedans = monterApercu(avecRepere(0.5))
+    await nextTick()
+    expect(dedans.find('[data-repere]').exists()).toBe(true)
+
+    const dehors = monterApercu(avecRepere(0.25))
+    await nextTick()
+    expect(dehors.find('[data-repere]').exists()).toBe(false)
+  })
+
+  it('Nuage : un repère hors de l’étendue dessinée n’est ni dessiné ni plaqué au bord', async () => {
+    const avecRepere = (maximum: number) => specNuage({
+      reperes: { y: { value: 0.34, label: 'Cible' } },
+      axes: { y: { maximum } },
+    })
+    const dedans = monterApercu(avecRepere(0.4))
+    await nextTick()
+    expect(dedans.find('[data-repere]').exists()).toBe(true)
+
+    const dehors = monterApercu(avecRepere(0.2))
+    await nextTick()
+    expect(dehors.find('[data-repere]').exists()).toBe(false)
   })
 })
 
@@ -411,6 +560,43 @@ describe('dialogue Présentation — champs d’étendue (#1612)', () => {
     expect((w.emitted('setAxisPresentation') ?? []).length).toBe(emissionsAvant)
     expect(w.find('[data-presentation-axe-etendue-erreur]').text())
       .toContain('Le minimum doit être inférieur au maximum.')
+    // Le champ contrôlé est ramené à la borne écrite : la valeur refusée ne
+    // reste pas visible à côté de l'erreur.
+    await nextTick()
+    expect((min.element as HTMLInputElement).value).toBe('')
+  })
+
+  it('une borne illisible affiche « Saisissez un nombre. », distincte du message d’inversion, et le champ retrouve la borne écrite', async () => {
+    const w = await monterDialog(specBarres({ axes: { y: { maximum: 500 } } }))
+    await ouvrirDetailAxe(w, 'y')
+    const emissionsAvant = (w.emitted('setAxisPresentation') ?? []).length
+
+    const max = w.find('[data-presentation-axe-max="y"]')
+    expect((max.element as HTMLInputElement).value).toBe('500')
+    await max.setValue('abc')
+    await max.trigger('change')
+    expect((w.emitted('setAxisPresentation') ?? []).length).toBe(emissionsAvant)
+    const erreur = w.find('[data-presentation-axe-etendue-erreur]')
+    expect(erreur.text()).toContain('Saisissez un nombre.')
+    expect(erreur.text()).not.toContain('inférieur')
+    await nextTick()
+    expect((max.element as HTMLInputElement).value).toBe('500')
+  })
+
+  it('étendue qui inverse le domaine naturel (données réduites) : le résumé de la bande ne la prétend pas appliquée et le détail dit pourquoi', async () => {
+    const w = await monterDialog(specBarres({ axes: { y: { minimum: 99999 } } }))
+    // Le domaine appliqué est le naturel : la bande dit « Étendue auto », pas « dès 99 999 ».
+    expect(w.find('[data-onglet="axes"]').text()).toContain('Étendue auto')
+    expect(w.find('[data-onglet="axes"]').text()).not.toContain('99 999')
+
+    await ouvrirDetailAxe(w, 'y')
+    // La borne écrite reste dans le champ (à corriger ou effacer)…
+    const min = w.find('[data-presentation-axe-min="y"]')
+    expect((min.element as HTMLInputElement).value).toContain('99999')
+    // …mais le détail dit qu'elle ne s'applique pas, et aucun compte hors étendue ne paraît.
+    expect(w.find('[data-presentation-axe-etendue-ignoree]').text())
+      .toContain('Étendue ignorée')
+    expect(w.find('[data-presentation-axe-hors-etendue]').exists()).toBe(false)
   })
 
   it('le compte hors étendue s’affiche en direct dans le détail, et le résumé de la bande suit l’étendue', async () => {
