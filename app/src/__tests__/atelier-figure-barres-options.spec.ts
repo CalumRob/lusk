@@ -309,7 +309,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     await settle()
     let labels: unknown
     vm.editor.state.doc.descendants((n: any) => {
-      if (n.type.name === 'figure') labels = n.attrs.spec.bars.labels
+      if (n.type.name === 'figure') labels = n.attrs.spec.axes?.x?.labelOverrides
     })
     expect(labels).toEqual({ 'barre-0': 'Nom de la première barre' })
     expect(wrapper.find('[data-nom-barre="barre-0"]').text()).toContain('Nom de la première barre')
@@ -336,7 +336,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     const libelleDe = () => {
       let libelle: unknown
       vm.editor.state.doc.descendants((n: any) => {
-        if (n.type.name === 'figure') libelle = n.attrs.spec.bars.bars[0].libelle
+        if (n.type.name === 'figure') libelle = n.attrs.spec.axes?.x?.labelOverrides?.g1
       })
       return libelle
     }

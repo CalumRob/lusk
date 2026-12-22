@@ -376,11 +376,11 @@ describe('CahierBarChart', () => {
     expect(boite.bottomMargin).toBeGreaterThanOrEqual(36)
   })
 
-  it('« Étiquettes inclinées » tourne les noms à −45° en Colonnes seulement', () => {
+  it('« Étiquettes inclinées » tourne les noms à −45° en Colonnes comme en Lignes (#1611)', () => {
     const incline = mount(CahierBarChart, { props: { bars: modele({ inclineLabels: true }) } })
     expect(incline.find('[data-nom-barre="b1"]').attributes('transform')).toContain('rotate(-45')
     const lignes = mount(CahierBarChart, { props: { bars: modele({ inclineLabels: true, orientation: 'lignes' }) } })
-    expect(lignes.find('[data-nom-barre="b1"]').attributes('transform')).toBeUndefined()
+    expect(lignes.find('[data-nom-barre="b1"]').attributes('transform')).toContain('rotate(-45')
   })
 
   it('en lecteur, chaque étiquette dessinée porte son nom complet en aria-label (#1564)', () => {
