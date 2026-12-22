@@ -28,6 +28,7 @@ import {
   FIGURE_COULEUR_PAR_TERRITOIRE_LABEL, FIGURE_COULEUR_PAR_INDICATEUR_LABEL,
   FIGURE_COULEUR_COORDONNEES_INCOMPLETES_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
+  FIGURE_NUE_LABEL,
   FIGURE_SANS_UNITE_TEXT, FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
   figureReferenceIndisponiblePourNiveauxText,
   FIGURE_FILTRE_AUCUN_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH,
@@ -42,7 +43,7 @@ import { niveauAutorise, type FigureDiscoveryResource } from './discovery'
 import { FIGURE_PREREGLAGES, type FigurePrereglage } from './prereglages'
 import type {
   CahierFigureSpec, FigureBarsSpec, FigureCell, FigureColourSource, FigureCourbeSpec, FigureEncoding,
-  FigureLevel, FigureMark,
+  FigureLevel, FigureMark, OptionsInsertionFigure,
 } from './types'
 import type { FigureAnneauSpec } from './anneau/types'
 import { FIGURE_ENCODINGS, FIGURE_LEVELS } from './types'
@@ -95,12 +96,16 @@ const props = withDefaults(defineProps<{
 }>(), { spec: null, targetEncoding: null, mode: 'figure', initiale: null, prereglages: () => FIGURE_PREREGLAGES, reference: () => [], territoire: null })
 
 const emit = defineEmits<{
-  save: [spec: CahierFigureSpec]
+  save: [spec: CahierFigureSpec, options?: OptionsInsertionFigure]
   /** Mode variable : la Cellule choisie, rendue directement (jamais une Figure). */
   choisirVariable: [cellule: FigureCell]
   cancel: []
   retry: []
 }>()
+
+/** « Nue » (#1607) : option d'insertion seulement, jamais pour une Figure existante. */
+const figureNue = ref(false)
+const peutChoisirFigureNue = computed(() => !props.spec && props.mode === 'figure')
 
 /* ---------------------------------------------- état du brouillon */
 
@@ -979,7 +984,9 @@ function validate(): void {
   commettreBufferFiltreDansBrouillon()
   const draft = brouillons.value[marqueActive.value]
   if (!controleurActif.value.estCompletPourValider(draft)) return
-  emit('save', draft)
+  // « Nue » n'accompagne que l'insertion : une Figure existante ne la reçoit jamais.
+  if (peutChoisirFigureNue.value && figureNue.value) emit('save', draft, { nue: true })
+  else emit('save', draft)
 }
 
 function onCancel(): void { emit('cancel') }
@@ -1243,7 +1250,7 @@ watch(
 )
 
 watch(() => props.open, (open) => {
-  if (open) initFromProps()
+  if (open) { initFromProps(); figureNue.value = false }
   else annulerClicDiffere()
 }, { immediate: true })
 </script>
@@ -1579,6 +1586,7 @@ watch(() => props.open, (open) => {
     <template #pied>
       <p v-if="validationReason" class="choix-donnees__raison" role="status">{{ validationReason }}</p>
       <div class="choix-donnees__actions">
+        <button v-if="peutChoisirFigureNue" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" data-figure-nue :aria-pressed="figureNue" @click="figureNue = !figureNue">{{ FIGURE_NUE_LABEL }}</button>
         <button type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="onCancel">{{ ANNULER_LABEL }}</button>
         <button type="button" class="choix-donnees__btn choix-donnees__btn--principal" :disabled="!canValidate" @click="validate">{{ FIGURE_VALIDER_LABEL }}</button>
       </div>

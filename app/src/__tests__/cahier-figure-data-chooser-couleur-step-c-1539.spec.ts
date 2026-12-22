@@ -23,7 +23,7 @@ function specBarres(): CahierFigureSpec {
   return {
     prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
     encodings: { colour: { kind: 'source', par: 'cellule' } },
-    display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+    display: { points: false },
     texts: {},
     bars: { bars: [{ segments: [{ cell: cellA, territory: { kind: 'fixed', type: 'commune', id: 'T1' } }] }, { segments: [{ cell: cellB, territory: { kind: 'fixed', type: 'commune', id: 'T2' } }] }], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' },
   } as any
@@ -33,7 +33,7 @@ function specCourbe(): CahierFigureSpec {
   return {
     prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' },
     encodings: { colour: { kind: 'source', par: 'cellule' } },
-    display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+    display: { points: false },
     texts: {},
     courbe: { series: [{ cell: cellA, territory: { kind: 'fixed', type: 'commune', id: 'T1' } }, { cell: cellB, territory: { kind: 'fixed', type: 'commune', id: 'T2' } }], axe: 'annee', nameSource: 'cellule' },
   } as any
@@ -300,7 +300,7 @@ describe('#1539 step C - onglet Couleur Barres/Courbe', () => {
     const spec: CahierFigureSpec = {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'epci' },
       encodings: { colour: { kind: 'source', par: 'cellule' } },
-      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+      display: { points: false },
       texts: {},
       bars: { bars: [{ segments: [{ cell: cellA, territory: { kind: 'fixed', type: 'epci', id: 'E1' } }] }], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' },
     } as any
@@ -348,7 +348,7 @@ describe('#1539 step C - onglet Couleur Barres/Courbe', () => {
     const spec: CahierFigureSpec = {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
       encodings: { colour: { kind: 'source', par: 'cellule' } },
-      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+      display: { points: false },
       texts: {},
       bars: { bars: [
         { segments: [{ cell: cellA, territory: { kind: 'fixed', type: 'region', id: 'R1' } }] },
@@ -377,7 +377,7 @@ describe('#1539 step C - onglet Couleur Barres/Courbe', () => {
     const spec: CahierFigureSpec = {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
       encodings: { colour: { kind: 'source', par: 'cellule' } },
-      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+      display: { points: false },
       texts: {},
       bars: { bars: [{ segments: [{ cell: cellA, territory: { kind: 'cahier' } }] }], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' },
     } as any
@@ -403,7 +403,7 @@ describe('#1539 step C - onglet Couleur Barres/Courbe', () => {
     const spec: CahierFigureSpec = {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
       encodings: { colour: { kind: 'source', par: 'cellule' } },
-      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+      display: { points: false },
       texts: {},
       bars: { bars: [{ segments: [{ cell: cellA, territory: { kind: 'cahier' } }] }], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' },
     } as any
@@ -429,7 +429,7 @@ describe('#1539 step C - onglet Couleur Barres/Courbe', () => {
     const spec: CahierFigureSpec = {
       prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' },
       encodings: { colour: { kind: 'source', par: 'cellule' } },
-      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+      display: { points: false },
       texts: {},
       courbe: { series: [{ cell: cellA, territory: { kind: 'cahier' } }], axe: 'annee', nameSource: 'cellule' },
     } as any
@@ -453,7 +453,7 @@ describe('#1539 step C - onglet Couleur Barres/Courbe', () => {
     const spec: CahierFigureSpec = {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
       encodings: { colour: { kind: 'source', par: 'cellule' } },
-      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+      display: { points: false },
       texts: {},
       bars: { bars: [{ segments: [{ cell: cellA, territory: { kind: 'generator', source: { kind: 'fixed', type: 'region', id: 'R1' }, level: 'epci' } as any }] }], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' },
     } as any
@@ -479,7 +479,7 @@ describe('#1539 step C - onglet Couleur Barres/Courbe', () => {
     const spec: CahierFigureSpec = {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
       encodings: { colour: { kind: 'reference', attribute: 'littoral' } as any },
-      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+      display: { points: false },
       texts: {},
       bars: { bars: [{ segments: [{ cell: cellA, territory: { kind: 'cahier' } }] }], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' },
     } as any

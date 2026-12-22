@@ -78,7 +78,7 @@ const spec: CahierFigureSpec = {
   mark: 'point',
   rows: { kind: 'level', level: 'commune' },
   encodings: { x: xCell, y: yCell },
-  display: { title: true, axisTitles: true, legend: true, sources: true },
+  display: { },
   texts: {},
 }
 

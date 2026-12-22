@@ -7,7 +7,6 @@ import {
   contrepartieAuNiveau,
   descendantsAuNiveau,
   evaluerFiltreNeutre,
-  filtreActif,
   filtreVide,
   indexDe,
   predicatDansVide,
@@ -126,38 +125,15 @@ export function resolutionSousTitreFiltre(
   ctx: ContexteVerbalisationFiltre,
   libellesBarres?: ReadonlyMap<string, string>,
 ): { texte: string | null; visible: boolean } {
-  const visible = spec.display.subtitle === true
   const ecrit = spec.texts.subtitle?.trim()
-  if (ecrit) return { texte: ecrit, visible }
+  if (ecrit) return { texte: ecrit, visible: true }
   const verbalisationFigure = verbaliserFiltre(spec.filtre, ctx)
   const parties: string[] = []
   if (verbalisationFigure) parties.push(verbalisationFigure)
   // Filtres d'unités (segments de barres, etc.) : verbalisés par la facette de composition.
   parties.push(...compositionMarquePourSpec(spec).verbaliserFiltresUnits(spec, ctx, libellesBarres))
-  return { texte: parties.length ? parties.join(' · ') : null, visible }
-}
-
-/** Un filtre actif quelque part sur la spec : figure, ou l'un de ses segments de Barres (#1488). */
-function specAvecFiltreActif(
-  spec: CahierFigureSpec | null | undefined,
-): boolean {
-  if (!spec) return false
-  if (filtreActif(spec.filtre)) return true
-  return compositionMarquePourSpec(spec).filtresUnits(spec).some((filtre) => filtreActif(filtre))
-}
-
-/**
- * Activation du sous-titre à l'ajout d'un filtre (#1089 revue, lien dur) —
- * transition pure appliquée au commit du dialogue : avant inactif → après
- * actif passe `display.subtitle` à `true` ; filtre déjà actif = le drapeau de
- * l'auteur est respecté tel quel (son OFF reste OFF) ; filtre retiré =
- * drapeau inchangé. « Actif » vaut pour la figure ET les créneaux (#1453).
- */
-export function avecSousTitreActiveSiFiltreAjoute(
-  avant: CahierFigureSpec | null | undefined,
-  apres: CahierFigureSpec,
-): CahierFigureSpec {
-  if (specAvecFiltreActif(avant) || !specAvecFiltreActif(apres)) return apres
-  if (apres.display.subtitle === true) return apres
-  return { ...apres, display: { ...apres.display, subtitle: true } }
+  const texte = parties.length ? parties.join(' · ') : null
+  // La présence du nœud de sous-titre est la vérité d'affichage (#1607) ; le
+  // modèle dit seulement qu'un texte de sous-titre est disponible.
+  return { texte, visible: texte !== null }
 }

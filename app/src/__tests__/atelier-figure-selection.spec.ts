@@ -22,7 +22,7 @@ const SPEC_BARRES = {
   prereglage: 'barres', mark: 'bar',
   rows: { kind: 'level', level: 'commune' },
   encodings: {},
-  display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+  display: { },
   texts: {},
   bars: {
     bars: [{ segments: [{ cell: cell('ra'), territory: { kind: 'cahier' } }] }],
@@ -33,7 +33,7 @@ const SPEC_NUAGE = {
   prereglage: 'nuage', mark: 'point',
   rows: { kind: 'level', level: 'commune' },
   encodings: { x: cell('rx'), y: cell('ry') },
-  display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+  display: { },
   texts: {},
 }
 const textes = () => ['figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource']
@@ -94,7 +94,7 @@ describe('la Figure reste sélectionnée après une option (#1369)', () => {
   it('toute option du nuage garde la Figure sélectionnée', async () => {
     const { wrapper, vm, ed, selectionner } = await monter([figure(SPEC_NUAGE, 'fig-n')])
     selectionner(0)
-    vm.toolbarActions.setFigureDisplay('legend', false)
+    vm.toolbarActions.setFigureElement('legend', false)
     await settle()
     expect(ed.state.selection).toBeInstanceOf(NodeSelection)
     vm.toolbarActions.setFigureAttr('width', 'half')
@@ -113,13 +113,13 @@ describe('la Figure reste sélectionnée après une option (#1369)', () => {
     vm.toolbarActions.setFigureBars({ nameSource: 'territoire' })
     await settle()
     const premier = JSON.parse(JSON.stringify(doc.value))
-    vm.toolbarActions.setFigureDisplay('legend', false)
+    vm.toolbarActions.setFigureElement('legend', false)
     await settle()
     // Le parent renvoie le premier document émis, après que l'éditeur a avancé.
     doc.value = premier
     await settle()
     expect((ed.state.selection as NodeSelection).node.type.name).toBe('figure')
-    expect(vm.toolbarState.figureSpec.display.legend).toBe(false)
+    expect(vm.toolbarState.figureElements.legend).toBe(false)
     wrapper.unmount()
   })
 

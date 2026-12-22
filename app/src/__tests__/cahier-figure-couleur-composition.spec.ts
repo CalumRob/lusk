@@ -40,7 +40,7 @@ function specBase(overrides: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
   return {
     version: 1, mark: 'point', rows: { level: 'commune' },
     encodings: {},
-    display: { title: true, axisTitles: true, legend: true, sources: true },
+    display: { },
     texts: {},
     ...overrides,
   } as CahierFigureSpec

@@ -411,7 +411,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       title: valeurOverride || valeurTitre,
       defaultTitle: valeurTitre,
       generated: !valeurOverride,
-      visible: spec.display.axisTitles,
+      visible: true,
       unit: unite,
       minimum: domaine.minimum,
       maximum: domaine.maximum,
@@ -423,7 +423,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       title: categorieOverride || '',
       defaultTitle: '',
       generated: !categorieOverride,
-      visible: spec.display.axisTitles,
+      visible: true,
       unit: null,
       minimum: 0,
       maximum: Math.max(1, groupesModele.length),
@@ -567,7 +567,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     level: spec.rows.level,
     title: spec.texts.title || titre,
     titleGenerated: !spec.texts.title,
-    titleVisible: spec.display.title,
+    titleVisible: true,
     subtitle: sousTitre.texte,
     subtitleVisible: sousTitre.visible,
     filterInfo: {
@@ -585,7 +585,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     points: [],
     nonTracees: { count: nonTracees.length, rows: nonTracees },
     legend: {
-      visible: spec.display.legend,
+      visible: true,
       entries: colourLegend
         ? colourLegend.bands.map((band) => ({ key: band.key, label: band.label, marker: 'dot' as const, color: band.color }))
         : legend.length
@@ -593,7 +593,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
           : [{ key: 'series', label: PLURIELS_NIVEAUX[spec.rows.level], marker: 'dot' as const }],
     },
     ...(colourLegend ? { colourLegend } : {}),
-    sources: { visible: spec.display.sources, entries: sources },
+    sources: { visible: true, entries: sources },
     emptyText: erreurFiltreGlobale ? erreurFiltreGlobale.message : (toutesIndisponibles ? FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT : null),
     bars: {
       orientation: barsSpec.orientation,

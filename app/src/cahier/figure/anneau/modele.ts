@@ -492,7 +492,7 @@ export function composeFigureAnneau(input: ComposeFigureInput): FigureModel {
     level: spec.rows.level,
     title: spec.texts.title || titre,
     titleGenerated: !spec.texts.title,
-    titleVisible: spec.display.title,
+    titleVisible: true,
     subtitle: sousTitre.texte,
     subtitleVisible: sousTitre.visible,
     filterInfo: {
@@ -508,13 +508,13 @@ export function composeFigureAnneau(input: ComposeFigureInput): FigureModel {
     points: [],
     nonTracees: { count: nonTracees.length, rows: nonTracees },
     legend: {
-      visible: spec.display.legend,
+      visible: true,
       entries: colourLegend
         ? colourLegend.bands.map((band) => ({ key: band.key, label: band.label, marker: 'dot' as const, color: band.color }))
         : legend.map((e) => ({ key: e.key, label: e.missing ? figureLegendeNonDisponibleLabel(e.label) : e.label, marker: 'square' as const, color: e.color, ...(e.alpha !== undefined ? { alpha: e.alpha } : {}) })),
     },
     ...(colourLegend ? { colourLegend } : {}),
-    sources: { visible: spec.display.sources, entries: sources },
+    sources: { visible: true, entries: sources },
     emptyText,
     anneau: {
       echelle: echelleEffective,

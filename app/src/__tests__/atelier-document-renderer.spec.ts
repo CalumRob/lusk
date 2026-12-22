@@ -36,7 +36,7 @@ function figureSpec(): CahierFigureSpec {
     mark: 'point',
     rows: { kind: 'level', level: 'commune' },
     encodings: { x: xCell, y: yCell, colour: colourCell },
-    display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+    display: { },
     texts: {},
     colours: {
       scale: {

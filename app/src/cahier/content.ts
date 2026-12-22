@@ -920,6 +920,8 @@ export const FIGURE_LEGENDE_LABEL = 'Légende'
 export const FIGURE_LEGENDE_LIBELLE_LABEL = 'Libellé de la légende'
 export const FIGURE_ELEMENT_TITRE_LABEL = 'Titre'
 export const FIGURE_ELEMENT_SOUS_TITRE_LABEL = 'Sous-titre'
+/** L'option d'insertion « Figure nue » (#1607) : la Figure sans aucun nœud de texte. */
+export const FIGURE_NUE_LABEL = 'Nue'
 export const FIGURE_ALIGNER_GAUCHE_LABEL = 'Aligner à gauche'
 export const FIGURE_RETABLIR_LABEL = 'Rétablir'
 export const FIGURE_COMMANDES_LABEL = 'Commandes de la figure'

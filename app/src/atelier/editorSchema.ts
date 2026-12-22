@@ -366,7 +366,9 @@ const FigureNode = Node.create({
   name: 'figure',
   group: 'block',
   isolating: true,
-  content: 'figureTitle figureSubtitle figureAxisX figureAxisY figureGroupNames? figureLegend figureSource',
+  // Chaque élément de texte est facultatif, dans cet ordre (#1607) : toute
+  // partie ordonnée est valide, y compris aucune (Figure nue).
+  content: 'figureTitle? figureSubtitle? figureAxisX? figureAxisY? figureGroupNames? figureLegend? figureSource?',
   draggable: true,
   selectable: true,
   addAttributes() {

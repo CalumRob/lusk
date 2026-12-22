@@ -264,8 +264,10 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.emitted('setFigureBars')!.map((e) => (e[0] as any).barWidth)).toEqual(['large', 'fine'])
   })
 
-  it('« Afficher » : des boutons toggle aria-pressed, aucune case native (#1369 r16)', async () => {
-    const w = monter(specBarres())
+  it('« Afficher » : les cinq textes pilotent la présence des nœuds, Points/Noms gardent leur drapeau (#1607)', async () => {
+    const w = monter(specBarres(), {
+      figureElements: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true },
+    })
     await ouvrirSection(w, 'Données')
     await ouvrirSection(w, 'Barres')
     await ouvrirSection(w, 'Ligne de repère')

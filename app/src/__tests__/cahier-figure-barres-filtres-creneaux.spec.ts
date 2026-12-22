@@ -22,7 +22,7 @@ import { figureReads } from '@/cahier/figure/read'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { displayedByDefault } from '@/cahier/figure/types'
 import {
-  avecSousTitreActiveSiFiltreAjoute, texteAppercuFiltre, type FiltreSpecData,
+  texteAppercuFiltre, type FiltreSpecData,
 } from '@/cahier/figure/core/filtre'
 import BarresCanvas from '@/cahier/figure/barres/BarresCanvas.vue'
 import FiltreEditor from '@/cahier/figure/filtre/FiltreEditor.vue'
@@ -366,7 +366,7 @@ describe('filtres par barre — cumul figure ∧ barre (#1453)', () => {
     const spec = {
       ...specBarres(undefined, bars.bars),
       bars,
-      display: { ...displayedByDefault(), subtitle: true },
+      display: displayedByDefault(),
     }
     const model = composeFigure({
       spec, reference, cohorts, discovery,
@@ -384,7 +384,7 @@ describe('filtres par barre — cumul figure ∧ barre (#1453)', () => {
     const base = {
       ...specBarres(rural, bars.bars),
       bars,
-      display: { ...displayedByDefault(), subtitle: true },
+      display: displayedByDefault(),
     }
     const cahier = reference.find((t) => t.territoire === '22001')!
     const combine = composeFigure({ spec: base, reference, cohorts, discovery, cahierTerritory: cahier })
@@ -396,15 +396,15 @@ describe('filtres par barre — cumul figure ∧ barre (#1453)', () => {
     expect(ecrit.subtitle).toBe('Sous-titre écrit')
   })
 
-  it('activation du sous-titre : un filtre de barre seul l’active, un libre non', () => {
-    const sans = specBarres(undefined, [groupe('g1', barre('b1'))])
+  it('un filtre de barre alimente le sous-titre du modèle sans aucun drapeau d’affichage (#1607)', () => {
     const avecBarre = specBarres(undefined, [groupe('g1', barre('b1', littoralC))])
-    expect(avecSousTitreActiveSiFiltreAjoute(sans, avecBarre).display.subtitle).toBe(true)
-    expect(avecSousTitreActiveSiFiltreAjoute(null, avecBarre).display.subtitle).toBe(true)
+    const cahier = reference.find((t) => t.territoire === '22001')!
+    const model = composeFigure({ spec: avecBarre, reference, cohorts, discovery, cahierTerritory: cahier })
+    expect(avecBarre.display).toEqual({ points: false })
+    expect(model.subtitle).toContain('Littorale')
+    expect(model.subtitleVisible).toBe(true)
     const libreSeul = specBarres(undefined, [groupe('g1', barre('b1', libre))])
-    expect(avecSousTitreActiveSiFiltreAjoute(sans, libreSeul).display.subtitle).toBe(false)
-    // Déjà actif avant (par une barre) : le drapeau OFF de l'auteur est respecté.
-    expect(avecSousTitreActiveSiFiltreAjoute(avecBarre, avecBarre).display.subtitle).toBe(false)
+    expect(libreSeul.display).toEqual({ points: false })
   })
 
   it('aperçu de figure : une erreur de barre ignorée, les comptes de figure seuls', () => {

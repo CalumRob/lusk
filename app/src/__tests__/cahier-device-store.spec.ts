@@ -51,7 +51,7 @@ describe('cahier - stockage sur l\'appareil', () => {
         x: { resource: 'prix_m2', coordinates: { year: '2022' } },
         y: { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } },
       },
-      display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+      display: { },
       texts: { title: 'Titre', subtitle: 'Sous-titre', x: 'X', y: 'Y', legend: 'Légende' },
       alignments: { title: 'centre', subtitle: 'gauche' },
     }

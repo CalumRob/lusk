@@ -243,7 +243,7 @@ describe('grammaire de Figure — titre et axes', () => {
     expect(model.axes.y!.maximum).toBeGreaterThanOrEqual(30)
   })
 
-  it('chaque élément partagé est montré par défaut et retirable séparément', () => {
+  it('les éléments partagés sont disponibles dans le modèle ; aucun drapeau de texte ne les masque (#1607)', () => {
     const model = compose()
     expect(model.titleVisible).toBe(true)
     expect(model.subtitleVisible).toBe(false)
@@ -253,28 +253,18 @@ describe('grammaire de Figure — titre et axes', () => {
     expect(model.sources.visible).toBe(true)
     expect(model.titleAlign).toBe('gauche')
     expect(model.subtitleAlign).toBe('gauche')
-
-    const sansTitre = compose({ display: { ...spec().display, title: false } })
-    expect(sansTitre.titleVisible).toBe(false)
-    expect(sansTitre.axes.x!.visible).toBe(true)
-    expect(sansTitre.legend.visible).toBe(true)
-
-    const sansAxes = compose({ display: { ...spec().display, axisTitles: false } })
-    expect(sansAxes.axes.x!.visible).toBe(false)
-    expect(sansAxes.axes.y!.visible).toBe(false)
-
-    const sansLegende = compose({ display: { ...spec().display, legend: false } })
-    expect(sansLegende.legend.visible).toBe(false)
-    expect(sansLegende.legend.entries.length).toBeGreaterThan(0)
-
-    const sansSources = compose({ display: { ...spec().display, sources: false } })
-    expect(sansSources.sources.visible).toBe(false)
-    expect(sansSources.sources.entries).not.toEqual([])
+    // Les seuls drapeaux restants sont de dessin ; ils ne touchent pas les textes.
+    const avecDrapeaux = compose({ display: { points: true, names: false } })
+    expect(avecDrapeaux.titleVisible).toBe(true)
+    expect(avecDrapeaux.axes.x!.visible).toBe(true)
+    expect(avecDrapeaux.legend.visible).toBe(true)
+    expect(avecDrapeaux.sources.visible).toBe(true)
+    expect(avecDrapeaux.legend.entries.length).toBeGreaterThan(0)
+    expect(avecDrapeaux.sources.entries).not.toEqual([])
   })
 
   it('porte le sous-titre, ses alignements et la légende éditée (#1306)', () => {
     const model = compose({
-      display: { ...spec().display, subtitle: true },
       texts: { title: 'Mon titre', subtitle: 'Une précision', legend: 'Communes littorales' },
       alignments: { title: 'centre', subtitle: 'centre' },
     })
@@ -286,10 +276,10 @@ describe('grammaire de Figure — titre et axes', () => {
     expect(model.legend.entries).toEqual([{ key: 'series', label: 'Communes littorales', marker: 'dot' }])
   })
 
-  it('garde le sous-titre caché tant que le Cahier ne l’affiche pas, même écrit', () => {
+  it('un sous-titre écrit est disponible dans le modèle ; sa présence dans le document décide de son rendu (#1607)', () => {
     const model = compose({ texts: { subtitle: 'Une précision' } })
     expect(model.subtitle).toBe('Une précision')
-    expect(model.subtitleVisible).toBe(false)
+    expect(model.subtitleVisible).toBe(true)
   })
 })
 

@@ -139,13 +139,6 @@ const CahierDocNodes = defineComponent({
           const spec = figureAttrs.spec
           if (!spec) return null
           const sizeStyle = figureSizeStyle(figureAttrs)
-          const show = {
-            title: spec.display.title !== false,
-            subtitle: spec.display.subtitle !== false,
-            axisTitles: spec.display.axisTitles !== false,
-            legend: spec.display.legend !== false,
-            sources: spec.display.sources !== false,
-          }
           // Aucun groupe de comparaison ne restreint les lignes (#1465) : le
           // territoire du Cahier n'est focal que pour la mise en évidence,
           // quand la Figure lit à sa maille (#1274) et qu'il survit au filtre.
@@ -179,10 +172,16 @@ const CahierDocNodes = defineComponent({
             }
           }
           const uid = `r-${i}-${spec.prereglage ?? 'f'}`
-          const rawChildren = (figureNode.content ?? []) as CahierNode[]
-          const children = rawChildren.length
+          // Un contenu absent (legacy v3, migré à l'ouverture) garde le repli
+          // des six textes ; un contenu vide est une Figure nue (#1607) et ne
+          // synthétise aucun nœud.
+          const contenuPresent = Array.isArray(figureNode.content)
+          const rawChildren = (contenuPresent ? figureNode.content : []) as CahierNode[]
+          const children = contenuPresent
             ? rawChildren
             : (['figureTitle','figureSubtitle','figureAxisX','figureAxisY','figureLegend','figureSource'].map((type) => ({ type, attrs: { auto: true } })) as CahierNode[])
+          const hasLegend = children.some((child) => child.type === 'figureLegend')
+          const chartFirst = !children.some((child) => child.type === 'figureTitle' || child.type === 'figureSubtitle')
           function authoredText(child: CahierNode): string {
             const walk = (nodes: CahierNode[] = []): string => nodes
               .map((node) => (node.type === 'text' ? String(node.text ?? '') : walk(node.content as CahierNode[])))
@@ -193,7 +192,8 @@ const CahierDocNodes = defineComponent({
           const yChild = children.find((child) => child.type === 'figureAxisY')
           const yText = yChild ? authoredText(yChild) : ''
           const yAuto = ((yChild?.attrs as { auto?: boolean } | undefined)?.auto !== false)
-          const axisYText = yText || (yAuto ? (defauts.figureAxisY ?? '') : '')
+          // Sans nœud figureAxisY, aucun titre n'est réservé au rail (#1607).
+          const axisYText = yChild ? (yText || (yAuto ? (defauts.figureAxisY ?? '') : '')) : ''
           const titleBox = titleBoxes.value[i] ?? scatterAxisTitleGeometry(CAHIER_SCATTER_HEIGHTS[figureAttrs.height ?? 'normal'])
           const rendu = descripteurRenduOptionnel(spec.mark)
           const legendeDoc = rendu?.legendeDocumentaire(spec, model) ?? null
@@ -239,6 +239,8 @@ const CahierDocNodes = defineComponent({
           }
           const textChildren = children.map((c, j) => {
             if (!c) return null
+            // Les noms de groupe vivent et voyagent avec leur conteneur (#1607) :
+            // sans nœud `figureGroupNames`, aucun nom n'est rendu.
             if (c.type === NOM_NOEUD_GROUPES_NOM_FIGURE) return renderGroupNames()
             const figureTextAttrs = c.attrs as { textAlign?: string; auto?: boolean } | undefined
             const ta2 = figureTextAttrs?.textAlign ? { textAlign: String(figureTextAttrs.textAlign) } : {}
@@ -303,13 +305,6 @@ const CahierDocNodes = defineComponent({
             const fallback = (!inner.length && (isAuto || (roleTexte === 'subtitle' && sansEcrit))) ? (defauts[c.type as NomNoeudTexteFigure] ?? '') : ''
             return h(tag, { key: 't' + j, class: cls, style: ta2, ...dataAttrs }, inner.length ? inner : (fallback ? [fallback] : [h('br')]))
           })
-          if (!children.some((c) => c && c.type === NOM_NOEUD_GROUPES_NOM_FIGURE)) {
-            const blocNoms = renderGroupNames()
-            if (blocNoms) {
-              const indexLegende = children.findIndex((c) => c && c.type === 'figureLegend')
-              textChildren.splice(indexLegende >= 0 ? indexLegende : textChildren.length, 0, blocNoms)
-            }
-          }
           return h('figure', {
             key: i,
             class: 'cahier-figure-node cahier-figure',
@@ -324,12 +319,8 @@ const CahierDocNodes = defineComponent({
               '--figure-plot-height': `${titleBox.plotHeight}px`,
               '--figure-axis-y-bottom': `${titleBox.bottomMargin}px`,
             },
-            'data-hide-title': !show.title ? '' : undefined,
-            'data-hide-subtitle': !show.subtitle && !model.subtitleVisible ? '' : undefined,
-            'data-hide-axes': !show.axisTitles ? '' : undefined,
-            'data-hide-legend': !show.legend ? '' : undefined,
-            'data-colour-scale': model.colourLegend ? '' : undefined,
-            'data-hide-sources': !show.sources ? '' : undefined,
+            'data-chart-first': chartFirst ? '' : undefined,
+            'data-colour-scale': hasLegend && model.colourLegend ? '' : undefined,
           }, [
             h('div', { class: 'cahier-figure-grid' }, [
               h('div', { class: 'cahier-figure-texts', style: { display: 'contents' } }, textChildren),
@@ -355,7 +346,9 @@ const CahierDocNodes = defineComponent({
                     )
                   : h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible."),
               ]),
-              (show.legend && model.colourLegend)
+              // L'échelle de couleur est la légende : elle vit avec le nœud de
+              // légende (absente = pas de rangée, #1607).
+              (hasLegend && model.colourLegend)
                 ? h(CahierColourScaleLegend, { legend: model.colourLegend })
                 : null,
             ])

@@ -17,7 +17,7 @@ const FIGURE_SPEC = {
   mark: 'point',
   rows: { kind: 'level', level: 'commune' },
   encodings: {},
-  display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+  display: { },
   texts: {},
 }
 

@@ -65,24 +65,27 @@ export type FigureAlignment = (typeof FIGURE_ALIGNMENTS)[number]
 /** L'alignement appliqué quand l'auteur n'en a pas choisi. */
 export const FIGURE_ALIGNEMENT_DEFAUT: FigureAlignment = FIGURE_ALIGNMENTS[0]
 
-/** Les éléments partagés : présents par défaut, chacun retirable par l'auteur. */
+/**
+ * Les drapeaux d'affichage qui restent dans la spec : uniquement les drapeaux
+ * de dessin (Points d'une Courbe, Noms des barres). Les éléments de texte
+ * partagés (titre, sous-titre, titres d'axes, légende, sources) sont des nœuds
+ * de texte du document : leur **présence** est la vérité (#1607).
+ */
 export interface FigureDisplay {
-  title: boolean
-  /** Facultatif : les Figures enregistrées avant #1306 n'en portent pas. */
-  subtitle?: boolean
-  axisTitles: boolean
-  legend: boolean
-  sources: boolean
   /** Marqueurs de points d'une Courbe (#1471) : absent = masqués (défaut). */
   points?: boolean
   /** Noms des barres sur le dessin (#1564) : absent = affichés (défaut). */
   names?: boolean
 }
 
+/** Options de l'insertion d'une Figure (« Nue » = aucun nœud de texte, #1607). */
+export interface OptionsInsertionFigure {
+  nue?: boolean
+}
+
 /** Les textes de l'auteur ; absents, l'élément est généré depuis ses variables. */
 export interface FigureTexts {
   title?: string
-  /** Un sous-titre écrit reste caché tant que `display.subtitle` n'est pas vrai. */
   subtitle?: string
   x?: string
   y?: string
@@ -199,7 +202,7 @@ export interface CahierFigureSpec {
   filtre?: FiltreSpecData
 }
 
-/** Toutes les valeurs d'affichage par défaut : seul le sous-titre reste caché. */
+/** Les valeurs d'affichage par défaut : les drapeaux de dessin seuls. */
 export function displayedByDefault(): FigureDisplay {
-  return { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }
+  return { points: false }
 }

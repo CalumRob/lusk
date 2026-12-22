@@ -79,7 +79,9 @@ function axis(
     title: override || defaultTitle,
     defaultTitle,
     generated: !override,
-    visible: spec.display.axisTitles,
+    // Le titre d'axe n'existe que si son nœud de document existe (#1607) ;
+    // le modèle le rend disponible sans drapeau d'affichage.
+    visible: true,
     unit: celluleUnit(resource, cell),
     minimum: domain.minimum,
     maximum: domain.maximum,
@@ -256,7 +258,7 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
     level,
     title: titleOverride || generatedTitle,
     titleGenerated: !titleOverride,
-    titleVisible: spec.display.title,
+    titleVisible: true,
     subtitle: sousTitre.texte,
     subtitleVisible: sousTitre.visible,
     filterInfo: {
@@ -272,12 +274,12 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
     points,
     nonTracees: { count: nonTracees.length, rows: nonTracees },
     legend: {
-      visible: spec.display.legend,
+      visible: true,
       entries: legendEntries,
     },
     ...(colourLegend ? { colourLegend } : {}),
     ...(reperesResolus ? { reperes: reperesResolus } : {}),
-    sources: { visible: spec.display.sources, entries: sources },
+    sources: { visible: true, entries: sources },
     emptyText: filtreResolu.erreur ? filtreResolu.erreur.message : (points.length ? null : FIGURE_AUCUN_POINT_TEXT),
   }
 }

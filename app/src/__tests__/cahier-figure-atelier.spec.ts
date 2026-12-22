@@ -77,7 +77,7 @@ function figureSpec(): CahierFigureSpec {
   return {
     prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
     encodings: { x: aedarCell, y: structureCell },
-    display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+    display: { }, texts: {},
   }
 }
 function cahierAvecFigure(): Cahier {

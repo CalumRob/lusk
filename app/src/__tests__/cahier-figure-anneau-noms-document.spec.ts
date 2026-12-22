@@ -217,7 +217,7 @@ describe('Noms de groupe Anneau — schéma, conversion et migration (#1600)', (
     expect((figureTextContentFromSpec(nuage) as any[]).map((n) => n.type)).toEqual(TEXTES_SIX.map((n) => n.type))
   })
 
-  it('migre un ancien document Anneau (6 textes) vers le conteneur de noms ; les autres marques restent intactes', () => {
+  it('un Anneau sans conteneur de noms garde son contenu texte tel quel (#1607) ; un conteneur existant est réconcilié', () => {
     const spec = specAnneau({
       groupes: [
         groupe([ring('r1', [part(cellA)])], 'g1'),
@@ -241,15 +241,25 @@ describe('Noms de groupe Anneau — schéma, conversion et migration (#1600)', (
     } as CahierDocument
     const migre = upgradeV3FigureNodes(ancien) as any
     const content = migre.content[0].content
+    // Le conteneur absent reste absent : aucune présence n'est inventée (#1607).
     expect(content.map((n: any) => n.type)).toEqual([
-      'figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureGroupNames', 'figureLegend', 'figureSource',
+      'figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource',
     ])
     expect(content[0].content[0].text).toBe('Titre écrit')
-    expect(content[4].content).toEqual([
-      { type: 'figureGroupName', attrs: { groupeId: 'g1', auto: true } },
-      { type: 'figureGroupName', attrs: { groupeId: 'g2', auto: true } },
-    ])
     expect(documentInvalidPath(migre)).toBeNull()
+
+    // Un conteneur existant est réconcilié avec les groupes de la spec.
+    const avecConteneur = figDoc(spec, [
+      ...TEXTES_SIX.slice(0, 4),
+      conteneurNoms([{ groupeId: 'g1', texte: 'Écrit', auto: false }]),
+      ...TEXTES_SIX.slice(4),
+    ])
+    const migreConteneur = upgradeV3FigureNodes(avecConteneur) as any
+    const conteneur = migreConteneur.content[0].content.find((n: any) => n.type === 'figureGroupNames')
+    expect(conteneur.content.map((n: any) => [n.attrs.groupeId, n.attrs.auto])).toEqual([
+      ['g1', false], ['g2', true],
+    ])
+    expect(documentInvalidPath(migreConteneur)).toBeNull()
 
     const nuage = { ...figurePourPrereglage('nuage', 'commune')!, texts: {} } as CahierFigureSpec
     const ancienNuage = figDoc(nuage, TEXTES_SIX)
@@ -385,14 +395,10 @@ describe('Noms de groupe Anneau — sync du document avec le modèle (#1600)', (
   const model = composeFigure({ spec, reference: atelierReferenceFixture, cohorts, discovery, cahierTerritory: cahier })
   const nomsModele = model.anneau!.groupes.map((g) => g.name)
 
-  it('un vieux document Anneau sans conteneur gagne un nœud auto par groupe (nom du modèle)', async () => {
+  it('un document Anneau sans conteneur ne gagne aucun nom : le conteneur absent reste absent (#1607)', async () => {
     const { wrapper, ed } = await monterEditeur(figDoc(spec, TEXTES_SIX))
     try {
-      expect(nomsDuDoc(ed)).toEqual([
-        { groupeId: 'g1', texte: nomsModele[0], auto: true, gras: false },
-        { groupeId: 'g2', texte: nomsModele[1], auto: true, gras: false },
-        { groupeId: 'g3', texte: nomsModele[2], auto: true, gras: false },
-      ])
+      expect(nomsDuDoc(ed)).toEqual([])
       expect(nomsModele).toEqual([expect.any(String), 'Deuxième', 'Troisième'])
     } finally { wrapper.unmount() }
   })
@@ -550,7 +556,7 @@ describe('Noms de groupe Anneau — bascule de marque et documents non-Anneau (#
     return types
   }
 
-  it('passer Anneau à Barres retire le conteneur (Modifier) et ne rend aucun nom (Aperçu) ; revenir à Anneau le recrée', async () => {
+  it('passer Anneau à Barres retire le conteneur (Modifier) et ne rend aucun nom (Aperçu) ; revenir à Anneau ne l’invente pas, l’ajout explicite le recrée (#1607)', async () => {
     const { wrapper, docRef, vm, ed } = await monterEditeur(docArcAvecNom())
     try {
       selectionnerFigure(ed)
@@ -570,10 +576,18 @@ describe('Noms de groupe Anneau — bascule de marque et documents non-Anneau (#
         expect(apercu.text()).not.toContain('Nom écrit')
       } finally { apercu.unmount() }
 
-      // Retour à l'Anneau : le conteneur revient avec un nœud automatique par groupe.
+      // Retour à l'Anneau : le conteneur absent reste absent (aucun nœud créé).
       selectionnerFigure(ed)
       await settle()
       vm.toolbarActions.applyFigureSpec(specArc)
+      await settle()
+      expect(typesEnfantsFigure(ed)).not.toContain('figureGroupNames')
+      expect(nomsDuDoc(ed)).toEqual([])
+
+      // Ajout explicite de l'élément « Noms de groupe » : recréé avec un nœud auto par groupe.
+      selectionnerFigure(ed)
+      await settle()
+      vm.toolbarActions.addFigureTextElement('figureGroupNames')
       await settle()
       expect(typesEnfantsFigure(ed)).toContain('figureGroupNames')
       expect(nomsDuDoc(ed)).toEqual([{ groupeId: 'g1', texte: 'Nom auto', auto: true, gras: false }])
@@ -698,10 +712,12 @@ describe('Noms de groupe Anneau — Aperçu et Modifier rendent le même bloc al
     }
   })
 
-  it('Aperçu : repli sur le modèle quand le conteneur manque, quand un nœud auto est vide ; un nœud écrit vide reste vide', () => {
+  it('Aperçu : aucun nom sans conteneur ; un nœud auto vide prend le modèle ; un nœud écrit vide reste vide', () => {
     const sansConteneur = monterApercu(figDoc(spec, TEXTES_SIX))
     try {
-      expect(sansConteneur.findAll('[data-figure-group-name]').map((n) => n.text())).toEqual(['Nom auto', 'Deuxième'])
+      // Le conteneur absent reste absent : les noms de groupe voyagent avec lui (#1607).
+      expect(sansConteneur.findAll('[data-figure-group-name]')).toHaveLength(0)
+      expect(sansConteneur.find('[data-figure-text="figureGroupNames"]').exists()).toBe(false)
     } finally { sansConteneur.unmount() }
 
     const avec = monterApercu(figDoc(spec, [
@@ -728,7 +744,7 @@ describe('Noms de groupe Anneau — Aperçu et Modifier rendent le même bloc al
     } finally { incomplet.unmount() }
   })
 
-  it('un ancien libelle de spec non migré s’affiche encore (Aperçu) puis la migration l’écrit dans le nœud', () => {
+  it('un ancien libelle de spec sans conteneur ne s’affiche pas ; la migration l’écrit dans le nœud (#1607)', () => {
     const base = specAnneau({ groupes: [groupe([ring('r1', [part(cellA)], { kind: 'somme' }, 'Nom auto')], 'g1')] })
     const legacy: CahierFigureSpec = {
       ...base,
@@ -736,8 +752,13 @@ describe('Noms de groupe Anneau — Aperçu et Modifier rendent le même bloc al
     }
     const brut = monterApercu(figDoc(legacy, TEXTES_SIX))
     try {
-      expect(brut.find('[data-figure-group-name="g1"]').text()).toBe('Ancien nom')
+      expect(brut.findAll('[data-figure-group-name]')).toHaveLength(0)
     } finally { brut.unmount() }
+    const migre = upgradeV3FigureNodes(figDoc(legacy, TEXTES_SIX))
+    const avec = monterApercu(migre)
+    try {
+      expect(avec.find('[data-figure-group-name="g1"]').text()).toBe('Ancien nom')
+    } finally { avec.unmount() }
   })
 
   it('document désordonné avec orphelin : Aperçu et Modifier appliquent la même réconciliation déterministe', async () => {
@@ -763,16 +784,22 @@ describe('Noms de groupe Anneau — Aperçu et Modifier rendent le même bloc al
     }
   })
 
-  it('après un nom écrit sur la page, le repli sur le modèle (nœud absent) est le nom automatique et Modifier le rejoint', async () => {
-    // Spec sans libellé stocké : le repli d'un nœud manquant est le nom du modèle.
+  it('sans conteneur, Aperçu et Modifier ne rendent aucun nom ; recréé, les deux retrouvent les noms auto (#1607)', async () => {
     const docSansConteneur = figDoc(spec, TEXTES_SIX)
     const apercu = monterApercu(docSansConteneur)
     const editeur = await monterEditeur(docSansConteneur)
     try {
-      const labelsApercu = apercu.findAll('[data-figure-group-name]').map((n) => n.text())
-      const labelsEditeur = editeur.wrapper.findAll('[data-figure-group-name]').map((n) => n.text())
-      expect(labelsApercu).toEqual(['Nom auto', 'Deuxième'])
-      expect(labelsEditeur).toEqual(labelsApercu)
+      expect(apercu.findAll('[data-figure-group-name]')).toHaveLength(0)
+      expect(editeur.wrapper.findAll('[data-figure-group-name]')).toHaveLength(0)
+
+      selectionnerFigure(editeur.ed)
+      editeur.vm.toolbarActions.addFigureTextElement('figureGroupNames')
+      await settle()
+      expect(editeur.wrapper.findAll('[data-figure-group-name]').map((n) => n.text())).toEqual(['Nom auto', 'Deuxième'])
+      const recree = monterApercu(editeur.docRef.value)
+      try {
+        expect(recree.findAll('[data-figure-group-name]').map((n) => n.text())).toEqual(['Nom auto', 'Deuxième'])
+      } finally { recree.unmount() }
     } finally {
       apercu.unmount()
       editeur.wrapper.unmount()

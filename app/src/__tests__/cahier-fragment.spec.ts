@@ -43,7 +43,7 @@ describe('cahier - fragment d\'URL', () => {
       mark: 'point',
       rows: { kind: 'level', level: 'commune' },
       encodings: { x: { resource: 'prix_m2', coordinates: { year: '2022' } }, y: { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } } },
-      display: { title: true, subtitle: true, axisTitles: false, legend: true, sources: true },
+      display: { },
       texts: { title: 'Prix et âge', subtitle: 'Une lecture', x: 'Prix', y: 'Âge', legend: 'Communes bretonnes' },
       alignments: { title: 'centre', subtitle: 'centre' },
     }

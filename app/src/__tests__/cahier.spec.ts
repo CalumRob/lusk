@@ -13,7 +13,7 @@ const figureNuage = (): CahierFigureSpec => ({
     x: { resource: 'prix_m2', coordinates: { year: '2022' } },
     y: { resource: 'prix_m2', coordinates: { year: '2021' } },
   },
-  display: { title: true, axisTitles: true, legend: true, sources: true },
+  display: { },
   texts: {},
 })
 
@@ -57,7 +57,7 @@ describe('cahier - modèle v3 (document)', () => {
   })
 
   it("fait un aller-retour d'une Figure, grammaire, éléments affichés et textes", () => {
-    const figure = { ...figureNuage(), texts: { title: 'Un titre', x: 'Abscisses' }, display: { title: true, axisTitles: false, legend: true, sources: false } }
+    const figure = { ...figureNuage(), texts: { title: 'Un titre', x: 'Abscisses' }, display: { } }
     const cahier: Cahier = { ...cahierV3(), pages: [{ id: 'page-1', title: 'T', document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: figure } }] } }] }
     const relu = parseCahier(JSON.parse(JSON.stringify(cahier)))
     expect(relu.ok).toBe(true)
@@ -71,7 +71,7 @@ describe('cahier - modèle v3 (document)', () => {
   })
 
   it('accepte les alignements de figure (#1306) et les relit', () => {
-    const figure: CahierFigureSpec = { ...figureNuage(), display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true }, texts: { title: 'Un titre', subtitle: 'Une précision', x: 'Abscisses', y: 'Ordonnées', legend: 'Communes littorales' }, alignments: { title: 'centre', subtitle: 'gauche' } }
+    const figure: CahierFigureSpec = { ...figureNuage(), display: { }, texts: { title: 'Un titre', subtitle: 'Une précision', x: 'Abscisses', y: 'Ordonnées', legend: 'Communes littorales' }, alignments: { title: 'centre', subtitle: 'gauche' } }
     const cahier: Cahier = { ...cahierV3(), pages: [{ id: 'page-1', title: 'T', document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: figure } }] } }] }
     const relu = parseCahier(JSON.parse(JSON.stringify(cahier)))
     expect(relu.ok).toBe(true)
@@ -139,7 +139,9 @@ describe('cahier - modèle v3 (document)', () => {
 
 describe('conversion v1/v2 -> v3', () => {
   it('convertit un v2 (texte, colonnes, encadré, figure) et préserve le contenu', () => {
-    const figure = figureNuage()
+    // Forme legacy de la Figure v2 (drapeaux de texte encore dans display) ;
+    // la migration v3 les retire : la présence des nœuds fait foi (#1607).
+    const figure = { ...figureNuage(), display: { title: true, axisTitles: true, legend: true, sources: true } }
     const v2 = {
       schemaVersion: 2, id: 'c1', title: 'Ancien',
       pages: [{
@@ -165,8 +167,8 @@ describe('conversion v1/v2 -> v3', () => {
     expect(json).toContain('Gauche')
     expect(json).toContain('Droite')
     expect(json).toContain('Encadré')
-    // figure preserved
-    expect(cahierFigures(r.cahier)).toEqual([figure])
+    // figure preserved, son display de texte migré (#1607)
+    expect(cahierFigures(r.cahier)).toEqual([figureNuage()])
     // columns became a table
     const hasTable = r.cahier.pages[0]!.document.content!.some((n: any) => n.type === 'table')
     expect(hasTable).toBe(true)

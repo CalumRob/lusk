@@ -18,7 +18,7 @@ function spec(overrides: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
     mark: 'point',
     rows: { kind: 'level', level: 'commune' },
     encodings: { x: cell, y: cell, colour: cell },
-    display: { title: true, axisTitles: true, legend: true, sources: true },
+    display: { },
     texts: {},
     ...overrides,
   }

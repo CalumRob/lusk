@@ -52,7 +52,7 @@ function figure(level: 'commune' | 'epci', x: FigureCell = aedar, y: FigureCell 
     mark: 'point',
     rows: { kind: 'level', level },
     encodings: { x, y },
-    display: { title: true, axisTitles: true, legend: true, sources: true },
+    display: { },
     texts: {},
   }
 }

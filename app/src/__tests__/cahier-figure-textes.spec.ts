@@ -11,7 +11,7 @@ const FIGURE_SPEC = {
   mark: 'point',
   rows: { kind: 'level', level: 'commune' },
   encodings: {},
-  display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+  display: { },
   texts: {},
 }
 
@@ -35,16 +35,33 @@ describe('figure textes dans le document (#1325)', () => {
     expect(documentInvalidPath(doc)).toBeNull()
   })
 
-  it('refuse une figure dont le contenu texte est incomplet ou auto invalide', () => {
-    const badCount = {
+  it('accepte tout sous-ensemble ordonné (même vide) et refuse désordre, doublon ou inconnu (#1607)', () => {
+    const docFigure = (content: unknown[]) => ({
       type: 'doc',
-      content: [{
-        type: 'figure',
-        attrs: { spec: FIGURE_SPEC, id: 'fig-1' },
-        content: [{ type: 'figureTitle' }],
-      }],
-    }
-    expect(documentInvalidPath(badCount)).not.toBeNull()
+      content: [{ type: 'figure', attrs: { spec: FIGURE_SPEC, id: 'fig-1' }, content }],
+    })
+    // Sous-ensembles ordonnés : valides.
+    expect(documentInvalidPath(docFigure([{ type: 'figureTitle' }]))).toBeNull()
+    expect(documentInvalidPath(docFigure([
+      { type: 'figureSubtitle' }, { type: 'figureAxisY' }, { type: 'figureLegend' },
+    ]))).toBeNull()
+    expect(documentInvalidPath(docFigure([
+      { type: 'figureTitle', attrs: { auto: true } },
+      { type: 'figureAxisY', attrs: { auto: true } },
+      { type: 'figureSource', attrs: { auto: true } },
+    ]))).toBeNull()
+    // Figure nue : aucun nœud de texte.
+    expect(documentInvalidPath(docFigure([]))).toBeNull()
+    // Désordre : refusé.
+    expect(documentInvalidPath(docFigure([
+      { type: 'figureSubtitle' }, { type: 'figureTitle' },
+    ]))).not.toBeNull()
+    // Doublon : refusé.
+    expect(documentInvalidPath(docFigure([
+      { type: 'figureTitle' }, { type: 'figureTitle' },
+    ]))).not.toBeNull()
+    // Type inconnu : refusé.
+    expect(documentInvalidPath(docFigure([{ type: 'figureInconnu' }]))).not.toBeNull()
     const badAuto = {
       type: 'doc',
       content: [{

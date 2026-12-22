@@ -37,7 +37,7 @@ function specBase(overrides: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
     mark: 'point',
     rows: { kind: 'level', level: 'commune' },
     encodings: { x: cellX, y: cellY, colour: cellColour },
-    display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+    display: { points: false },
     texts: {},
     ...overrides,
   }
@@ -151,7 +151,7 @@ describe('DataChooser brouillon nuage (#1537)', () => {
       rows: { kind: 'level', level: 'epci' },
       encodings: { x: cellX, y: cellY, colour: cellColour },
       texts: { title: 'Titre', subtitle: 'Sous' },
-      display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true, points: false },
+      display: { points: false },
       alignments: { title: 'centre' },
       colours: { mark: '#ff00aa' },
       filtre: filtreA(),
@@ -180,7 +180,7 @@ describe('DataChooser brouillon nuage (#1537)', () => {
       rows: { kind: 'level', level: 'epci' },
       encodings: { x: cellX, y: cellY, colour: cellColour },
       texts: { title: 'Titre', subtitle: 'Sous' },
-      display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true, points: false },
+      display: { points: false },
       alignments: { title: 'centre' },
       colours: { mark: '#ff00aa' },
     })

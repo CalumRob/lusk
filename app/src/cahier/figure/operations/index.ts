@@ -8,7 +8,6 @@
  * `commettreFigure`.
  */
 import { specAvecCouleurs, specSansEncodage, specApresEditionFigure } from '../couleurFigure'
-import { avecSousTitreActiveSiFiltreAjoute } from '../core/filtre'
 import { memeSourceFigure } from '../core/source'
 import {
   appliquerFiltreSegments, changerBarres, definirNomVisibleBarre, definirNomVisibleGroupe,
@@ -109,9 +108,9 @@ function normaliserReperesNuage(
  * - Couleur Cellule changée ou retirée : l'échelle et les catégories vont ;
  *   la couleur du repère (mark) reste. Même Cellule re-choisie : tout conservé.
  * - Axe (x/y) de Nuage dont la Cellule change : son repère va ; les autres restent.
- * - Filtre gagné (figure ou segment) : le sous-titre s'active ; un filtre
- *   déjà présent ne force pas le sous-titre.
- * - Filtre sans condition = pas de filtre (normalisé).
+ * - Filtre sans condition = pas de filtre (normalisé). Un filtre gagné ne
+ *   touche aucun drapeau d'affichage : le sous-titre est un nœud du document
+ *   dont la présence est la vérité (#1607).
  * - Une seule part par marque (`bars` pour bar, `courbe` pour line).
  * `avant` null = nouvelle figure.
  */
@@ -120,8 +119,7 @@ export function commettreFigure(
   apres: CahierFigureSpec,
 ): CahierFigureSpec {
   const normalise = sansPartEtrangere(sansFiltreVide(apres))
-  const coherent = normaliserReperesNuage(avant, specApresEditionFigure(avant, normalise))
-  return avecSousTitreActiveSiFiltreAjoute(avant, coherent)
+  return normaliserReperesNuage(avant, specApresEditionFigure(avant, normalise))
 }
 
 /** Change la couleur du repère (série unique). */

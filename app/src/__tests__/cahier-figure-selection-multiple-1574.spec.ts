@@ -106,7 +106,7 @@ function specVide(mark: 'bar' | 'line'): CahierFigureSpec {
     mark,
     rows: { kind: 'level', level: 'commune' },
     encodings: { colour: { kind: 'source', par: 'cellule' } },
-    display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+    display: { points: false },
     texts: {},
     ...(mark === 'bar' ? { bars: barresVides() } : { courbe: courbeVide() }),
   }

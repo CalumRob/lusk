@@ -45,7 +45,7 @@ function figureSpec(x: string, y: string): CahierFigureSpec {
       x: { resource: x, coordinates: {} },
       y: { resource: y, coordinates: {} },
     },
-    display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+    display: { },
     texts: {},
   }
 }

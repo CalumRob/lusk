@@ -204,11 +204,8 @@ describe('retrait du filtre par la rangée (#1089)', () => {
   async function attendreTicks(): Promise<void> {
     for (let i = 0; i < 4; i++) { await nextTick(); await new Promise((r) => setTimeout(r, 0)) }
   }
-  async function monterDocumentFiltre(subtitle: boolean) {
-    const spec: CahierFigureSpec = {
-      ...specNuage(filtreAB),
-      display: { ...displayedByDefault(), subtitle },
-    }
+  async function monterDocumentFiltre(sousTitrePresent: boolean) {
+    const spec: CahierFigureSpec = { ...specNuage(filtreAB), display: displayedByDefault() }
     const doc = {
       type: 'doc',
       content: [{
@@ -216,7 +213,7 @@ describe('retrait du filtre par la rangée (#1089)', () => {
         attrs: { id: 'fig-retrait', spec, width: 'full', align: 'left', height: 'normal' },
         content: [
           { type: 'figureTitle', attrs: { auto: true } },
-          { type: 'figureSubtitle', attrs: { auto: true } },
+          ...(sousTitrePresent ? [{ type: 'figureSubtitle', attrs: { auto: true } }] : []),
           { type: 'figureAxisX', attrs: { auto: true } },
           { type: 'figureAxisY', attrs: { auto: true } },
           { type: 'figureLegend', attrs: { auto: true } },
@@ -254,19 +251,39 @@ describe('retrait du filtre par la rangée (#1089)', () => {
       })
       return trouvee as CahierFigureSpec
     }
+    const enfantsFigure = (): string[] => {
+      const types: string[] = []
+      ed.state.doc.descendants((node: any) => {
+        if (node.type.name === 'figure') node.forEach((child: any) => types.push(child.type.name))
+        return true
+      })
+      return types
+    }
+    const texteSousTitre = (): string => {
+      let texte = ''
+      ed.state.doc.descendants((node: any) => {
+        if (node.type.name === 'figureSubtitle') texte = node.textContent
+        return true
+      })
+      return texte
+    }
     return {
       ed,
       specFigure,
+      enfantsFigure,
+      texteSousTitre,
       retirer: () => (wrapper.findComponent(DocumentEditor).vm as any).toolbarActions.removeFigureFilter() as void,
     }
   }
 
-  it('removeFigureFilter : filtre retiré, drapeau inchangé, undo exécuté restaure le filtre', async () => {
-    const { ed, specFigure, retirer } = await monterDocumentFiltre(true)
+  it('removeFigureFilter : filtre retiré, nœud de sous-titre présent vidé, undo restaure le filtre (#1607)', async () => {
+    const { ed, specFigure, enfantsFigure, texteSousTitre, retirer } = await monterDocumentFiltre(true)
     retirer()
     await attendreTicks()
     expect(specFigure().filtre).toBeUndefined()
-    expect(specFigure().display.subtitle).toBe(true)
+    expect(specFigure().display).toEqual({ points: false })
+    expect(enfantsFigure()).toContain('figureSubtitle')
+    expect(texteSousTitre()).toBe('')
     const modele = composeFigure({ spec: specFigure(), reference, cohorts: [], discovery })
     expect(modele.filterInfo?.verbalisation ?? null).toBeNull()
     expect(modele.subtitle).toBeNull()
@@ -274,15 +291,16 @@ describe('retrait du filtre par la rangée (#1089)', () => {
     ed.chain().focus().undo().run()
     await attendreTicks()
     expect(Object.keys(specFigure().filtre!.conditions).sort()).toEqual(['A', 'B'])
-    expect(specFigure().display.subtitle).toBe(true)
+    expect(specFigure().display).toEqual({ points: false })
   })
 
-  it('removeFigureFilter avec sous-titre OFF : le drapeau reste false', async () => {
-    const { specFigure, retirer } = await monterDocumentFiltre(false)
+  it('removeFigureFilter sans nœud de sous-titre : aucun nœud créé, aucun drapeau (#1607)', async () => {
+    const { specFigure, enfantsFigure, retirer } = await monterDocumentFiltre(false)
     retirer()
     await attendreTicks()
     expect(specFigure().filtre).toBeUndefined()
-    expect(specFigure().display.subtitle).toBe(false)
+    expect(enfantsFigure()).not.toContain('figureSubtitle')
+    expect(specFigure().display).toEqual({ points: false })
   })
 })
 

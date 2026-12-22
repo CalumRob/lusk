@@ -282,7 +282,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
   it('en édition, la toile reprend les barres de la Figure', async () => {
     const spec: CahierFigureSpec = {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
-      display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      display: { }, texts: {},
       bars: {
         bars: [{ barres: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }] }],
         orientation: 'lignes', sort: 'descendant', percentScale: false, nameSource: 'territoire',
@@ -298,7 +298,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
   it('l’onglet Barres porte les deux tris et l’aperçu les applique en direct (#1490)', async () => {
     const spec: CahierFigureSpec = {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
-      display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      display: { }, texts: {},
       bars: {
         bars: [
           {
@@ -351,7 +351,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     ] as any
     const spec: CahierFigureSpec = {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
-      display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      display: { }, texts: {},
       bars: {
         bars: [{ barres: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }] }],
         orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
@@ -384,7 +384,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     // doit ouvrir le panneau de la seconde barre de la spec.
     const spec: CahierFigureSpec = {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
-      display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      display: { }, texts: {},
       bars: {
         bars: [
           { barres: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'fixed', type: 'commune', id: '22002' } }] }] },
