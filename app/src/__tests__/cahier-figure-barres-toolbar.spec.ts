@@ -264,24 +264,23 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.emitted('setFigureBars')!.map((e) => (e[0] as any).barWidth)).toEqual(['large', 'fine'])
   })
 
-  it('« Afficher » : les cinq textes pilotent la présence des nœuds, Points/Noms gardent leur drapeau (#1607)', async () => {
-    const w = monter(specBarres(), {
-      figureElements: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true },
-    })
+  it('« Présentation » remplace la section « Afficher » de la boîte à outils (#1608)', async () => {
+    const w = monter(specBarres())
     await ouvrirSection(w, 'Données')
     await ouvrirSection(w, 'Barres')
     await ouvrirSection(w, 'Ligne de repère')
-    await w.findAll('button.ed-btn--section').find((b) => b.text().includes('Afficher'))!.trigger('click')
-    expect(w.find('[data-afficher="title"]').attributes('aria-pressed')).toBe('true')
-    expect(w.find('[data-afficher="subtitle"]').attributes('aria-pressed')).toBe('false')
-    expect(w.findAll('[data-afficher] input[type="checkbox"]')).toHaveLength(0)
-    await w.find('[data-afficher="title"]').trigger('click')
-    expect(w.emitted('setFigureTextElement')![0]).toEqual([['figureTitle'], false])
-    await w.find('[data-afficher="subtitle"]').trigger('click')
-    expect(w.emitted('setFigureTextElement')!.at(-1)).toEqual([['figureSubtitle'], true])
-    expect(w.find('[data-afficher="names"]').attributes('aria-pressed')).toBe('true')
-    await w.find('[data-afficher="names"]').trigger('click')
-    expect(w.emitted('setFigureDisplay')!.at(-1)).toEqual(['names', false])
+    expect(w.findAll('button.ed-btn--section').some((b) => b.text().includes('Afficher'))).toBe(false)
+    expect(w.find('[data-afficher]').exists()).toBe(false)
+    const presentation = w.find('[data-figure-presentation]')
+    expect(presentation.exists()).toBe(true)
+    expect(presentation.text()).toBe('Présentation')
+    expect(presentation.attributes('aria-label')).toBe('Présentation')
+    await presentation.trigger('click')
+    expect(w.emitted('openPresentation')).toHaveLength(1)
+
+    // Hors sélection de Figure, l'action n'existe pas.
+    const sansFigure = monter(specBarres(), { isFigure: false, figureAttrs: null })
+    expect(sansFigure.find('[data-figure-presentation]').exists()).toBe(false)
   })
 
   it('le nom des barres se choisit par boutons segmentés, sans liste native (#1539: source couleur retirée, Couleur = encodage)', async () => {

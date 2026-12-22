@@ -104,20 +104,14 @@ describe('EditorToolbar — Figure Courbe (#1471)', () => {
     expect(w.emitted('setFigureCourbe')!.at(-1)![0]).toEqual({ inclineLabels: true })
   })
 
-  it('« Points » est éteint par défaut et bascule par setFigureDisplay', async () => {
+  it('la section « Afficher » a quitté la boîte ; « Présentation » ouvre le dialogue (#1608)', async () => {
     const w = monter(specCourbe())
     await ouvrirSection(w, 'Afficher')
-    const bouton = w.find('[data-afficher="points"]')
+    expect(w.find('[data-afficher]').exists()).toBe(false)
+    const bouton = w.find('[data-figure-presentation]')
     expect(bouton.exists()).toBe(true)
-    expect(bouton.attributes('aria-pressed')).toBe('false')
     await bouton.trigger('click')
-    expect(w.emitted('setFigureDisplay')).toEqual([['points', true]])
-
-    const allume = specCourbe()
-    allume.display = { ...allume.display, points: true }
-    const w2 = monter(allume)
-    await ouvrirSection(w2, 'Afficher')
-    expect(w2.find('[data-afficher="points"]').attributes('aria-pressed')).toBe('true')
+    expect(w.emitted('openPresentation')).toHaveLength(1)
   })
 
   it('le repère n’offre que l’axe de mesure, et sa ligne naît dans l’étendue de la Courbe', async () => {
