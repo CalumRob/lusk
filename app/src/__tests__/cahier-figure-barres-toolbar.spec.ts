@@ -264,8 +264,10 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.emitted('setFigureBars')!.map((e) => (e[0] as any).barWidth)).toEqual(['large', 'fine'])
   })
 
-  it('« Afficher » : des boutons toggle aria-pressed, aucune case native (#1369 r16)', async () => {
-    const w = monter(specBarres())
+  it('« Afficher » : les cinq textes pilotent la présence des nœuds, Points/Noms gardent leur drapeau (#1607)', async () => {
+    const w = monter(specBarres(), {
+      figureElements: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true },
+    })
     await ouvrirSection(w, 'Données')
     await ouvrirSection(w, 'Barres')
     await ouvrirSection(w, 'Ligne de repère')
@@ -274,9 +276,9 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.find('[data-afficher="subtitle"]').attributes('aria-pressed')).toBe('false')
     expect(w.findAll('[data-afficher] input[type="checkbox"]')).toHaveLength(0)
     await w.find('[data-afficher="title"]').trigger('click')
-    expect(w.emitted('setFigureDisplay')![0]).toEqual(['title', false])
+    expect(w.emitted('setFigureTextElement')![0]).toEqual([['figureTitle'], false])
     await w.find('[data-afficher="subtitle"]').trigger('click')
-    expect(w.emitted('setFigureDisplay')!.at(-1)).toEqual(['subtitle', true])
+    expect(w.emitted('setFigureTextElement')!.at(-1)).toEqual([['figureSubtitle'], true])
     expect(w.find('[data-afficher="names"]').attributes('aria-pressed')).toBe('true')
     await w.find('[data-afficher="names"]').trigger('click')
     expect(w.emitted('setFigureDisplay')!.at(-1)).toEqual(['names', false])

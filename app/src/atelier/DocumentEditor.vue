@@ -28,7 +28,7 @@ import {
 import { descripteurMarqueOptionnel } from '@/cahier/figure/operations/registreMarques'
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
-import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE, type CahierDocument } from '@/cahier/document'
+import { contenuTexteFigureInitialJson, NOMS_MARQUES, NOMS_NOEUDS, NOMS_NOEUDS_TEXTE_FIGURE, nextFigureId, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE, type CahierDocument } from '@/cahier/document'
 import {
   appliquerLibellesLegacy, entreesNomsGroupesConteneur,
   groupesNomModeleDepuisSpec, libellesGroupesLegacy, noeudGroupesNomPourSpec,
@@ -36,7 +36,12 @@ import {
   specDialogueAvecNomsGroupes, type GroupeNomModele, type NomGroupeDocument,
 } from '@/cahier/figure/anneau/noms'
 import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
-import type { CahierFigureSpec, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
+import type { CahierFigureSpec, FigureDisplay, FigureEncoding, OptionsInsertionFigure } from '@/cahier/figure/types'
+import { FIGURE_ELEMENTS_DEFAUT } from '@/cahier/figure/elementsTexte'
+import {
+  ajouterElementsTexteFigure, elementsTextePresents, offsetInsertionElementFigure,
+  retirerElementsTexteFigure, type ElementTexteFigure, type ElementsTextePresents,
+} from './elementsTexteFigure'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL } from '@/cahier/content'
 import { sanitizePastedHtml } from './pasteSanitize'
@@ -44,7 +49,7 @@ import '@/cahier/figure/marks/grilleGroupes.css'
 import './cahierDoc.css'
 
 export interface DocumentEditorExpose {
-  insertFigure: (spec: CahierFigureSpec) => void
+  insertFigure: (spec: CahierFigureSpec, options?: OptionsInsertionFigure) => void
   editor: import('vue').ShallowRef<Editor | undefined>
   isPhone: import('vue').Ref<boolean>
   toolbarState: import('vue').ComputedRef<any>
@@ -369,7 +374,7 @@ const textAlign = computed(() => {
   void selTick.value
   const ed = editor.value
   if (!ed) return 'left'
-  const attrs = ['paragraph', 'heading', 'figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource']
+  const attrs = ['paragraph', 'heading', ...NOMS_NOEUDS_TEXTE_FIGURE]
     .map((t) => (ed.getAttributes(t) as any)?.textAlign)
     .find((v) => v)
   return String(attrs || 'left')
@@ -541,12 +546,10 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
     const legacy = libellesGroupesLegacy(spec)
     if (typeConteneur && typeNom) {
       let conteneurPm: { node: PMNode; offset: number } | null = null
-      let offsetLegende = -1
       let offsetCourant = 0
       for (let i = 0; i < node.childCount; i++) {
         const child = node.child(i)
         if (child.type.name === NOM_NOEUD_GROUPES_NOM_FIGURE && !conteneurPm) conteneurPm = { node: child, offset: offsetCourant }
-        if (child.type.name === 'figureLegend' && offsetLegende < 0) offsetLegende = offsetCourant
         offsetCourant += child.nodeSize
       }
       const conteneur = conteneurPm as { node: PMNode; offset: number } | null
@@ -555,38 +558,42 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
           ?? groupesNomModeleDepuisSpec(spec)?.map((groupe) => ({ id: groupe.id, name: groupe.name }))
           ?? [])
         : []
-      const entreesDoc = conteneur ? entreesNomsGroupesConteneur(conteneur.node.toJSON()) : []
-      const resolus = reconcilierNomsGroupes(groupesModele, appliquerLibellesLegacy(entreesDoc, legacy))
-      const enfants: PMNode[] = resolus.map((res) => {
-        let source: PMNode | null = null
-        const entree = res.entree
-        if (entree && !entree.legacy && typeof entree.index === 'number' && conteneur) {
-          if (entree.index >= 0 && entree.index < conteneur.node.childCount) source = conteneur.node.child(entree.index)
+      // Un conteneur absent reste absent (#1607) : sa présence est la vérité.
+      // Seul un ancien `libelle` de spec le recrée pour migrer un nom écrit.
+      if (conteneur || legacy.size > 0) {
+        const entreesDoc = conteneur ? entreesNomsGroupesConteneur(conteneur.node.toJSON()) : []
+        const resolus = reconcilierNomsGroupes(groupesModele, appliquerLibellesLegacy(entreesDoc, legacy))
+        const enfants: PMNode[] = resolus.map((res) => {
+          let source: PMNode | null = null
+          const entree = res.entree
+          if (entree && !entree.legacy && typeof entree.index === 'number' && conteneur) {
+            if (entree.index >= 0 && entree.index < conteneur.node.childCount) source = conteneur.node.child(entree.index)
+          }
+          if (!res.auto) {
+            if (source && source.type.name === NOM_NOEUD_NOM_GROUPE_FIGURE && (source.attrs as { auto?: boolean }).auto === false) return source
+            return typeNom.create({ groupeId: res.groupeId, auto: false }, res.texte ? [state.schema.text(res.texte)] : [])
+          }
+          if (source && source.type.name === NOM_NOEUD_NOM_GROUPE_FIGURE
+            && (source.attrs as { auto?: boolean }).auto !== false && source.textContent === res.texte) return source
+          return typeNom.create({ groupeId: res.groupeId, auto: true }, res.texte ? [state.schema.text(res.texte)] : [])
+        })
+        const frag = Fragment.fromArray(enfants)
+        if (resolus.length === 0) {
+          if (conteneur) {
+            const from = pos + 1 + conteneur.offset
+            replacements.push({ from, to: from + conteneur.node.nodeSize, text: '' })
+          }
+        } else if (conteneur) {
+          if (!conteneur.node.content.eq(frag)) {
+            const from = pos + 1 + conteneur.offset + 1
+            const to = from + conteneur.node.content.size
+            replacements.push({ from, to, text: '', frag })
+          }
+        } else {
+          const nouveau = typeConteneur.create(null, frag)
+          const avant = pos + 1 + offsetInsertionElementFigure(node, NOM_NOEUD_GROUPES_NOM_FIGURE)
+          replacements.push({ from: avant, to: avant, text: '', frag: Fragment.fromArray([nouveau]) })
         }
-        if (!res.auto) {
-          if (source && source.type.name === NOM_NOEUD_NOM_GROUPE_FIGURE && (source.attrs as { auto?: boolean }).auto === false) return source
-          return typeNom.create({ groupeId: res.groupeId, auto: false }, res.texte ? [state.schema.text(res.texte)] : [])
-        }
-        if (source && source.type.name === NOM_NOEUD_NOM_GROUPE_FIGURE
-          && (source.attrs as { auto?: boolean }).auto !== false && source.textContent === res.texte) return source
-        return typeNom.create({ groupeId: res.groupeId, auto: true }, res.texte ? [state.schema.text(res.texte)] : [])
-      })
-      const frag = Fragment.fromArray(enfants)
-      if (resolus.length === 0) {
-        if (conteneur) {
-          const from = pos + 1 + conteneur.offset
-          replacements.push({ from, to: from + conteneur.node.nodeSize, text: '' })
-        }
-      } else if (conteneur) {
-        if (!conteneur.node.content.eq(frag)) {
-          const from = pos + 1 + conteneur.offset + 1
-          const to = from + conteneur.node.content.size
-          replacements.push({ from, to, text: '', frag })
-        }
-      } else {
-        const nouveau = typeConteneur.create(null, frag)
-        const avant = offsetLegende >= 0 ? pos + 1 + offsetLegende : pos + 1 + node.content.size
-        replacements.push({ from: avant, to: avant, text: '', frag: Fragment.fromArray([nouveau]) })
       }
     }
     if (legacy.size > 0) {
@@ -760,11 +767,11 @@ const figureXAxis = computed<{ minimum: number; maximum: number } | null>(() => 
 })
 
 function insertTable(rows: number, cols: number) { if (editor.value?.isActive('table')) return; chain()?.insertTable({ rows, cols, withHeaderRow: false }).run() }
-function insertFigure(spec: CahierFigureSpec) {
+function insertFigure(spec: CahierFigureSpec, options?: OptionsInsertionFigure) {
   const ed = editor.value
   if (!ed) return
   // Même commit que l'édition (#1089 revue) : insertion via l'écrivain (avant = null).
-  ecrireFigure(ed, 'insertion', spec)
+  ecrireFigure(ed, 'insertion', spec, { nue: options?.nue === true })
 }
 function insertImage() { chain()?.insertContent({ type: 'image', attrs: { src: null, alt: '', width: 'full' } }).run() }
 
@@ -810,6 +817,7 @@ const toolbarState = computed(() => ({
   figureXAxis: figureXAxis.value,
   figureReference: figureCtx?.reference.value ?? null,
   figureSpec: figureSpecEffective.value,
+  figureElements: figureTextElements.value ?? FIGURE_ELEMENTS_DEFAUT,
 }))
 
 /**
@@ -855,14 +863,12 @@ function ecrireFigureEtNoms(
   let offset = 0
   let conteneur: PMNode | null = null
   let offsetConteneur = 0
-  let offsetLegende = -1
   for (let i = 0; i < node.childCount; i++) {
     const child = node.child(i)
     if (child.type.name === NOM_NOEUD_GROUPES_NOM_FIGURE && !conteneur) {
       conteneur = child
       offsetConteneur = offset
     }
-    if (child.type.name === 'figureLegend' && offsetLegende < 0) offsetLegende = offset
     offset += child.nodeSize
   }
   const conteneurPos = pos + 1 + offsetConteneur
@@ -897,8 +903,7 @@ function ecrireFigureEtNoms(
     }
   } else if (planEnfants.length) {
     const nouveauConteneur = typeConteneur.create(null, frag)
-    const avant = offsetLegende >= 0 ? pos + 1 + offsetLegende : pos + 1 + node.content.size
-    tr = tr.insert(avant, nouveauConteneur)
+    tr = tr.insert(pos + 1 + offsetInsertionElementFigure(node, NOM_NOEUD_GROUPES_NOM_FIGURE), nouveauConteneur)
   }
   tr.setMeta(META_FIGURE_AUTO_SUPPRESS, true)
   tr.setSelection(NodeSelection.create(tr.doc, pos))
@@ -914,6 +919,7 @@ function ecrireFigure(
   ed: Editor,
   cible: { pos: number; attrs: Record<string, unknown> } | 'insertion',
   apres: CahierFigureSpec,
+  options: OptionsInsertionFigure = {},
   reconcilierNomsGroupes = false,
 ): void {
   if (cible === 'insertion') {
@@ -921,20 +927,16 @@ function ecrireFigure(
     const nomsGroupes = noeudGroupesNomPourSpec(specCommiseFinale)
     const specFinale = sansLibellesGroupesAnneau(specCommiseFinale)
     const id = nextFigureId()
+    const nue = options.nue === true
     ;(ed.storage as any).figureTextAuto.suppress = true
     try {
       ed.chain().focus().insertContent({
         type: 'figure',
         attrs: { spec: specFinale, id },
-        content: [
-          { type: 'figureTitle', attrs: { auto: true } },
-          { type: 'figureSubtitle', attrs: { auto: true } },
-          { type: 'figureAxisX', attrs: { auto: true } },
-          { type: 'figureAxisY', attrs: { auto: true } },
-          ...(nomsGroupes ? [nomsGroupes] : []),
-          { type: 'figureLegend', attrs: { auto: true } },
-          { type: 'figureSource', attrs: { auto: true } },
-        ],
+        // « Nue » (#1607) : aucun nœud de texte dans le document ; sa présence
+        // est la vérité, aucune synchro ne vient en créer un. Sinon, contenu
+        // initial dérivé de l'ordre canonique.
+        content: nue ? [] : contenuTexteFigureInitialJson({ avecNomsGroupes: nomsGroupes }),
       }).command(({ tr }) => {
         // Le curseur va dans le paragraphe juste APRÈS la Figure insérée
         // (#1582) : s'il n'y en a pas, il est créé dans la même transaction
@@ -966,6 +968,34 @@ function ecrireFigure(
   if (reconcilierNomsGroupes) ecrireFigureEtNoms(ed, cible.pos, cible.attrs, specFinale)
   else setFigureAttrs(ed, cible.pos, { ...cible.attrs, spec: sansLibellesGroupesAnneau(specFinale) })
   syncFigureDefaults(ed)
+}
+
+/** Les éléments texte présents dans la Figure sélectionnée (#1607). */
+const figureTextElements = computed<ElementsTextePresents | null>(() => {
+  void selTick.value
+  const ed = editor.value
+  if (!ed) return null
+  const found = findFigureSelection(ed)
+  return found ? elementsTextePresents(found.node) : null
+})
+
+/** Ajoute ou retire les nœuds de texte demandés sur la Figure sélectionnée (#1607). */
+function modifierElementsTexteFigure(elements: readonly ElementTexteFigure[], presents: boolean): void {
+  const ed = editor.value
+  if (!ed || !elements.length) return
+  const found = findFigureSelection(ed)
+  if (!found) return
+  if (presents) {
+    const change = ajouterElementsTexteFigure(ed, found.pos, elements)
+    if (change) syncFigureDefaults(ed)
+  } else {
+    retirerElementsTexteFigure(ed, found.pos, elements)
+  }
+}
+
+/** Une opération d'élément accepte un nœud ou une liste (les titres d'axes vont par deux). */
+function listeElements(element: ElementTexteFigure | readonly ElementTexteFigure[]): readonly ElementTexteFigure[] {
+  return Array.isArray(element) ? element : [element as ElementTexteFigure]
 }
 
 const toolbarActions = {
@@ -1061,6 +1091,20 @@ const toolbarActions = {
     const spec = found.node.attrs.spec as CahierFigureSpec
     ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, definirAffichage(spec, key, value))
   },
+  /**
+   * L'unique API publique des éléments de texte d'une Figure (#1607),
+   * utilisée par les bascules d'« Afficher » et la future Présentation :
+   * ajoute/retire des nœuds (un seul ou une liste), une transaction annulable.
+   */
+  addFigureTextElement: (element: ElementTexteFigure | readonly ElementTexteFigure[]) => {
+    modifierElementsTexteFigure(listeElements(element), true)
+  },
+  removeFigureTextElement: (element: ElementTexteFigure | readonly ElementTexteFigure[]) => {
+    modifierElementsTexteFigure(listeElements(element), false)
+  },
+  setFigureTextElement: (element: ElementTexteFigure | readonly ElementTexteFigure[], present: boolean) => {
+    modifierElementsTexteFigure(listeElements(element), present)
+  },
   /** Les options de Barres de la boîte à outils (#1369) : la part, jamais les Cellules. */
   setFigureBars: (change: ChangementBarres) => {
     const ed = editor.value
@@ -1098,7 +1142,7 @@ const toolbarActions = {
     const found = (figureEnEdition ? figureParId(ed, figureEnEdition) : null) ?? findFigureSelection(ed)
     figureEnEdition = null
     if (!found) return
-    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, spec, true)
+    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, spec, {}, true)
     figureEditEncoding.value = null
   },
   removeFigure: () => {
@@ -1169,6 +1213,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :figure-x-axis="figureXAxis"
         :figure-discovery="figureCtx?.discovery.value ?? []"
         :figure-reference="figureCtx?.reference.value ?? []"
+        :figure-elements="figureTextElements ?? undefined"
         @bold="toolbarActions.bold()"
         @italic="toolbarActions.italic()"
         @underline="toolbarActions.underline()"
@@ -1207,6 +1252,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @remove-figure="() => toolbarActions.removeFigure()"
         @duplicate-figure="() => toolbarActions.duplicateFigure()"
         @set-figure-display="(k: keyof FigureDisplay, v: boolean) => toolbarActions.setFigureDisplay(k, v)"
+        @set-figure-text-element="(elements: readonly ElementTexteFigure[], present: boolean) => toolbarActions.setFigureTextElement(elements, present)"
         @set-figure-bars="(change: ChangementBarres) => toolbarActions.setFigureBars(change)"
         @set-figure-courbe="(change: ChangementCourbe) => toolbarActions.setFigureCourbe(change)"
         @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => toolbarActions.setFigureRepere(axe, repere)"

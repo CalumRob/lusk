@@ -35,7 +35,7 @@ function specNuage(): CahierFigureSpec {
   return {
     prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
     encodings: { x: cell, y: cell },
-    display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+    display: { points: false },
     texts: {},
   }
 }
@@ -44,7 +44,7 @@ function specCourbe(): CahierFigureSpec {
   return {
     prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' },
     encodings: { colour: { kind: 'source', par: 'cellule' } },
-    display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+    display: { points: false },
     texts: {},
     courbe: { series: [{ id: 's1', cell, territory: { kind: 'cahier' } }], nameSource: 'cellule', axe: 'detail' },
   }

@@ -31,7 +31,7 @@ function cahier(pages: Array<{ id: string; title: string; text?: string; withFig
       id: p.id,
       title: p.title,
       document: p.withFigure
-        ? { type: 'doc', content: [{ type: 'figure', attrs: { spec: { prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' }, encodings: { x: { resource: 'aedar_territorial_aggregate', coordinates: { metric: 'acc4_share', period: 'P1M', threshold: 30, mode: 'car', population: 'pop', moment: 2025 } }, y: { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } } }, display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {} } } }] } as any
+        ? { type: 'doc', content: [{ type: 'figure', attrs: { spec: { prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' }, encodings: { x: { resource: 'aedar_territorial_aggregate', coordinates: { metric: 'acc4_share', period: 'P1M', threshold: 30, mode: 'car', population: 'pop', moment: 2025 } }, y: { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } } }, display: { }, texts: {} } } }] } as any
         : doc(p.text ?? ''),
     })),
   } as unknown as Cahier

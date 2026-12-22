@@ -44,12 +44,12 @@ function filtreInvalide(): FiltreSpecData {
 
 function specBarres(): CahierFigureSpec {
   const bars = assurerIdsBarres(ajouterBarre(barresVides(), segmentDe(cell)))
-  return { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, bars }
+  return { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { points: false }, texts: {}, bars }
 }
 
 function specCourbe(): CahierFigureSpec {
   // #1539: couleur portée par encodings.colour (plus courbe.colourSource).
-  return { prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: { colour: { kind: 'source', par: 'cellule' } }, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, courbe: { series: [{ id: 's1', cell, territory: { kind: 'cahier' } }], nameSource: 'cellule', axe: 'detail' } }
+  return { prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: { colour: { kind: 'source', par: 'cellule' } }, display: { points: false }, texts: {}, courbe: { series: [{ id: 's1', cell, territory: { kind: 'cahier' } }], nameSource: 'cellule', axe: 'detail' } }
 }
 
 function mountChooser(props: Record<string, unknown> = {}) {
@@ -368,19 +368,19 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
 
 
   it('raisonVide: Barres vide affiche le message vide', async () => {
-    const vide: CahierFigureSpec = { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, bars: barresVides() }
+    const vide: CahierFigureSpec = { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { points: false }, texts: {}, bars: barresVides() }
     const w = mountChooser({ spec: vide, level: 'commune' })
     expect(w.find('.choix-donnees__raison').text()).toContain(FIGURE_BARRES_VIDE_TEXT)
   })
 
   it('raisonVide: Courbe vide affiche le message vide', async () => {
-    const vide: CahierFigureSpec = { prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, courbe: courbeVide() }
+    const vide: CahierFigureSpec = { prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { points: false }, texts: {}, courbe: courbeVide() }
     const w = mountChooser({ spec: vide, level: 'commune' })
     expect(w.find('.choix-donnees__raison').text()).toContain(FIGURE_COURBE_VIDE_TEXT)
   })
 
   it('raisonVide: sélection complète en attente sur Barres vide ne montre pas le message vide et Valider émet la barre', async () => {
-    const vide: CahierFigureSpec = { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, bars: barresVides() }
+    const vide: CahierFigureSpec = { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { points: false }, texts: {}, bars: barresVides() }
     const w = mountChooser({ spec: vide, level: 'commune' })
     expect(w.find('.choix-donnees__raison').text()).toContain(FIGURE_BARRES_VIDE_TEXT)
     // Sélection complète en attente : ressource + coordonnées complètes.
@@ -401,7 +401,7 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
   })
 
   it('raisonVide: sélection complète en attente sur Courbe vide ne montre pas le message vide et Valider émet la série', async () => {
-    const vide: CahierFigureSpec = { prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, courbe: courbeVide() }
+    const vide: CahierFigureSpec = { prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { points: false }, texts: {}, courbe: courbeVide() }
     const w = mountChooser({ spec: vide, level: 'commune' })
     expect(w.find('.choix-donnees__raison').text()).toContain(FIGURE_COURBE_VIDE_TEXT)
     // Sélection complète en attente : ressource + axe + coordonnées non-axe complètes.

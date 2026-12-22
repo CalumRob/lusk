@@ -200,7 +200,7 @@ describe('DataChooser (#1327)', () => {
         x: { resource: 'epci_only', coordinates: {} },
         y: { resource: 'densite', coordinates: {} },
       },
-      display: { title: true, axisTitles: true, legend: true, sources: true },
+      display: { },
       texts: {},
     }
     // mount at commune (epci_only is not allowed at commune, so it will be invalid) - use epci level to start valid
@@ -237,7 +237,7 @@ describe('DataChooser (#1327)', () => {
         y: { resource: 'densite', coordinates: {} },
         colour: { resource: 'densite', coordinates: {} },
       },
-      display: { title: true, axisTitles: true, legend: true, sources: true },
+      display: { },
       texts: {},
     }
     const parEncodage = (w: ReturnType<typeof mountChooser>, nom: string) =>
@@ -267,7 +267,7 @@ describe('DataChooser (#1327)', () => {
         y: { resource: 'densite', coordinates: {} },
       },
       reperes: { y: { value: 10, axis: 'y', label: 'seuil' } },
-      display: { title: true, axisTitles: true, legend: true, sources: true },
+      display: { },
       texts: {},
     }
     const w = mountChooser({ spec, targetEncoding: 'x' })
@@ -285,7 +285,7 @@ describe('DataChooser (#1327)', () => {
       mark: 'point',
       rows: { kind: 'level', level: 'commune' },
       encodings: { x: { resource: 'densite', coordinates: {} } },
-      display: { title: true, axisTitles: true, legend: true, sources: true },
+      display: { },
       texts: {},
     }
     const suivant = (w: ReturnType<typeof mountChooser>) => w.findAll('button').find((b) => b.text().startsWith('Suivant'))
@@ -367,7 +367,7 @@ describe('DataChooser (#1327)', () => {
       const specNuage: CahierFigureSpec = {
         prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
         encodings: { x: { resource: 'densite', coordinates: {} }, y: { resource: 'densite', coordinates: {} } },
-        display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+        display: { }, texts: {},
       }
       const w = mountChooser({ spec: specNuage, targetEncoding: 'colour', reference })
       expect(w.findAll('[data-reference-attribute]').map((b) => b.attributes('data-reference-attribute')))

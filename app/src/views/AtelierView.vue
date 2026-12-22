@@ -47,6 +47,7 @@ import { emptyCahier, emptyPage, type Cahier, type CahierPage } from '@/cahier/c
 import { CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
 import type { Editor } from '@tiptap/core'
 import type { CahierFigureSpec, FigureCell, FigureEncoding } from '@/cahier/figure/types'
+import type { ElementTexteFigure } from '@/cahier/figure/elementsTexte'
 import { repereDe, type ChangementCouleurs } from '@/cahier/figure/operations'
 import { insererFigureDansDocument } from '@/atelier/insertionFigure'
 import { cahierFragmentPage, cahierFragmentToken, decodeCahierFragment, encodeCahierFragment, withCahierPage } from '@/cahier/fragment'
@@ -376,7 +377,7 @@ const sourcesCahier = computed(() => sourcesDesFigures(figuresDuCahier.value, co
 /* -------------------------------------------------------- figure builder */
 
 type EditorHandle = {
-  insertFigure: (spec: CahierFigureSpec) => void
+  insertFigure: (spec: CahierFigureSpec, options?: { nue?: boolean }) => void
   editor: Editor | undefined
   isPhone: boolean
   toolbarState: any
@@ -390,12 +391,12 @@ function ouvrirEditeurFigure(encoding?: string) {
   if (!discovery.value) void chargerCatalogue()
   void chargerLaReference()
 }
-function enregistrerFigure(spec: CahierFigureSpec) {
+function enregistrerFigure(spec: CahierFigureSpec, options?: { nue?: boolean }) {
   const page = pageCourante.value
   if (editorRef.value && mode.value === 'modifier') {
-    editorRef.value.insertFigure(spec)
+    editorRef.value.insertFigure(spec, options)
   } else {
-    surDocumentChange(insererFigureDansDocument(page.document, spec))
+    surDocumentChange(insererFigureDansDocument(page.document, spec, options))
   }
   constructeurOuvert.value = false
 }
@@ -644,6 +645,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 :figure-x-axis="editorRef!.toolbarState.figureXAxis"
                 :figure-discovery="discovery ?? []"
                 :figure-reference="editorRef!.toolbarState.figureReference ?? []"
+                :figure-elements="editorRef!.toolbarState.figureElements"
                 @bold="editorRef!.toolbarActions.bold()"
                 @italic="editorRef!.toolbarActions.italic()"
                 @underline="editorRef!.toolbarActions.underline()"
@@ -682,6 +684,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 @remove-figure="() => editorRef!.toolbarActions.removeFigure()"
                 @duplicate-figure="() => editorRef!.toolbarActions.duplicateFigure()"
                 @set-figure-display="(k: string, v: boolean) => editorRef!.toolbarActions.setFigureDisplay(k, v)"
+                @set-figure-text-element="(elements: readonly ElementTexteFigure[], present: boolean) => editorRef!.toolbarActions.setFigureTextElement(elements, present)"
                 @set-figure-bars="(change: ChangementBarres) => editorRef!.toolbarActions.setFigureBars(change)"
                 @set-figure-courbe="(change: ChangementCourbe) => editorRef!.toolbarActions.setFigureCourbe(change)"
                 @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => editorRef!.toolbarActions.setFigureRepere(axe, repere)"

@@ -37,15 +37,15 @@ function cohort(cell: FigureCell, values: Array<{ value: number | null; territoi
 }
 
 function specBarres(colour: any): CahierFigureSpec {
-  return { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: { colour }, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, bars: { bars: [{ segments: [{ cell: cellA, territory: { kind: 'fixed', type: 'commune', id: 'T1' } }] }, { segments: [{ cell: cellB, territory: { kind: 'fixed', type: 'commune', id: 'T2' } }] }], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' } } as any
+  return { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: { colour }, display: { points: false }, texts: {}, bars: { bars: [{ segments: [{ cell: cellA, territory: { kind: 'fixed', type: 'commune', id: 'T1' } }] }, { segments: [{ cell: cellB, territory: { kind: 'fixed', type: 'commune', id: 'T2' } }] }], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' } } as any
 }
 function specCourbe(colour: any): CahierFigureSpec {
-  return { prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: { colour }, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, courbe: { series: [{ cell: cellA, territory: { kind: 'fixed', type: 'commune', id: 'T1' } }, { cell: cellB, territory: { kind: 'fixed', type: 'commune', id: 'T2' } }], axe: 'annee', nameSource: 'cellule' } } as any
+  return { prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: { colour }, display: { points: false }, texts: {}, courbe: { series: [{ cell: cellA, territory: { kind: 'fixed', type: 'commune', id: 'T1' } }, { cell: cellB, territory: { kind: 'fixed', type: 'commune', id: 'T2' } }], axe: 'annee', nameSource: 'cellule' } } as any
 }
 
 describe('#1539 - Couleur unifiee', () => {
   it('migration lecture Barres: colourSource cellule/territoire -> encodings.colour, couleurs identiques, jamais re-ecrit', () => {
-    const oldCellule = { mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, bars: { bars: [{ segments: [{ cell: cellA, territory: { kind: 'fixed', type: 'commune', id: 'T1' } }] }], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule' } }
+    const oldCellule = { mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { points: false }, texts: {}, bars: { bars: [{ segments: [{ cell: cellA, territory: { kind: 'fixed', type: 'commune', id: 'T1' } }] }], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule' } }
     const oldTerritoire = { ...oldCellule, bars: { ...(oldCellule as any).bars, colourSource: 'territoire' } }
     const n1 = normaliserSpecFigure(oldCellule as any) as any
     const n2 = normaliserSpecFigure(oldTerritoire as any) as any
@@ -61,7 +61,7 @@ describe('#1539 - Couleur unifiee', () => {
   })
 
   it('migration lecture Courbe: colourSource cellule/territoire -> encodings.colour, couleurs identiques', () => {
-    const oldCellule = { mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, courbe: { series: [{ cell: cellA, territory: { kind: 'fixed', type: 'commune', id: 'T1' } }], axe: 'annee', nameSource: 'cellule', colourSource: 'cellule' } }
+    const oldCellule = { mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { points: false }, texts: {}, courbe: { series: [{ cell: cellA, territory: { kind: 'fixed', type: 'commune', id: 'T1' } }], axe: 'annee', nameSource: 'cellule', colourSource: 'cellule' } }
     const oldTerritoire = { ...oldCellule, courbe: { ...(oldCellule as any).courbe, colourSource: 'territoire' } }
     const n1 = normaliserSpecFigure(oldCellule as any) as any
     const n2 = normaliserSpecFigure(oldTerritoire as any) as any
@@ -148,7 +148,7 @@ describe('#1539 - Couleur unifiee', () => {
     const nuage = {
       prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
       encodings: { x: cellNum, y: cellNum, colour: { kind: 'source', par: 'territoire' } },
-      display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      display: { }, texts: {},
     } as unknown
     const doc = {
       type: 'doc',
@@ -422,7 +422,7 @@ describe('#1539 - Migration Couleur ancrée sur origin/main (document réel)', (
   it('Barres × cellule : fixture legacy (colourSource) → mêmes couleurs que origin/main, puis écrit encodings.colour uniquement', () => {
     const legacy = {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
-      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {},
+      display: { points: false }, texts: {},
       colours: coloursMig,
       bars: { bars: [
         { id: 'b1', segments: [{ cell: cellA, territory: { kind: 'fixed', type: 'commune', id: 'COM_001' } }] },
@@ -442,7 +442,7 @@ describe('#1539 - Migration Couleur ancrée sur origin/main (document réel)', (
   it('Barres × territoire : fixture legacy (colourSource) → mêmes couleurs que origin/main, puis écrit encodings.colour uniquement', () => {
     const legacy = {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
-      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {},
+      display: { points: false }, texts: {},
       colours: coloursMig,
       bars: { bars: [
         { id: 'b1', segments: [{ cell: cellA, territory: { kind: 'fixed', type: 'commune', id: 'COM_001' } }] },
@@ -462,7 +462,7 @@ describe('#1539 - Migration Couleur ancrée sur origin/main (document réel)', (
   it('Courbe × cellule : fixture legacy (colourSource) → mêmes couleurs que origin/main, puis écrit encodings.colour uniquement', () => {
     const legacy = {
       prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: {},
-      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {},
+      display: { points: false }, texts: {},
       colours: coloursMig,
       courbe: { series: [
         { id: 's1', cell: cellA, territory: { kind: 'fixed', type: 'commune', id: 'COM_001' } },
@@ -482,7 +482,7 @@ describe('#1539 - Migration Couleur ancrée sur origin/main (document réel)', (
   it('Courbe × territoire : fixture legacy (colourSource) → mêmes couleurs que origin/main, puis écrit encodings.colour uniquement', () => {
     const legacy = {
       prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: {},
-      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {},
+      display: { points: false }, texts: {},
       colours: coloursMig,
       courbe: { series: [
         { id: 's1', cell: cellA, territory: { kind: 'fixed', type: 'commune', id: 'COM_001' } },

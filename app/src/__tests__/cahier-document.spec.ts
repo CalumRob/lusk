@@ -111,7 +111,7 @@ describe('Schema document - figure couleurs.scale (#1336)', () => {
           y: { resource: 'b', coordinates: { c: '2' } },
           colour: { resource: 'c', coordinates: { c: '3' } },
         },
-        display: { title: true, axisTitles: true, legend: true, sources: true },
+        display: { },
         texts: {},
         colours: {
           scale: { preset: 'terracotta', mode: 'classes', classes: 5 },

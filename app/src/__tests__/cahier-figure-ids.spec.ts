@@ -11,7 +11,7 @@ const spec = {
     x: { resource: 'aedar_territorial_aggregate', coordinates: { typequ: 'D265', horizon: '15', mode: 'bike_lts2', statistic: 'share' } },
     y: { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } },
   },
-  display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true },
+  display: { },
   texts: { title: 'Figure A' },
 }
 

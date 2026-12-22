@@ -656,7 +656,7 @@ describe('CahierBarChart', () => {
     }]
     const spec = {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
-      encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true },
+      encodings: {}, display: { },
       texts: {},
       bars: {
         bars: [

@@ -10,13 +10,13 @@ import type { FiltreSpecData, FiltreConditionEntree } from '@/cahier/figure/core
 const cell: FigureCell = { resource: 'densite', coordinates: {} }
 
 function specBarres(): CahierFigureSpec {
-  return { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, bars: barresVides() }
+  return { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { points: false }, texts: {}, bars: barresVides() }
 }
 function specCourbe(): CahierFigureSpec {
-  return { prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, courbe: courbeVide() }
+  return { prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { points: false }, texts: {}, courbe: courbeVide() }
 }
 function specNuage(): CahierFigureSpec {
-  return { prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {} }
+  return { prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { points: false }, texts: {} }
 }
 function filtreA(): FiltreSpecData {
   const node: FiltreConditionEntree = { source: { kind: 'cellule', cellule: cell, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 } }

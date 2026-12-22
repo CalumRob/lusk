@@ -181,6 +181,9 @@
   overflow-wrap: break-word;
 }
 .cahier-doc .cahier-figure-chart-area { grid-area: chart; margin-top: 8px; min-width: 0; }
+/* Sans titre ni sous-titre avant elle (#1607 : Figure nue), la zone de dessin
+   est la première rangée : aucun blanc de marge au-dessus. */
+.cahier-doc [data-cahier-figure][data-chart-first] .cahier-figure-chart-area { margin-top: 0; }
 /* Noms des groupes d'Anneau (#1600) : une rangée sous le graphique ; la
    grille de colonnes (11rem, gap, une colonne sur téléphone) est partagée avec
    `.cahier-donut__plots` dans `figure/marks/grilleGroupes.css` via la classe
@@ -209,13 +212,7 @@
   .cahier-doc .cahier-figure-node .cahier-scatter-tools { opacity: 1; }
 }
 
-/* Hide toggles */
-.cahier-doc [data-cahier-figure][data-hide-title] .cahier-figure-text--title,
-.cahier-doc [data-cahier-figure][data-hide-subtitle] .cahier-figure-text--subtitle,
-.cahier-doc [data-cahier-figure][data-hide-axes] .cahier-figure-text--axis-x,
-.cahier-doc [data-cahier-figure][data-hide-axes] .cahier-figure-text--axis-y,
-.cahier-doc [data-cahier-figure][data-hide-legend] .cahier-figure-text--legend,
-.cahier-doc [data-cahier-figure][data-hide-legend] .cahier-figure__colour-scale,
-.cahier-doc [data-cahier-figure][data-hide-sources] .cahier-figure-text--source { display: none !important; }
+/* Les éléments de texte n'ont plus de drapeau d'affichage (#1607) : leur
+   présence de nœud dans le document est ce qui les montre. */
 
 .cahier-doc .cahier-figure__sources-label { color: var(--cahier-default); font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); }

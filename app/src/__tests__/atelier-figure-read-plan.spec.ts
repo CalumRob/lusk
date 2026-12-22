@@ -8,7 +8,7 @@ import type { AdmittedCohort } from '@/atelier/types'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 
 function spec(enc: Partial<CahierFigureSpec['encodings']>): CahierFigureSpec {
-  return { prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' }, encodings: enc, display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {} }
+  return { prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' }, encodings: enc, display: { }, texts: {} }
 }
 function cohort(resource: string, coordinates: Record<string, string>, level: 'commune' | 'epci' = 'commune'): AdmittedCohort {
   return { key: 'k', cell: { resource, coordinates }, level, availability: { status: 'available' }, values: [] }
@@ -58,7 +58,7 @@ describe('planifierLecturesFigures', () => {
     const celluleRepere = { resource: 'rep', coordinates: {} }
     const barres: CahierFigureSpec = {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
-      display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      display: { }, texts: {},
       bars: {
         bars: [{ barres: [{ segments: [{ cell: { resource: 'a', coordinates: {} }, territory: { kind: 'cahier' } }] }] }],
         orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',

@@ -516,7 +516,7 @@ describe('Figure Courbe — repère et filtre de population', () => {
 
   it('le sous-titre auto verbalise le filtre de la figure', () => {
     const spec = specCourbe({
-      display: { ...figurePourPrereglage('courbe', 'commune')!.display, subtitle: true },
+      display: figurePourPrereglage('courbe', 'commune')!.display,
       filtre: {
         conditions: {
           A: {

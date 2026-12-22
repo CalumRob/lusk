@@ -26,7 +26,7 @@ const cohorts: AdmittedCohort[] = [{
 }]
 const spec: CahierFigureSpec = {
   prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
-  encodings: { x: cell, y: cell }, display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+  encodings: { x: cell, y: cell }, display: { }, texts: {},
 }
 const specEpci: CahierFigureSpec = { ...spec, rows: { kind: 'level', level: 'epci' } }
 const cohortsEpci: AdmittedCohort[] = [{

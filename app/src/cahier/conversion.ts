@@ -10,10 +10,11 @@ import { isRecord } from '@/payload/semanticRows'
 import { FIGURE_ALIGNMENTS, FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark } from './figure/types'
 import { normaliserSpecFigure } from './figure/persistanceMarque'
 import { SOURCES_LABEL } from './content'
-import { emptyDocument, type CahierDocument, type CahierNode, type CahierMark , nextFigureId, NOM_NOEUD_GROUPES_NOM_FIGURE } from './document'
+import { emptyDocument, type CahierDocument, type CahierNode, type CahierMark, type NoeudContenuFigure, ORDRE_NOEUDS_CONTENU_FIGURE, nextFigureId, NOM_NOEUD_GROUPES_NOM_FIGURE, positionInsertionContenuFigure } from './document'
 import { attributReference } from './figure/referencesCouleur'
+import { migrerDisplayTexte } from './figure/elementsTexte'
 import {
-  construireConteneurNomsGroupesJson, entreesNomsGroupesContenu, noeudGroupesNomPourSpec, sansLibellesGroupesAnneau,
+  construireConteneurNomsGroupesJson, entreesNomsGroupesContenu, libellesGroupesLegacy, noeudGroupesNomPourSpec, sansLibellesGroupesAnneau,
 } from './figure/anneau/noms'
 
 /* ------------------------------------------------------------------ v1/v2 */
@@ -385,17 +386,22 @@ function prefixSourceLabel(text: string | undefined): string | undefined {
 export function figureTextContentFromSpec(spec: unknown): CahierNode[] {
   const alignTitle = specAlign(spec, 'title')
   const alignSubtitle = specAlign(spec, 'subtitle')
-  const textes = [
-    figureTextBlock('figureTitle', specText(spec, 'title'), alignTitle && alignTitle !== 'gauche' ? (alignTitle === 'centre' ? 'center' : alignTitle) : undefined, !specHasText(spec, 'title')),
-    figureTextBlock('figureSubtitle', specText(spec, 'subtitle'), alignSubtitle && alignSubtitle !== 'gauche' ? (alignSubtitle === 'centre' ? 'center' : alignSubtitle) : undefined, !specHasText(spec, 'subtitle')),
-    figureTextBlock('figureAxisX', specText(spec, 'x'), undefined, !specHasText(spec, 'x')),
-    figureTextBlock('figureAxisY', specText(spec, 'y'), undefined, !specHasText(spec, 'y')),
-    figureTextBlock('figureLegend', specText(spec, 'legend'), undefined, !specHasText(spec, 'legend')),
-    figureTextBlock('figureSource', prefixSourceLabel(specText(spec, 'source')), undefined, !specHasText(spec, 'source')),
-  ]
+  const blocs: Partial<Record<NoeudContenuFigure, CahierNode>> = {
+    figureTitle: figureTextBlock('figureTitle', specText(spec, 'title'), alignTitle && alignTitle !== 'gauche' ? (alignTitle === 'centre' ? 'center' : alignTitle) : undefined, !specHasText(spec, 'title')),
+    figureSubtitle: figureTextBlock('figureSubtitle', specText(spec, 'subtitle'), alignSubtitle && alignSubtitle !== 'gauche' ? (alignSubtitle === 'centre' ? 'center' : alignSubtitle) : undefined, !specHasText(spec, 'subtitle')),
+    figureAxisX: figureTextBlock('figureAxisX', specText(spec, 'x'), undefined, !specHasText(spec, 'x')),
+    figureAxisY: figureTextBlock('figureAxisY', specText(spec, 'y'), undefined, !specHasText(spec, 'y')),
+    figureLegend: figureTextBlock('figureLegend', specText(spec, 'legend'), undefined, !specHasText(spec, 'legend')),
+    figureSource: figureTextBlock('figureSource', prefixSourceLabel(specText(spec, 'source')), undefined, !specHasText(spec, 'source')),
+  }
   const nomsGroupes = noeudGroupesNomPourSpec(spec)
-  if (!nomsGroupes) return textes
-  return [...textes.slice(0, 4), nomsGroupes, ...textes.slice(4)]
+  if (nomsGroupes) blocs[NOM_NOEUD_GROUPES_NOM_FIGURE] = nomsGroupes
+  const content: CahierNode[] = []
+  for (const type of ORDRE_NOEUDS_CONTENU_FIGURE) {
+    const bloc = blocs[type]
+    if (bloc) content.push(bloc)
+  }
+  return content
 }
 
 /**
@@ -408,14 +414,22 @@ function upgradeFigureSpec(spec: unknown): unknown {
   return normaliserSpecFigure(spec)
 }
 
-/** Replace le conteneur de noms de groupe d'un contenu de Figure (ou le retire s'il n'a plus lieu). */
+/**
+ * Replace le conteneur de noms de groupe d'un contenu de Figure (ou le retire
+ * s'il n'a plus lieu). Un conteneur absent reste absent (#1607 : sa présence
+ * est la vérité) ; seul un ancien `libelle` de spec le crée pour migrer le nom
+ * écrit (#1600).
+ */
 function contenuAvecNomsGroupes(content: CahierNode[], spec: unknown): CahierNode[] {
+  const aConteneur = content.some((child) => isRecord(child) && child.type === NOM_NOEUD_GROUPES_NOM_FIGURE)
+  const aLibelleLegacy = libellesGroupesLegacy(spec).size > 0
+  const sansConteneur = content.filter((child) => !(isRecord(child) && child.type === NOM_NOEUD_GROUPES_NOM_FIGURE))
+  if (!aConteneur && !aLibelleLegacy) return sansConteneur
   const entrees = entreesNomsGroupesContenu(content)
   const conteneur = construireConteneurNomsGroupesJson(spec, entrees)
-  const sansConteneur = content.filter((child) => !(isRecord(child) && child.type === NOM_NOEUD_GROUPES_NOM_FIGURE))
   if (!conteneur) return sansConteneur
-  const indexLegende = sansConteneur.findIndex((child) => isRecord(child) && child.type === 'figureLegend')
-  const position = indexLegende >= 0 ? indexLegende : Math.min(4, sansConteneur.length)
+  const types = sansConteneur.map((child) => (isRecord(child) && typeof child.type === 'string' ? child.type : ''))
+  const position = positionInsertionContenuFigure(types, NOM_NOEUD_GROUPES_NOM_FIGURE)
   return [...sansConteneur.slice(0, position), conteneur, ...sansConteneur.slice(position)]
 }
 
@@ -424,24 +438,37 @@ function upgradeFigureNode(node: CahierNode): CahierNode {
   const attrs = isRecord(node.attrs) ? { ...(node.attrs as Record<string, unknown>) } : {}
   if (typeof attrs.id !== 'string' || !attrs.id) attrs.id = nextFigureId()
   let specPourNoms: unknown = attrs.spec
+  let retires: ReadonlySet<string> = new Set()
   if ('spec' in attrs) {
     const spec = attrs.spec
-    const migre = upgradeFigureSpec(spec)
+    let migre: unknown = upgradeFigureSpec(spec)
+    if (isRecord(migre)) {
+      const affichage = migrerDisplayTexte(migre.display)
+      if (affichage.modifie) migre = { ...migre, display: affichage.display }
+      retires = affichage.retires
+    }
     specPourNoms = migre
     // Un ancien libelle écrit migre vers le nœud `figureGroupName` ; la spec
     // ne le garde jamais (#1600).
     attrs.spec = sansLibellesGroupesAnneau(migre)
   }
-  // Already has content -> reconcile the group-names container through the one
-  // shared owner (creates it for an old Anneau, drops it for a stale non-Anneau).
-  if (Array.isArray(node.content) && node.content.length > 0) {
+  // Content already present: an ordered subset (possibly empty — Figure nue)
+  // is kept as-is; only the group-names container is reconciled through the
+  // one shared owner (including an empty content carrying a legacy libelle).
+  if (Array.isArray(node.content)) {
     const content = node.content as CahierNode[]
-    const suivant = contenuAvecNomsGroupes(content, specPourNoms)
-    const identique = suivant.length === content.length && suivant.every((child, index) => child === content[index])
+    const sansRetires = retires.size
+      ? content.filter((child) => !(isRecord(child) && typeof child.type === 'string' && retires.has(child.type)))
+      : content
+    const suivant = contenuAvecNomsGroupes(sansRetires, specPourNoms)
+    const identique = suivant.length === sansRetires.length && suivant.every((child, index) => child === sansRetires[index])
+      && sansRetires.length === content.length
     if (!identique) return { ...node, attrs, content: suivant }
     return { ...node, attrs }
   }
-  return { ...node, attrs, content: figureTextContentFromSpec(specPourNoms) }
+  const contenu = figureTextContentFromSpec(specPourNoms)
+    .filter((child) => !(isRecord(child) && typeof child.type === 'string' && retires.has(child.type)))
+  return { ...node, attrs, content: contenu }
 }
 
 /** Upgrade v3 documents: figures with texts in spec.texts but no content get content nodes (and an Anneau carries its group-names container, #1600). */

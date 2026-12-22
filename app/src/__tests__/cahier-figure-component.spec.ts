@@ -96,7 +96,7 @@ function spec(overrides: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
     mark: 'point',
     rows: { kind: 'level', level: 'commune' },
     encodings: { x: xCell, y: yCell },
-    display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true },
+    display: { },
     texts: {},
     ...overrides,
   }
@@ -147,13 +147,12 @@ describe('Bloc Figure — parties communes', () => {
     wrapper.unmount()
   })
 
-  it('masque chaque partie commune quand le Cahier le dit', () => {
-    const wrapper = monte(spec({ display: { title: false, subtitle: false, axisTitles: false, legend: false, sources: false } }))
-    expect(wrapper.find('.cahier-figure__titre-texte').exists()).toBe(false)
-    expect(wrapper.find('.cahier-figure__sous-titre').exists()).toBe(false)
-    expect(wrapper.find('.cahier-figure-axis-title').exists()).toBe(false)
-    expect(wrapper.find('.cahier-figure-legend').exists()).toBe(false)
-    expect(wrapper.find('.cahier-figure__sources').exists()).toBe(false)
+  it('montre les parties communes : aucun drapeau de texte ne les masque (#1607)', () => {
+    const wrapper = monte(spec({ display: { points: true } }))
+    expect(wrapper.find('.cahier-figure__titre-texte').exists()).toBe(true)
+    expect(wrapper.find('.cahier-figure-axis-title').exists()).toBe(true)
+    expect(wrapper.find('.cahier-figure-legend').exists()).toBe(true)
+    expect(wrapper.find('.cahier-figure__sources').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -177,7 +176,7 @@ describe('Bloc Figure — parties communes', () => {
     cache.unmount()
 
     const wrapper = monte(spec({
-      display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+      display: { },
       texts: { subtitle: 'Une précision' },
     }))
     expect(wrapper.get('.cahier-figure__sous-titre').text()).toContain('Une précision')
@@ -189,17 +188,17 @@ describe('Bloc Figure — parties communes', () => {
     wrapper.unmount()
   })
 
-  it('propose d’écrire un sous-titre quand il est affiché mais vide', () => {
+  it('un sous-titre vide n’est pas rendu par le bloc Figure : le nœud du document décide (#1607)', () => {
     const wrapper = monte(spec({
-      display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+      display: { },
     }))
-    expect(wrapper.get('.cahier-figure__sous-titre').text()).toContain('Ajouter un sous-titre')
+    expect(wrapper.find('.cahier-figure__sous-titre').exists()).toBe(false)
     wrapper.unmount()
   })
 
   it('aligne le titre et le sous-titre à gauche ou au centre', () => {
     const aligned = monte(spec({
-      display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+      display: { },
       texts: { subtitle: 'Une précision' },
       alignments: { title: 'centre', subtitle: 'gauche' },
     }))

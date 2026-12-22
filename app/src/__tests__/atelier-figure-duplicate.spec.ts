@@ -36,7 +36,7 @@ const SPEC_NUAGE = {
   prereglage: 'nuage', mark: 'point',
   rows: { kind: 'level', level: 'commune' },
   encodings: { x: cell('ind_x'), y: cell('ind_y'), size: cell('ind_size'), colour: cell('ind_colour') },
-  display: { title: true, subtitle: true, axisTitles: false, legend: true, sources: false },
+  display: { },
   texts: { title: 'Titre écrit', subtitle: 'Sous-titre écrit' },
   alignments: { title: 'centre' },
   colours: {
@@ -55,7 +55,7 @@ const SPEC_BARRES = {
   prereglage: 'barres', mark: 'bar',
   rows: { kind: 'level', level: 'commune' },
   encodings: {},
-  display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+  display: { },
   texts: { title: 'Barres écrites' },
   colours: { categories: { cle_alpha: '#aabbcc' } },
   bars: {
@@ -91,7 +91,7 @@ const SPEC_COURBE = {
   prereglage: 'courbe', mark: 'line',
   rows: { kind: 'level', level: 'commune' },
   encodings: {},
-  display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+  display: { },
   texts: { title: 'Courbe écrite' },
   colours: { categories: { cle_acces: '#aabbcc' } },
   courbe: {
@@ -234,7 +234,7 @@ describe('Dupliquer une figure de Nuage (#1448)', () => {
     await settle()
     // La copie est sélectionnée : toutes les actions ci-dessous la visent.
 
-    vm.toolbarActions.setFigureDisplay('legend', false)
+    vm.toolbarActions.setFigureTextElement('figureLegend', false)
     await settle()
     vm.toolbarActions.removeFigureFilter()
     await settle()
@@ -250,7 +250,7 @@ describe('Dupliquer une figure de Nuage (#1448)', () => {
     ed.view.dispatch(ed.state.tr.insertText(' modifié', posTexte, posTexte))
     await settle()
 
-    expect(copie().node.attrs.spec.display.legend).toBe(false)
+    expect(copie().node.content.content.some((child: { type: { name: string } }) => child.type.name === 'figureLegend')).toBe(false)
     expect(copie().node.attrs.spec.filtre).toBeUndefined()
     expect(copie().node.attrs.spec.encodings.size).toBeUndefined()
     expect(copie().node.attrs.spec.colours.mark).toBe('#445566')
@@ -483,12 +483,12 @@ describe('Dupliquer une figure Courbe (#1448, #1471)', () => {
     await settle()
     vm.toolbarActions.setFigureCourbe({ nameSource: 'territoire' })
     await settle()
-    vm.toolbarActions.setFigureDisplay('legend', false)
+    vm.toolbarActions.setFigureDisplay('points', true)
     await settle()
     expect(figures()[1]!.node.attrs.spec.courbe.nameSource).toBe('territoire')
-    expect(figures()[1]!.node.attrs.spec.display.legend).toBe(false)
+    expect(figures()[1]!.node.attrs.spec.display.points).toBe(true)
     expect(figures()[0]!.node.attrs.spec.courbe.nameSource).toBe('cellule')
-    expect(figures()[0]!.node.attrs.spec.display.legend).toBe(true)
+    expect(Boolean(figures()[0]!.node.attrs.spec.display.points)).toBe(false)
   })
 })
 

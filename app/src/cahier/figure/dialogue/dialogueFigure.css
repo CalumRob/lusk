@@ -75,6 +75,7 @@
 .choix-donnees__btn--principal:hover:not(:disabled) { background: var(--red); color: var(--paper); }
 .choix-donnees__btn--principal:disabled { opacity: 0.45; cursor: not-allowed; }
 .choix-donnees__btn--secondaire { border-color: color-mix(in srgb, var(--cahier-default) 35%, transparent); color: var(--editorial-ink, var(--ink)); }
+.choix-donnees__btn--secondaire[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .choix-donnees__retry { padding: 0; border: 0; background: transparent; color: var(--red); text-decoration: underline; cursor: pointer; font: inherit; }
 .choix-donnees__debut { grid-column: 1 / -1; display: grid; gap: var(--space-3); justify-items: start; padding: var(--space-4) 0; }
 .choix-donnees__debut-texte { margin: 0; color: var(--text-secondary); font: 400 0.95rem/1.45 var(--font-body); }

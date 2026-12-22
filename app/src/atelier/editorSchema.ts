@@ -26,6 +26,7 @@ import {
   NOMS_NOEUDS_TEXTE_FIGURE,
   NOM_NOEUD_GROUPES_NOM_FIGURE,
   NOM_NOEUD_NOM_GROUPE_FIGURE,
+  ORDRE_NOEUDS_CONTENU_FIGURE,
   PADDINGS_CELLULE,
   styleDeCellule,
 } from '@/cahier/document'
@@ -362,11 +363,16 @@ const FigureGroupNamesNode = Node.create({
   },
 })
 
+// L'expression de contenu dérive de l'ordre canonique (#1607) : chaque
+// élément facultatif, dans cet ordre ; toute partie ordonnée est valide, y
+// compris aucune (Figure nue).
+const CONTENU_FIGURE = ORDRE_NOEUDS_CONTENU_FIGURE.map((type) => `${type}?`).join(' ')
+
 const FigureNode = Node.create({
   name: 'figure',
   group: 'block',
   isolating: true,
-  content: 'figureTitle figureSubtitle figureAxisX figureAxisY figureGroupNames? figureLegend figureSource',
+  content: CONTENU_FIGURE,
   draggable: true,
   selectable: true,
   addAttributes() {

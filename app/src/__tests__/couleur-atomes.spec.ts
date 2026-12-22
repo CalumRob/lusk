@@ -186,7 +186,7 @@ describe('schéma fermé du document — chaînes valides, formes historiques lu
           prereglage: 'nuage', mark: 'point',
           rows: { kind: 'level', level: 'commune' },
           encodings: { colour: { resource: 'r', coordinates: {} } },
-          display: { title: true, axisTitles: true, legend: true, sources: true },
+          display: { },
           texts: {}, colours: { scale },
         },
       },

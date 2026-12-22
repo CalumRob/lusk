@@ -141,7 +141,7 @@ describe('schéma Figure Barres (#1369)', () => {
     const nuage = (reperes: unknown) => documentInvalidPath(doc({
       prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
       encodings: { x: CELLULE, y: CELLULE },
-      display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      display: { }, texts: {},
       reperes,
     } as never))
     expect(nuage({ y: { value: 42, axis: 'y' } })).toBeNull()
@@ -162,7 +162,7 @@ describe('schéma Figure Barres (#1369)', () => {
     const nuage = (colour: unknown) => documentInvalidPath(doc({
       prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
       encodings: { x: CELLULE, y: CELLULE, colour },
-      display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      display: { }, texts: {},
     } as never))
     expect(nuage(CELLULE)).toBeNull()
     expect(nuage({ kind: 'reference', attribute: 'littoral' })).toBeNull()
@@ -174,7 +174,7 @@ describe('schéma Figure Barres (#1369)', () => {
     const surX = documentInvalidPath(doc({
       prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
       encodings: { x: { kind: 'reference', attribute: 'littoral' }, y: CELLULE },
-      display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      display: { }, texts: {},
     } as never))
     expect(surX).toContain('figure.encodings.x')
   })

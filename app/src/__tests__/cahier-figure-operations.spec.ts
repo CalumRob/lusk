@@ -23,7 +23,7 @@ function spec(overrides: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
     mark: 'point',
     rows: { kind: 'level', level: 'commune' },
     encodings: { x: cell, y: cell, colour: cell },
-    display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true },
+    display: { },
     texts: {},
     ...overrides,
   }
@@ -65,26 +65,18 @@ describe('commettreFigure (Cohérence de figure)', () => {
     expect(commettreFigure(avant, apres).colours?.categories).toEqual({ A: '#111111' })
   })
 
-  it('filtre gagné active le sous-titre', () => {
-    const avant = spec()
-    const apres = spec({ filtre: filtreActif })
-    expect(commettreFigure(avant, apres).display.subtitle).toBe(true)
+  it('filtre gagné ne touche aucun drapeau d’affichage : le sous-titre est un nœud (#1607)', () => {
+    const display: FigureDisplay = { points: false, names: false }
+    const avant = spec({ display })
+    const apres = spec({ filtre: filtreActif, display })
+    expect(commettreFigure(avant, apres).display).toEqual(display)
+    // null avant (nouvelle figure) : rien d’ajouté au display non plus.
+    expect(commettreFigure(null, apres).display).toEqual(display)
+    expect(commettreFigure(null, spec()).display).toEqual({})
   })
 
-  it('un filtre déjà présent ne force pas le sous-titre', () => {
-    const display: FigureDisplay = { title: true, subtitle: false, axisTitles: true, legend: true, sources: true }
-    const avant = spec({ filtre: filtreActif, display })
-    const apres = spec({ filtre: filtreActif, display: { ...display } })
-    expect(commettreFigure(avant, apres).display.subtitle).toBe(false)
-  })
-
-  it('null avant (nouvelle figure) : filtre actif active le sous-titre', () => {
-    const apres = spec({ filtre: filtreActif })
-    expect(commettreFigure(null, apres).display.subtitle).toBe(true)
-  })
-
-  it('null avant sans filtre : sous-titre inchangé', () => {
-    expect(commettreFigure(null, spec()).display.subtitle).toBe(false)
+  it('les seuls drapeaux d’affichage restants sont Points et Noms des barres (#1607)', () => {
+    expect(displayedByDefault()).toEqual({ points: false })
   })
 
   it('null avant (insertion) purge échelle/catégories héritées, garde la couleur du repère (#1536)', () => {
@@ -117,22 +109,36 @@ describe('commettreFigure (Cohérence de figure)', () => {
 })
 
 describe('insererFigureDansDocument (enregistrerFigure hors « modifier »)', () => {
-  it('insère une figure filtrée avec le sous-titre actif', () => {
+  it('insère une figure filtrée avec ses six nœuds de texte, aucun drapeau de texte', () => {
     const doc: CahierDocument = { type: 'doc', content: [] }
-    const specFiltre = spec({ filtre: filtreActif, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true } })
+    const specFiltre = spec({ filtre: filtreActif })
 
     const resultat = insererFigureDansDocument(doc, specFiltre)
-    const figure = (resultat.content as Array<{ type: string; attrs?: { spec?: CahierFigureSpec } }>).find((n) => n.type === 'figure')
+    const figure = (resultat.content as Array<{ type: string; attrs?: { spec?: CahierFigureSpec }; content?: Array<{ type: string }> }>).find((n) => n.type === 'figure')
 
-    expect(figure?.attrs?.spec?.display.subtitle).toBe(true)
+    expect(figure?.attrs?.spec?.filtre?.expression).toBe('A')
+    expect(figure?.attrs?.spec?.display).toEqual({})
+    expect(figure?.content?.map((n) => n.type)).toEqual([
+      'figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource',
+    ])
   })
 
-  it('insère une figure non filtrée sans forcer le sous-titre', () => {
+  it('insère une figure non filtrée sans forcer de sous-titre', () => {
     const doc: CahierDocument = { type: 'doc', content: [{ type: 'paragraph' }] }
     const resultat = insererFigureDansDocument(doc, spec())
-    const figure = (resultat.content as Array<{ type: string; attrs?: { spec?: CahierFigureSpec } }>).find((n) => n.type === 'figure')
-    expect(figure?.attrs?.spec?.display.subtitle).toBe(false)
+    const figure = (resultat.content as Array<{ type: string; attrs?: { spec?: CahierFigureSpec }; content?: Array<{ type: string }> }>).find((n) => n.type === 'figure')
+    expect(figure?.attrs?.spec?.display).toEqual({})
+    expect(figure?.content?.map((n) => n.type)).toEqual([
+      'figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource',
+    ])
     expect((resultat.content as unknown[]).length).toBe(2)
+  })
+
+  it('« Nue » insère une figure sans aucun nœud de texte, chemin document (#1607)', () => {
+    const doc: CahierDocument = { type: 'doc', content: [{ type: 'paragraph' }] }
+    const resultat = insererFigureDansDocument(doc, spec(), { nue: true })
+    const figure = (resultat.content as Array<{ type: string; content?: unknown[] }>).find((n) => n.type === 'figure')
+    expect(figure?.content).toEqual([])
   })
 })
 
@@ -165,10 +171,10 @@ describe('opérations de figure', () => {
     expect(sansCouleur.colours).toEqual({ mark: '#000' })
   })
 
-  it('definirAffichage change un drapeau sans toucher le reste', () => {
-    const suivant = definirAffichage(spec(), 'legend', false)
-    expect(suivant.display.legend).toBe(false)
-    expect(suivant.display.title).toBe(true)
+  it('definirAffichage change un drapeau de dessin sans toucher le reste', () => {
+    const suivant = definirAffichage(spec(), 'names', false)
+    expect(suivant.display.names).toBe(false)
+    expect(suivant.texts).toEqual({})
   })
 
   it('les opérations de noms (#1564) : défaut de figure, surcharge de barre ou de groupe, retour au défaut', () => {
@@ -345,10 +351,10 @@ describe('cohérence de figure (#1536)', () => {
   })
 
   it('filtre sans conditions normalisé en absence de filtre (jamais « gagné »)', () => {
-    const apres = spec({ filtre: { conditions: {}, expression: '', auto: true }, display: { ...spec().display, subtitle: false } })
+    const apres = spec({ filtre: { conditions: {}, expression: '', auto: true }, display: { points: false } })
     const resultat = commettreFigure(null, apres)
     expect(resultat.filtre).toBeUndefined()
-    expect(resultat.display.subtitle).toBe(false)
+    expect(resultat.display).toEqual({ points: false })
   })
 
   it('part étrangère retirée : bars supprimé sur une marque non-bar', () => {

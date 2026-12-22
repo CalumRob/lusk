@@ -32,8 +32,6 @@ export type CahierDocument = { type: 'doc'; content?: CahierNode[] }
 export type CahierNode = { type: string; [key: string]: unknown }
 export type CahierMark = { type: string; [key: string]: unknown }
 
-/** Canonical schema names (single source for validator, renderer, editor). */
-export const NOMS_NOEUDS_TEXTE_FIGURE = ['figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource'] as const
 /** `auto`: vrai tant que ce texte suit les données ; faux dès que l'auteur l'édite. */
 export const ATTRS_TEXTE_FIGURE = ['textAlign', 'auto'] as const
 /** Une entrée de légende de Figure (#1369) : un nœud de texte du document, par clé. */
@@ -42,6 +40,56 @@ const ATTRS_ENTREE_LEGENDE_FIGURE = ['key', 'auto'] as const
 /** Le nom d'un groupe d'Anneau (#1600) : un texte du document, dans son conteneur. */
 export const NOM_NOEUD_GROUPES_NOM_FIGURE = 'figureGroupNames' as const
 export const NOM_NOEUD_NOM_GROUPE_FIGURE = 'figureGroupName' as const
+const NOEUDS_FIGURE_AVANT_GROUPES = ['figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY'] as const
+const NOEUDS_FIGURE_APRES_GROUPES = ['figureLegend', 'figureSource'] as const
+/** Canonical schema names (single source for validator, renderer, editor). */
+export const NOMS_NOEUDS_TEXTE_FIGURE = [
+  ...NOEUDS_FIGURE_AVANT_GROUPES,
+  ...NOEUDS_FIGURE_APRES_GROUPES,
+] as const
+/**
+ * L'ordre canonique du contenu d'une Figure (#1607) : chaque nœud est
+ * facultatif, mais leur ordre relatif est fixe. Un sous-ensemble ordonné
+ * quelconque (même vide) est valide. Toute liste ordonnée de contenu de
+ * Figure (schéma, validation, conversion, insertion, rendu) dérive d'ici.
+ */
+export const ORDRE_NOEUDS_CONTENU_FIGURE = [
+  ...NOEUDS_FIGURE_AVANT_GROUPES,
+  NOM_NOEUD_GROUPES_NOM_FIGURE,
+  ...NOEUDS_FIGURE_APRES_GROUPES,
+] as const
+export type NoeudContenuFigure = (typeof ORDRE_NOEUDS_CONTENU_FIGURE)[number]
+
+/** Index où insérer un type de contenu dans une séquence de types de Figure, selon l'ordre canonique. */
+export function positionInsertionContenuFigure(types: readonly string[], type: string): number {
+  const ordre = ORDRE_NOEUDS_CONTENU_FIGURE as readonly string[]
+  const rang = ordre.indexOf(type)
+  for (let i = 0; i < types.length; i += 1) {
+    if (ordre.indexOf(types[i] ?? '') > rang) return i
+  }
+  return types.length
+}
+
+/**
+ * Le contenu texte initial d'une Figure : tous ses éléments texte dans
+ * l'ordre canonique, `auto: true`, avec le conteneur de noms de groupe s'il en
+ * est fourni (Anneau). Les insertions de Figure et le repli de rendu passent
+ * tous par cette liste.
+ */
+export function contenuTexteFigureInitialJson(
+  options: { avecNomsGroupes?: CahierNode | null } = {},
+): CahierNode[] {
+  const conteneur = options.avecNomsGroupes ?? null
+  const out: CahierNode[] = []
+  for (const type of ORDRE_NOEUDS_CONTENU_FIGURE) {
+    if (type === NOM_NOEUD_GROUPES_NOM_FIGURE) {
+      if (conteneur) out.push(conteneur)
+    } else {
+      out.push({ type, attrs: { auto: true } })
+    }
+  }
+  return out
+}
 const ATTRS_NOM_GROUPE_FIGURE = ['groupeId', 'auto'] as const
 export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure', 'image', ...NOMS_NOEUDS_TEXTE_FIGURE, NOM_NOEUD_ENTREE_LEGENDE, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE] as const
 export const NOMS_MARQUES = ['bold', 'italic', 'underline', 'textStyle', 'highlight', 'figureLegendTitle'] as const
@@ -392,11 +440,11 @@ export function figureSpecInvalidPath(value: unknown): string | null {
     validateReperesObject,
   })
   if (errMarque) return errMarque
+  // Les drapeaux de texte ont disparu (#1607) : la présence des nœuds fait foi.
+  // Il ne reste que les drapeaux de dessin (points, names).
   const display = value.display
   if (!isRecord(display) ||
-      !hasOnlyKeys(display, ['title', 'subtitle', 'axisTitles', 'legend', 'sources', 'points', 'names']) ||
-      !['title', 'axisTitles', 'legend', 'sources'].every((key) => typeof display[key] === 'boolean') ||
-      (display.subtitle !== undefined && typeof display.subtitle !== 'boolean') ||
+      !hasOnlyKeys(display, ['points', 'names']) ||
       (display.points !== undefined && typeof display.points !== 'boolean') ||
       (display.names !== undefined && typeof display.names !== 'boolean')) {
     return 'figure.display'
@@ -651,22 +699,20 @@ function validateFigureNode(node: Record<string, unknown>, path: string): string
   if (node.attrs.width !== undefined && !LARGEURS_FIGURE.includes(String(node.attrs.width) as LargeurFigure)) return invalid(`${path}.attrs.width`)
   if (node.attrs.align !== undefined && !ALIGNEMENTS_FIGURE.includes(String(node.attrs.align) as AlignementFigure)) return invalid(`${path}.attrs.align`)
   if (node.attrs.height !== undefined && !HAUTEURS_FIGURE.includes(String(node.attrs.height) as HauteurFigure)) return invalid(`${path}.attrs.height`)
-  // Content: either absent (legacy v3, migrated on open) or the 6 figure text
-  // nodes in order, optionally with the figureGroupNames container after
-  // figureAxisY (Anneau, #1600).
+  // Content: absent (legacy v3, migrated on open) or any ordered subset of
+  // the figure content nodes (#1607) — figureTitle, figureSubtitle,
+  // figureAxisX, figureAxisY, figureGroupNames, figureLegend, figureSource —
+  // each at most once, in that order. An empty content is valid (Figure nue).
   if (node.content === undefined) return null
   if (!Array.isArray(node.content)) return invalid(`${path}.content`)
-  const attenduAvecNoms = [
-    ...NOMS_NOEUDS_TEXTE_FIGURE.slice(0, 4),
-    NOM_NOEUD_GROUPES_NOM_FIGURE,
-    ...NOMS_NOEUDS_TEXTE_FIGURE.slice(4),
-  ]
-  const types = node.content.map((child) => (isRecord(child) && typeof child.type === 'string' ? child.type : null))
-  const sansNoms = types.length === NOMS_NOEUDS_TEXTE_FIGURE.length
-    && types.every((type, i) => type === NOMS_NOEUDS_TEXTE_FIGURE[i])
-  const avecNoms = types.length === attenduAvecNoms.length
-    && types.every((type, i) => type === attenduAvecNoms[i])
-  if (!sansNoms && !avecNoms) return invalid(`${path}.content`)
+  const ordre = ORDRE_NOEUDS_CONTENU_FIGURE as readonly string[]
+  let dernierRang = -1
+  for (const child of node.content) {
+    const type = isRecord(child) && typeof child.type === 'string' ? child.type : null
+    const rang = type === null ? -1 : ordre.indexOf(type)
+    if (rang <= dernierRang) return invalid(`${path}.content`)
+    dernierRang = rang
+  }
   for (let i = 0; i < node.content.length; i++) {
     const child = node.content[i]
     const p = `${path}.content[${i}]`

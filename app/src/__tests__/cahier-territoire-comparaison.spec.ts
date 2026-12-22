@@ -110,7 +110,7 @@ describe('Rows « territoire » retirées (#1274)', () => {
     mark: 'point',
     rows: { kind: 'territoire' },
     encodings: {},
-    display: { title: true, axisTitles: true, legend: true, sources: true },
+    display: { },
     texts: {},
   }
 

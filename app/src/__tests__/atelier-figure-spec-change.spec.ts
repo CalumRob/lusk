@@ -23,7 +23,7 @@ const SPEC_A = {
   mark: 'point',
   rows: { kind: 'level', level: 'commune' },
   encodings: { x: { resource: 'rx', coordinates: {} }, y: { resource: 'ra', coordinates: {} } },
-  display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+  display: { },
   texts: {},
 }
 const SPEC_B = { ...SPEC_A, encodings: { ...SPEC_A.encodings, y: { resource: 'rb', coordinates: {} } } }
@@ -105,9 +105,9 @@ describe('figure attribute changes keep automatic texts automatic (#1327)', () =
 
     expect(figureAttr('figureTitle')).toEqual({ auto: true, text: 'Titre A' })
 
-    // « Afficher » is a figure attribute: it must not turn the texts into the author's.
+    // « Afficher » pilote la présence d'un nœud (#1607) sans figer les autres textes.
     selectFigure()
-    editorVm.toolbarActions.setFigureDisplay('legend', false)
+    editorVm.toolbarActions.setFigureTextElement('figureLegend', false)
     await settle()
     expect(figureAttr('figureTitle').auto).toBe(true)
     expect(figureAttr('figureAxisY').auto).toBe(true)

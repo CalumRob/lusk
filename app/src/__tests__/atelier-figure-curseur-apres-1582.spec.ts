@@ -23,7 +23,7 @@ const SPEC_BARRES = {
   prereglage: 'barres', mark: 'bar',
   rows: { kind: 'level', level: 'commune' },
   encodings: {},
-  display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+  display: { },
   texts: {},
   bars: {
     bars: [{ segments: [{ cell: cell('ra'), territory: { kind: 'cahier' } }] }],

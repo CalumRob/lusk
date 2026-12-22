@@ -10,7 +10,7 @@ import { setFigureAttrs } from './figureAttrs'
 import { META_SELECTION_FIGURE_TACTILE } from './figureSelection'
 import { NodeSelection } from '@tiptap/pm/state'
 import { definirLibelleBarre, definirLibelleGroupe } from '@/cahier/figure/barres/brouillon'
-import type { CahierFigureSpec, FigureDisplay } from '@/cahier/figure/types'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure, lignesInfobulleNuage, recolourFigure } from '@/cahier/figure/grammar'
 import { figureReadLevel, figureReads } from '@/cahier/figure/read'
@@ -151,16 +151,16 @@ const uid = computed(() => {
   return `fig-${prereglage}-${attrs.value.id || localId}`
 })
 
-const display = computed(() => {
-  const d: FigureDisplay | undefined = spec.value?.display
-  return {
-    title: d?.title !== false,
-    subtitle: d?.subtitle !== false,
-    axisTitles: d?.axisTitles !== false,
-    legend: d?.legend !== false,
-    sources: d?.sources !== false,
+/** Présence des nœuds de texte de la Figure (la présence est la vérité, #1607). */
+function aEnfant(type: string): boolean {
+  for (let i = 0; i < props.node.childCount; i += 1) {
+    if (props.node.child(i).type.name === type) return true
   }
-})
+  return false
+}
+const legendPresent = computed(() => aEnfant('figureLegend'))
+const chartFirst = computed(() => !aEnfant('figureTitle') && !aEnfant('figureSubtitle'))
+const axisYPresent = computed(() => aEnfant('figureAxisY'))
 
 const cahierTerritoire = inject<Ref<Territoire | null>>('cahierTerritoire', ref<Territoire | null>(null))
 // Aucun groupe de comparaison de Page ne restreint plus les lignes (#1465) :
@@ -312,11 +312,21 @@ function childText(type: string): string {
   return ''
 }
 
-/** The title the rail must reserve: the actual node text. */
+/**
+ * Le titre que le rail réserve : le texte réel du nœud. Sans nœud
+ * `figureAxisY`, aucun rail n'est réservé (#1607) ; un nœud présent mais
+ * encore vide et automatique prend le défaut du modèle.
+ */
 const axisYText = computed(() => {
+  if (!axisYPresent.value) return ''
+  let auto = true
+  for (let i = 0; i < props.node.childCount; i += 1) {
+    const child = props.node.child(i)
+    if (child.type.name === 'figureAxisY') { auto = (child.attrs as { auto?: boolean }).auto !== false; break }
+  }
   const text = childText('figureAxisY').trim()
   if (text) return text
-  return display.value.axisTitles ? (modele.value?.axes?.y?.title ?? '') : ''
+  return auto ? (modele.value?.axes?.y?.title ?? '') : ''
 })
 /** La boîte du titre d'axe Y vient de la géométrie du nuage, pas de nombres écrits ici. */
 const titleBox = ref<ScatterTitleBox>(scatterAxisTitleGeometry(CAHIER_SCATTER_HEIGHTS[height.value]))
@@ -361,12 +371,8 @@ const layoutStyle = computed<Record<string, string>>(() => ({
     :data-largeur="width"
     :data-align="align"
     :data-hauteur="height"
-    :data-hide-title="!display.title ? '' : undefined"
-    :data-hide-subtitle="!display.subtitle && !modele?.subtitleVisible ? '' : undefined"
-    :data-hide-axes="!display.axisTitles ? '' : undefined"
-    :data-hide-legend="!display.legend ? '' : undefined"
-    :data-colour-scale="modele?.colourLegend ? '' : undefined"
-    :data-hide-sources="!display.sources ? '' : undefined"
+    :data-chart-first="chartFirst ? '' : undefined"
+    :data-colour-scale="legendPresent && modele?.colourLegend ? '' : undefined"
     :data-mark="modele?.mark"
   >
     <div v-if="spec" class="cahier-figure-grid">
@@ -388,7 +394,8 @@ const layoutStyle = computed<Record<string, string>>(() => ({
         <p v-else class="cahier-figure-node__placeholder">{{ ctx?.loading.value ? FIGURE_VALEURS_CHARGEMENT_TEXT : 'Figure' }}</p>
       </div>
 
-      <CahierColourScaleLegend v-if="modele && display.legend && modele.colourLegend" :legend="modele.colourLegend" />
+      <!-- L'échelle de couleur est la légende : elle vit avec son nœud (#1607). -->
+      <CahierColourScaleLegend v-if="modele && legendPresent && modele.colourLegend" :legend="modele.colourLegend" />
 
     </div>
     <figcaption v-else class="cahier-figure-node__placeholder">Figure</figcaption>

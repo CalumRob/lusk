@@ -16,7 +16,7 @@ function specBase(overrides: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
     mark: 'point',
     rows: { kind: 'level', level: 'commune' },
     encodings: { x: cellX, y: cellY, colour: cellColour },
-    display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+    display: { points: false },
     texts: {},
     ...overrides,
   }
@@ -72,18 +72,18 @@ describe('operations nouvelles (#1537)', () => {
       rows: { kind: 'level', level: 'epci' },
       filtre: filtreA(),
       texts: { title: 'T', subtitle: 'S' },
-      display: { title: true, subtitle: true, axisTitles: false, legend: true, sources: false, points: false },
+      display: { points: false },
       alignments: { title: 'centre' },
       colours: { mark: '#111' },
       encodings: { x: cellX, y: cellY, colour: cellColour },
       reperes: { x: { value: 1, label: 'r' } as unknown as NonNullable<CahierFigureSpec['reperes']>['x'] },
     })
-    const cible: CahierFigureSpec = { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, bars: { bars: [], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' } }
+    const cible: CahierFigureSpec = { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { points: false }, texts: {}, bars: { bars: [], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' } }
     const res = reporterVersMarque(cible, source)
     expect(res.rows.level).toBe('epci')
     expect(res.filtre?.expression).toBe('A')
     expect(res.texts.title).toBe('T')
-    expect(res.display.subtitle).toBe(true)
+    expect(res.display).toEqual({ points: false })
     expect(res.alignments?.title).toBe('centre')
     expect(res.colours?.mark).toBe('#111')
     // gardés sur la cible

@@ -452,7 +452,7 @@ describe('Figure de Barres — noms partagés', () => {
 
   it('le défaut de figure et les surcharges de nom se rendent dans le modèle (#1564)', () => {
     const model = compose(spec({
-      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, names: false },
+      display: { names: false },
     }, { bars: [{ ...barre(voiture), showName: true }] })).bars!
     expect(model.namesVisible).toBe(false)
     expect(model.bars[0]!.showName).toBe(true)

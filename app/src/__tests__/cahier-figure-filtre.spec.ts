@@ -18,7 +18,7 @@ import { indexCohorts } from '../cahier/figure/core/cohortes'
 import type { CahierFigureSpec } from '../cahier/figure/types'
 import type { FigureTerritoryBinding } from '../cahier/figure/barres/types'
 import {
-  analyserFiltrePourCible, ancetreAuNiveau, avecSousTitreActiveSiFiltreAjoute, conditionTriFiltre, compterRetenusCondition, contrepartieAuNiveau, descendantsAuNiveau, effetPredicatFiltre, evaluerFiltre,
+  analyserFiltrePourCible, ancetreAuNiveau, conditionTriFiltre, compterRetenusCondition, contrepartieAuNiveau, descendantsAuNiveau, effetPredicatFiltre, evaluerFiltre,
   expressionAutomatique, libelleConditionFiltre, parserExpressionFiltre, predicatsFiltre, recalculerValeurSurPassants, resoudreFiltre,
   texteAppercuFiltre, verbaliserFiltre,
   type FiltreCondition, type FiltreExpression, type FiltrePredicat, type ValeurTriFiltre,
@@ -521,7 +521,7 @@ describe('filtre — prédicats relatifs au territoire (#1463)', () => {
     const specAvec = (filtre: unknown) => ({
       prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
       encodings: { x: population },
-      display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+      display: { },
       texts: {}, filtre,
     })
     const filtreDe = (source: unknown, valeurs: string[]) => ({
@@ -574,7 +574,7 @@ const cohortsNuage: AdmittedCohort[] = [
 const specNuage: CahierFigureSpec = {
   prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
   encodings: { x: indX, y: indY },
-  display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true },
+  display: { },
   texts: {},
 }
 const composerNuage = (spec: CahierFigureSpec, extra: { focal?: string | null } = {}) =>
@@ -662,29 +662,22 @@ describe('filtre Nuage — inclusion des lignes', () => {
     expect(model.filterInfo?.verbalisation ?? null).toBeNull()
   })
 
-  it('sous-titre auto : la verbalisation suit le drapeau d’affichage, jamais forcée visible', () => {
-    const cache = composerNuage({ ...specNuage, filtre: ruralSeulement })
-    expect(cache.subtitle).toContain('Rural dispersé')
-    expect(cache.subtitleVisible).toBe(false)
-    const visible = composerNuage({
-      ...specNuage, filtre: ruralSeulement, display: { ...specNuage.display, subtitle: true },
-    })
-    expect(visible.subtitle).toContain('Rural dispersé')
-    expect(visible.subtitleVisible).toBe(true)
+  it('sous-titre auto : la verbalisation est disponible dans le modèle, aucun drapeau (#1607)', () => {
+    const avec = composerNuage({ ...specNuage, filtre: ruralSeulement })
+    expect(avec.subtitle).toContain('Rural dispersé')
+    expect(avec.subtitleVisible).toBe(true)
+    expect(specNuage.display).toEqual({})
   })
 
-  it('sous-titre écrit : il gagne sur la verbalisation, et reste régi par l’affichage', () => {
+  it('sous-titre écrit : il gagne sur la verbalisation, et la présence du nœud décide', () => {
     const ecrit = composerNuage({
-      ...specNuage, filtre: ruralSeulement,
-      display: { ...specNuage.display, subtitle: true }, texts: { subtitle: 'Mon sous-titre maison' },
+      ...specNuage, filtre: ruralSeulement, texts: { subtitle: 'Mon sous-titre maison' },
     })
     expect(ecrit.subtitle).toBe('Mon sous-titre maison')
     expect(ecrit.subtitleVisible).toBe(true)
-    const cache = composerNuage({
-      ...specNuage, filtre: ruralSeulement, texts: { subtitle: 'Mon sous-titre maison' },
-    })
-    expect(cache.subtitle).toBe('Mon sous-titre maison')
-    expect(cache.subtitleVisible).toBe(false)
+    const sansFiltre = composerNuage({ ...specNuage, texts: { subtitle: 'Mon sous-titre maison' } })
+    expect(sansFiltre.subtitle).toBe('Mon sous-titre maison')
+    expect(sansFiltre.subtitleVisible).toBe(true)
   })
 
   it('filtre retiré : la ligne générée disparaît', () => {
@@ -695,43 +688,11 @@ describe('filtre Nuage — inclusion des lignes', () => {
     expect(sans.subtitleVisible).toBe(false)
   })
 
-  it('activation du sous-titre à l’ajout du filtre : transition vide→actif seulement', () => {
-    const sansFiltre: CahierFigureSpec = { ...specNuage }
+  it('un filtre gagné n’écrit aucun drapeau : seul le nœud de sous-titre présent reçoit le texte (#1607)', () => {
     const avecFiltre: CahierFigureSpec = { ...specNuage, filtre: ruralSeulement }
-    // vide → actif : le drapeau passe à true.
-    expect(avecSousTitreActiveSiFiltreAjoute(sansFiltre, avecFiltre).display.subtitle).toBe(true)
-    expect(avecSousTitreActiveSiFiltreAjoute(null, avecFiltre).display.subtitle).toBe(true)
-    // déjà actif → le OFF de l’auteur est respecté.
-    expect(avecSousTitreActiveSiFiltreAjoute(avecFiltre, avecFiltre).display.subtitle).toBe(false)
-    // actif → retiré : drapeau inchangé.
-    expect(avecSousTitreActiveSiFiltreAjoute(avecFiltre, sansFiltre).display.subtitle).toBe(false)
-    // aucun filtre avant ni après : inchangé.
-    expect(avecSousTitreActiveSiFiltreAjoute(null, sansFiltre).display.subtitle).toBe(false)
-    // sous-titre écrit + activation : le drapeau le révèle, le texte est conservé.
-    const ecrit = avecSousTitreActiveSiFiltreAjoute(sansFiltre, {
-      ...avecFiltre, texts: { subtitle: 'Maison' },
-    })
-    expect(ecrit.display.subtitle).toBe(true)
-    expect(ecrit.texts.subtitle).toBe('Maison')
-    // Filtre libre seul : inactif, aucune activation forcée au commit.
-    const libreSeul: CahierFigureSpec = {
-      ...specNuage,
-      filtre: {
-        conditions: { A: { ...ruralSeulement.conditions.A!, libre: true } },
-        expression: '', auto: true,
-      },
-    }
-    expect(avecSousTitreActiveSiFiltreAjoute(sansFiltre, libreSeul).display.subtitle).toBe(false)
-    // Filtre « dans » vide seul : inerte (S6), donc inactif lui aussi.
-    const dansVide: CahierFigureSpec = {
-      ...specNuage,
-      filtre: enSpec({
-        kind: 'predicat',
-        source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' },
-        condition: { kind: 'dans', valeurs: [] },
-      }),
-    }
-    expect(avecSousTitreActiveSiFiltreAjoute(sansFiltre, dansVide).display.subtitle).toBe(false)
+    expect(avecFiltre.display).toEqual({})
+    const model = composerNuage(avecFiltre)
+    expect(model.subtitle).toContain('Rural dispersé')
   })
 })
 
@@ -921,7 +882,7 @@ type BarreSpec = CahierFigureSpec['bars']
 function specBarres(filtre?: ReturnType<typeof enSpec>, barsList?: NonNullable<BarreSpec>['bars']): CahierFigureSpec {
   return {
     prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
-    encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true },
+    encodings: {}, display: { },
     texts: {}, ...(filtre ? { filtre } : {}),
     bars: {
       bars: barsList ?? [
@@ -1058,21 +1019,16 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
     expect(model.bars!.bars[0]!.segments[0]!.reason).toContain('Aucun membre')
   })
 
-  it('sous-titre Barres : verbalisation présente suivant le drapeau, écrit gagne', () => {
+  it('sous-titre Barres : verbalisation disponible dans le modèle, écrit gagne (#1607)', () => {
     const auto = composerBarres(specBarres(pop10000))
-    expect(auto.subtitleVisible).toBe(false)
+    expect(auto.subtitleVisible).toBe(true)
     expect(auto.subtitle).toContain('Population')
-    const visible = composerBarres({
-      ...specBarres(pop10000),
-      display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
-    })
-    expect(visible.subtitleVisible).toBe(true)
     const ecrit = composerBarres({
       ...specBarres(pop10000),
-      display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
       texts: { subtitle: 'Bretonnes au-dessus de 10 000 habitants' },
     })
     expect(ecrit.subtitle).toBe('Bretonnes au-dessus de 10 000 habitants')
+    expect(ecrit.subtitleVisible).toBe(true)
   })
 
   it('sans filtre : valeurs publiées Bretagne 99 et commune 10, inchangées', () => {
@@ -1208,7 +1164,7 @@ describe('filtre — schéma fermé du document, aller-retour réel', () => {
               prereglage: 'nuage', mark: 'point',
               rows: { kind: 'level', level: 'commune' },
               encodings: { x: indX, y: indY },
-              display: { title: true, axisTitles: true, legend: true, sources: true },
+              display: { },
               texts: {},
               filtre,
             },

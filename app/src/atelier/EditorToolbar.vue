@@ -11,6 +11,10 @@ import {
 import type { Editor } from '@tiptap/core'
 import type { CahierFigureSpec, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { FIGURE_ENCODINGS } from '@/cahier/figure/types'
+import {
+  ELEMENTS_PAR_CLE_AFFICHER, FIGURE_ELEMENTS_DEFAUT,
+  type CleTexteAfficher, type ElementTexteFigure, type ElementsTextePresents,
+} from '@/cahier/figure/elementsTexte'
 import { celluleLabel, celluleTexte, celluleUnit } from '@/atelier/celluleLabels'
 import { attributReference } from '@/cahier/figure/referencesCouleur'
 import { type ChangementBarres } from '@/cahier/figure/barres/brouillon'
@@ -96,6 +100,8 @@ const props = defineProps<{
   figureXAxis?: { minimum: number; maximum: number } | null
   /** La référence territoriale : catégories des prédicats de référence (#1089). */
   figureReference?: readonly Territoire[]
+  /** Les éléments de texte présents dans la Figure sélectionnée (#1607). */
+  figureElements?: ElementsTextePresents | null
 }>()
 const emit = defineEmits<{
   bold: []; italic: []; underline: []; bullet: []; ordered: []; undo: []; redo: []; table: [rows: number, cols: number]
@@ -120,6 +126,7 @@ const emit = defineEmits<{
   removeFigure: []
   duplicateFigure: []
   setFigureDisplay: [key: keyof FigureDisplay, value: boolean]
+  setFigureTextElement: [elements: readonly ElementTexteFigure[], present: boolean]
   setFigureBars: [change: ChangementBarres]
   setFigureCourbe: [change: ChangementCourbe]
   setFigureRepere: [axe: 'x' | 'y', repere: FigureRepere | null]
@@ -278,19 +285,21 @@ function surBoutonFigure(): void {
   else emit('insertFigure')
 }
 
+/** Les drapeaux de dessin restants (Points, Noms des barres) (#1607). */
 const figureDisplay = computed(() => {
-  const spec = figureSpec.value
-  const d: Partial<FigureDisplay> = spec?.display ?? {}
+  const d: Partial<FigureDisplay> = figureSpec.value?.display ?? {}
   return {
-    title: d.title !== false,
-    subtitle: d.subtitle !== false,
-    axisTitles: d.axisTitles !== false,
-    legend: d.legend !== false,
-    sources: d.sources !== false,
     points: d.points === true,
     names: d.names !== false,
   }
 })
+/** Les éléments de texte présents dans la Figure (la présence du nœud fait foi). */
+const figureElements = computed<ElementsTextePresents>(() => props.figureElements ?? FIGURE_ELEMENTS_DEFAUT)
+
+/** Une bascule de texte d'« Afficher » émet ses nœuds à ajouter ou retirer (#1607). */
+function basculerElementTexte(cle: CleTexteAfficher): void {
+  emit('setFigureTextElement', ELEMENTS_PAR_CLE_AFFICHER[cle], !figureElements.value[cle])
+}
 
 /** Les encodages que le Préréglage de la Figure déclare requis : jamais retirables. */
 const encodagesRequis = computed<readonly FigureEncoding[]>(() =>
@@ -721,11 +730,11 @@ const encodingLabel = (enc: FigureEncoding): string => {
               <component :is="sectionOuverte('afficher') ? ChevronDown : ChevronRight" class="ed-section-chevron" :size="14" aria-hidden="true" />
             </button>
             <div v-if="sectionOuverte('afficher')" class="ed-figure-section" role="group" :aria-label="FIGURE_SECTION_AFFICHER_LABEL">
-              <button type="button" class="ed-btn ed-btn--text" data-afficher="title" :aria-pressed="figureDisplay.title" @mousedown.prevent @click="emit('setFigureDisplay', 'title', !figureDisplay.title)">{{ FIGURE_ELEMENT_TITRE_LABEL }}</button>
-              <button type="button" class="ed-btn ed-btn--text" data-afficher="subtitle" :aria-pressed="figureDisplay.subtitle" @mousedown.prevent @click="emit('setFigureDisplay', 'subtitle', !figureDisplay.subtitle)">{{ FIGURE_ELEMENT_SOUS_TITRE_LABEL }}</button>
-              <button type="button" class="ed-btn ed-btn--text" data-afficher="axisTitles" :aria-pressed="figureDisplay.axisTitles" @mousedown.prevent @click="emit('setFigureDisplay', 'axisTitles', !figureDisplay.axisTitles)">{{ FIGURE_AFFICHER_TITRES_AXES_LABEL }}</button>
-              <button type="button" class="ed-btn ed-btn--text" data-afficher="legend" :aria-pressed="figureDisplay.legend" @mousedown.prevent @click="emit('setFigureDisplay', 'legend', !figureDisplay.legend)">{{ FIGURE_LEGENDE_LABEL }}</button>
-              <button type="button" class="ed-btn ed-btn--text" data-afficher="sources" :aria-pressed="figureDisplay.sources" @mousedown.prevent @click="emit('setFigureDisplay', 'sources', !figureDisplay.sources)">{{ SOURCES_LABEL }}</button>
+              <button type="button" class="ed-btn ed-btn--text" data-afficher="title" :aria-pressed="figureElements.title" @mousedown.prevent @click="basculerElementTexte('title')">{{ FIGURE_ELEMENT_TITRE_LABEL }}</button>
+              <button type="button" class="ed-btn ed-btn--text" data-afficher="subtitle" :aria-pressed="figureElements.subtitle" @mousedown.prevent @click="basculerElementTexte('subtitle')">{{ FIGURE_ELEMENT_SOUS_TITRE_LABEL }}</button>
+              <button type="button" class="ed-btn ed-btn--text" data-afficher="axisTitles" :aria-pressed="figureElements.axisTitles" @mousedown.prevent @click="basculerElementTexte('axisTitles')">{{ FIGURE_AFFICHER_TITRES_AXES_LABEL }}</button>
+              <button type="button" class="ed-btn ed-btn--text" data-afficher="legend" :aria-pressed="figureElements.legend" @mousedown.prevent @click="basculerElementTexte('legend')">{{ FIGURE_LEGENDE_LABEL }}</button>
+              <button type="button" class="ed-btn ed-btn--text" data-afficher="sources" :aria-pressed="figureElements.sources" @mousedown.prevent @click="basculerElementTexte('sources')">{{ SOURCES_LABEL }}</button>
               <button v-if="estFigureCourbe" type="button" class="ed-btn ed-btn--text" data-afficher="points" :aria-pressed="figureDisplay.points" @mousedown.prevent @click="emit('setFigureDisplay', 'points', !figureDisplay.points)">{{ FIGURE_POINTS_LABEL }}</button>
               <button v-if="estFigureBarres" type="button" class="ed-btn ed-btn--text" data-afficher="names" :aria-pressed="figureDisplay.names" @mousedown.prevent @click="emit('setFigureDisplay', 'names', !figureDisplay.names)">{{ FIGURE_BARRES_AFFICHER_NOMS_LABEL }}</button>
             </div>

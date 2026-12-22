@@ -20,7 +20,7 @@ const SPEC = {
   prereglage: 'barres', mark: 'bar',
   rows: { kind: 'level', level: 'commune' },
   encodings: { colour: { kind: 'source', par: 'cellule' } },
-  display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+  display: { },
   texts: {},
   bars: {
     bars: [{ segments: [{ cell, territory: { kind: 'cahier' } }] }, { segments: [{ cell, territory: { kind: 'cahier' } }] }],
@@ -45,7 +45,7 @@ const specTerritoires = {
   rows: { kind: 'level', level: 'commune' },
   // #1539: couleur par territoire via encodage partagé (anciennement bars.colourSource).
   encodings: { colour: { kind: 'source', par: 'territoire' } },
-  display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+  display: { },
   texts: {},
   bars: {
     bars: [
@@ -61,7 +61,7 @@ const specNuage = {
   prereglage: 'nuage', mark: 'point',
   rows: { kind: 'level', level: 'commune' },
   encodings: { x: cell, y: cell },
-  display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+  display: { },
   texts: {},
 }
 const figureNuage = { type: 'figure', attrs: { spec: specNuage, width: 'full', align: 'left', height: 'normal', id: 'fig-n' }, content: textes() }
@@ -319,7 +319,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
   it('l’étiquette d’un créneau groupé s’édite sur la page (mousedown compris) et s’écrit dans la spec (#1452 revue)', async () => {
     const specGroupe = {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
-      display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      display: { }, texts: {},
       bars: {
         bars: [{
           id: 'g1',
@@ -434,7 +434,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     const ck = cellKey(cell)
     const specTeinte = {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
-      display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      display: { }, texts: {},
       bars: {
         bars: [{
           id: 'g1',

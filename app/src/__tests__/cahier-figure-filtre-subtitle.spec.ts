@@ -38,7 +38,7 @@ const cohorts: any[] = [{
 
 const specBarres: CahierFigureSpec = {
   prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
-  encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true },
+  encodings: {}, display: { },
   texts: {},
   filtre: {
     conditions: {
@@ -72,12 +72,9 @@ describe('sous-titre auto figé vide sous filtre (#1089 revue a)', () => {
   afterEach(() => { montages.splice(0).forEach((w) => w.unmount()) })
 
   it('Aperçu : la verbalisation s\u2019affiche malgré auto:false vide (aucun sous-titre écrit)', () => {
-    const specVisible: CahierFigureSpec = {
-      ...specBarres, display: { ...specBarres.display, subtitle: true },
-    }
     const doc = {
       type: 'doc',
-      content: [{ type: 'figure', attrs: { id: 'f1', spec: specVisible, width: 'full' }, content: textes(false) }],
+      content: [{ type: 'figure', attrs: { id: 'f1', spec: specBarres, width: 'full' }, content: textes(false) }],
     } as any
     const wrapper = mount(DocumentRenderer, { props: { document: doc, reference, cohorts, discovery } })
     montages.push(wrapper)
@@ -97,9 +94,9 @@ describe('sous-titre auto figé vide sous filtre (#1089 revue a)', () => {
     const wrapper = mount(DocumentRenderer, { props: { document: doc, reference, cohorts, discovery } })
     montages.push(wrapper)
     expect(wrapper.find('.cahier-figure-text--title').text()).toBe('')
-    // Le texte du sous-titre se régénère, mais drapeau OFF = masqué (lien dur).
+    // Le nœud de sous-titre est présent : son texte régénéré s'affiche (#1607).
     expect(wrapper.find('.cahier-figure-text--subtitle').text()).toContain('Rural dispersé')
-    expect(wrapper.find('[data-cahier-figure]').attributes('data-hide-subtitle')).toBeDefined()
+    expect(wrapper.find('[data-cahier-figure]').attributes('data-hide-subtitle')).toBeUndefined()
   })
 
   it('Aperçu : un sous-titre écrit (auto:false non vide) gagne toujours sur la verbalisation', () => {
@@ -118,7 +115,7 @@ describe('sous-titre auto figé vide sous filtre (#1089 revue a)', () => {
     const specNuage: CahierFigureSpec = {
       prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
       encodings: { x: { resource: 'rx', coordinates: {} }, y: { resource: 'ry', coordinates: {} } },
-      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true },
+      display: { },
       texts: {},
       filtre: specBarres.filtre,
     }
@@ -158,7 +155,7 @@ describe('sous-titre auto figé vide sous filtre (#1089 revue a)', () => {
     const specNuage: CahierFigureSpec = {
       prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
       encodings: { x: { resource: 'rx', coordinates: {} }, y: { resource: 'ry', coordinates: {} } },
-      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true },
+      display: { },
       texts: {},
       filtre: specBarres.filtre,
     }
