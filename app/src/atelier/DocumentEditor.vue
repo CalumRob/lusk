@@ -28,6 +28,7 @@ import {
   type ChangementBarres, type ChangementCourbe, type ChangementCouleurs, type ChangementPresentationAxe,
 } from '@/cahier/figure/operations'
 import { elementsTextePourMarque } from '@/cahier/figure/elementsTexte'
+import type { CleDimensionPresentation } from '@/cahier/figure/miseEnPageStyle'
 import { descripteurMarqueOptionnel } from '@/cahier/figure/operations/registreMarques'
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
@@ -71,7 +72,7 @@ const emit = defineEmits<{
   'insert-figure-request': []
   'edit-figure-request': [encoding?: string]
   'choisir-variable-repere-request': [axe: 'x' | 'y']
-  'presentation-request': []
+  'presentation-request': [dimension?: CleDimensionPresentation]
   'editor-ready': [editor: Editor]
 }>()
 
@@ -1289,6 +1290,9 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :text-align="textAlign"
         :is-figure="isFigure"
         :figure-attrs="figureAttrs"
+        :figure-mark-color="figureMarkColor"
+        :figure-categories="figureCategories"
+        :figure-colour-type="figureColourType"
         :figure-bars-axis="figureBarsAxis"
         :figure-courbe-axis="figureCourbeAxis"
         :figure-y-axis="figureYAxis"
@@ -1328,7 +1332,9 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @edit-figure="(enc: any) => toolbarActions.editFigure(enc)"
         @remove-figure="() => toolbarActions.removeFigure()"
         @duplicate-figure="() => toolbarActions.duplicateFigure()"
-        @open-presentation="emit('presentation-request')"
+        @open-presentation="(dimension?: CleDimensionPresentation) => emit('presentation-request', dimension)"
+        @set-figure-mark-color="(v: string | null) => toolbarActions.setFigureMarkColor(v)"
+        @set-figure-colours="(v: ChangementCouleurs) => toolbarActions.setFigureColours(v)"
         @set-figure-bars="(change: ChangementBarres) => toolbarActions.setFigureBars(change)"
         @set-figure-courbe="(change: ChangementCourbe) => toolbarActions.setFigureCourbe(change)"
         @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => toolbarActions.setFigureRepere(axe, repere)"

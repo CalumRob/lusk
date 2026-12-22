@@ -1026,6 +1026,17 @@ export const FIGURE_PRESENTATION_REINITIALISER_LABEL = 'Réinitialiser la prése
 export const FIGURE_PRESENTATION_APPLIQUE_TEXT = 'Appliqué en direct'
 export const FIGURE_PRESENTATION_FERMER_LABEL = 'Fermer'
 
+/* ----------------------------------------- Variantes de couleur (#1614) */
+
+export const FIGURE_VARIANTES_COULEUR_LABEL = 'Variantes de couleur'
+export const FIGURE_VARIANTE_PLUS_LABEL = 'Plus…'
+export function figureVarianteCouleurLabel(libelle: string): string {
+  return `Variante de couleur : ${libelle}`
+}
+export function figureVariantePlusAriaLabel(): string {
+  return `${FIGURE_VARIANTE_PLUS_LABEL} — ${FIGURE_DIMENSION_COULEURS_LABEL}`
+}
+
 /* ------------------------------------------ Présentation — Axes (#1611) */
 
 export const FIGURE_DIMENSION_AXES_LABEL = 'Axes'

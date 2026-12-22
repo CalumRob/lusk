@@ -175,6 +175,8 @@ const props = withDefaults(defineProps<{
   figureCategories?: readonly CategorieFigureCouleur[]
   figureColourType?: 'numerique' | 'categoriel' | null
   figureColourDomain?: { min: number; max: number } | null
+  /** La dimension ouverte à l'arrivée (#1614, raccourci « Plus… » des variantes) ; Textes par défaut. */
+  dimensionInitiale?: CleDimensionPresentation | null
 }>(), {
   reference: () => [],
   cohorts: () => [],
@@ -182,6 +184,7 @@ const props = withDefaults(defineProps<{
   loading: false,
   erreur: null,
   territoire: null,
+  dimensionInitiale: null,
 })
 
 const emit = defineEmits<{
@@ -615,8 +618,9 @@ watch(dimensionActive, () => { mobileStep.value = 'list' })
 
 watch(() => props.open, (open) => {
   if (open) {
-    dimensionActive.value = 'textes'
-    selection.value = 'title'
+    const dimension = props.dimensionInitiale ?? 'textes'
+    dimensionActive.value = dimension
+    selection.value = premiereLigneDe(dimension)
     mobileStep.value = 'list'
     categorieFocus.value = null
   }

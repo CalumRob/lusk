@@ -18,6 +18,11 @@ import { type ChangementCourbe, uniteCourbeVerrouillee } from '@/cahier/figure/c
 import { estFigureToile as estFigureToileSpec } from '@/cahier/figure/estFigureToile'
 import { verbaliserFiltre } from '@/cahier/figure/core/filtre'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import type { CategorieFigureCouleur } from '@/cahier/figure/couleurFigure'
+import type { ChangementCouleurs } from '@/cahier/figure/operations'
+import type { CleDimensionPresentation } from '@/cahier/figure/miseEnPageStyle'
+import { variantesCouleurFigure, type VarianteCouleurFigure } from '@/cahier/figure/variantesCouleur'
+import EchelleCouleurBar from '@/cahier/figure/EchelleCouleurBar.vue'
 import type { Territoire } from '@/payload/types'
 import BlocRepere from '@/cahier/figure/repere/BlocRepere.vue'
 import { valeurRepereParDefaut } from '@/cahier/figure/repere/libelle'
@@ -31,6 +36,7 @@ import {
   FIGURE_PRESENTATION_LABEL,
   FIGURE_INSERER_LABEL, FIGURE_MODIFIER_FIGURE_LABEL,
   FIGURE_BARRES_REPERE_LABEL, FIGURE_REPERE_AXE_X_LABEL, FIGURE_REPERE_AXE_Y_LABEL,
+  FIGURE_VARIANTES_COULEUR_LABEL, FIGURE_VARIANTE_PLUS_LABEL, figureVariantePlusAriaLabel,
 } from '@/cahier/content'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import PanneauAncre from './PanneauAncre.vue'
@@ -70,6 +76,10 @@ const props = defineProps<{
   figureXAxis?: { minimum: number; maximum: number } | null
   /** La référence territoriale : catégories des prédicats de référence (#1089). */
   figureReference?: readonly Territoire[]
+  /** Couleurs résolues par l'hôte pour les variantes rapides (#1614). */
+  figureMarkColor?: string | null
+  figureCategories?: readonly CategorieFigureCouleur[]
+  figureColourType?: 'numerique' | 'categoriel' | null
 }>()
 const emit = defineEmits<{
   bold: []; italic: []; underline: []; bullet: []; ordered: []; undo: []; redo: []; table: [rows: number, cols: number]
@@ -89,7 +99,9 @@ const emit = defineEmits<{
   editFigure: [encoding?: FigureEncoding]
   removeFigure: []
   duplicateFigure: []
-  openPresentation: []
+  openPresentation: [dimension?: CleDimensionPresentation]
+  setFigureMarkColor: [color: string | null]
+  setFigureColours: [change: ChangementCouleurs]
   setFigureBars: [change: ChangementBarres]
   setFigureCourbe: [change: ChangementCourbe]
   setFigureRepere: [axe: 'x' | 'y', repere: FigureRepere | null]
@@ -141,6 +153,20 @@ const figurePrereglageLabel = computed(() => {
 })
 
 const figureSpec = computed(() => (props.figureAttrs?.spec ?? null) as CahierFigureSpec | null)
+
+/** Les variantes de couleur rapides de la Figure sélectionnée (#1614) : même loi que la dimension Couleurs. */
+const variantesCouleur = computed(() => {
+  if (!props.isFigure) return []
+  return variantesCouleurFigure(figureSpec.value, {
+    categories: props.figureCategories ?? [],
+    colourType: props.figureColourType ?? null,
+    ...(props.figureMarkColor !== undefined ? { markColor: props.figureMarkColor } : {}),
+  })
+})
+function appliquerVariante(variante: VarianteCouleurFigure): void {
+  if (variante.mode === 'marque') emit('setFigureMarkColor', variante.color)
+  else emit('setFigureColours', variante.change)
+}
 
 /** Le résumé de la rangée « Filtre » des Données (#1089 revue) : la verbalisation, ou « aucun ». */
 const resumeFiltre = computed(() => {
@@ -437,6 +463,45 @@ const encodingLabel = (enc: FigureEncoding): string => {
         <button type="button" class="ed-btn ed-btn--danger" title="Supprimer la figure" aria-label="Supprimer la figure" @mousedown.prevent @click="emit('removeFigure')"><Trash2 :size="16" /></button>
       </div>
 
+      <div
+        v-if="variantesCouleur.length"
+        class="ed-variantes"
+        role="group"
+        :aria-label="FIGURE_VARIANTES_COULEUR_LABEL"
+        data-variantes-couleur
+      >
+        <span class="ed-variantes__label">{{ FIGURE_VARIANTES_COULEUR_LABEL }}</span>
+        <button
+          v-for="variante in variantesCouleur"
+          :key="variante.id"
+          type="button"
+          class="ed-btn ed-preset ed-preset--strip ed-variante"
+          :data-variante-couleur="variante.id"
+          :data-variante-mode="variante.mode"
+          :aria-pressed="variante.active"
+          :aria-label="variante.ariaLabel"
+          :title="variante.title"
+          @mousedown.prevent
+          @click="appliquerVariante(variante)"
+        >
+          <span
+            v-if="variante.mode === 'marque'"
+            class="ed-variante__pastille"
+            :style="{ background: variante.colors[0] }"
+            aria-hidden="true"
+          />
+          <EchelleCouleurBar v-else :colors="variante.colors" compact />
+        </button>
+        <button
+          type="button"
+          class="ed-btn ed-btn--text ed-variante__plus"
+          data-variante-plus
+          :aria-label="figureVariantePlusAriaLabel()"
+          @mousedown.prevent
+          @click="emit('openPresentation', 'couleurs')"
+        >{{ FIGURE_VARIANTE_PLUS_LABEL }}</button>
+      </div>
+
       <div v-if="!isPhone || figurePanelOpen" class="ed-figure-panel">
         <div class="ed-figure-sections">
           <div class="ed-figure-section-wrap">
@@ -655,6 +720,11 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-toolbar__context { border-top: 1px solid var(--editorial-page-border-color, #ddd); padding-top: 8px; }
 .ed-toolbar__context--figure { flex-direction: column; align-items: stretch; }
 .ed-figure-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ed-variantes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.ed-variantes__label { font-size: 12px; font-weight: 700; color: var(--editorial-muted, var(--muted, #666)); flex: 0 0 auto; }
+.ed-variante { flex: 1 1 44px; max-width: 72px; min-width: 44px; padding: 6px; }
+.ed-variante__pastille { display: block; width: 22px; height: 22px; margin-inline: auto; border: 1px solid var(--editorial-page-border-color, #ddd); }
+.ed-variante__plus { flex: 0 0 auto; white-space: nowrap; }
 .ed-figure-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }
 .ed-figure-panel { display: block; min-width: 0; }
 .ed-figure-section-wrap > .ed-btn--section { width: 100%; justify-content: flex-start; padding: 0 4px; text-align: left; }
