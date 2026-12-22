@@ -32,6 +32,7 @@ import {
   resolutionSousTitreFiltre, resoudreFiltre, verbaliserFiltre,
 } from '../core/filtre'
 import type { FigureRepereAxis } from '../repere/types'
+import { renommagesAxe, resoudrePresentationCategorie, resoudrePresentationNumerique } from '../axesPresentation'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import { resoudreTerritoire } from '../barres/modele'
@@ -152,6 +153,10 @@ export function entreesLegendeCourbes(legend: readonly FigureCourbeLegendEntry[]
 export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
   const { spec, reference, cohorts: admitted, discovery } = input
   const courbe = spec.courbe!
+  const presentationValeur = resoudrePresentationNumerique(spec, 'y')
+  const presentationCategorie = resoudrePresentationCategorie(spec, 'x')
+  // Renommages de catégories unifiés (#1611) : source partagée `spec.axes.x`.
+  const renommagesCategorie = renommagesAxe(spec, 'x')
   const cahier = input.cahierTerritory ?? null
   const index = indexCohorts(admitted)
   const parCle = new Map(admitted.map((cohort) => [cohort.key, cohort]))
@@ -275,9 +280,9 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       points.push({
         key: `${id}|${valeur.value}`,
         axisValue: valeur.value,
-        axisLabel: ressourceAxe
+        axisLabel: renommagesCategorie[valeur.value]?.trim() || (ressourceAxe
           ? celluleCoordinateLabel(ressourceAxe, axe ?? '', valeur.value)
-          : (valeur.label ?? valeur.value),
+          : (valeur.label ?? valeur.value)),
         value,
         reason,
         unit: uniteCellule,
@@ -536,6 +541,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       unit: axeUnite,
       minimum: 0,
       maximum: Math.max(1, valeursAxe.length),
+      presentation: presentationCategorie,
     }
     axes.y = {
       encoding: 'y',
@@ -547,6 +553,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       unit: unite,
       minimum: domaine.minimum,
       maximum: domaine.maximum,
+      presentation: presentationValeur,
     }
   }
 
@@ -603,8 +610,11 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       axeLabel: axeLibelle,
       axeUnit: axeUnite,
       axisValues: valeursAxe.map((valeur) => valeur.value),
-      axisLabels: series[0]?.points.map((point) => point.axisLabel) ?? valeursAxe.map((valeur) => valeur.label ?? valeur.value),
-      inclineLabels: courbe.inclineLabels ?? false,
+      axisLabels: series[0]?.points.map((point) => point.axisLabel) ?? valeursAxe.map((valeur) => (
+        renommagesCategorie[valeur.value]?.trim()
+          || (ressourceAxe ? celluleCoordinateLabel(ressourceAxe, axe ?? '', valeur.value) : (valeur.label ?? valeur.value))
+      )),
+      inclineLabels: presentationCategorie.inclineLabels,
       repere,
       nameSource: courbe.nameSource,
       colourSource: modeCouleurSource,
@@ -614,6 +624,8 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       minimum: domaine.minimum,
       maximum: domaine.maximum,
       ticks,
+      valueAxisPresentation: presentationValeur,
+      categoryAxisPresentation: presentationCategorie,
       series,
       legend,
       emptyText: texteVide,

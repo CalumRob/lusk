@@ -8,6 +8,10 @@
  * `commettreFigure`.
  */
 import { specAvecCouleurs, specSansEncodage, specApresEditionFigure } from '../couleurFigure'
+import {
+  definirPresentationAxe as appliquerPresentationAxe, renommerCategorieFigure,
+  type ChangementPresentationAxe,
+} from '../axesPresentation'
 import { memeSourceFigure } from '../core/source'
 import {
   appliquerFiltreSegments, barresVides, changerBarres, definirNomVisibleBarre, definirNomVisibleGroupe,
@@ -27,6 +31,26 @@ import { compositionMarqueOptionnelle } from '../core/registreCompositions'
 import { descripteurMarqueOptionnel } from './registreMarques'
 
 export type { ChangementBarres, ChangementCourbe }
+export type { ChangementPresentationAxe }
+
+/** Change un réglage de présentation d'un axe (source partagée `spec.axes`). */
+export function definirPresentationAxe(
+  spec: CahierFigureSpec,
+  axe: 'x' | 'y',
+  changement: ChangementPresentationAxe,
+): CahierFigureSpec {
+  return appliquerPresentationAxe(spec, axe, changement)
+}
+
+/** Renomme un libellé de catégorie (ou le rend à l'auto avec `null`). */
+export function definirLibelleCategorie(
+  spec: CahierFigureSpec,
+  axe: 'x' | 'y',
+  cle: string,
+  libelle: string | null,
+): CahierFigureSpec {
+  return renommerCategorieFigure(spec, axe, cle, libelle)
+}
 
 
 /** Changement d'échelle / catégories de la Couleur (partagé avec specAvecCouleurs). */
@@ -120,7 +144,30 @@ export function commettreFigure(
   apres: CahierFigureSpec,
 ): CahierFigureSpec {
   const normalise = sansPartEtrangere(sansFiltreVide(apres))
-  return normaliserReperesNuage(avant, specApresEditionFigure(avant, normalise))
+  const avecCouleurs = specApresEditionFigure(avant, normalise)
+  return echangerAxesBarres(avant, normaliserReperesNuage(avant, avecCouleurs))
+}
+
+/**
+ * Barres : changer d'orientation échange l'axe des catégories et l'axe des
+ * valeurs (#1611). Les réglages d'axes écrits pour l'orientation précédente
+ * suivent leur rôle (catégories ↔ valeurs) au lieu de devenir orphelins.
+ */
+function echangerAxesBarres(
+  avant: CahierFigureSpec | null,
+  apres: CahierFigureSpec,
+): CahierFigureSpec {
+  if (apres.mark !== 'bar' || !apres.axes || avant?.mark !== 'bar' || !avant.bars) return apres
+  const orientationAvant = avant.bars.orientation
+  const orientationApres = apres.bars?.orientation
+  if (!orientationApres || orientationAvant === orientationApres) return apres
+  const axes: NonNullable<CahierFigureSpec['axes']> = {}
+  if (apres.axes.y) axes.x = apres.axes.y
+  if (apres.axes.x) axes.y = apres.axes.x
+  const next: CahierFigureSpec = { ...apres }
+  if (Object.keys(axes).length) next.axes = axes
+  else delete next.axes
+  return next
 }
 
 /** Change la couleur du repère (série unique). */
@@ -319,6 +366,8 @@ export function reporterVersMarque(cible: CahierFigureSpec, source: CahierFigure
   else delete next.alignments
   if (source.colours) next.colours = { ...source.colours }
   else delete next.colours
+  if (source.axes) next.axes = JSON.parse(JSON.stringify(source.axes)) as CahierFigureSpec['axes']
+  else delete next.axes
   if (source.filtre) next.filtre = JSON.parse(JSON.stringify(source.filtre)) as CahierFigureSpec['filtre']
   else delete next.filtre
   return next
@@ -350,6 +399,21 @@ export function reinitialiserPresentationFigure(spec: CahierFigureSpec): CahierF
   // Mise en page / Couleurs : les défauts sont l'absence.
   delete next.alignments
   delete next.colours
+  // Axes (#1611) : les réglages de présentation reviennent aux défauts ; les
+  // renommages de libellés de catégorie sont du contenu écrit par l'auteur et restent.
+  if (next.axes) {
+    const axes: NonNullable<CahierFigureSpec['axes']> = {}
+    for (const axe of ['x', 'y'] as const) {
+      const bloc = next.axes[axe]
+      if (!bloc) continue
+      const renommages = bloc.labelOverrides && Object.keys(bloc.labelOverrides).length
+        ? { ...bloc.labelOverrides }
+        : null
+      if (renommages) axes[axe] = { labelOverrides: renommages }
+    }
+    if (Object.keys(axes).length) next.axes = axes
+    else delete next.axes
+  }
   if (next.bars) {
     const defauts = barresVides()
     const orientationAvant = next.bars.orientation

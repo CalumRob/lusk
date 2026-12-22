@@ -28,6 +28,9 @@ import {
 } from '../core/filtre'
 import type { CahierFigureSpec, FigureCell } from '../types'
 import type { FigureRepereAxis } from '../repere/types'
+import {
+  renommagesAxe, resoudrePresentationCategorie, resoudrePresentationNumerique,
+} from '../axesPresentation'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import { deployerBarres, regionDeLaReference, resoudreTerritoire, totaliserComptesGenerateurs } from '../core/generateur'
 import { prefixeCommun, resoudreNoms, sansPrefixe } from '../core/noms'
@@ -138,6 +141,20 @@ export function sourcesDesBarres(spec: CahierFigureSpec, cohorts: readonly Admit
 export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   const { spec, reference, cohorts: admitted, discovery } = input
   const barsSpec = spec.bars!
+  const valeurEncoding = barsSpec.orientation === 'colonnes' ? 'y' : 'x'
+  const categorieEncoding = barsSpec.orientation === 'colonnes' ? 'x' : 'y'
+  const presentationValeur = resoudrePresentationNumerique(spec, valeurEncoding)
+  const presentationCategorie = resoudrePresentationCategorie(spec, categorieEncoding)
+  // Renommages unifiés (#1611) : source partagée `spec.axes`, lue avec les
+  // anciennes surcharges Barres en migration (`bars.labels`, `groupe.libelle`).
+  const overridesPartages = renommagesAxe(spec, categorieEncoding)
+  const libellesBarresEcrits: Record<string, string> = { ...(barsSpec.labels ?? {}), ...overridesPartages }
+  const libellesGroupesEcrits: Record<string, string> = {}
+  groupesDesBarres(barsSpec).forEach((groupe, index) => {
+    const libelle = groupe.libelle?.trim()
+    if (libelle) libellesGroupesEcrits[idGroupe(groupe, index)] = libelle
+  })
+  Object.assign(libellesGroupesEcrits, overridesPartages)
   const cahier = input.cahierTerritory ?? null
   const index = indexCohorts(admitted)
   const parCle = new Map(admitted.map((cohort) => [cohort.key, cohort]))
@@ -291,8 +308,9 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     const gid = idGroupe(sous.groupe, sous.indexGroupe)
     let courant = groupesEcrits[groupesEcrits.length - 1]
     if (!courant || courant.id !== gid) {
+      const libelle = libellesGroupesEcrits[gid]
       courant = {
-        id: gid, libelle: sous.groupe.libelle, barres: [], sourceIndex: sous.indexGroupe,
+        id: gid, ...(libelle ? { libelle } : {}), barres: [], sourceIndex: sous.indexGroupe,
         ...(sous.groupe.showName !== undefined ? { showName: sous.groupe.showName } : {}),
       }
       groupesEcrits.push(courant)
@@ -312,7 +330,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   const triees = groupesRendus.flatMap((groupe) => groupe.barres)
   // Le nom d'une barre est la part qui la distingue des autres ; la part
   // commune devient le titre de la Figure, jamais répétée six fois.
-  const libellesEcrits = barsSpec.labels ?? {}
+  const libellesEcrits = libellesBarresEcrits
   const etiquetteParent = (barre: FigureBarModel): string => (barre.generatedBy
     ? libellesEcrits[barre.generatedBy]?.trim() ?? ''
     : '')
@@ -397,8 +415,6 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     : Array.from({ length: 5 }, (_, i) => domaine.minimum + ((domaine.maximum - domaine.minimum) * i) / 4)
 
   const axeCellule = platsEcrits[0]?.barre.segments[0]?.cell
-  const valeurEncoding = barsSpec.orientation === 'colonnes' ? 'y' : 'x'
-  const categorieEncoding = barsSpec.orientation === 'colonnes' ? 'x' : 'y'
   const axes: FigureModel['axes'] = {}
   if (axeCellule) {
     // Le titre de l'axe des valeurs est l'unité seule ; l'axe des catégories
@@ -415,6 +431,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       unit: unite,
       minimum: domaine.minimum,
       maximum: domaine.maximum,
+      presentation: presentationValeur,
     }
     const categorieOverride = spec.texts[categorieEncoding]
     axes[categorieEncoding] = {
@@ -427,6 +444,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       unit: null,
       minimum: 0,
       maximum: Math.max(1, groupesModele.length),
+      presentation: presentationCategorie,
     }
   }
 
@@ -499,7 +517,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       if (generatricesVues.has(parentGenere)) continue
       generatricesVues.add(parentGenere)
       const membres = triees.filter((b) => b.generatedBy === parentGenere)
-      const ecritParent = barsSpec.labels?.[parentGenere]?.trim()
+      const ecritParent = libellesBarresEcrits[parentGenere]?.trim()
       barre.segments.forEach((segment, segmentIndex) => {
         const cle = cleLegendeAlpha(segment.key, segment.alpha)
         const label = ecritParent || (libelleLegendeParOccurrence.get(`${barre.id}#${segmentIndex}`) ?? segment.cellLabel)
@@ -538,7 +556,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   }
   // Même règle pour la légende : la part qui distingue chaque entrée.
   if (!couleurEstLoi && parSource === 'cellule') {
-    const labelsEcrits = new Set(Object.values(barsSpec.labels ?? {}).map((v) => v?.trim()).filter(Boolean) as string[])
+    const labelsEcrits = new Set(Object.values(libellesBarresEcrits).map((v) => v?.trim()).filter(Boolean) as string[])
     const prefixeLegende = prefixeCommun(legend.map((entry) => entry.label))
     if (prefixeLegende) {
       for (const entry of legend) {
@@ -600,7 +618,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       sort: barsSpec.sort,
       sortSousBarres,
       percentScale: barsSpec.percentScale,
-      inclineLabels: barsSpec.inclineLabels ?? false,
+      inclineLabels: presentationCategorie.inclineLabels,
       barWidth: barsSpec.barWidth ?? FIGURE_BAR_WIDTH_DEFAUT,
       repere: repereResoluBarres,
       nameSource: barsSpec.nameSource,
@@ -611,6 +629,8 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       minimum: domaine.minimum,
       maximum: domaine.maximum,
       ticks,
+      valueAxisPresentation: presentationValeur,
+      categoryAxisPresentation: presentationCategorie,
       bars: triees,
       groupes: groupesModele,
       legend,

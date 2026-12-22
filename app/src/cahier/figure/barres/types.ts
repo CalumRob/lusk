@@ -8,7 +8,7 @@
  * au reste.
  */
 
-import type { FigureLevel } from '../types'
+import type { FigureLevel, FigureAxisPresentationResolue } from '../types'
 import type { FiltreSpecData } from '../core/filtreNotions'
 import { FIGURE_ALPHA_DEMI_TEINTE_MIGRATION } from '../core/alpha'
 import type { FigureSegment } from '../core/segment'
@@ -409,6 +409,10 @@ export interface FigureBarsModel {
   minimum: number
   maximum: number
   ticks: number[]
+  /** Présentation résolue de l'axe des valeurs (#1611) : graduations, étiquettes, format. */
+  valueAxisPresentation?: FigureAxisPresentationResolue
+  /** Présentation résolue de l'axe des catégories (#1611) : étiquettes, inclinaison. */
+  categoryAxisPresentation?: FigureAxisPresentationResolue
   /** Les sous-barres dans l'ordre DESSINÉ (créneaux triés, sous-barres dans le leur). */
   bars: FigureBarModel[]
   /** Les créneaux dans l'ordre DESSINÉ (#1452) — toujours ceux de la composition, jamais synthétisés au rendu. */

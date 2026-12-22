@@ -34,6 +34,9 @@ import {
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_TOTAL_LABEL,
 } from '@/cahier/content'
 import { LONGUEUR_MAX_LIBELLE, nomGroupeAffiche, sansPrefixe, tronquerLibelle } from '@/cahier/figure/core/noms'
+import { formaterEtiquetteAxe } from '@/cahier/figure/axesPresentation'
+import { formaterNombreFR } from '@/payload/selectors'
+import type { FigureAxisPresentationResolue } from '@/cahier/figure/types'
 import { idParentModele } from '@/cahier/figure/core/generateur'
 import { cleCibleSegment, parserCibleSegment } from '@/cahier/figure/core/territoireOnglet'
 import {
@@ -231,6 +234,14 @@ const creneauColonnesIncline = computed(() => Math.max(
   largeur.value - margeGaucheColonnes(true) - MARGE.right,
 ) / emplacements.value)
 
+const PRESENTATION_DEFAUT: FigureAxisPresentationResolue = {
+  ticksVisible: true, labelsVisible: true, format: 'auto', inclineLabels: false,
+}
+const presentationValeur = computed<FigureAxisPresentationResolue>(() => props.bars.valueAxisPresentation ?? PRESENTATION_DEFAUT)
+const presentationCategorie = computed<FigureAxisPresentationResolue>(() => props.bars.categoryAxisPresentation ?? {
+  ...PRESENTATION_DEFAUT, inclineLabels: props.bars.inclineLabels,
+})
+
 /**
  * Comment les noms de Colonnes sont posés : enroulés, inclinés à 45° ou
  * verticaux. En densité automatique, les étiquettes inclinées ne sont gardées
@@ -243,13 +254,13 @@ type RotationNoms = 'aucune' | 'inclinee' | 'verticale'
 const rotationColonnes = computed<RotationNoms>(() => {
   if (horizontale.value) return 'aucune'
   // Choix explicite de l'auteur : inclinées à 45°, jamais retournées.
-  if (props.bars.inclineLabels) return 'inclinee'
+  if (presentationCategorie.value.inclineLabels) return 'inclinee'
   if (creneauColonnes.value >= 52) return 'aucune'
   return creneauColonnesIncline.value >= INTERLIGNE * Math.SQRT2 ? 'inclinee' : 'verticale'
 })
 /** Les noms sont tournés (inclinés ou verticaux), pas enroulés horizontalement. */
-const tourner = computed(() => rotationColonnes.value !== 'aucune')
-const inclinees = computed(() => rotationColonnes.value === 'inclinee')
+const tourner = computed(() => rotationColonnes.value !== 'aucune' || (horizontale.value && presentationCategorie.value.inclineLabels))
+const inclinees = computed(() => rotationColonnes.value === 'inclinee' || (horizontale.value && presentationCategorie.value.inclineLabels))
 const verticales = computed(() => rotationColonnes.value === 'verticale')
 
 const maxLignes = computed(() => (horizontale.value
@@ -289,8 +300,9 @@ function envelopper(texte: string, maxChars: number, maxLignesNom = 3): string[]
  */
 const nomsAffichesDefaut = computed(() => props.bars.namesVisible !== false)
 
-/** Le libellé d'un créneau est-il dessiné (#1564) ? */
+/** Le libellé d'un créneau est-il dessiné (#1564, étiquettes d'axe #1611) ? */
 function nomVisible(indexGroupe: number): boolean {
+  if (!presentationCategorie.value.labelsVisible) return false
   const groupe = groupesDessines.value[indexGroupe]
   return groupe ? nomGroupeAffiche(groupe, nomsAffichesDefaut.value) : false
 }
@@ -330,7 +342,9 @@ const longueurMaxVerticale = computed(() => Math.max(
 
 function lignesNom(indexGroupe: number): string[] {
   const nom = groupesDessines.value[indexGroupe]?.name ?? ''
-  if (horizontale.value) return envelopper(tronquerLibelle(nom), maxLignes.value, 3)
+  if (horizontale.value) {
+    return inclinees.value ? [tronquerLibelle(nom)] : envelopper(tronquerLibelle(nom), maxLignes.value, 3)
+  }
   if (verticales.value) return [tronquerLibelle(nom, longueurMaxVerticale.value)]
   if (inclinees.value) return [tronquerLibelle(nom, longueurMaxIncline(indexGroupe))]
   return envelopper(tronquerLibelle(nom), maxLignes.value, 3)
@@ -474,8 +488,10 @@ onMounted(() => emit('geometry', boite.value))
 const minimum = computed(() => props.bars.minimum)
 const maximum = computed(() => Math.max(props.bars.maximum, minimum.value + 1e-9))
 
-const nombreFr = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
-function format(valeur: number): string { return nombreFr.format(valeur) }
+function format(valeur: number): string { return formaterNombreFR(valeur, 1) }
+function formatEtiquette(valeur: number): string {
+  return formaterEtiquetteAxe(valeur, presentationValeur.value.format)
+}
 function valeurAvecUnite(valeur: number): string {
   return props.bars.unit ? `${format(valeur)} ${props.bars.unit}` : format(valeur)
 }
@@ -554,15 +570,20 @@ function zoneSousBarre(indexGroupe: number, indexSousBarre: number): { x: number
 
 /** Les graduations de valeur (étiquetées) et de catégorie (traits seuls) : celles du cadre partagé. */
 const graduationsValeur = computed<CahierFigureAxisTick[]>(() => props.bars.ticks.map((tick) => ({
-  key: `v-${tick}`, position: pos(tick), label: format(tick),
+  key: `v-${tick}`, position: pos(tick), label: formatEtiquette(tick),
 })))
 const graduationsCategorie = computed<CahierFigureAxisTick[]>(() => groupesDessines.value.map((groupe, i) => ({
   key: `c-${groupe.id}`, position: centre(i), label: null,
 })))
-const xTicks = computed(() => (horizontale.value ? graduationsValeur.value : graduationsCategorie.value))
-const yTicks = computed(() => (horizontale.value ? graduationsCategorie.value : graduationsValeur.value))
-const etiquettesX = computed(() => (horizontale.value ? graduationsValeur.value : []))
-const etiquettesY = computed(() => (horizontale.value ? [] : graduationsValeur.value))
+const ticksValeur = computed(() => (presentationValeur.value.ticksVisible ? graduationsValeur.value : []))
+const xTicks = computed(() => (horizontale.value ? ticksValeur.value : graduationsCategorie.value))
+const yTicks = computed(() => (horizontale.value ? graduationsCategorie.value : ticksValeur.value))
+const etiquettesX = computed(() => (
+  horizontale.value && presentationValeur.value.labelsVisible ? graduationsValeur.value : []
+))
+const etiquettesY = computed(() => (
+  !horizontale.value && presentationValeur.value.labelsVisible ? graduationsValeur.value : []
+))
 
 /* ------------------------------------------------ rectangles d'une barre */
 interface Rectangle { key: string; segmentIndex: number; x: number; y: number; width: number; height: number; fill: string; alpha?: number }
@@ -602,7 +623,10 @@ function xNom(indexGroupe: number): number {
 }
 /** Rotation d'un nom de Colonne : -45° incliné (vers la gauche), -90° vertical (vers le bas). */
 function transformNom(indexGroupe: number): string | undefined {
-  if (horizontale.value || !tourner.value) return undefined
+  if (!tourner.value) return undefined
+  if (horizontale.value) {
+    return `rotate(-45 ${xNom(indexGroupe)} ${yNom(indexGroupe)})`
+  }
   return `${inclinees.value ? 'rotate(-45' : 'rotate(-90'} ${xNom(indexGroupe)} ${yNom(indexGroupe)})`
 }
 
@@ -1076,7 +1100,7 @@ const description = computed(() => {
               :height="horizontale ? zone.hauteur : pos(0) - pos(100)"
             />
 
-            <g class="cahier-barres__grille" aria-hidden="true">
+            <g v-if="presentationValeur.ticksVisible" class="cahier-barres__grille" aria-hidden="true">
               <template v-for="tick in bars.ticks" :key="`t-${tick}`">
                 <line
                   v-if="horizontale"

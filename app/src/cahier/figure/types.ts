@@ -149,6 +149,58 @@ export interface FigureAlignments {
   subtitle?: FigureAlignment
 }
 
+/* ------------------------------------------------------- Axes (#1611) */
+
+/** Les formats d'étiquettes d'un axe numérique : présentation des valeurs publiées. */
+export const FIGURE_AXIS_FORMATS = ['auto', 'milliers', 'decimales1', 'pourcentage'] as const
+export type FigureAxisFormat = (typeof FIGURE_AXIS_FORMATS)[number]
+
+export type FigureAxisKey = 'x' | 'y'
+
+/** La nature d'un axe pour une marque : valeurs continues ou catégories. */
+export type FigureAxisKind = 'numerique' | 'categorie'
+
+/**
+ * La présentation d'UN axe, écrite par l'auteur dans la spec de la Figure.
+ * Les champs numériques et catégoriels coexistent : la composition de chaque
+ * marque ne lit que ceux de la nature de l'axe (un réglage orphelin est ignoré).
+ */
+export interface FigureAxisPresentation {
+  /** Graduations (traits de l'axe des valeurs) affichées ? Absent = oui. */
+  ticks?: boolean
+  /** Étiquettes de l'axe affichées ? Absent = oui. */
+  labels?: boolean
+  /** Format des étiquettes d'un axe numérique ; absent = auto. */
+  format?: FigureAxisFormat
+  /** Étiquettes d'un axe de catégories inclinées à 45° ? Absent = non. */
+  inclineLabels?: boolean
+  /**
+   * Renommages des libellés d'un axe de catégories, par clé de catégorie :
+   * valeur d'axe (Courbe) ou id de créneau / barre (Barres). Absent = aucun.
+   */
+  labelOverrides?: Record<string, string>
+  // #1612 ajoutera ici l'Étendue (min/max) des axes numériques.
+}
+
+/** La présentation des deux axes d'une Figure ; absente = défauts d'aujourd'hui. */
+export interface FigureAxesPresentation {
+  x?: FigureAxisPresentation
+  y?: FigureAxisPresentation
+}
+
+/** La présentation résolue d'un axe pour le rendu. */
+export interface FigureAxisPresentationResolue {
+  ticksVisible: boolean
+  labelsVisible: boolean
+  format: FigureAxisFormat
+  inclineLabels: boolean
+}
+
+/** La présentation résolue par défaut d'un axe : tout ce que le rendu fait aujourd'hui. */
+export function presentationAxeParDefaut(): FigureAxisPresentationResolue {
+  return { ticksVisible: true, labelsVisible: true, format: 'auto', inclineLabels: false }
+}
+
 /* ------------------------------------------------------- Barres (#1369) */
 
 // La part Barres vit dans son module ; la spec de Figure ne fait que la nommer.
@@ -186,6 +238,8 @@ export interface CahierFigureSpec {
   alignments?: FigureAlignments
   /** Facultatif : couleurs choisies par l'auteur. */
   colours?: FigureColours
+  /** Facultatif : présentation des axes (graduations, étiquettes, format, renommages). */
+  axes?: FigureAxesPresentation
   /** La part Barres : présente seulement quand `mark` vaut « bar » (#1369). */
   bars?: FigureBarsSpec
   /** La part Courbe : présente seulement quand `mark` vaut « line » (#1471). */

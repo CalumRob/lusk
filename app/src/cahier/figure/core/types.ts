@@ -16,8 +16,8 @@ import type { FigureCourbeModel } from '../courbe/types'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { FigureRepereAxis } from '../repere/types'
 import type {
-  CahierFigureSpec, FigureAlignment, FigureColourScaleKind, FigureColourScaleMode,
-  FigureLevel, FigureMark,
+  CahierFigureSpec, FigureAlignment, FigureAxisPresentationResolue, FigureColourScaleKind,
+  FigureColourScaleMode, FigureLevel, FigureMark,
 } from '../types'
 
 export interface FigureTerritory {
@@ -39,6 +39,8 @@ export interface FigureAxis {
   unit: string | null
   minimum: number
   maximum: number
+  /** Présentation résolue de l'axe (#1611) : graduations, étiquettes, format. */
+  presentation?: FigureAxisPresentationResolue
 }
 
 export interface FigurePoint {

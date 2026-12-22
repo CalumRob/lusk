@@ -9,7 +9,7 @@ import { nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFi
 import { setFigureAttrs } from './figureAttrs'
 import { META_SELECTION_FIGURE_TACTILE } from './figureSelection'
 import { NodeSelection } from '@tiptap/pm/state'
-import { definirLibelleBarre, definirLibelleGroupe } from '@/cahier/figure/barres/brouillon'
+import { renommerCategorieFigure } from '@/cahier/figure/axesPresentation'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure, lignesInfobulleNuage, recolourFigure } from '@/cahier/figure/grammar'
@@ -205,7 +205,7 @@ watch(
   () => {
     const s = spec.value
     if (!s || !ctx) return null
-    return [s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.bars, s.courbe, s.anneau, s.reperes, s.colours, s.display?.points === true, s.display?.names !== false, ctx.reference.value, myCohortSig.value, ctx.discovery.value,
+    return [s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.bars, s.courbe, s.anneau, s.reperes, s.colours, s.axes, s.display?.points === true, s.display?.names !== false, ctx.reference.value, myCohortSig.value, ctx.discovery.value,
       cahierTerritoire?.value?.territoire ?? null, cahierTerritoire?.value?.type ?? null] as const
   },
   () => {
@@ -214,7 +214,7 @@ watch(
     const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
     if (!s || !ctx || !reference || !discovery) { modele.value = null; lastComposeKey = ''; lastColoursKey = ''; lastComposeRefs = []; lastCohortSig = ''; return }
     // Spec-data key is small; context uses identity to avoid serialising 1200+ points on each display toggle.
-    const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.bars ?? null, s.courbe ?? null, s.anneau ?? null, s.reperes ?? null, s.filtre ?? null, s.display?.points === true, s.display?.names !== false])
+    const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.bars ?? null, s.courbe ?? null, s.anneau ?? null, s.reperes ?? null, s.filtre ?? null, s.axes ?? null, s.display?.points === true, s.display?.names !== false])
     const coloursKey = JSON.stringify(s.colours ?? null)
     const refs = [ctx.reference.value, ctx.discovery.value] as const
     const sig = myCohortSig.value
@@ -346,13 +346,15 @@ function mettreAJourSpec(next: CahierFigureSpec): void {
 function onEditBarLabel(barId: string, libelle: string | null): void {
   const current = spec.value
   if (!current?.bars) return
-  mettreAJourSpec({ ...current, bars: definirLibelleBarre(current.bars, barId, libelle) })
+  const axe = current.bars.orientation === 'lignes' ? 'y' : 'x'
+  mettreAJourSpec(renommerCategorieFigure(current, axe, barId, libelle))
 }
 
 function onEditGroupLabel(groupeId: string, libelle: string | null): void {
   const current = spec.value
   if (!current?.bars) return
-  mettreAJourSpec({ ...current, bars: definirLibelleGroupe(current.bars, groupeId, libelle) })
+  const axe = current.bars.orientation === 'lignes' ? 'y' : 'x'
+  mettreAJourSpec(renommerCategorieFigure(current, axe, groupeId, libelle))
 }
 const layoutStyle = computed<Record<string, string>>(() => ({
   '--figure-plot-height': `${titleBox.value.plotHeight}px`,
