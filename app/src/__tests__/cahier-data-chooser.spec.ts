@@ -416,7 +416,8 @@ describe('DataChooser (#1327)', () => {
 describe('Modale du choix de données élargie sur bureau, inchangée sur téléphone (#1489 ronde 2)', () => {
   it('le dialogue et la toile font min(1120px, …) sur bureau ; le palier 760px garde le pleine largeur téléphone', () => {
     const atelier = readFileSync(resolve(process.cwd(), 'src/views/AtelierView.vue'), 'utf8').replace(/\r\n/g, '\n')
-    const chooser = readFileSync(resolve(process.cwd(), 'src/cahier/figure/DataChooser.vue'), 'utf8').replace(/\r\n/g, '\n')
+    // La coquille du dialogue Données vit désormais dans le squelette partagé (#1606).
+    const chooser = readFileSync(resolve(process.cwd(), 'src/cahier/figure/dialogue/dialogueFigure.css'), 'utf8').replace(/\r\n/g, '\n')
     expect(atelier).toContain('.atelier-dialog-figure { max-width: min(1120px, 96vw); width: min(1120px, 96vw); }')
     expect(chooser).toContain('width: min(1120px, 100%)')
     // Téléphone inchangé : les règles du palier existant restent entières des deux côtés.

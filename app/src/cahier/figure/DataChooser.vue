@@ -53,7 +53,9 @@ import {
 } from './operations'
 import { composeFigure, type FigureModel } from './grammar'
 import FiltreEditor from './filtre/FiltreEditor.vue'
-import OngletsDonnees, { type OngletDonnee } from './OngletsDonnees.vue'
+import { type OngletDonnee } from './OngletsDonnees.vue'
+import SqueletteDialogueFigure from './dialogue/SqueletteDialogueFigure.vue'
+import { estTelephone } from './dialogue/telephone'
 import OngletTerritoire from './territoire/OngletTerritoire.vue'
 import {
   texteAppercuFiltre, verbaliserFiltre, type FiltreSpecData,
@@ -163,7 +165,6 @@ const draftCoords = ref<Record<string, string>>({})
 const searchQuery = ref('')
 const detailFilters = ref<Record<string, string>>({})
 const mobileStep = ref<'list' | 'details'>('list')
-function isPhone() { return typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches }
 
 const prereglage = computed<FigurePrereglage>(() =>
   props.prereglages.find((p) => p.id === brouillonActif.value.prereglage) ?? props.prereglages[0]!)
@@ -1040,6 +1041,23 @@ function startInsert(): void {
 
 const isInsertStart = computed(() => !props.spec && activeEncoding.value === null && !(descActif.value?.aTerritoire ?? false))
 
+/** La vue pleine largeur du corps, dans l'ordre du dialogue : Filtre, Territoire(s), début d'insertion. */
+const branchePleine = computed<'filtre' | 'territoire' | 'debut' | null>(() => {
+  if (props.mode === 'figure' && onglet.value === 'filtre') return 'filtre'
+  if (
+    props.mode === 'figure' && onglet.value === 'territoire'
+    && modeTerritoireActif.value !== null && (descActif.value?.aTerritoire ?? false)
+  ) return 'territoire'
+  if (isInsertStart.value) return 'debut'
+  return null
+})
+
+/** Le mode du corps du squelette : état (chargement / erreur), vue pleine ou colonnes liste / détail. */
+const modeCorps = computed<'colonnes' | 'plein' | 'etat'>(() => {
+  if (props.loading || props.error) return 'etat'
+  return branchePleine.value ? 'plein' : 'colonnes'
+})
+
 function onLevelChange(next: FigureLevel): void {
   appliquerAuBrouillonActif((spec) => {
     let s = definirNiveau(spec, next)
@@ -1086,7 +1104,7 @@ const env: EnvironnementPanneau = {
   nextRequiredEmpty: (enc) => nextRequiredEmpty(enc),
   applyCurrentToEncoding: () => applyCurrentToEncoding(),
   chargerEncodageDansDetail: (enc) => loadEncodingIntoDetail(enc),
-  isPhone: () => isPhone(),
+  isPhone: () => estTelephone(),
   setMobileStep: (step) => { mobileStep.value = step },
 }
 
@@ -1231,55 +1249,55 @@ watch(() => props.open, (open) => {
 </script>
 
 <template>
-  <div
+  <SqueletteDialogueFigure
     v-if="open"
-    class="choix-donnees"
     role="dialog"
     aria-modal="true"
     :aria-label="FIGURE_SECTION_DONNEES_LABEL"
+    :type-label="mode !== 'variable' ? FIGURE_TYPE_LABEL : null"
+    :onglets="mode !== 'variable' ? ongletsActifs : null"
+    :aria-label-onglets="ariaLabelOnglets"
+    :mobile-step="mobileStep"
+    :back-label="FIGURE_INDICATEUR_LABEL"
+    :mode="modeCorps"
     @click.capture="annulerClicDiffere"
     @input.capture="annulerClicDiffere"
     @keydown.capture="annulerClicDiffere"
     @click.self="surClicAilleurs"
+    @clic-ailleurs="surClicAilleurs"
+    @back="mobileStep = 'list'"
+    @select="surOnglet"
+    @retirer="(id: string) => retirerEncodage(id as FigureEncoding)"
   >
-    <div class="choix-donnees__entete">
-      <div v-if="mode !== 'variable'" class="choix-donnees__type">
-        <span class="choix-donnees__label">{{ FIGURE_TYPE_LABEL }}</span>
-        <div class="choix-donnees__types">
-          <button
-            v-for="p in props.prereglages"
-            :key="p.id"
-            type="button"
-            class="choix-donnees__type-btn"
-            :aria-pressed="p.id === brouillonActif.prereglage"
-            @click="onPrereglageChange(p.id)"
-          >{{ p.label }}</button>
-        </div>
-      </div>
+    <template #type>
+      <button
+        v-for="p in props.prereglages"
+        :key="p.id"
+        type="button"
+        class="choix-donnees__type-btn"
+        :aria-pressed="p.id === brouillonActif.prereglage"
+        @click="onPrereglageChange(p.id)"
+      >{{ p.label }}</button>
+    </template>
 
-      <OngletsDonnees
-        v-if="mode !== 'variable'"
-        :onglets="ongletsActifs"
-        :aria-label="ariaLabelOnglets"
-        @select="surOnglet"
-        @retirer="(id: string) => retirerEncodage(id as FigureEncoding)"
-      />
-
+    <template #entete>
       <label v-if="niveauVisible && mode !== 'variable'" class="choix-donnees__niveau">
         <span>{{ FIGURE_NIVEAU_LABEL }}</span>
         <select :value="niveauActif" @change="onLevelChange(($event.target as HTMLSelectElement).value as FigureLevel)">
           <option v-for="n in FIGURE_LEVELS" :key="n" :value="n">{{ NOMS_TYPES[n] }}</option>
         </select>
       </label>
-    </div>
+    </template>
 
-    <p v-if="props.loading" class="choix-donnees__etat" role="status">{{ FIGURE_CHARGEMENT_COURT_TEXT }}</p>
-    <div v-else-if="props.error" class="choix-donnees__etat" role="alert">
-      <p>{{ props.error }}</p>
-      <button type="button" class="choix-donnees__retry" @click="emit('retry')">{{ FIGURE_RETENTER_LABEL }}</button>
-    </div>
+    <template #etat>
+      <p v-if="props.loading" class="choix-donnees__etat" role="status">{{ FIGURE_CHARGEMENT_COURT_TEXT }}</p>
+      <div v-else-if="props.error" class="choix-donnees__etat" role="alert">
+        <p>{{ props.error }}</p>
+        <button type="button" class="choix-donnees__retry" @click="emit('retry')">{{ FIGURE_RETENTER_LABEL }}</button>
+      </div>
+    </template>
 
-    <div v-else class="choix-donnees__corps" @click.self="surClicAilleurs">
+    <template #toile>
       <component
         :is="panneauComposantActif"
         :controleur="controleurActif"
@@ -1293,355 +1311,277 @@ watch(() => props.open, (open) => {
         :onglet="onglet"
         :cohorts="draftCohorts"
       />
-      <template v-if="onglet === 'filtre' && mode === 'figure'">
-        <FiltreEditor
-          class="choix-donnees__filtre"
-          :model-value="draftFiltre"
-          @update:model-value="surDraftFiltre"
-          :niveau-lignes="niveauActif"
-          :niveau-segment="niveauSegmentBarres"
-          :territoires-segments="territoiresSegments"
-          :mode="panelActif"
-          :discovery="props.discovery"
-          :reference="props.reference"
-          :cohorts="draftCohorts"
-          :chargement="valeursChargement"
-          :apercu="apercuFiltreBrouillon"
-          :territoire="props.territoire"
-        />
-      </template>
-      <template v-else-if="onglet === 'territoire' && mode === 'figure' && modeTerritoireActif !== null && (descActif?.aTerritoire ?? false)">
-        <OngletTerritoire
-          class="choix-donnees__territoire"
-          :mode="modeTerritoireActif"
-          :bars="partieBarsActive"
-          :courbe="partieCourbeActive"
-          :anneau="partieAnneauActive"
-          :modele-barres="modeleBrouillon?.bars ?? null"
-          :modele-courbe="modeleBrouillon?.courbe ?? null"
-          :modele-anneau="modeleBrouillon?.anneau ?? null"
-          :reference="props.reference"
-          :cahier="props.territoire"
-          :discovery="props.discovery"
-          :cohorts="draftCohorts"
-          :filtre-figure="filtreFigureTerritoire"
-          :filtres-segments="filtresSegmentsTerritoire"
-          :filtre-courant="draftFiltre"
-          :filtre-resume="resumeFiltrePortee"
-          :contexte-filtre="contexteFiltreTerritoire"
-          :loading="valeursChargement"
-          :cellule-courante="celluleCouranteTerritoire"
-          @update:bars="surBars"
-          @update:courbe="surCourbe"
-          @update:anneau="surAnneau"
-          @maj-filtre="surDraftFiltre"
-          @maj-portee-filtre="surSelectionTerritoireFiltre"
-        />
-      </template>
-      <div v-else-if="isInsertStart" class="choix-donnees__debut">
+    </template>
+
+    <template #plein>
+      <FiltreEditor
+        v-if="branchePleine === 'filtre'"
+        class="choix-donnees__filtre"
+        :model-value="draftFiltre"
+        @update:model-value="surDraftFiltre"
+        :niveau-lignes="niveauActif"
+        :niveau-segment="niveauSegmentBarres"
+        :territoires-segments="territoiresSegments"
+        :mode="panelActif"
+        :discovery="props.discovery"
+        :reference="props.reference"
+        :cohorts="draftCohorts"
+        :chargement="valeursChargement"
+        :apercu="apercuFiltreBrouillon"
+        :territoire="props.territoire"
+      />
+      <OngletTerritoire
+        v-else-if="branchePleine === 'territoire' && modeTerritoireActif !== null"
+        class="choix-donnees__territoire"
+        :mode="modeTerritoireActif"
+        :bars="partieBarsActive"
+        :courbe="partieCourbeActive"
+        :anneau="partieAnneauActive"
+        :modele-barres="modeleBrouillon?.bars ?? null"
+        :modele-courbe="modeleBrouillon?.courbe ?? null"
+        :modele-anneau="modeleBrouillon?.anneau ?? null"
+        :reference="props.reference"
+        :cahier="props.territoire"
+        :discovery="props.discovery"
+        :cohorts="draftCohorts"
+        :filtre-figure="filtreFigureTerritoire"
+        :filtres-segments="filtresSegmentsTerritoire"
+        :filtre-courant="draftFiltre"
+        :filtre-resume="resumeFiltrePortee"
+        :contexte-filtre="contexteFiltreTerritoire"
+        :loading="valeursChargement"
+        :cellule-courante="celluleCouranteTerritoire"
+        @update:bars="surBars"
+        @update:courbe="surCourbe"
+        @update:anneau="surAnneau"
+        @maj-filtre="surDraftFiltre"
+        @maj-portee-filtre="surSelectionTerritoireFiltre"
+      />
+      <div v-else-if="branchePleine === 'debut'" class="choix-donnees__debut">
         <p class="choix-donnees__debut-texte">{{ prereglage.description }}</p>
         <button type="button" class="choix-donnees__btn choix-donnees__btn--principal" @click="startInsert">{{ FIGURE_CHOISIR_LABEL }}</button>
       </div>
+    </template>
 
-      <template v-else>
-        <div class="choix-donnees__gauche" :class="{ 'choix-donnees__pane--hidden-mobile': mobileStep === 'details' }" @click.self="surClicAilleurs">
-          <div v-if="mode !== 'variable' && activeEncoding === 'colour' && sourcesCouleur.length" class="choix-donnees__references" data-couleur-source-choix>
-            <button
-              v-for="source in sourcesCouleur"
-              :key="source.par"
-              type="button"
-              class="choix-donnees__item"
-              :data-couleur-source="source.par"
-              :aria-pressed="source.actif"
-              @click="choisirCouleurSource(source.par)"
-            >
-              <span class="choix-donnees__item-label">{{ source.label }}</span>
-            </button>
-          </div>
-          <div v-if="mode !== 'variable' && activeEncoding === 'colour' && props.reference.length > 0 && referencesCouleur.length" class="choix-donnees__references">
-            <span class="choix-donnees__label">{{ FIGURE_REFERENCES_LABEL }}</span>
-            <button
-              v-for="ref in referencesCouleur"
-              :key="ref.key"
-              type="button"
-              class="choix-donnees__item"
-              :class="{ 'choix-donnees__item--grise': !ref.disponible }"
-              :data-reference-attribute="ref.key"
-              :aria-pressed="referenceChoisie === ref.key"
-              :disabled="!ref.disponible"
-              :title="ref.raison ?? undefined"
-              @click="ref.disponible && choisirReference(ref.key)"
-            >
-              <span class="choix-donnees__item-label">{{ ref.label }}</span>
-              <span v-if="ref.raison" class="choix-donnees__item-raison">{{ ref.raison }}</span>
-            </button>
-          </div>
-          <label class="choix-donnees__recherche">
-            <span class="choix-donnees__label">{{ FIGURE_RECHERCHER_INDICATEUR_LABEL }}</span>
-            <input
-              v-model="searchQuery"
-              class="choix-donnees__champ"
-              type="search"
-              autocomplete="off"
-              :placeholder="FIGURE_RECHERCHER_INDICATEUR_LABEL"
-            />
-          </label>
+    <template #liste>
+      <div v-if="mode !== 'variable' && activeEncoding === 'colour' && sourcesCouleur.length" class="choix-donnees__references" data-couleur-source-choix>
+        <button
+          v-for="source in sourcesCouleur"
+          :key="source.par"
+          type="button"
+          class="choix-donnees__item"
+          :data-couleur-source="source.par"
+          :aria-pressed="source.actif"
+          @click="choisirCouleurSource(source.par)"
+        >
+          <span class="choix-donnees__item-label">{{ source.label }}</span>
+        </button>
+      </div>
+      <div v-if="mode !== 'variable' && activeEncoding === 'colour' && props.reference.length > 0 && referencesCouleur.length" class="choix-donnees__references">
+        <span class="choix-donnees__label">{{ FIGURE_REFERENCES_LABEL }}</span>
+        <button
+          v-for="ref in referencesCouleur"
+          :key="ref.key"
+          type="button"
+          class="choix-donnees__item"
+          :class="{ 'choix-donnees__item--grise': !ref.disponible }"
+          :data-reference-attribute="ref.key"
+          :aria-pressed="referenceChoisie === ref.key"
+          :disabled="!ref.disponible"
+          :title="ref.raison ?? undefined"
+          @click="ref.disponible && choisirReference(ref.key)"
+        >
+          <span class="choix-donnees__item-label">{{ ref.label }}</span>
+          <span v-if="ref.raison" class="choix-donnees__item-raison">{{ ref.raison }}</span>
+        </button>
+      </div>
+      <label class="choix-donnees__recherche">
+        <span class="choix-donnees__label">{{ FIGURE_RECHERCHER_INDICATEUR_LABEL }}</span>
+        <input
+          v-model="searchQuery"
+          class="choix-donnees__champ"
+          type="search"
+          autocomplete="off"
+          :placeholder="FIGURE_RECHERCHER_INDICATEUR_LABEL"
+        />
+      </label>
 
-          <div
-            v-if="selectionMultiple && selectionMultiple.nombre > 0"
-            class="choix-donnees__selection"
-            role="group"
-            :aria-label="FIGURE_SELECTION_MULTIPLE_LABEL"
-            :title="libelleSelection || undefined"
-            data-selection-multiple-barre
-          >
-            <p class="choix-donnees__selection-compte" role="status">
-              {{ figureSelectionNombreLabel(selectionMultiple.nombre) }}
-              <span v-if="libelleSelectionHorsDefaut" class="choix-donnees__selection-noms">{{ libelleSelectionHorsDefaut }}</span>
-            </p>
-            <p v-if="retourAjoutRefuse" class="choix-donnees__selection-refus" role="status" data-refus-ajout>
-              {{ retourAjoutRefuse }}
-            </p>
-            <div class="choix-donnees__selection-actions">
+      <div
+        v-if="selectionMultiple && selectionMultiple.nombre > 0"
+        class="choix-donnees__selection"
+        role="group"
+        :aria-label="FIGURE_SELECTION_MULTIPLE_LABEL"
+        :title="libelleSelection || undefined"
+        data-selection-multiple-barre
+      >
+        <p class="choix-donnees__selection-compte" role="status">
+          {{ figureSelectionNombreLabel(selectionMultiple.nombre) }}
+          <span v-if="libelleSelectionHorsDefaut" class="choix-donnees__selection-noms">{{ libelleSelectionHorsDefaut }}</span>
+        </p>
+        <p v-if="retourAjoutRefuse" class="choix-donnees__selection-refus" role="status" data-refus-ajout>
+          {{ retourAjoutRefuse }}
+        </p>
+        <div class="choix-donnees__selection-actions">
+          <button
+            type="button"
+            class="choix-donnees__btn choix-donnees__btn--secondaire"
+            data-selection-vider
+            @click="viderSelection"
+          >{{ FIGURE_SELECTION_VIDER_LABEL }}</button>
+          <button
+            type="button"
+            class="choix-donnees__btn choix-donnees__btn--principal"
+            data-selection-ajouter
+            @click="ajouterSelection"
+          >{{ selectionMultiple.libelleAjouter() }}</button>
+        </div>
+      </div>
+
+      <div ref="listeCatalogue" class="choix-donnees__liste" :aria-label="FIGURE_INDICATEURS_LABEL" @click.self="surClicAilleurs">
+        <button
+          v-if="activeEncoding && !isRequired(activeEncoding) && encodagesActifs[activeEncoding] && !(activeEncoding === 'colour' && couleurEstDefautMarque)"
+          type="button"
+          class="choix-donnees__item choix-donnees__item--aucune"
+          @click="retirerEncodage(activeEncoding!)"
+        >
+          <span class="choix-donnees__item-label">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</span>
+        </button>
+        <div v-for="group in groupesAffiches" :key="group.id" class="choix-donnees__groupe">
+          <p class="choix-donnees__theme">{{ group.label }}</p>
+          <ul class="choix-donnees__items" @click.self="surClicAilleurs">
+            <li v-for="ligne in group.items" :key="ligne.hit.resource.resource_id" class="choix-donnees__ligne">
               <button
                 type="button"
-                class="choix-donnees__btn choix-donnees__btn--secondaire"
-                data-selection-vider
-                @click="viderSelection"
-              >{{ FIGURE_SELECTION_VIDER_LABEL }}</button>
+                class="choix-donnees__item"
+                :class="{ 'choix-donnees__item--grise': Boolean(ligne.raisonLigne) }"
+                :aria-pressed="selectionMultiple ? ligne.selectionne : selectedResourceId === ligne.hit.resource.resource_id"
+                :disabled="Boolean(ligne.raisonLigne)"
+                :title="ligne.raisonLigne ?? undefined"
+                :data-ligne-cle="ligne.hit.resource.resource_id"
+                @click="surClicLigne(ligne.hit, $event)"
+                @dblclick="surDoubleClicLigne(ligne.hit)"
+                @keydown="surToucheLigne(ligne.hit, $event)"
+              >
+                <span class="choix-donnees__item-label">{{ libelleHit(ligne.hit) }}</span>
+                <span v-if="ligne.hit.matchedDetail" class="choix-donnees__item-detail">{{ ligne.hit.matchedDetail }}</span>
+                <span v-if="ligne.raisonLigne" class="choix-donnees__item-raison">{{ ligne.raisonLigne }}</span>
+                <span
+                  v-else-if="ligne.raisonBascule"
+                  class="choix-donnees__item-raison"
+                  data-raison-bascule
+                >{{ ligne.raisonBascule }}</span>
+              </button>
               <button
+                v-if="selectionMultiple"
                 type="button"
-                class="choix-donnees__btn choix-donnees__btn--principal"
-                data-selection-ajouter
-                @click="ajouterSelection"
-              >{{ selectionMultiple.libelleAjouter() }}</button>
-            </div>
-          </div>
+                class="choix-donnees__bascule"
+                data-selection-multiple
+                :aria-pressed="ligne.selectionne"
+                :aria-label="ligne.libelleBascule"
+                :title="ligne.raisonBascule ?? undefined"
+                :disabled="ligne.raisonBascule !== null"
+                @click.stop="basculerLigne(ligne.hit)"
+                @keydown="surToucheTick(ligne.hit, $event)"
+              >
+                <Check v-if="ligne.selectionne" :size="14" aria-hidden="true" />
+                <Plus v-else :size="14" aria-hidden="true" />
+              </button>
+            </li>
+          </ul>
+        </div>
+        <p v-if="!groupesAffiches.length" class="choix-donnees__vide">{{ FIGURE_AUCUN_INDICATEUR_TEXT }}</p>
+      </div>
+    </template>
 
-          <div ref="listeCatalogue" class="choix-donnees__liste" :aria-label="FIGURE_INDICATEURS_LABEL" @click.self="surClicAilleurs">
-            <button
-              v-if="activeEncoding && !isRequired(activeEncoding) && encodagesActifs[activeEncoding] && !(activeEncoding === 'colour' && couleurEstDefautMarque)"
-              type="button"
-              class="choix-donnees__item choix-donnees__item--aucune"
-              @click="retirerEncodage(activeEncoding!)"
-            >
-              <span class="choix-donnees__item-label">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</span>
-            </button>
-            <div v-for="group in groupesAffiches" :key="group.id" class="choix-donnees__groupe">
-              <p class="choix-donnees__theme">{{ group.label }}</p>
-              <ul class="choix-donnees__items" @click.self="surClicAilleurs">
-                <li v-for="ligne in group.items" :key="ligne.hit.resource.resource_id" class="choix-donnees__ligne">
+    <template #detail>
+      <template v-if="selectedResource">
+        <div class="choix-donnees__resultat">
+          <p class="choix-donnees__label">{{ FIGURE_RESULTAT_LABEL }}</p>
+          <p class="choix-donnees__resultat-nom">{{ selectedLabel?.resourceLabel || selectedLabel?.coordinateLabels.join(' · ') }}</p>
+          <p v-if="selectedLabel?.resourceLabel && selectedLabel?.coordinateLabels.length" class="choix-donnees__resultat-coords">{{ selectedLabel?.coordinateLabels.join(' · ') }}</p>
+          <p class="choix-donnees__resultat-unite">{{ selectedLabel?.unit ?? FIGURE_SANS_UNITE_TEXT }}</p>
+        </div>
+
+        <div class="choix-donnees__details" @click.self="surClicAilleurs">
+          <p class="choix-donnees__label">{{ FIGURE_DETAILS_LABEL }}</p>
+          <p v-if="aideAxe" class="choix-donnees__axe-aide" data-aide-axe>{{ aideAxe }}</p>
+          <p v-if="aideMulti" class="choix-donnees__axe-aide" data-aide-multi>{{ aideMulti }}</p>
+          <div v-for="coord in (selectedResource.cellule?.coordinates ?? [])" :key="coord.name" class="choix-donnees__detail">
+            <label v-if="!estCoordAxe(coord.name)" class="choix-donnees__detail-label" :for="`detail-filter-${coord.name}`">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</label>
+            <span v-else class="choix-donnees__detail-label">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</span>
+            <!-- Courbe (#1471) : la coordonnée d'axe est celle de la FIGURE, jamais une valeur par série. -->
+            <template v-if="estCoordAxe(coord.name)">
+              <p class="choix-donnees__axe" data-axe-serie>{{ texteCoordAxe(coord.name) }}</p>
+            </template>
+            <template v-else>
+              <input
+                :id="`detail-filter-${coord.name}`"
+                v-model="detailFilters[coord.name]"
+                class="choix-donnees__champ choix-donnees__champ--detail"
+                type="search"
+                autocomplete="off"
+                :placeholder="celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL"
+              />
+              <ul class="choix-donnees__valeurs" @click.self="surClicAilleursValeurs(coord.name)">
+                <li v-for="v in detailValues(coord.name)" :key="v.value" class="choix-donnees__ligne-valeur">
                   <button
                     type="button"
-                    class="choix-donnees__item"
-                    :class="{ 'choix-donnees__item--grise': Boolean(ligne.raisonLigne) }"
-                    :aria-pressed="selectionMultiple ? ligne.selectionne : selectedResourceId === ligne.hit.resource.resource_id"
-                    :disabled="Boolean(ligne.raisonLigne)"
-                    :title="ligne.raisonLigne ?? undefined"
-                    :data-ligne-cle="ligne.hit.resource.resource_id"
-                    @click="surClicLigne(ligne.hit, $event)"
-                    @dblclick="surDoubleClicLigne(ligne.hit)"
-                    @keydown="surToucheLigne(ligne.hit, $event)"
-                  >
-                    <span class="choix-donnees__item-label">{{ libelleHit(ligne.hit) }}</span>
-                    <span v-if="ligne.hit.matchedDetail" class="choix-donnees__item-detail">{{ ligne.hit.matchedDetail }}</span>
-                    <span v-if="ligne.raisonLigne" class="choix-donnees__item-raison">{{ ligne.raisonLigne }}</span>
-                    <span
-                      v-else-if="ligne.raisonBascule"
-                      class="choix-donnees__item-raison"
-                      data-raison-bascule
-                    >{{ ligne.raisonBascule }}</span>
-                  </button>
+                    class="choix-donnees__valeur"
+                    :aria-pressed="estValeurChoisie(coord.name, v.value)"
+                    :data-valeur-cle="v.value"
+                    @click="surClicValeur(coord.name, v.value, $event)"
+                    @dblclick="surDoubleClicValeur(coord.name, v.value)"
+                    @keydown="surToucheValeur(coord.name, v.value, $event)"
+                  >{{ celluleCoordinateLabel(selectedResource, coord.name, v.value) }}</button>
                   <button
                     v-if="selectionMultiple"
                     type="button"
                     class="choix-donnees__bascule"
-                    data-selection-multiple
-                    :aria-pressed="ligne.selectionne"
-                    :aria-label="ligne.libelleBascule"
-                    :title="ligne.raisonBascule ?? undefined"
-                    :disabled="ligne.raisonBascule !== null"
-                    @click.stop="basculerLigne(ligne.hit)"
-                    @keydown="surToucheTick(ligne.hit, $event)"
+                    data-selection-valeur
+                    :aria-pressed="estValeurChoisie(coord.name, v.value)"
+                    :aria-label="estValeurChoisie(coord.name, v.value)
+                      ? figureDeselectionnerLabel(celluleCoordinateLabel(selectedResource, coord.name, v.value))
+                      : figureSelectionnerLabel(celluleCoordinateLabel(selectedResource, coord.name, v.value))"
+                    :title="estValeurChoisie(coord.name, v.value)
+                      ? figureDeselectionnerLabel(celluleCoordinateLabel(selectedResource, coord.name, v.value))
+                      : figureSelectionnerLabel(celluleCoordinateLabel(selectedResource, coord.name, v.value))"
+                    @click.stop="setCoord(coord.name, v.value)"
                   >
-                    <Check v-if="ligne.selectionne" :size="14" aria-hidden="true" />
+                    <Check v-if="estValeurChoisie(coord.name, v.value)" :size="14" aria-hidden="true" />
                     <Plus v-else :size="14" aria-hidden="true" />
                   </button>
                 </li>
               </ul>
-            </div>
-            <p v-if="!groupesAffiches.length" class="choix-donnees__vide">{{ FIGURE_AUCUN_INDICATEUR_TEXT }}</p>
+              </template>
+            <button
+              v-if="peutChoisirAxe(coord.name)"
+              type="button"
+              class="choix-donnees__valeur choix-donnees__valeur--axe"
+              :data-choisir-axe="coord.name"
+              @click="choisirAxeCourbe(coord.name)"
+            >{{ libelleChoisirAxe }}</button>
           </div>
         </div>
 
-        <div class="choix-donnees__droite" :class="{ 'choix-donnees__pane--hidden-mobile': mobileStep === 'list' }" @click.self="surClicAilleurs">
-          <button v-if="isPhone()" type="button" class="choix-donnees__back" @click="mobileStep = 'list'">← {{ FIGURE_INDICATEUR_LABEL }}</button>
-          <template v-if="selectedResource">
-            <div class="choix-donnees__resultat">
-              <p class="choix-donnees__label">{{ FIGURE_RESULTAT_LABEL }}</p>
-              <p class="choix-donnees__resultat-nom">{{ selectedLabel?.resourceLabel || selectedLabel?.coordinateLabels.join(' · ') }}</p>
-              <p v-if="selectedLabel?.resourceLabel && selectedLabel?.coordinateLabels.length" class="choix-donnees__resultat-coords">{{ selectedLabel?.coordinateLabels.join(' · ') }}</p>
-              <p class="choix-donnees__resultat-unite">{{ selectedLabel?.unit ?? FIGURE_SANS_UNITE_TEXT }}</p>
-            </div>
-
-            <div class="choix-donnees__details" @click.self="surClicAilleurs">
-              <p class="choix-donnees__label">{{ FIGURE_DETAILS_LABEL }}</p>
-              <p v-if="aideAxe" class="choix-donnees__axe-aide" data-aide-axe>{{ aideAxe }}</p>
-              <p v-if="aideMulti" class="choix-donnees__axe-aide" data-aide-multi>{{ aideMulti }}</p>
-              <div v-for="coord in (selectedResource.cellule?.coordinates ?? [])" :key="coord.name" class="choix-donnees__detail">
-                <label v-if="!estCoordAxe(coord.name)" class="choix-donnees__detail-label" :for="`detail-filter-${coord.name}`">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</label>
-                <span v-else class="choix-donnees__detail-label">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</span>
-                <!-- Courbe (#1471) : la coordonnée d'axe est celle de la FIGURE, jamais une valeur par série. -->
-                <template v-if="estCoordAxe(coord.name)">
-                  <p class="choix-donnees__axe" data-axe-serie>{{ texteCoordAxe(coord.name) }}</p>
-                </template>
-                <template v-else>
-                  <input
-                    :id="`detail-filter-${coord.name}`"
-                    v-model="detailFilters[coord.name]"
-                    class="choix-donnees__champ choix-donnees__champ--detail"
-                    type="search"
-                    autocomplete="off"
-                    :placeholder="celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL"
-                  />
-                  <ul class="choix-donnees__valeurs" @click.self="surClicAilleursValeurs(coord.name)">
-                    <li v-for="v in detailValues(coord.name)" :key="v.value" class="choix-donnees__ligne-valeur">
-                      <button
-                        type="button"
-                        class="choix-donnees__valeur"
-                        :aria-pressed="estValeurChoisie(coord.name, v.value)"
-                        :data-valeur-cle="v.value"
-                        @click="surClicValeur(coord.name, v.value, $event)"
-                        @dblclick="surDoubleClicValeur(coord.name, v.value)"
-                        @keydown="surToucheValeur(coord.name, v.value, $event)"
-                      >{{ celluleCoordinateLabel(selectedResource, coord.name, v.value) }}</button>
-                      <button
-                        v-if="selectionMultiple"
-                        type="button"
-                        class="choix-donnees__bascule"
-                        data-selection-valeur
-                        :aria-pressed="estValeurChoisie(coord.name, v.value)"
-                        :aria-label="estValeurChoisie(coord.name, v.value)
-                          ? figureDeselectionnerLabel(celluleCoordinateLabel(selectedResource, coord.name, v.value))
-                          : figureSelectionnerLabel(celluleCoordinateLabel(selectedResource, coord.name, v.value))"
-                        :title="estValeurChoisie(coord.name, v.value)
-                          ? figureDeselectionnerLabel(celluleCoordinateLabel(selectedResource, coord.name, v.value))
-                          : figureSelectionnerLabel(celluleCoordinateLabel(selectedResource, coord.name, v.value))"
-                        @click.stop="setCoord(coord.name, v.value)"
-                      >
-                        <Check v-if="estValeurChoisie(coord.name, v.value)" :size="14" aria-hidden="true" />
-                        <Plus v-else :size="14" aria-hidden="true" />
-                      </button>
-                    </li>
-                  </ul>
-                  </template>
-                <button
-                  v-if="peutChoisirAxe(coord.name)"
-                  type="button"
-                  class="choix-donnees__valeur choix-donnees__valeur--axe"
-                  :data-choisir-axe="coord.name"
-                  @click="choisirAxeCourbe(coord.name)"
-                >{{ libelleChoisirAxe }}</button>
-              </div>
-            </div>
-
-            <div class="choix-donnees__detail-actions">
-              <!-- Only « Suivant : … » lives here; « Valider » is the footer's one button, which applies pending details. -->
-              <button v-if="primaryActionLabel !== FIGURE_VALIDER_LABEL" type="button" class="choix-donnees__btn" @click="confirmEncoding">{{ primaryActionLabel }}</button>
-              <button v-if="activeEncoding && !isRequired(activeEncoding) && celluleValide(encodagesActifs[activeEncoding]) && !(activeEncoding === 'colour' && couleurEstDefautMarque)" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="retirerEncodage(activeEncoding!)">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
-            </div>
-          </template>
-
-          <template v-else>
-            <p class="choix-donnees__vide">{{ FIGURE_INDICATEUR_LABEL }}</p>
-            <button v-if="activeEncoding && !isRequired(activeEncoding) && encodagesActifs[activeEncoding] && !(activeEncoding === 'colour' && couleurEstDefautMarque)" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="retirerEncodage(activeEncoding!)">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
-          </template>
+        <div class="choix-donnees__detail-actions">
+          <!-- Only « Suivant : … » lives here; « Valider » is the footer's one button, which applies pending details. -->
+          <button v-if="primaryActionLabel !== FIGURE_VALIDER_LABEL" type="button" class="choix-donnees__btn" @click="confirmEncoding">{{ primaryActionLabel }}</button>
+          <button v-if="activeEncoding && !isRequired(activeEncoding) && celluleValide(encodagesActifs[activeEncoding]) && !(activeEncoding === 'colour' && couleurEstDefautMarque)" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="retirerEncodage(activeEncoding!)">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
         </div>
       </template>
-    </div>
 
-    <footer class="choix-donnees__pied">
+      <template v-else>
+        <p class="choix-donnees__vide">{{ FIGURE_INDICATEUR_LABEL }}</p>
+        <button v-if="activeEncoding && !isRequired(activeEncoding) && encodagesActifs[activeEncoding] && !(activeEncoding === 'colour' && couleurEstDefautMarque)" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="retirerEncodage(activeEncoding!)">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
+      </template>
+    </template>
+
+    <template #pied>
       <p v-if="validationReason" class="choix-donnees__raison" role="status">{{ validationReason }}</p>
       <div class="choix-donnees__actions">
         <button type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="onCancel">{{ ANNULER_LABEL }}</button>
         <button type="button" class="choix-donnees__btn choix-donnees__btn--principal" :disabled="!canValidate" @click="validate">{{ FIGURE_VALIDER_LABEL }}</button>
       </div>
-    </footer>
-  </div>
+    </template>
+  </SqueletteDialogueFigure>
 </template>
-
-<style scoped>
-.choix-donnees { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--space-3); width: min(1120px, 100%); max-width: 100%; min-width: 0; min-height: 0; height: 100%; color: var(--editorial-ink, var(--ink)); }
-.choix-donnees__entete { display: grid; gap: var(--space-3); min-width: 0; }
-.choix-donnees__label { display: block; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); margin-bottom: 4px; }
-.choix-donnees__types { display: flex; flex-wrap: wrap; gap: 6px; }
-.choix-donnees__type-btn { min-height: 2rem; padding: 0.25rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.9rem/1.3 var(--font-body); cursor: pointer; }
-.choix-donnees__type-btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.choix-donnees__filtre { grid-column: 1 / -1; min-width: 0; }
-.choix-donnees__territoire { grid-column: 1 / -1; min-width: 0; }
-.choix-donnees__niveau { display: inline-grid; gap: 2px; justify-self: start; font: var(--type-figure-label); color: var(--text-secondary); }
-.choix-donnees__niveau select { min-height: 2rem; padding: 0.2rem 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: var(--cahier-default); font: 500 0.9rem/1.3 var(--font-body); }
-.choix-donnees__corps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; align-items: start; }
-.choix-donnees__etat { min-height: 0; overflow-y: auto; }
-.choix-donnees__gauche, .choix-donnees__droite { min-width: 0; display: grid; gap: var(--space-3); }
-.choix-donnees__references { display: grid; gap: 4px; }
-.choix-donnees__champ { box-sizing: border-box; width: 100%; min-height: 2.4rem; padding: 0.4rem 0.55rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 400 0.95rem/1.35 var(--font-body); }
-.choix-donnees__champ--detail { min-height: 2rem; font-size: 0.85rem; }
-.choix-donnees__liste { max-height: 360px; overflow: auto; border-top: 1px solid var(--red-soft); padding-top: 4px; }
-.choix-donnees__selection { display: grid; gap: 6px; padding: 0.4rem 0.5rem; border: 1px solid color-mix(in srgb, var(--red) 35%, transparent); min-width: 0; }
-.choix-donnees__selection-compte { margin: 0; font: 600 0.85rem/1.3 var(--font-body); }
-.choix-donnees__selection-noms { display: block; margin-top: 2px; color: var(--text-secondary); font: var(--type-figure-legend); }
-.choix-donnees__selection-refus { margin: 0; color: var(--red); font: var(--type-figure-legend); }
-.choix-donnees__selection-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.choix-donnees__ligne { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; }
-.choix-donnees__bascule { width: 2.2rem; min-height: 2rem; border: 0; border-bottom: 1px solid var(--red-soft); background: transparent; color: var(--text-secondary); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
-.choix-donnees__bascule:hover, .choix-donnees__bascule:focus-visible { background: color-mix(in srgb, var(--ink) 5%, transparent); }
-.choix-donnees__bascule[aria-pressed="true"] { background: color-mix(in srgb, var(--red) 8%, transparent); color: var(--red); }
-.choix-donnees__bascule:disabled { opacity: 0.45; cursor: not-allowed; }
-.choix-donnees__theme { margin: 8px 0 4px; font: 700 0.8rem/1.3 var(--font-body); color: var(--red); text-transform: none; }
-.choix-donnees__items { list-style: none; margin: 0; padding: 0; display: grid; }
-.choix-donnees__item { width: 100%; text-align: left; padding: 0.35rem 0.25rem; border: 0; border-bottom: 1px solid var(--red-soft); background: transparent; color: inherit; font: inherit; cursor: pointer; display: grid; gap: 2px; }
-.choix-donnees__item:hover, .choix-donnees__item:focus-visible { background: color-mix(in srgb, var(--ink) 5%, transparent); outline: none; }
-.choix-donnees__item[aria-pressed="true"] { background: color-mix(in srgb, var(--red) 8%, transparent); }
-.choix-donnees__item-label { font: 500 0.92rem/1.3 var(--font-body); }
-.choix-donnees__item--grise, .choix-donnees__item:disabled { color: var(--text-secondary); cursor: not-allowed; opacity: 0.6; }
-.choix-donnees__item-raison { font: 400 0.78rem/1.3 var(--font-body); color: var(--text-secondary); font-style: italic; }
-.choix-donnees__item-detail { font: 400 0.8rem/1.3 var(--font-body); color: var(--text-secondary); }
-.choix-donnees__vide { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
-.choix-donnees__resultat { display: grid; gap: 2px; padding: 0.5rem 0.6rem; border: 1px solid var(--red-soft); }
-.choix-donnees__resultat-nom { margin: 0; font: 600 1rem/1.3 var(--font-body); }
-.choix-donnees__resultat-coords { margin: 0; font: 400 0.85rem/1.4 var(--font-body); }
-.choix-donnees__resultat-unite { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
-.choix-donnees__details { display: grid; gap: var(--space-3); max-height: 360px; overflow: auto; }
-.choix-donnees__detail { display: grid; gap: 4px; }
-.choix-donnees__detail-label { font: 600 0.82rem/1.3 var(--font-body); }
-.choix-donnees__valeurs { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 160px; overflow: auto; border: 1px solid color-mix(in srgb, var(--cahier-default) 12%, transparent); }
-.choix-donnees__ligne-valeur { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; }
-.choix-donnees__valeur { width: 100%; text-align: left; padding: 0.25rem 0.4rem; border: 0; background: transparent; color: inherit; font: 400 0.85rem/1.3 var(--font-body); cursor: pointer; }
-.choix-donnees__valeur:hover, .choix-donnees__valeur:focus-visible { background: color-mix(in srgb, var(--ink) 5%, transparent); outline: none; }
-.choix-donnees__valeur[aria-pressed="true"] { background: color-mix(in srgb, var(--red) 10%, transparent); font-weight: 600; }
-.choix-donnees__valeur--axe { margin-top: 2px; border: 1px dashed color-mix(in srgb, var(--cahier-default) 35%, transparent); color: var(--red); }
-.choix-donnees__axe { margin: 0; padding: 0.25rem 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 25%, transparent); font: 600 0.82rem/1.3 var(--font-body); }
-.choix-donnees__axe-aide { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
-.choix-donnees__pied { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--red-soft); }
-.choix-donnees__raison { margin: 0; color: var(--red); font: var(--type-figure-legend); }
-.choix-donnees__actions { display: flex; gap: 8px; margin-left: auto; }
-.choix-donnees__btn { min-height: 2.4rem; padding: 0.4rem 0.9rem; border: 1px solid var(--red); background: transparent; color: var(--red); font: 600 0.9rem/1.3 var(--font-body); cursor: pointer; }
-.choix-donnees__btn--principal { background: transparent; }
-.choix-donnees__btn--principal:hover:not(:disabled) { background: var(--red); color: var(--paper); }
-.choix-donnees__btn--principal:disabled { opacity: 0.45; cursor: not-allowed; }
-.choix-donnees__btn--secondaire { border-color: color-mix(in srgb, var(--cahier-default) 35%, transparent); color: var(--editorial-ink, var(--ink)); }
-.choix-donnees__retry { padding: 0; border: 0; background: transparent; color: var(--red); text-decoration: underline; cursor: pointer; font: inherit; }
-.choix-donnees__debut { grid-column: 1 / -1; display: grid; gap: var(--space-3); justify-items: start; padding: var(--space-4) 0; }
-.choix-donnees__debut-texte { margin: 0; color: var(--text-secondary); font: 400 0.95rem/1.45 var(--font-body); }
-.choix-donnees__detail-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.choix-donnees__back { justify-self: start; padding: 0; border: 0; background: transparent; color: var(--red); font: 500 0.9rem/1.3 var(--font-body); text-decoration: underline; cursor: pointer; }
-
-@media (max-width: 760px) {
-  .choix-donnees__pane--hidden-mobile { display: none !important; }
-  .choix-donnees { width: 100%; min-height: 100%; }
-  .choix-donnees__corps { grid-template-columns: 1fr; }
-  .choix-donnees__liste { max-height: 40vh; }
-  .choix-donnees__details { max-height: none; }
-}
-</style>
