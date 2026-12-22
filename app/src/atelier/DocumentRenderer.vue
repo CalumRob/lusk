@@ -10,6 +10,7 @@ import {
   type CahierDocument, type CahierNode, type HauteurFigure,
 } from '@/cahier/document'
 import { migrerDisplayTexte } from '@/cahier/figure/elementsTexte'
+import { resoudreEspacementFigure } from '@/cahier/figure/espacement'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
@@ -317,6 +318,8 @@ const CahierDocNodes = defineComponent({
             'data-largeur': String(figureAttrs.width ?? LARGEUR_FIGURE_DEFAUT),
             'data-align': String(figureAttrs.align ?? ALIGNEMENT_FIGURE_DEFAUT),
             'data-hauteur': String(figureAttrs.height ?? HAUTEUR_FIGURE_DEFAUT),
+            // Même loi qu'en Modifier (#1613) : la densité résolue de la spec.
+            'data-espacement': resoudreEspacementFigure(spec),
             style: {
               ...sizeStyle,
               '--cahier-figure-mark-color': markColor,

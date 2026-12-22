@@ -20,6 +20,7 @@ import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoi
 import { NOMS_TYPES } from '@/fiche/onglets'
 import { FIGURE_VALEURS_CHARGEMENT_TEXT, figurePlotLabel } from '@/cahier/content'
 import { descripteurRenduOptionnel, styleVariablesGlyphesLegende } from '@/cahier/figure/renduMarque'
+import { resoudreEspacementFigure } from '@/cahier/figure/espacement'
 
 interface AttrsFigure {
   spec: CahierFigureSpec | null
@@ -136,6 +137,8 @@ const localId = attrs.value.id || nextFigureId()
 const width = computed<LargeurFigure>(() => attrs.value.width ?? 'full')
 const align = computed<AlignementFigure>(() => attrs.value.align ?? 'left')
 const height = computed(() => attrs.value.height ?? 'normal')
+/** La densité résolue (#1613) : même loi que l'Aperçu, lue sur la spec vivante. */
+const espacement = computed(() => resoudreEspacementFigure(spec.value))
 const figureStyle = computed(() => {
   const w = width.value
   const a = align.value
@@ -373,6 +376,7 @@ const layoutStyle = computed<Record<string, string>>(() => ({
     :data-largeur="width"
     :data-align="align"
     :data-hauteur="height"
+    :data-espacement="espacement"
     :data-chart-first="chartFirst ? '' : undefined"
     :data-colour-scale="legendPresent && modele?.colourLegend ? '' : undefined"
     :data-mark="modele?.mark"

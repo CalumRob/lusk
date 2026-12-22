@@ -35,6 +35,7 @@ import {
   SOURCES_LABEL, figurePlotLabel, figureTitreAxeLabel,
 } from '../content'
 import { sourceEvidence, sourcesLigne } from './sources'
+import { resoudreEspacementFigure } from './espacement'
 import type { Territoire } from '@/payload/types'
 import { CAHIER_SCATTER_HEIGHTS } from './marks/cahierScatterGeometry'
 
@@ -152,7 +153,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
 </script>
 
 <template>
-  <figure class="cahier-figure" :data-mark="modele.mark">
+  <figure class="cahier-figure" :data-mark="modele.mark" :data-espacement="resoudreEspacementFigure(props.figure)">
     <div class="cahier-figure__barre">
       <div class="cahier-figure__titres">
         <EditableText
@@ -340,9 +341,9 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
 </template>
 
 <style scoped>
-.cahier-figure { display: grid; gap: var(--space-2); min-width: 0; margin: 0; }
-.cahier-figure__barre { display: flex; align-items: start; justify-content: space-between; gap: var(--space-2); }
-.cahier-figure__titres { flex: 1 1 auto; display: grid; gap: 2px; min-width: 0; }
+.cahier-figure { display: grid; gap: var(--figure-gap, var(--space-2)); min-width: 0; margin: 0; }
+.cahier-figure__barre { display: flex; align-items: start; justify-content: space-between; gap: var(--figure-gap, var(--space-2)); }
+.cahier-figure__titres { flex: 1 1 auto; display: grid; gap: var(--figure-gap-serre, calc(var(--space-1) / 2)); min-width: 0; }
 .cahier-figure :deep(.cahier-figure__titre-texte) { margin: 0; font: var(--type-figure-title); letter-spacing: normal; overflow-wrap: anywhere; }
 .cahier-figure__sous-titre { margin: 0; color: var(--cahier-default); font: var(--type-figure-legend); overflow-wrap: anywhere; }
 .cahier-figure__titre-texte.is-centre,

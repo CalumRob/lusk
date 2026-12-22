@@ -52,6 +52,9 @@ import {
   FIGURE_MISE_EN_PAGE_ALIGNEMENT_ACTIONS,
   FIGURE_MISE_EN_PAGE_ALIGNEMENT_LABEL,
   FIGURE_MISE_EN_PAGE_ALIGNEMENT_LABELS,
+  FIGURE_MISE_EN_PAGE_ESPACEMENT_ACTIONS,
+  FIGURE_MISE_EN_PAGE_ESPACEMENT_LABEL,
+  FIGURE_MISE_EN_PAGE_ESPACEMENT_LABELS,
   FIGURE_MISE_EN_PAGE_HAUTEUR_ACTIONS,
   FIGURE_MISE_EN_PAGE_HAUTEUR_LABEL,
   FIGURE_MISE_EN_PAGE_HAUTEUR_LABELS,
@@ -151,9 +154,10 @@ import {
   FIGURE_BAR_WIDTHS,
   type FigureBarNameSource,
 } from './barres/types'
-import type {
-  CahierFigureSpec, FigureAxisKey, FigureAxisKind, FigureAxisPresentationResolue,
-  FigureDisplay, FigureMark,
+import {
+  FIGURE_SPACINGS,
+  type CahierFigureSpec, type FigureAxisKey, type FigureAxisKind, type FigureAxisPresentationResolue,
+  type FigureDisplay, type FigureMark, type FigureSpacing,
 } from './types'
 
 const props = withDefaults(defineProps<{
@@ -184,6 +188,7 @@ const emit = defineEmits<{
   setTextElement: [elements: readonly NoeudContenuFigure[], present: boolean]
   setDisplay: [key: keyof FigureDisplay, value: boolean]
   setFigureAttr: [name: string, value: unknown]
+  setFigureSpacing: [value: FigureSpacing]
   setFigureBars: [change: ChangementBarres]
   setFigureCourbe: [change: ChangementCourbe]
   setFigureMarkColor: [color: string | null]
@@ -406,15 +411,16 @@ const resumeTextes = computed<string>(() => {
 
 /* ---------------------------------------------------- Dimension Mise en page */
 
-const etatMiseEnPageFigure = computed(() => etatMiseEnPage(attrsFigure.value))
+const etatMiseEnPageFigure = computed(() => etatMiseEnPage(attrsFigure.value, spec.value))
 
 const resumeMiseEnPage = computed<string>(() => {
   if (!marque.value) return FIGURE_PRESENTATION_INDISPONIBLE_LABEL
-  const { largeur, hauteur, alignement } = etatMiseEnPageFigure.value
+  const { largeur, hauteur, alignement, espacement } = etatMiseEnPageFigure.value
   return figurePresentationResumeMiseEnPage(
     FIGURE_MISE_EN_PAGE_LARGEUR_LABELS[largeur] ?? '',
     FIGURE_MISE_EN_PAGE_HAUTEUR_LABELS[hauteur] ?? '',
     FIGURE_MISE_EN_PAGE_ALIGNEMENT_LABELS[alignement] ?? '',
+    FIGURE_MISE_EN_PAGE_ESPACEMENT_LABELS[espacement] ?? '',
   )
 })
 
@@ -434,6 +440,13 @@ const lignesMiseEnPage = computed<LignePresentation[]>(() => {
         id, kind: 'mise-en-page' as const,
         label: FIGURE_MISE_EN_PAGE_HAUTEUR_LABEL,
         summary: FIGURE_MISE_EN_PAGE_HAUTEUR_LABELS[etat.hauteur] ?? '',
+      }
+    }
+    if (id === 'mise-espacement') {
+      return {
+        id, kind: 'mise-en-page' as const,
+        label: FIGURE_MISE_EN_PAGE_ESPACEMENT_LABEL,
+        summary: FIGURE_MISE_EN_PAGE_ESPACEMENT_LABELS[etat.espacement] ?? '',
       }
     }
     return {
@@ -806,6 +819,25 @@ const documentApercu = computed<CahierDocument>(() => ({ type: 'doc', content: [
               :aria-pressed="etatMiseEnPageFigure.hauteur === hauteur"
               @click="emit('setFigureAttr', 'height', hauteur)"
             >{{ FIGURE_MISE_EN_PAGE_HAUTEUR_LABELS[hauteur] }}</button>
+          </div>
+          <div
+            v-else-if="ligneSelectionnee.id === 'mise-espacement'"
+            class="choix-donnees__detail-actions"
+            role="group"
+            :aria-label="FIGURE_MISE_EN_PAGE_ESPACEMENT_LABEL"
+            data-presentation-controle="mise-espacement"
+          >
+            <button
+              v-for="espacement in FIGURE_SPACINGS"
+              :key="espacement"
+              type="button"
+              class="choix-donnees__btn choix-donnees__btn--secondaire"
+              :data-presentation-option="espacement"
+              :title="FIGURE_MISE_EN_PAGE_ESPACEMENT_ACTIONS[espacement]"
+              :aria-label="FIGURE_MISE_EN_PAGE_ESPACEMENT_ACTIONS[espacement]"
+              :aria-pressed="etatMiseEnPageFigure.espacement === espacement"
+              @click="emit('setFigureSpacing', espacement)"
+            >{{ FIGURE_MISE_EN_PAGE_ESPACEMENT_LABELS[espacement] }}</button>
           </div>
           <div
             v-else

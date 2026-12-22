@@ -12,6 +12,8 @@ import {
   axeCategorie, definirPresentationAxe as appliquerPresentationAxe, renommerCategorieFigure,
   type ChangementPresentationAxe,
 } from '../axesPresentation'
+import { definirEspacementFigure } from '../espacement'
+import type { FigureSpacing } from '../types'
 import { memeSourceFigure } from '../core/source'
 import {
   appliquerFiltreSegments, barresVides, changerBarres, definirNomVisibleBarre, definirNomVisibleGroupe,
@@ -42,6 +44,14 @@ export function definirPresentationAxe(
   changement: ChangementPresentationAxe,
 ): CahierFigureSpec {
   return appliquerPresentationAxe(spec, axe, changement)
+}
+
+/** Change la densité d'espacement interne de la Figure (#1613, source partagée `spec.spacing`). */
+export function definirEspacement(
+  spec: CahierFigureSpec,
+  espacement: FigureSpacing,
+): CahierFigureSpec {
+  return definirEspacementFigure(spec, espacement)
 }
 
 /** Renomme un libellé de catégorie (ou le rend à l'auto avec `null`). */
@@ -434,6 +444,8 @@ export function reporterVersMarque(cible: CahierFigureSpec, source: CahierFigure
   else delete next.colours
   if (source.axes) next.axes = JSON.parse(JSON.stringify(source.axes)) as CahierFigureSpec['axes']
   else delete next.axes
+  if (source.spacing) next.spacing = source.spacing
+  else delete next.spacing
   if (source.filtre) next.filtre = JSON.parse(JSON.stringify(source.filtre)) as CahierFigureSpec['filtre']
   else delete next.filtre
   return next
@@ -462,9 +474,10 @@ export function reinitialiserPresentationFigure(spec: CahierFigureSpec): CahierF
     ...spec,
     display: displayedByDefault(),
   }
-  // Mise en page / Couleurs : les défauts sont l'absence.
+  // Mise en page / Couleurs / Espacement (#1613) : les défauts sont l'absence.
   delete next.alignments
   delete next.colours
+  delete next.spacing
   const orientationBarresAvant = next.bars?.orientation
   const orientationBarresApres = next.bars ? barresVides().orientation : null
   // Axes (#1611) : les réglages de présentation reviennent aux défauts ; les

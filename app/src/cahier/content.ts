@@ -935,10 +935,11 @@ export const FIGURE_DIMENSION_MISE_EN_PAGE_LABEL = 'Mise en page'
 export const FIGURE_DIMENSION_STYLE_LABEL = 'Style'
 export const FIGURE_DIMENSION_COULEURS_LABEL = 'Couleurs'
 
-/* --- Dimension Mise en page (#1609) : largeur, hauteur, alignement --- */
+/* --- Dimension Mise en page (#1609) : largeur, hauteur, alignement, espacement (#1613) --- */
 export const FIGURE_MISE_EN_PAGE_LARGEUR_LABEL = 'Largeur'
 export const FIGURE_MISE_EN_PAGE_HAUTEUR_LABEL = 'Hauteur'
 export const FIGURE_MISE_EN_PAGE_ALIGNEMENT_LABEL = 'Alignement'
+export const FIGURE_MISE_EN_PAGE_ESPACEMENT_LABEL = 'Espacement'
 export const FIGURE_MISE_EN_PAGE_LARGEUR_LABELS: Readonly<Record<string, string>> = {
   full: '100 %',
   'two-thirds': '2/3',
@@ -971,6 +972,16 @@ export const FIGURE_MISE_EN_PAGE_ALIGNEMENT_ACTIONS: Readonly<Record<string, str
   center: 'Centrer la figure',
   right: 'Aligner la figure à droite',
 }
+export const FIGURE_MISE_EN_PAGE_ESPACEMENT_LABELS: Readonly<Record<string, string>> = {
+  compact: 'Compact',
+  normal: 'Normal',
+  aere: 'Aéré',
+}
+export const FIGURE_MISE_EN_PAGE_ESPACEMENT_ACTIONS: Readonly<Record<string, string>> = {
+  compact: 'Espacement compact',
+  normal: 'Espacement normal',
+  aere: 'Espacement aéré',
+}
 
 /* --- Dimension Style (#1609) : les réglages propres à la marque --- */
 export const FIGURE_STYLE_NOM_SOURCE_LABEL = 'Nom source'
@@ -992,8 +1003,8 @@ export const FIGURE_STYLE_ECHELLE_DESACTIVEE_LABEL = 'Désactivée'
 export const FIGURE_STYLE_ECHELLE_RESUME_LABEL = 'Échelle 100 %'
 export const FIGURE_STYLE_AUCUN_REGLAGE_LABEL = 'Aucun réglage'
 
-export function figurePresentationResumeMiseEnPage(largeur: string, hauteur: string, alignement: string): string {
-  return `${largeur} · ${hauteur} · ${alignement}`
+export function figurePresentationResumeMiseEnPage(largeur: string, hauteur: string, alignement: string, espacement: string): string {
+  return `${largeur} · ${hauteur} · ${alignement} · ${espacement}`
 }
 export function figurePresentationResumeStyle(parties: readonly (string | null | undefined)[]): string {
   const presentes = parties.filter((partie): partie is string => Boolean(partie))
