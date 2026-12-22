@@ -11,6 +11,13 @@
  * jetons `--space-*`, vit une seule fois dans `atelier/cahierDoc.css` (variables
  * `--figure-gap-*`) — aucun pixel littéral ici, aucun réglage par écart.
  *
+ * Le respir du dessin (round 2) : les marges entre blocs ne peuvent pas
+ * descendre sous zéro, donc Compact ne pouvait pas « coller » davantage —
+ * la même loi ajoute sa part à la hauteur du dessin lui-même (les unités
+ * viewBox partagées de `CAHIER_SCATTER_HEIGHTS`, lues par toutes les
+ * marques) : Compact resserre le tracé, Aéré l'élargit, Normal ne bouge
+ * pas d'une unité. Une seule table, appliquée par les facettes de rendu.
+ *
  * Module pur : aucun Vue, aucun Tiptap, aucune I/O.
  */
 import type { CahierFigureSpec, FigureSpacing } from './types'
@@ -30,6 +37,17 @@ export function resoudreEspacementFigure(
   spec: CahierFigureSpec | null | undefined,
 ): FigureSpacing {
   return espacementValide(spec?.spacing) ? spec.spacing : ESPACEMENT_FIGURE_DEFAUT
+}
+
+/**
+ * L'écart de hauteur du dessin porté par la densité, en unités viewBox (les
+ * mêmes que `CAHIER_SCATTER_HEIGHTS`) : Compact resserre le tracé, Aéré
+ * l'élargit, Normal — et toute valeur illisible — ne change rien.
+ */
+export function ecartHauteurDessinFigure(espacement: unknown): number {
+  if (espacement === 'compact') return -24
+  if (espacement === 'aere') return 24
+  return 0
 }
 
 /** Écrit la densité d'espacement dans la spec (l'opération nommée vit dans `operations`). */

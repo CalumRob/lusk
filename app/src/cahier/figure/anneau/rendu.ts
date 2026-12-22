@@ -15,6 +15,7 @@ export const renduAnneau: DescripteurRenduMarque = {
       anneau: ctx.modele.anneau,
       title: ctx.modele.title,
       height: ctx.height,
+      espacement: ctx.espacement,
       loading: ctx.loading,
     }
   },
@@ -24,6 +25,7 @@ export const renduAnneau: DescripteurRenduMarque = {
       anneau: ctx.modele.anneau,
       title: ctx.modele.title,
       height: ctx.height,
+      espacement: ctx.espacement,
       loading: ctx.loading,
     }
   },

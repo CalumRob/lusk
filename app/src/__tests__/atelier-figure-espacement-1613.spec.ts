@@ -20,7 +20,8 @@ import { courbeVide } from '@/cahier/figure/courbe/brouillon'
 import {
   definirEspacement, reinitialiserPresentationFigure, reporterVersMarque,
 } from '@/cahier/figure/operations'
-import { resoudreEspacementFigure } from '@/cahier/figure/espacement'
+import { ecartHauteurDessinFigure, resoudreEspacementFigure } from '@/cahier/figure/espacement'
+import { CAHIER_SCATTER_HEIGHTS } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { etatMiseEnPage } from '@/cahier/figure/miseEnPageStyle'
 import { figurePresentationResumeMiseEnPage } from '@/cahier/content'
 import { figurePourPrereglage } from '@/cahier/figure/prereglages'
@@ -283,10 +284,31 @@ describe('Espacement — rendu Aperçu (#1613)', () => {
 
   it('la loi d’espacement vit une seule fois dans les tokens partagés de la feuille du Cahier', () => {
     const feuille = readFileSync(join(process.cwd(), 'src/atelier/cahierDoc.css'), 'utf8')
-    // Normal = l’espacement d’aujourd’hui, exprimé en tokens.
-    expect(feuille).toMatch(/--figure-gap:\s*var\(--space-2\)/)
-    expect(feuille).toMatch(/\[data-espacement="compact"\][^{]*\{[^}]*--figure-gap:\s*var\(--space-1\)/)
-    expect(feuille).toMatch(/\[data-espacement="aere"\][^{]*\{[^}]*--figure-gap:\s*var\(--space-3\)/)
+    // Normal = l’espacement d’aujourd’hui, exprimé en tokens (inchangé, au pixel).
+    expect(feuille).toMatch(/--figure-gap-serre:\s*calc\(var\(--space-1\) \/ 2\)/)
+    expect(feuille).toMatch(/--figure-gap:\s*var\(--space-2\);/)
+    expect(feuille).toMatch(/--figure-gap-texte:\s*calc\(var\(--space-2\) \* 0\.75\)/)
+    expect(feuille).toMatch(/--figure-gap-large:\s*var\(--space-3\)/)
+    expect(feuille).toMatch(/--figure-gap-groupes:\s*var\(--space-4\)/)
+    // Compact serre vraiment, Aéré respire vraiment (round 2 : la première
+    // table ±4 px restait invisible à 100 %) — les cinq variables, en tokens.
+    const blocDe = (densite: string): string => {
+      const m = feuille.match(new RegExp(`\\[data-espacement="${densite}"\\][^{]*\\{([^}]*)\\}`, 's'))
+      expect(m, `bloc ${densite}`).not.toBeNull()
+      return m![1]!
+    }
+    const compact = blocDe('compact')
+    expect(compact).toContain('--figure-gap-serre: 0')
+    expect(compact).toContain('--figure-gap: calc(var(--space-1) / 2)')
+    expect(compact).toContain('--figure-gap-texte: var(--space-1)')
+    expect(compact).toContain('--figure-gap-large: var(--space-2)')
+    expect(compact).toContain('--figure-gap-groupes: var(--space-2)')
+    const aere = blocDe('aere')
+    expect(aere).toContain('--figure-gap-serre: var(--space-2)')
+    expect(aere).toContain('--figure-gap: var(--space-5)')
+    expect(aere).toContain('--figure-gap-texte: var(--space-3)')
+    expect(aere).toContain('--figure-gap-large: var(--space-6)')
+    expect(aere).toContain('--figure-gap-groupes: var(--space-8)')
     // Les écarts entre blocs passent tous par la loi.
     expect(feuille).toContain('.cahier-figure-chart-area { grid-area: chart; margin-top: var(--figure-gap)')
     expect(feuille).toMatch(/\.cahier-figure-text--source \{[^}]*margin-top: var\(--figure-gap\)/s)
@@ -299,6 +321,47 @@ describe('Espacement — rendu Aperçu (#1613)', () => {
     expect(anneau).toContain('gap: var(--figure-gap-large, var(--space-3))')
     const grille = readFileSync(join(process.cwd(), 'src/cahier/figure/marks/grilleGroupes.css'), 'utf8')
     expect(grille).toContain('gap: var(--figure-gap-groupes, var(--space-4))')
+  })
+
+  it('le respir du dessin est une seule loi : Normal ne bouge pas d’une unité, Compact resserre, Aéré élargit', () => {
+    expect(ecartHauteurDessinFigure('normal')).toBe(0)
+    expect(ecartHauteurDessinFigure(undefined)).toBe(0)
+    expect(ecartHauteurDessinFigure('dense')).toBe(0)
+    expect(ecartHauteurDessinFigure('compact')).toBe(-24)
+    expect(ecartHauteurDessinFigure('aere')).toBe(24)
+  })
+
+  it('la hauteur du dessin suit la densité dans l’Aperçu (Barres et Nuage, même loi)', async () => {
+    for (const [spec, fabriquer] of [
+      ['barres', () => specBarres({ spacing: 'aere' })],
+      ['barres', () => specBarres({ spacing: 'compact' })],
+      ['barres', () => specBarres()],
+      ['nuage', () => specNuage({ spacing: 'aere' })],
+      ['nuage', () => specNuage({ spacing: 'compact' })],
+      ['nuage', () => specNuage()],
+    ] as const) {
+      const laSpec = fabriquer()
+      const w = monterApercu(laSpec)
+      await nextTick()
+      const svg = w.find(spec === 'barres' ? '.cahier-barres__svg' : '.cahier-scatter-svg')
+      const attendu = CAHIER_SCATTER_HEIGHTS.normal + ecartHauteurDessinFigure(laSpec.spacing)
+      expect(svg.exists(), `${spec} ${laSpec.spacing ?? 'normal'}`).toBe(true)
+      expect(svg.attributes('viewBox')?.trim().split(/\s+/).at(-1)).toBe(String(attendu))
+    }
+  })
+
+  it('le diamètre de l’Anneau suit la même loi (base Hauteur × ½, écart ±24)', async () => {
+    for (const [spacing, attendu] of [
+      [undefined, '170px'],
+      ['compact', '158px'],
+      ['aere', '182px'],
+    ] as const) {
+      const w = monterApercu(specAnneau(spacing === undefined ? {} : { spacing }))
+      await nextTick()
+      const anneau = w.find('.cahier-donut')
+      expect(anneau.exists(), `${spacing ?? 'normal'}`).toBe(true)
+      expect(anneau.attributes('style')).toContain(`--cahier-donut-max-size: ${attendu}`)
+    }
   })
 })
 

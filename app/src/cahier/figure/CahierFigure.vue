@@ -35,7 +35,7 @@ import {
   SOURCES_LABEL, figurePlotLabel, figureTitreAxeLabel,
 } from '../content'
 import { sourceEvidence, sourcesLigne } from './sources'
-import { resoudreEspacementFigure } from './espacement'
+import { ecartHauteurDessinFigure, resoudreEspacementFigure } from './espacement'
 import type { Territoire } from '@/payload/types'
 import { CAHIER_SCATTER_HEIGHTS } from './marks/cahierScatterGeometry'
 
@@ -222,7 +222,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
       :domain-key="domainKey"
       :region-id="regionId"
       :uid="props.uid"
-      :plot-height="CAHIER_SCATTER_HEIGHTS[props.height]"
+      :plot-height="CAHIER_SCATTER_HEIGHTS[props.height] + ecartHauteurDessinFigure(resoudreEspacementFigure(props.figure))"
       :plot-label="plotLabel"
       :empty-text="modele.emptyText ?? ''"
       :loading="props.loading"
