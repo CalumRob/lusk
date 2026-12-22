@@ -37,6 +37,7 @@ import type { AdmittedCohort } from '@/atelier/types'
 import DataChooser from '@/cahier/figure/DataChooser.vue'
 import DialoguePresentationFigure from '@/cahier/figure/DialoguePresentationFigure.vue'
 import type { ChangementPresentationAxe } from '@/cahier/figure/operations'
+import type { CleDimensionPresentation } from '@/cahier/figure/miseEnPageStyle'
 import ChoixVariableRepere from '@/atelier/ChoixVariableRepere.vue'
 import type { Territoire } from '@/payload/types'
 import {
@@ -100,6 +101,7 @@ const constructeurOuvert = ref(false)
 const figureEditOuvert = ref(false)
 const figureEditEncoding = ref<string | null>(null)
 const presentationOuverte = ref(false)
+const presentationDimension = ref<CleDimensionPresentation | null>(null)
 const variableRepereOuvert = ref(false)
 const variableRepereAxe = ref<'x' | 'y'>('y')
 const suppression = ref<{ kind: 'page'; pageId: string; titre: string } | { kind: 'cahier'; id: string; titre: string; nombrePages: number } | null>(null)
@@ -416,8 +418,9 @@ const figurePresentationNode = computed<CahierNode | null>(() => {
   const state = editorRef.value?.toolbarState as { figureNode?: CahierNode | null } | undefined
   return state?.figureNode ?? null
 })
-function ouvrirPresentation() {
+function ouvrirPresentation(dimension?: CleDimensionPresentation | null) {
   if (!figurePresentationNode.value) return
+  presentationDimension.value = dimension ?? null
   presentationOuverte.value = true
   if (!discovery.value) void chargerCatalogue()
   void chargerLaReference()
@@ -655,6 +658,9 @@ onBeforeRouteLeave(async () => { await flush() })
                 :text-align="editorRef!.toolbarState.textAlign"
                 :is-figure="editorRef!.toolbarState.isFigure"
                 :figure-attrs="editorRef!.toolbarState.figureAttrs"
+                :figure-mark-color="editorRef!.toolbarState.figureMarkColor"
+                :figure-categories="editorRef!.toolbarState.figureCategories"
+                :figure-colour-type="editorRef!.toolbarState.figureColourType"
                 :figure-bars-axis="editorRef!.toolbarState.figureBarsAxis"
                 :figure-courbe-axis="editorRef!.toolbarState.figureCourbeAxis"
                 :figure-y-axis="editorRef!.toolbarState.figureYAxis"
@@ -694,7 +700,9 @@ onBeforeRouteLeave(async () => { await flush() })
                 @edit-figure="(enc: any) => ouvrirEditeurFigure(enc)"
                 @remove-figure="() => editorRef!.toolbarActions.removeFigure()"
                 @duplicate-figure="() => editorRef!.toolbarActions.duplicateFigure()"
-                @open-presentation="ouvrirPresentation"
+                @open-presentation="(dimension?: CleDimensionPresentation) => ouvrirPresentation(dimension)"
+                @set-figure-mark-color="(v: string | null) => editorRef!.toolbarActions.setFigureMarkColor(v)"
+                @set-figure-colours="(v: ChangementCouleurs) => editorRef!.toolbarActions.setFigureColours(v)"
                 @set-figure-bars="(change: ChangementBarres) => editorRef!.toolbarActions.setFigureBars(change)"
                 @set-figure-courbe="(change: ChangementCourbe) => editorRef!.toolbarActions.setFigureCourbe(change)"
                 @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => editorRef!.toolbarActions.setFigureRepere(axe, repere)"
@@ -841,6 +849,7 @@ onBeforeRouteLeave(async () => { await flush() })
         :figure-categories="editorRef?.toolbarState?.figureCategories"
         :figure-colour-type="editorRef?.toolbarState?.figureColourType"
         :figure-colour-domain="editorRef?.toolbarState?.figureColourDomain"
+        :dimension-initiale="presentationDimension"
         @set-figure-mark-color="(v: string | null) => editorRef?.toolbarActions.setFigureMarkColor(v)"
         @set-figure-category-color="(key: string, v: string | null) => editorRef?.toolbarActions.setFigureCategoryColor(key, v)"
         @set-figure-colours="(v: ChangementCouleurs) => editorRef?.toolbarActions.setFigureColours(v)"

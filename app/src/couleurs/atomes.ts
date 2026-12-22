@@ -239,6 +239,19 @@ export const FAMILLES_ATOMES: readonly FamilleAtomes[] = [
   },
 ]
 
+/**
+ * Les familles offertes pour la couleur du repère des variantes rapides
+ * (#1614) : la marque d'abord, puis les trois premiers thèmes, résolues
+ * depuis `FAMILLES_ATOMES` — valeurs et libellés (`NOMS_THEMES`) compris,
+ * jamais recopiés.
+ */
+export const FAMILLES_VARIANTES_MARQUE: readonly FamilleAtomes[] = (
+  ['marque', 'mobilite', 'demographie', 'habitat'] as const
+).flatMap((id) => {
+  const famille = FAMILLES_ATOMES.find((f) => f.id === id)
+  return famille ? [famille] : []
+})
+
 /** Tous les atomes acceptés, familles dans l'ordre du sélecteur. */
 export const ATOMES: readonly AtomeCouleur[] = FAMILLES_ATOMES.flatMap((f) => f.atomes)
 

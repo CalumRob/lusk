@@ -248,6 +248,23 @@ export function paletteCategorielleAppliquee(
   ) ?? null
 }
 
+/**
+ * Les couleurs par catégorie d'un ensemble catégoriel appliqué : la i-e
+ * catégorie prend la i-e couleur de l'ensemble, en cyclant. Une seule règle
+ * d'écriture, partagée par le dialogue Présentation et les variantes rapides
+ * de la boîte à outils (#1614) — `{ scale: null, categories }` à l'émission.
+ */
+export function categoriesPourPalette(
+  categories: readonly { key: string }[],
+  preset: PresetPaletteCategorielle,
+): Record<string, string> {
+  const categoriesColors: Record<string, string> = {}
+  categories.forEach((categorie, index) => {
+    categoriesColors[categorie.key] = preset.colors[index % preset.colors.length]!
+  })
+  return categoriesColors
+}
+
 /** L'ensemble catégoriel par défaut d'une figure neuve : Pale10 alterné. */
 const ID_PALETTE_CATEGORIELLE_DEFAUT = 'pale10-alterne'
 
