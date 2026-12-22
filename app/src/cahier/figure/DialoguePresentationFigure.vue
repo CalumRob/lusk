@@ -91,15 +91,15 @@ import {
   figurePresentationResumeTextes,
 } from '@/cahier/content'
 import { categoriesFigure, domaineCouleurFigure, typeCouleurFigure } from './couleurFigure'
+import type { CategorieFigureCouleur } from './couleurFigure'
 import type { ChangementCouleurs } from './operations'
 import {
   couleurRepereFigure,
   rangeesCouleursDisponibles,
   resumeCouleurRepere,
-  resumeCouleursCategories,
+  resumePaletteCategorielle,
   resumeCouleursFigure,
   resumeTeintesFigure,
-  type CategorieFigureCouleur,
   type CleLigneCouleurs,
 } from './couleursPresentation'
 import CouleursPresentationFigure from './CouleursPresentationFigure.vue'
@@ -315,6 +315,7 @@ const colourDomainEffectif = computed(() => (
 const contexteCouleurs = computed(() => ({
   categories: categoriesEffectives.value,
   colourType: colourTypeEffectif.value,
+  markColor: markColorEffectif.value,
 }))
 
 const lignesCouleurs = computed<LignePresentation[]>(() => {
@@ -323,10 +324,10 @@ const lignesCouleurs = computed<LignePresentation[]>(() => {
   const contexte = contexteCouleurs.value
   return rangeesCouleursDisponibles(s, contexte).map((cle) => {
     const summary = cle === 'mark'
-      ? resumeCouleurRepere(s)
+      ? resumeCouleurRepere(contexte.markColor)
       : cle === 'teintes'
         ? resumeTeintesFigure(s, contexte)
-        : resumeCouleursCategories(contexte.categories)
+        : resumePaletteCategorielle(contexte.categories)
     return {
       id: ID_LIGNE_COULEURS[cle],
       kind: 'couleur',

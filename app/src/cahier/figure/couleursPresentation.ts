@@ -16,28 +16,17 @@ import {
   echelleEffective,
   paletteCategorielleAppliquee,
 } from './echellesCouleur'
+import type { CategorieFigureCouleur } from './couleurFigure'
+import { estFigureToile } from './estFigureToile'
 import type { CahierFigureSpec } from './types'
 
 export type CleLigneCouleurs = 'mark' | 'teintes' | 'categories'
 
-export interface CategorieFigureCouleur {
-  key: string
-  label: string
-  color: string
-}
-
 export interface ContexteCouleursFigure {
   categories: readonly CategorieFigureCouleur[]
   colourType: 'numerique' | 'categoriel' | null
-}
-
-/** La Figure porte-t-elle une toile (Barres, Courbe ou Anneau) ? Même règle que la boîte à outils. */
-export function estFigureToile(spec: CahierFigureSpec | null | undefined): boolean {
-  if (!spec) return false
-  if (spec.mark === 'bar') return (spec.bars ?? null) !== null
-  if (spec.mark === 'line') return (spec.courbe ?? null) !== null
-  if (spec.mark === 'arc') return (spec.anneau ?? null) !== null
-  return false
+  /** La couleur du repère effective de l'hôte, sinon celle de la spec. */
+  markColor?: string | null
 }
 
 /** Les rangées de la dimension Couleurs, dans l'ordre canonique. */
@@ -59,17 +48,18 @@ export function rangeesCouleursDisponibles(
   return rangees
 }
 
-/** La couleur du repère de la Figure, ou rien (défaut). */
+/** La couleur du repère portée par la spec, ou rien (défaut). */
 export function couleurRepereFigure(spec: CahierFigureSpec | null | undefined): string | null {
   return spec?.colours?.mark ?? null
 }
 
-export function resumeCouleurRepere(spec: CahierFigureSpec | null | undefined): string {
-  const couleur = couleurRepereFigure(spec)
+/** Le résumé de la couleur du repère effective : le hex, ou « Par défaut ». */
+export function resumeCouleurRepere(couleur: string | null | undefined): string {
   return couleur ? couleur.toUpperCase() : FIGURE_COULEUR_PAR_DEFAUT_LABEL
 }
 
-function resumePaletteCategorielle(categories: readonly CategorieFigureCouleur[]): string {
+/** Le résumé d'un ensemble catégoriel : palette active, sinon « Personnalisées ». */
+export function resumePaletteCategorielle(categories: readonly CategorieFigureCouleur[]): string {
   return paletteCategorielleAppliquee(categories)?.label ?? FIGURE_COULEURS_PERSONNALISEES_LABEL
 }
 
@@ -82,10 +72,6 @@ export function resumeTeintesFigure(
   return echelle.kind === 'divergente' ? FIGURE_ECHELLE_DIVERGENTE_LABEL : FIGURE_ECHELLE_SEQUENTIELLE_LABEL
 }
 
-export function resumeCouleursCategories(categories: readonly CategorieFigureCouleur[]): string {
-  return resumePaletteCategorielle(categories)
-}
-
 /** Le résumé de la cellule « Couleurs » de la bande : le mode de couleur en vigueur. */
 export function resumeCouleursFigure(
   spec: CahierFigureSpec | null | undefined,
@@ -94,6 +80,8 @@ export function resumeCouleursFigure(
   if (!spec) return FIGURE_PRESENTATION_INDISPONIBLE_LABEL
   const cellule = spec.encodings?.colour ?? null
   const toile = estFigureToile(spec)
-  if (!cellule && !toile) return resumeCouleurRepere(spec)
+  if (!cellule && !toile) {
+    return resumeCouleurRepere(contexte.markColor !== undefined ? contexte.markColor : couleurRepereFigure(spec))
+  }
   return resumeTeintesFigure(spec, contexte)
 }

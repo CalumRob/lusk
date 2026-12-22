@@ -15,6 +15,7 @@ import { celluleLabel, celluleTexte, celluleUnit } from '@/atelier/celluleLabels
 import { attributReference } from '@/cahier/figure/referencesCouleur'
 import { uniteVerrouillee, type ChangementBarres } from '@/cahier/figure/barres/brouillon'
 import { type ChangementCourbe, uniteCourbeVerrouillee } from '@/cahier/figure/courbe/brouillon'
+import { estFigureToile as estFigureToileSpec } from '@/cahier/figure/estFigureToile'
 import { verbaliserFiltre } from '@/cahier/figure/core/filtre'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
@@ -156,9 +157,8 @@ const barsSpec = computed(() => figureSpec.value?.bars ?? null)
 const estFigureBarres = computed(() => figureSpec.value?.mark === 'bar' && barsSpec.value !== null)
 const courbeSpec = computed(() => figureSpec.value?.courbe ?? null)
 const estFigureCourbe = computed(() => figureSpec.value?.mark === 'line' && courbeSpec.value !== null)
-const estFigureAnneau = computed(() => figureSpec.value?.mark === 'arc' && (figureSpec.value?.anneau ?? null) !== null)
-/** La toile (`Barres`, `Courbes` ou `Anneau`) : mêmes règles de panneau Données et d'échelle de couleur. */
-const estFigureToile = computed(() => estFigureBarres.value || estFigureCourbe.value || estFigureAnneau.value)
+/** La toile (`Barres`, `Courbes` ou `Anneau`) : la loi partagée avec la Présentation (#1610). */
+const estFigureToile = computed(() => estFigureToileSpec(figureSpec.value))
 /** Les toiles qui portent un bloc repère : Barres et Courbe (l'Anneau n'en porte pas). */
 const estFigureToileAvecRepere = computed(() => estFigureBarres.value || estFigureCourbe.value)
 /** L'unité de la première barre : le verrou de la toile (même loi que la découverte). */
@@ -646,6 +646,8 @@ const encodingLabel = (enc: FigureEncoding): string => {
   </div>
 </template>
 
+<style scoped src="@/atelier/edControls.css"></style>
+
 <style scoped>
 /* One column that may shrink below its content: a long data name is truncated, never widens the toolbox. */
 .ed-toolbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px; background: var(--editorial-paper, var(--paper, #fff)); border: 1px solid var(--editorial-page-border-color, #ddd); box-sizing: border-box; width: 100%; min-width: 0; color: var(--editorial-ink, var(--ink, #1b1b1b)); }
@@ -674,41 +676,25 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-figure-row__label { color: var(--editorial-muted, var(--muted, #666)); flex: 0 0 auto; }
 .ed-figure-row__value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ed-context-label { font-size: 12px; font-weight: 700; color: var(--editorial-muted, var(--muted, #666)); }
-.ed-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .ed-group__label { display: inline-flex; align-items: center; color: var(--editorial-muted, var(--muted, #666)); padding: 0 2px; }
-.ed-btn { min-height: 32px; min-width: 32px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer; font: inherit; font-size: 13px; position: relative; }
-.ed-btn:hover { background: color-mix(in srgb, var(--editorial-ink, #000) 6%, transparent); }
-.ed-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--accent-primary, #b3261e) 12%, transparent); border-color: color-mix(in srgb, var(--accent-primary, #b3261e) 30%, transparent); }
-.ed-btn:disabled { opacity: 0.45; cursor: default; }
-.ed-btn--text { min-width: auto; padding: 0 8px; }
 .ed-btn--danger { color: var(--red, #b3261e); }
 .ed-btn--color { flex-direction: column; gap: 2px; padding-top: 4px; padding-bottom: 3px; }
 .ed-color-bar { width: 16px; height: 3px; border-radius: 1px; display: block; }
 .ed-font__select { min-height: 32px; max-width: 160px; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; color: inherit; font-size: 13px; padding: 0 4px; box-sizing: border-box; }
 .ed-font__select option { font-size: 14px; }
-.ed-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0 0; border-top: 1px solid color-mix(in srgb, var(--editorial-page-border-color, #ddd) 60%, transparent); }
 /* Panneau ouvert depuis le flux principal : sa propre rangée, sous son bouton (#1400 r5). */
 .ed-toolbar__main > .ed-panel { flex: 1 1 100%; }
-/* Tailles du texte : grille fixe 5 colonnes = deux rangées, à la largeur du panneau (#1400 r5, r7). */
-.ed-size-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; width: 100%; }
-.ed-size-grid .ed-btn { min-width: 0; padding: 0 2px; font-size: 11px; line-height: 1.2; }
-.ed-panel__label { font-size: 12px; font-weight: 700; color: var(--editorial-muted, var(--muted, #666)); }
-.ed-panel--colors { align-items: flex-start; }
 .ed-color-group { display: grid; gap: 4px; min-width: 120px; }
 .ed-color-group__label { font-size: 11px; color: var(--editorial-muted, var(--muted, #666)); }
-.ed-panel__actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ed-pop__row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .ed-pop__row--wrap { flex-wrap: wrap; }
 .ed-pop__row input[type="number"] { width: 56px; }
-.ed-custom-color { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
-.ed-custom-color input[type="color"] { width: 28px; height: 28px; padding: 0; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; }
+/* Dans la surimpression ancrée, le panneau perd sa bordure de séparation en flux. */
+.panneau-ancre .ed-panel { border-top: 0; padding: 0; }
 .ed-figure-row-wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; min-width: 0; }
 .ed-figure-row-wrap > .ed-figure-row { min-width: 0; }
 .ed-figure-row__retirer { padding: 2px 6px; border: 0; background: transparent; color: var(--editorial-muted, var(--muted, #666)); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
 .ed-figure-row__retirer:hover { color: var(--red, #b3261e); text-decoration: underline; }
-.ed-field { display: grid; gap: 4px; min-width: 0; }
-.ed-segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }
-.ed-segmented .ed-btn { min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .ed-repere { display: grid; gap: 8px; min-width: 0; padding-inline-start: 0; }
 @media (max-width: 760px) {
   .ed-toolbar { border-left: 0; border-right: 0; border-bottom: 0; display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 8px; overflow-x: auto; overflow-y: auto; -webkit-overflow-scrolling: touch; max-height: 60vh; }

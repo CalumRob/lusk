@@ -19,7 +19,7 @@ import type { CahierFigureSpec, FigureColours, FigureEncoding } from './types'
 
 type TypeCouleurFigure = 'numerique' | 'categoriel'
 
-interface CategorieCouleur {
+export interface CategorieFigureCouleur {
   key: string
   label: string
   color: string
@@ -34,7 +34,7 @@ export function paletteCategorielleFigure(): readonly string[] {
  * Les catégories réelles d'une Couleur : celles que l'auteur a nommées, sinon
  * les entrées catégorielles du modèle composé (jamais l'entrée de série).
  */
-export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureModel | null): CategorieCouleur[] {
+export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureModel | null): CategorieFigureCouleur[] {
   if (!spec) return []
   const descripteur = descripteurMarqueOptionnel(spec.mark)
   const estModelePropre = descripteur?.legendeDepuisModelePropre ?? false

@@ -168,6 +168,28 @@ describe('Dialogue Présentation — dimension Couleurs : rangées et résumés 
     expect(w.find('[data-presentation-detail] [data-presentation-etat]').text()).toBe('#112233')
   })
 
+  it('Couleur du repère fournie par l’hôte : rangée, bande et contrôle lisent la même valeur effective', async () => {
+    const couleurHote = valeurAtome('mobilite', 'pale')!
+    const couleurSpec = valeurAtome('mobilite', 'forte')!
+    const w = monterDialog({
+      figureNode: figureNode(specNuage({ colours: { mark: couleurSpec } })),
+      figureMarkColor: couleurHote,
+    })
+    await ouvrirCouleurs(w)
+    const resume = couleurHote.toUpperCase()
+    expect(w.find('[data-presentation-ligne="couleur-marque"] .choix-donnees__item-detail').text()).toBe(resume)
+    expect(w.find('[data-onglet="couleurs"]').text()).toContain(resume)
+
+    await ouvrirRangee(w, 'couleur-marque')
+    const detail = w.find('[data-presentation-detail]')
+    expect(detail.find('[data-presentation-etat]').text()).toBe(resume)
+    const selectionnee = detail.find(`[data-preset-color="${couleurHote.toLowerCase()}"]`)
+    expect(selectionnee.attributes('style')).toContain('outline-color: var(--accent-primary')
+    const autre = detail.find(`[data-preset-color="${couleurSpec.toLowerCase()}"]`)
+    expect(autre.attributes('style')).not.toContain('outline-color: var(--accent-primary')
+    expect((detail.find('input[type="color"]').element as HTMLInputElement).value).toBe(couleurHote)
+  })
+
   it('Couleur du repère : grille unique, atome, Par défaut et pipette Personnalisée… (#1468 réutilisé)', async () => {
     const w = monterDialog({ figureNode: figureNode(specNuage({ colours: { mark: '#93BEBD' } })) })
     await ouvrirCouleurs(w)
@@ -738,18 +760,37 @@ describe('Boîte à outils — plus de section Couleurs (#1610)', () => {
     expect(w.find('.ed-scale').exists()).toBe(false)
   })
 
-  it('source de la boîte à outils : plus de props/émetteurs/helpers Couleurs morts', async () => {
-    const fs = await import('node:fs')
-    const path = await import('node:path')
-    const source = fs.readFileSync(path.join(process.cwd(), 'src/atelier/EditorToolbar.vue'), 'utf8')
-    for (const mort of [
-      'figureMarkColor', 'figureCategories', 'figureColourType', 'figureColourDomain',
-      'setFigureMarkColor', 'setFigureCategoryColor', 'setFigureColours',
-      'echelleEffective', 'teintesDeLaChaine', 'EchelleCouleurBar',
-      'FIGURE_SECTION_COULEURS_LABEL', 'FIGURE_TEINTES_PANEL_LABEL',
-      'data-echelle-kind', 'data-palette-categorielle', 'data-arret',
-    ]) {
-      expect(source, mort).not.toContain(mort)
+  it('une fois les sections dépliées, la boîte ne porte aucun contrôle de couleur et garde ses sections de Figure', async () => {
+    const w = monterToolbar({ figureAttrs: { spec: specNuageCouleur() } })
+    const sections = () => w.findAll('button.ed-btn--section')
+    const libelles = sections().map((b) => b.text().trim())
+    expect(libelles).toContain('Données')
+    expect(libelles).toContain('Mise en page')
+    expect(libelles.some((l) => l.includes('Couleurs'))).toBe(false)
+
+    for (const nom of ['Données', 'Mise en page', 'Ligne de repère']) {
+      const bouton = sections().find((b) => b.text().includes(nom))
+      expect(bouton, nom).toBeDefined()
+      await bouton!.trigger('click')
     }
+    // Les réglages de Figure restent vivants : lignes Données et bloc Repère.
+    expect(w.find('[data-filtre-ligne]').exists()).toBe(true)
+    expect(w.find('[data-section-repere]').exists()).toBe(true)
+
+    // Aucun vaisseau ni contrôle de Couleurs même une fois toutes les sections dépliées.
+    expect(w.find('[data-section-couleurs]').exists()).toBe(false)
+    expect(w.find('[data-echelle-kind]').exists()).toBe(false)
+    expect(w.find('[data-echelle-barre]').exists()).toBe(false)
+    expect(w.find('[data-arret]').exists()).toBe(false)
+    expect(w.find('[data-ajouter-arret]').exists()).toBe(false)
+    expect(w.find('[data-classes-bouton]').exists()).toBe(false)
+    expect(w.find('[data-palette-categorielle]').exists()).toBe(false)
+    expect(w.find('[data-personnalise-categoriel]').exists()).toBe(false)
+    expect(w.find('[data-couleur-categorie]').exists()).toBe(false)
+    expect(w.find('.ed-scale').exists()).toBe(false)
+    expect(w.find('.ed-swatch').exists()).toBe(false)
+    expect(w.find('input[type="color"]').exists()).toBe(false)
+    expect(w.find('[data-preset-color]').exists()).toBe(false)
+    expect(w.text()).not.toContain('Couleur du repère')
   })
 })
