@@ -10,6 +10,7 @@ import { EditorContent, useEditor } from '@tiptap/vue-3'
 import type { Editor, JSONContent } from '@tiptap/core'
 import { Fragment } from '@tiptap/pm/model'
 import type { Mark, Node as PMNode, Slice } from '@tiptap/pm/model'
+import { closeHistory } from '@tiptap/pm/history'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 
 import EditorToolbar from './EditorToolbar.vue'
@@ -22,13 +23,14 @@ import { categoriesFigure, typeCouleurFigure } from '@/cahier/figure/couleurFigu
 import {
   changerPartieBarres, changerPartieCourbe, commettreFigure,
   definirAffichage, definirCouleurCategorie, definirCouleurMarque, definirCouleurs,
-  definirRepere, retirerEncodage, retirerFiltre,
+  definirRepere, reinitialiserPresentationFigure, retirerEncodage, retirerFiltre,
   type ChangementBarres, type ChangementCourbe, type ChangementCouleurs,
 } from '@/cahier/figure/operations'
+import { elementsTextePourMarque } from '@/cahier/figure/presentation'
 import { descripteurMarqueOptionnel } from '@/cahier/figure/operations/registreMarques'
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
-import { contenuTexteFigureInitialJson, NOMS_MARQUES, NOMS_NOEUDS, NOMS_NOEUDS_TEXTE_FIGURE, nextFigureId, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE, type CahierDocument } from '@/cahier/document'
+import { contenuTexteFigureInitialJson, NOMS_MARQUES, NOMS_NOEUDS, NOMS_NOEUDS_TEXTE_FIGURE, nextFigureId, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE, type CahierDocument, type CahierNode } from '@/cahier/document'
 import {
   appliquerLibellesLegacy, entreesNomsGroupesConteneur,
   groupesNomModeleDepuisSpec, libellesGroupesLegacy, noeudGroupesNomPourSpec,
@@ -65,6 +67,7 @@ const emit = defineEmits<{
   'insert-figure-request': []
   'edit-figure-request': [encoding?: string]
   'choisir-variable-repere-request': [axe: 'x' | 'y']
+  'presentation-request': []
   'editor-ready': [editor: Editor]
 }>()
 
@@ -818,6 +821,7 @@ const toolbarState = computed(() => ({
   figureReference: figureCtx?.reference.value ?? null,
   figureSpec: figureSpecEffective.value,
   figureElements: figureTextElements.value ?? FIGURE_ELEMENTS_DEFAUT,
+  figureNode: figureNodeJson.value,
 }))
 
 /**
@@ -978,6 +982,36 @@ const figureTextElements = computed<ElementsTextePresents | null>(() => {
   const found = findFigureSelection(ed)
   return found ? elementsTextePresents(found.node) : null
 })
+
+/** Le nœud JSON de la Figure sélectionnée : l'aperçu vivant du dialogue Présentation (#1608). */
+const figureNodeJson = computed<CahierNode | null>(() => {
+  void selTick.value
+  const ed = editor.value
+  if (!ed) return null
+  const found = findFigureSelection(ed)
+  if (!found) return null
+  const json = found.node.toJSON() as CahierNode
+  // Un nœud vide s'exporte sans `content` : l'aperçu le lirait comme un
+  // ancien document sans contenu et synthétiserait les textes par défaut.
+  if (!Array.isArray(json.content)) json.content = []
+  return json
+})
+
+/** Le contenu texte neuf d'une Figure réinitialisée : chaque élément applicable, `auto: true`. */
+function contenuTexteReinitialiseFigure(ed: Editor, spec: CahierFigureSpec): PMNode[] {
+  const noeuds: PMNode[] = []
+  for (const element of elementsTextePourMarque(spec.mark)) {
+    if (element === NOM_NOEUD_GROUPES_NOM_FIGURE) {
+      const conteneur = noeudGroupesNomPourSpec(spec)
+      if (!conteneur) continue
+      noeuds.push(ed.schema.nodeFromJSON(conteneur))
+      continue
+    }
+    const typeNoeud = ed.schema.nodes[element]
+    if (typeNoeud) noeuds.push(typeNoeud.create({ auto: true }))
+  }
+  return noeuds
+}
 
 /** Ajoute ou retire les nœuds de texte demandés sur la Figure sélectionnée (#1607). */
 function modifierElementsTexteFigure(elements: readonly ElementTexteFigure[], presents: boolean): void {
@@ -1173,6 +1207,31 @@ const toolbarActions = {
     tr.setSelection(NodeSelection.create(tr.doc, apres))
     ed.view.dispatch(tr)
   },
+  /** « Réinitialiser la présentation » (#1608) : textes auto présents, réglages par défaut, un seul pas d'annulation. */
+  reinitialiserPresentation: () => {
+    const ed = editor.value
+    if (!ed) return
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec = found.node.attrs.spec as CahierFigureSpec | undefined
+    if (!spec) return
+    const specReinitialisee = reinitialiserPresentationFigure(spec)
+    const noeuds = contenuTexteReinitialiseFigure(ed, specReinitialisee)
+    let tr = ed.state.tr.setNodeMarkup(found.pos, undefined, {
+      ...found.node.attrs,
+      spec: specReinitialisee,
+      width: 'full',
+      align: 'left',
+      height: 'normal',
+    })
+    tr = tr.replaceWith(found.pos + 1, found.pos + 1 + found.node.content.size, Fragment.fromArray(noeuds))
+    if (!tr.docChanged) return
+    tr.setMeta(META_FIGURE_AUTO_SUPPRESS, true)
+    closeHistory(tr)
+    tr.setSelection(NodeSelection.create(tr.doc, found.pos))
+    ed.view.dispatch(tr)
+    syncFigureDefaults(ed)
+  },
 }
 
 defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
@@ -1213,7 +1272,6 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :figure-x-axis="figureXAxis"
         :figure-discovery="figureCtx?.discovery.value ?? []"
         :figure-reference="figureCtx?.reference.value ?? []"
-        :figure-elements="figureTextElements ?? undefined"
         @bold="toolbarActions.bold()"
         @italic="toolbarActions.italic()"
         @underline="toolbarActions.underline()"
@@ -1251,8 +1309,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @edit-figure="(enc: any) => toolbarActions.editFigure(enc)"
         @remove-figure="() => toolbarActions.removeFigure()"
         @duplicate-figure="() => toolbarActions.duplicateFigure()"
-        @set-figure-display="(k: keyof FigureDisplay, v: boolean) => toolbarActions.setFigureDisplay(k, v)"
-        @set-figure-text-element="(elements: readonly ElementTexteFigure[], present: boolean) => toolbarActions.setFigureTextElement(elements, present)"
+        @open-presentation="emit('presentation-request')"
         @set-figure-bars="(change: ChangementBarres) => toolbarActions.setFigureBars(change)"
         @set-figure-courbe="(change: ChangementCourbe) => toolbarActions.setFigureCourbe(change)"
         @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => toolbarActions.setFigureRepere(axe, repere)"

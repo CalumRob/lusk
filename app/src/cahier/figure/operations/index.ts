@@ -22,6 +22,7 @@ import type { FiltreSpecData } from '../core/filtre'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import type { FigurePrereglage } from '../prereglages'
 import type { CahierFigureSpec, FigureColours, FigureColourSource, FigureDisplay, FigureEncoding, FigureLevel } from '../types'
+import { displayedByDefault } from '../types'
 import { compositionMarqueOptionnelle } from '../core/registreCompositions'
 import { descripteurMarqueOptionnel } from './registreMarques'
 
@@ -330,4 +331,52 @@ export function definirFiltreFigure(
 ): CahierFigureSpec {
   if (filtre == null || estFiltreVide(filtre)) return retirerFiltre(spec)
   return { ...spec, filtre: JSON.parse(JSON.stringify(filtre)) as NonNullable<CahierFigureSpec['filtre']> }
+}
+
+/**
+ * Réinitialise la présentation d'une Figure (#1608) : les drapeaux de dessin
+ * et les réglages de présentation de la spec reviennent à leurs défauts ; les
+ * données (Cellules, structure des parts, filtres, tris) restent intactes.
+ * Les textes sont des nœuds du document : c'est l'écrivain de l'éditeur qui
+ * rétablit leur présence (`auto: true`) dans la même transaction.
+ */
+export function reinitialiserPresentationFigure(spec: CahierFigureSpec): CahierFigureSpec {
+  const next: CahierFigureSpec = {
+    ...spec,
+    display: displayedByDefault(),
+    texts: {},
+  }
+  delete next.alignments
+  delete next.colours
+  delete next.reperes
+  if (next.bars) {
+    const bars = {
+      ...next.bars,
+      orientation: 'colonnes' as const,
+      percentScale: false,
+      nameSource: 'cellule' as const,
+    }
+    delete bars.inclineLabels
+    delete bars.barWidth
+    delete bars.reperes
+    bars.bars = bars.bars.map((groupe) => {
+      const { showName: _showGroupe, ...groupeSansDrapeau } = groupe
+      const barres = groupe.barres.map((barre) => {
+        const { showName: _showBarre, ...barreSansDrapeau } = barre
+        return barreSansDrapeau
+      })
+      return { ...groupeSansDrapeau, barres }
+    })
+    next.bars = bars
+  }
+  if (next.courbe) {
+    const courbe = { ...next.courbe, nameSource: 'cellule' as const }
+    delete courbe.inclineLabels
+    delete courbe.reperes
+    next.courbe = courbe
+  }
+  if (next.anneau) {
+    next.anneau = { ...next.anneau, echelle: 'chacun-le-sien' as const }
+  }
+  return next
 }
