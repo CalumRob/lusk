@@ -830,7 +830,7 @@ describe('Noms de groupe Anneau — Aperçu et Modifier rendent le même bloc al
     expect(docCss).not.toContain('repeat(auto-fit')
     expect(docCss).not.toContain('minmax(min(11rem')
     expect(grilleCss).toMatch(/\.cahier-grille-groupes\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(min\(11rem,\s*100%\),\s*1fr\)\)/s)
-    expect(grilleCss).toMatch(/\.cahier-grille-groupes\s*\{[^}]*gap:\s*var\(--space-4\)/s)
+    expect(grilleCss).toMatch(/\.cahier-grille-groupes\s*\{[^}]*gap:\s*var\(--figure-gap-groupes,\s*var\(--space-4\)\)/s)
     expect(grilleCss).toMatch(/@media \(max-width: 760px\)\s*\{\s*\.cahier-grille-groupes\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\)/)
     expect(donutSource).toContain('class="cahier-donut__plots cahier-grille-groupes"')
     expect(donutSource).toContain("import './grilleGroupes.css'")
