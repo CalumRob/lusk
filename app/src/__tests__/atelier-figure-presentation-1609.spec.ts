@@ -1,6 +1,6 @@
 /**
  * #1609 — le dialogue « Présentation de la figure » : dimensions Mise en page
- * (Largeur, Hauteur, Alignement — attributs de la Figure) et Dessin (les
+ * (Largeur, Hauteur, Alignement — attributs de la Figure) et Style (les
  * réglages propres à la marque sortis de la boîte à outils).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -14,7 +14,7 @@ import type { CahierDocument, CahierNode } from '@/cahier/document'
 import { barresVides } from '@/cahier/figure/barres/brouillon'
 import { FIGURE_BAR_WIDTH_DEFAUT } from '@/cahier/figure/barres/types'
 import { courbeVide } from '@/cahier/figure/courbe/brouillon'
-import { etatDessin } from '@/cahier/figure/miseEnPageDessin'
+import { etatStyle } from '@/cahier/figure/miseEnPageStyle'
 import { displayedByDefault, type CahierFigureSpec } from '@/cahier/figure/types'
 import { figurePourPrereglage } from '@/cahier/figure/prereglages'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
@@ -200,11 +200,11 @@ async function cliquerOption(wrapper: ReturnType<typeof monterDialog>, controle:
   await wrapper.find(`[data-presentation-controle="${controle}"] [data-presentation-option="${option}"]`).trigger('click')
 }
 
-describe('État Dessin du module miseEnPageDessin (#1609)', () => {
+describe('État Style du module miseEnPageStyle (#1609)', () => {
   it('retombe sur les défauts partagés des marques', () => {
     const defautsBarres = barresVides()
     const defautsCourbe = courbeVide()
-    expect(etatDessin(null)).toEqual({
+    expect(etatStyle(null)).toEqual({
       orientation: defautsBarres.orientation,
       largeurBarres: FIGURE_BAR_WIDTH_DEFAUT,
       nomSourceBarres: defautsBarres.nameSource,
@@ -215,13 +215,13 @@ describe('État Dessin du module miseEnPageDessin (#1609)', () => {
 })
 
 describe('Dialogue Présentation — dimension Mise en page (#1609)', () => {
-  it('la bande porte les dimensions Textes, Mise en page et Dessin avec leurs résumés vivants', () => {
+  it('la bande porte les dimensions Textes, Mise en page et Style avec leurs résumés vivants', () => {
     const w = monterDialog({ figureNode: figureNode(specBarres()) })
     expect(w.find('[data-onglet="textes"]').text()).toContain('Textes')
     expect(w.find('[data-onglet="mise-en-page"]').text()).toContain('Mise en page')
     expect(w.find('[data-onglet="mise-en-page"]').text()).toContain('100 % · Normale · Gauche')
-    expect(w.find('[data-onglet="dessin"]').text()).toContain('Dessin')
-    expect(w.find('[data-onglet="dessin"]').text()).toContain('Colonnes · Moyennes · Indicateur')
+    expect(w.find('[data-onglet="style"]').text()).toContain('Style')
+    expect(w.find('[data-onglet="style"]').text()).toContain('Colonnes · Moyennes · Indicateur')
     expect(w.find('[data-onglet="textes"]').classes()).toContain('choix-donnees__enc--actif')
     expect(w.find('[data-onglet="mise-en-page"]').classes()).not.toContain('choix-donnees__enc--actif')
 
@@ -285,35 +285,35 @@ describe('Dialogue Présentation — dimension Mise en page (#1609)', () => {
   })
 })
 
-describe('Dialogue Présentation — dimension Dessin (#1609)', () => {
+describe('Dialogue Présentation — dimension Style (#1609)', () => {
   it('Barres : Orientation, Largeur des barres, Nom source et Échelle 0–100 % (unité %)', async () => {
     const w = monterDialog({ figureNode: figureNode(specBarres()) })
-    await choisirDimension(w, 'dessin')
-    expect(w.find('[data-onglet="dessin"]').classes()).toContain('choix-donnees__enc--actif')
-    expect(w.find('[data-onglet="dessin"]').text()).toContain('Colonnes · Moyennes · Indicateur')
+    await choisirDimension(w, 'style')
+    expect(w.find('[data-onglet="style"]').classes()).toContain('choix-donnees__enc--actif')
+    expect(w.find('[data-onglet="style"]').text()).toContain('Colonnes · Moyennes · Indicateur')
     expect(nomsLignes(w)).toEqual(['Orientation', 'Largeur des barres', 'Nom source', 'Échelle 0–100 %'])
     expect(resumesLignes(w)).toEqual(['Colonnes', 'Moyennes', 'Indicateur', 'Désactivée'])
-    // Les étiquettes inclinées ne sont pas du Dessin (elles vivent dans Axes, #1611).
+    // Les étiquettes inclinées ne sont pas du Style (elles vivent dans Axes, #1611).
     expect(w.find('[data-etiquettes-inclinees]').exists()).toBe(false)
     expect(nomsLignes(w)).not.toContain('Étiquettes inclinées')
 
-    await cliquerOption(w, 'dessin-orientation', 'lignes')
+    await cliquerOption(w, 'style-orientation', 'lignes')
     expect(w.emitted('setFigureBars')!.at(-1)).toEqual([{ orientation: 'lignes' }])
 
-    await choisirLigne(w, 'dessin-largeur')
+    await choisirLigne(w, 'style-largeur')
     expect(w.find('[data-presentation-detail]').text()).toContain('Largeur des barres')
     expect(w.find('[data-presentation-etat]').text()).toBe('Moyennes')
-    await cliquerOption(w, 'dessin-largeur', 'large')
+    await cliquerOption(w, 'style-largeur', 'large')
     expect(w.emitted('setFigureBars')!.at(-1)).toEqual([{ barWidth: 'large' }])
 
-    await choisirLigne(w, 'dessin-nom-source')
+    await choisirLigne(w, 'style-nom-source')
     expect(w.find('[data-presentation-detail]').text()).toContain('Nom source')
-    await cliquerOption(w, 'dessin-nom-source', 'territoire')
+    await cliquerOption(w, 'style-nom-source', 'territoire')
     expect(w.emitted('setFigureBars')!.at(-1)).toEqual([{ nameSource: 'territoire' }])
 
-    await choisirLigne(w, 'dessin-echelle-pourcent')
+    await choisirLigne(w, 'style-echelle-pourcent')
     expect(w.find('[data-presentation-detail]').text()).toContain('Échelle 0–100 %')
-    const echelle = () => w.find('[data-presentation-controle="dessin-echelle-pourcent"] [data-presentation-option="echelle-pourcent"]')
+    const echelle = () => w.find('[data-presentation-controle="style-echelle-pourcent"] [data-presentation-option="echelle-pourcent"]')
     expect(echelle().attributes('aria-pressed')).toBe('false')
     await echelle().trigger('click')
     expect(w.emitted('setFigureBars')!.at(-1)).toEqual([{ percentScale: true }])
@@ -324,19 +324,19 @@ describe('Dialogue Présentation — dimension Dessin (#1609)', () => {
         orientation: 'lignes', barWidth: 'large', nameSource: 'territoire', percentScale: true,
       })),
     })
-    expect(w.find('[data-onglet="dessin"]').text()).toContain('Lignes · Larges · Territoire · Échelle 100 %')
+    expect(w.find('[data-onglet="style"]').text()).toContain('Lignes · Larges · Territoire · Échelle 100 %')
     expect(resumesLignes(w)).toEqual(['Lignes', 'Larges', 'Territoire', 'Activée'])
     expect(echelle().attributes('aria-pressed')).toBe('true')
   })
 
   it('Échelle 0–100 % n’est offerte que pour une unité « % »', async () => {
     const w = monterDialog({ figureNode: figureNode(specBarres({}, {}, cellDensite)) })
-    await choisirDimension(w, 'dessin')
+    await choisirDimension(w, 'style')
     expect(nomsLignes(w)).toEqual(['Orientation', 'Largeur des barres', 'Nom source'])
-    expect(w.find('[data-presentation-ligne="dessin-echelle-pourcent"]').exists()).toBe(false)
+    expect(w.find('[data-presentation-ligne="style-echelle-pourcent"]').exists()).toBe(false)
     // Même avec percentScale actif dans la spec, la ligne reste absente hors unité « % ».
     await w.setProps({ figureNode: figureNode(specBarres({}, { percentScale: true }, cellDensite)) })
-    expect(w.find('[data-presentation-ligne="dessin-echelle-pourcent"]').exists()).toBe(false)
+    expect(w.find('[data-presentation-ligne="style-echelle-pourcent"]').exists()).toBe(false)
   })
 
   it('Courbe : seul le Nom source est offert et émet un changement de la part Courbe', async () => {
@@ -345,11 +345,11 @@ describe('Dialogue Présentation — dimension Dessin (#1609)', () => {
       cohorts: cohortsAvecCourbe,
       discovery: discoveryAvecCourbe,
     })
-    await choisirDimension(w, 'dessin')
-    expect(w.find('[data-onglet="dessin"]').text()).toContain('Indicateur')
+    await choisirDimension(w, 'style')
+    expect(w.find('[data-onglet="style"]').text()).toContain('Indicateur')
     expect(nomsLignes(w)).toEqual(['Nom source'])
     expect(resumesLignes(w)).toEqual(['Indicateur'])
-    await cliquerOption(w, 'dessin-nom-source', 'territoire')
+    await cliquerOption(w, 'style-nom-source', 'territoire')
     expect(w.emitted('setFigureCourbe')!.at(-1)).toEqual([{ nameSource: 'territoire' }])
     expect(w.emitted('setFigureBars')).toBeUndefined()
 
@@ -358,15 +358,15 @@ describe('Dialogue Présentation — dimension Dessin (#1609)', () => {
         courbe: { ...specCourbeDonnees().courbe!, nameSource: 'territoire' },
       })),
     })
-    expect(w.find('[data-onglet="dessin"]').text()).toContain('Territoire')
+    expect(w.find('[data-onglet="style"]').text()).toContain('Territoire')
     expect(resumesLignes(w)).toEqual(['Territoire'])
   })
 
-  it('Nuage et Anneau : le Dessin n’invente aucun réglage de marque', async () => {
+  it('Nuage et Anneau : le Style n’invente aucun réglage de marque', async () => {
     for (const spec of [specNuage(), specAnneau()]) {
       const w = monterDialog({ figureNode: figureNode(spec) })
-      await choisirDimension(w, 'dessin')
-      expect(w.find('[data-onglet="dessin"]').text()).toContain('Aucun réglage')
+      await choisirDimension(w, 'style')
+      expect(w.find('[data-onglet="style"]').text()).toContain('Aucun réglage')
       expect(nomsLignes(w)).toEqual([])
       expect(w.find('[data-presentation-detail]').exists()).toBe(false)
     }
@@ -507,7 +507,7 @@ async function monterEditeurAvecDialogue(
   return { wrapper, ed, vm, figureNodeCourant }
 }
 
-describe('Présentation — Mise en page et Dessin appliqués en direct et annulables (#1609)', () => {
+describe('Présentation — Mise en page et Style appliqués en direct et annulables (#1609)', () => {
   it('Mise en page : changer largeur, hauteur et alignement met à jour la Figure, l’aperçu et l’historique', async () => {
     const { wrapper, ed, figureNodeCourant } = await monterEditeurAvecDialogue(figureNode(specBarres()))
     await choisirDimension(wrapper as any, 'mise-en-page')
@@ -542,30 +542,30 @@ describe('Présentation — Mise en page et Dessin appliqués en direct et annul
     expect(figureNodeCourant().attrs.width).toBe('half')
   })
 
-  it('Dessin Barres : chaque réglage change la spec, l’aperçu et s’annule', async () => {
+  it('Style Barres : chaque réglage change la spec, l’aperçu et s’annule', async () => {
     const { wrapper, ed, figureNodeCourant } = await monterEditeurAvecDialogue(figureNode(specBarres()))
-    await choisirDimension(wrapper as any, 'dessin')
-    await cliquerOption(wrapper as any, 'dessin-orientation', 'lignes')
+    await choisirDimension(wrapper as any, 'style')
+    await cliquerOption(wrapper as any, 'style-orientation', 'lignes')
     await settle()
     expect((figureNodeCourant().attrs.spec as CahierFigureSpec).bars!.orientation).toBe('lignes')
     expect(wrapper.find('[data-presentation-apercu] .cahier-figure__barres').attributes('data-orientation')).toBe('lignes')
 
-    await choisirLigne(wrapper as any, 'dessin-largeur')
-    await cliquerOption(wrapper as any, 'dessin-largeur', 'fine')
+    await choisirLigne(wrapper as any, 'style-largeur')
+    await cliquerOption(wrapper as any, 'style-largeur', 'fine')
     await settle()
     expect((figureNodeCourant().attrs.spec as CahierFigureSpec).bars!.barWidth).toBe('fine')
 
-    await choisirLigne(wrapper as any, 'dessin-nom-source')
-    await cliquerOption(wrapper as any, 'dessin-nom-source', 'territoire')
+    await choisirLigne(wrapper as any, 'style-nom-source')
+    await cliquerOption(wrapper as any, 'style-nom-source', 'territoire')
     await settle()
     expect((figureNodeCourant().attrs.spec as CahierFigureSpec).bars!.nameSource).toBe('territoire')
 
-    await choisirLigne(wrapper as any, 'dessin-echelle-pourcent')
-    await wrapper.find('[data-presentation-controle="dessin-echelle-pourcent"] [data-presentation-option="echelle-pourcent"]').trigger('click')
+    await choisirLigne(wrapper as any, 'style-echelle-pourcent')
+    await wrapper.find('[data-presentation-controle="style-echelle-pourcent"] [data-presentation-option="echelle-pourcent"]').trigger('click')
     await settle()
     expect((figureNodeCourant().attrs.spec as CahierFigureSpec).bars!.percentScale).toBe(true)
     expect(wrapper.find('[data-presentation-apercu] .cahier-figure__barres').attributes('data-echelle-pourcent')).toBe('')
-    expect(wrapper.find('[data-onglet="dessin"]').text()).toContain('Lignes · Fines · Territoire · Échelle 100 %')
+    expect(wrapper.find('[data-onglet="style"]').text()).toContain('Lignes · Fines · Territoire · Échelle 100 %')
 
     ed.commands.undo()
     await settle()
@@ -581,20 +581,20 @@ describe('Présentation — Mise en page et Dessin appliqués en direct et annul
     expect((figureNodeCourant().attrs.spec as CahierFigureSpec).bars!.orientation).toBe('colonnes')
   })
 
-  it('Dessin Courbe : Nom source change la part Courbe, l’aperçu et s’annule', async () => {
+  it('Style Courbe : Nom source change la part Courbe, l’aperçu et s’annule', async () => {
     const node = figureNode(specCourbeDonnees())
     const { wrapper, ed, figureNodeCourant } = await monterEditeurAvecDialogue(node, {
       cohorts: cohortsAvecCourbe,
       discovery: discoveryAvecCourbe,
     })
-    await choisirDimension(wrapper as any, 'dessin')
+    await choisirDimension(wrapper as any, 'style')
     const nomSerie = () => wrapper.find('[data-presentation-apercu] .cahier-figure__courbe .cahier-courbe__serie').attributes('data-nom')
     expect((nomSerie() ?? '').length).toBeGreaterThan(0)
     const avant = nomSerie()
-    await cliquerOption(wrapper as any, 'dessin-nom-source', 'territoire')
+    await cliquerOption(wrapper as any, 'style-nom-source', 'territoire')
     await settle()
     expect((figureNodeCourant().attrs.spec as CahierFigureSpec).courbe!.nameSource).toBe('territoire')
-    expect(wrapper.find('[data-onglet="dessin"]').text()).toContain('Territoire')
+    expect(wrapper.find('[data-onglet="style"]').text()).toContain('Territoire')
     // Le nom des séries vient du territoire : le rendu de l'aperçu change.
     expect(nomSerie()).not.toBe(avant)
     expect(nomSerie()).toContain('Commune A')

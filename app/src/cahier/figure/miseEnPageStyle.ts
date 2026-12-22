@@ -1,5 +1,5 @@
 /**
- * La langue unique des dimensions « Mise en page » et « Dessin » du dialogue
+ * La langue unique des dimensions « Mise en page » et « Style » du dialogue
  * Présentation (#1609) : les clés de lignes, leur applicabilité par marque,
  * l'état des attributs de Figure (largeur, hauteur, alignement) et les
  * réglages propres à la part de marque, retombés sur les défauts partagés des
@@ -33,8 +33,8 @@ import type { FigureDiscoveryResource } from './discovery'
 import type { CahierFigureSpec, FigureMark } from './types'
 
 /** Les dimensions du dialogue Présentation (#1609 ; Axes et Couleurs à venir). */
-export type CleDimensionPresentation = 'textes' | 'mise-en-page' | 'dessin'
-export const DIMENSIONS_PRESENTATION: readonly CleDimensionPresentation[] = ['textes', 'mise-en-page', 'dessin']
+export type CleDimensionPresentation = 'textes' | 'mise-en-page' | 'style'
+export const DIMENSIONS_PRESENTATION: readonly CleDimensionPresentation[] = ['textes', 'mise-en-page', 'style']
 export function estDimensionPresentation(id: string): id is CleDimensionPresentation {
   return (DIMENSIONS_PRESENTATION as readonly string[]).includes(id)
 }
@@ -43,8 +43,8 @@ export function estDimensionPresentation(id: string): id is CleDimensionPresenta
 export type CleLigneMiseEnPage = 'mise-largeur' | 'mise-hauteur' | 'mise-alignement'
 export const CLES_MISE_EN_PAGE: readonly CleLigneMiseEnPage[] = ['mise-largeur', 'mise-hauteur', 'mise-alignement']
 
-/** Les lignes possibles de la dimension Dessin (par marque, voir `clesDessinPourMarque`). */
-export type CleLigneDessin = 'dessin-orientation' | 'dessin-largeur' | 'dessin-nom-source' | 'dessin-echelle-pourcent'
+/** Les lignes possibles de la dimension Style (par marque, voir `clesStylePourMarque`). */
+export type CleLigneStyle = 'style-orientation' | 'style-largeur' | 'style-nom-source' | 'style-echelle-pourcent'
 
 export interface EtatMiseEnPage {
   largeur: LargeurFigure
@@ -67,7 +67,7 @@ export function etatMiseEnPage(attrs: Record<string, unknown> | null | undefined
   }
 }
 
-export interface EtatDessin {
+export interface EtatStyle {
   orientation: FigureBarOrientation
   largeurBarres: FigureBarWidth
   nomSourceBarres: FigureBarNameSource
@@ -75,8 +75,8 @@ export interface EtatDessin {
   percentScale: boolean
 }
 
-/** L'état de Dessin d'une Figure : ses réglages de marque, retombés sur les défauts partagés. */
-export function etatDessin(spec: CahierFigureSpec | null | undefined): EtatDessin {
+/** L'état de Style d'une Figure : ses réglages de marque, retombés sur les défauts partagés. */
+export function etatStyle(spec: CahierFigureSpec | null | undefined): EtatStyle {
   const defautsBarres = barresVides()
   const defautsCourbe = courbeVide()
   const bars = spec?.bars
@@ -102,18 +102,18 @@ export function echellePourcentDisponible(
   return uniteVerrouillee(spec.bars, discovery)?.trim() === '%'
 }
 
-/** Les lignes de la dimension Dessin pour la marque, dans l'ordre canonique. */
-export function clesDessinPourMarque(
+/** Les lignes de la dimension Style pour la marque, dans l'ordre canonique. */
+export function clesStylePourMarque(
   marque: FigureMark,
   spec: CahierFigureSpec | null | undefined,
   discovery: readonly FigureDiscoveryResource[],
-): CleLigneDessin[] {
+): CleLigneStyle[] {
   if (!spec) return []
   if (marque === 'bar' && spec.bars) {
-    const cles: CleLigneDessin[] = ['dessin-orientation', 'dessin-largeur', 'dessin-nom-source']
-    if (echellePourcentDisponible(spec, discovery)) cles.push('dessin-echelle-pourcent')
+    const cles: CleLigneStyle[] = ['style-orientation', 'style-largeur', 'style-nom-source']
+    if (echellePourcentDisponible(spec, discovery)) cles.push('style-echelle-pourcent')
     return cles
   }
-  if (marque === 'line' && spec.courbe) return ['dessin-nom-source']
+  if (marque === 'line' && spec.courbe) return ['style-nom-source']
   return []
 }

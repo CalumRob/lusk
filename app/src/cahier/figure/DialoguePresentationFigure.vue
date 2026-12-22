@@ -4,7 +4,7 @@
  *
  * Deuxième consommateur du squelette partagé (#1606) : en-tête « Type » fixe
  * (la marque de la Figure, jamais modifiable) et la vraie bande
- * `OngletsDonnees` avec les dimensions (Textes, Mise en page, Dessin) et leurs
+ * `OngletsDonnees` avec les dimensions (Textes, Mise en page, Style) et leurs
  * résumés vivants ; aperçu plein largeur en tête du corps, rendu par le même
  * `DocumentRenderer` que le document et l'Aperçu, à partir du nœud de Figure
  * vivant ; liste des lignes de la dimension active et détail de la ligne
@@ -33,16 +33,8 @@ import {
   FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
   FIGURE_BARRES_LARGEUR_LABEL,
   FIGURE_BARRES_ORIENTATION_LABEL,
-  FIGURE_DESSIN_AUCUN_REGLAGE_LABEL,
-  FIGURE_DESSIN_ECHELLE_ACTIVEE_LABEL,
-  FIGURE_DESSIN_ECHELLE_DESACTIVEE_LABEL,
-  FIGURE_DESSIN_ECHELLE_RESUME_LABEL,
-  FIGURE_DESSIN_LARGEUR_LABELS,
-  FIGURE_DESSIN_NOM_SOURCE_LABEL,
-  FIGURE_DESSIN_ORIENTATION_LABELS,
-  FIGURE_DESSIN_SOURCE_LABELS,
-  FIGURE_DIMENSION_DESSIN_LABEL,
   FIGURE_DIMENSION_MISE_EN_PAGE_LABEL,
+  FIGURE_DIMENSION_STYLE_LABEL,
   FIGURE_DIMENSION_TEXTES_LABEL,
   FIGURE_ELEMENT_NOMS_BARRES_LABEL,
   FIGURE_ELEMENT_NOMS_GROUPE_LABEL,
@@ -76,12 +68,20 @@ import {
   FIGURE_PRESENTATION_TEXTES_AFFICHES_LABEL,
   FIGURE_PRESENTATION_TYPE_ABSENT_LABEL,
   FIGURE_PRESENTATION_TYPE_LABEL,
+  FIGURE_STYLE_AUCUN_REGLAGE_LABEL,
+  FIGURE_STYLE_ECHELLE_ACTIVEE_LABEL,
+  FIGURE_STYLE_ECHELLE_DESACTIVEE_LABEL,
+  FIGURE_STYLE_ECHELLE_RESUME_LABEL,
+  FIGURE_STYLE_LARGEUR_LABELS,
+  FIGURE_STYLE_NOM_SOURCE_LABEL,
+  FIGURE_STYLE_ORIENTATION_LABELS,
+  FIGURE_STYLE_SOURCE_LABELS,
   SOURCES_LABEL,
   figureMarkTypeLabel,
   figurePresentationBasculeLabel,
   figurePresentationNueActionLabel,
-  figurePresentationResumeDessin,
   figurePresentationResumeMiseEnPage,
+  figurePresentationResumeStyle,
   figurePresentationResumeTextes,
 } from '@/cahier/content'
 import { FIGURE_PREREGLAGES } from './prereglages'
@@ -103,15 +103,15 @@ import {
 } from './elementsTexte'
 import {
   CLES_MISE_EN_PAGE,
-  clesDessinPourMarque,
+  clesStylePourMarque,
   DIMENSIONS_PRESENTATION,
   estDimensionPresentation,
-  etatDessin,
   etatMiseEnPage,
+  etatStyle,
   type CleDimensionPresentation,
-  type CleLigneDessin,
   type CleLigneMiseEnPage,
-} from './miseEnPageDessin'
+  type CleLigneStyle,
+} from './miseEnPageStyle'
 import type { ChangementBarres, ChangementCourbe } from './operations'
 import {
   FIGURE_BAR_NAME_SOURCES,
@@ -175,14 +175,14 @@ const libelleParCleCanvas: Readonly<Record<CleLigneCanvas, string>> = {
 const libelleParDimension: Readonly<Record<CleDimensionPresentation, string>> = {
   textes: FIGURE_DIMENSION_TEXTES_LABEL,
   'mise-en-page': FIGURE_DIMENSION_MISE_EN_PAGE_LABEL,
-  dessin: FIGURE_DIMENSION_DESSIN_LABEL,
+  style: FIGURE_DIMENSION_STYLE_LABEL,
 }
 
-type CleLigneDialogue = CleLignePresentation | CleLigneMiseEnPage | CleLigneDessin
+type CleLigneDialogue = CleLignePresentation | CleLigneMiseEnPage | CleLigneStyle
 
 interface LignePresentation {
   id: CleLigneDialogue
-  kind: 'texte' | 'canvas' | 'nue' | 'mise-en-page' | 'dessin'
+  kind: 'texte' | 'canvas' | 'nue' | 'mise-en-page' | 'style'
   label: string
   summary: string
   actif?: boolean
@@ -279,69 +279,69 @@ const lignesMiseEnPage = computed<LignePresentation[]>(() => {
   })
 })
 
-/* --------------------------------------------------------- Dimension Dessin */
+/* --------------------------------------------------------- Dimension Style */
 
-const clesDessin = computed<CleLigneDessin[]>(() => {
+const clesStyle = computed<CleLigneStyle[]>(() => {
   const m = marque.value
   if (!m) return []
-  return clesDessinPourMarque(m, spec.value, props.discovery)
+  return clesStylePourMarque(m, spec.value, props.discovery)
 })
 
-const etatDessinFigure = computed(() => etatDessin(spec.value))
+const etatStyleFigure = computed(() => etatStyle(spec.value))
 
 const nomSourceCourant = computed<FigureBarNameSource>(() =>
-  marque.value === 'line' ? etatDessinFigure.value.nomSourceCourbe : etatDessinFigure.value.nomSourceBarres)
+  marque.value === 'line' ? etatStyleFigure.value.nomSourceCourbe : etatStyleFigure.value.nomSourceBarres)
 
-const resumeDessin = computed<string>(() => {
+const resumeStyle = computed<string>(() => {
   const m = marque.value
   if (!m) return FIGURE_PRESENTATION_INDISPONIBLE_LABEL
-  if (!clesDessin.value.length) return FIGURE_DESSIN_AUCUN_REGLAGE_LABEL
-  const etat = etatDessinFigure.value
+  if (!clesStyle.value.length) return FIGURE_STYLE_AUCUN_REGLAGE_LABEL
+  const etat = etatStyleFigure.value
   if (m === 'bar') {
-    return figurePresentationResumeDessin([
-      FIGURE_DESSIN_ORIENTATION_LABELS[etat.orientation] ?? '',
-      FIGURE_DESSIN_LARGEUR_LABELS[etat.largeurBarres] ?? '',
-      FIGURE_DESSIN_SOURCE_LABELS[etat.nomSourceBarres] ?? '',
-      etat.percentScale ? FIGURE_DESSIN_ECHELLE_RESUME_LABEL : null,
+    return figurePresentationResumeStyle([
+      FIGURE_STYLE_ORIENTATION_LABELS[etat.orientation] ?? '',
+      FIGURE_STYLE_LARGEUR_LABELS[etat.largeurBarres] ?? '',
+      FIGURE_STYLE_SOURCE_LABELS[etat.nomSourceBarres] ?? '',
+      etat.percentScale ? FIGURE_STYLE_ECHELLE_RESUME_LABEL : null,
     ])
   }
   if (m === 'line') {
-    return figurePresentationResumeDessin([
-      FIGURE_DESSIN_SOURCE_LABELS[etat.nomSourceCourbe] ?? '',
+    return figurePresentationResumeStyle([
+      FIGURE_STYLE_SOURCE_LABELS[etat.nomSourceCourbe] ?? '',
     ])
   }
-  return FIGURE_DESSIN_AUCUN_REGLAGE_LABEL
+  return FIGURE_STYLE_AUCUN_REGLAGE_LABEL
 })
 
-const lignesDessin = computed<LignePresentation[]>(() => {
+const lignesStyle = computed<LignePresentation[]>(() => {
   if (!marque.value) return []
-  const etat = etatDessinFigure.value
-  return clesDessin.value.map((id) => {
-    if (id === 'dessin-orientation') {
+  const etat = etatStyleFigure.value
+  return clesStyle.value.map((id) => {
+    if (id === 'style-orientation') {
       return {
-        id, kind: 'dessin' as const,
+        id, kind: 'style' as const,
         label: FIGURE_BARRES_ORIENTATION_LABEL,
-        summary: FIGURE_DESSIN_ORIENTATION_LABELS[etat.orientation] ?? '',
+        summary: FIGURE_STYLE_ORIENTATION_LABELS[etat.orientation] ?? '',
       }
     }
-    if (id === 'dessin-largeur') {
+    if (id === 'style-largeur') {
       return {
-        id, kind: 'dessin' as const,
+        id, kind: 'style' as const,
         label: FIGURE_BARRES_LARGEUR_LABEL,
-        summary: FIGURE_DESSIN_LARGEUR_LABELS[etat.largeurBarres] ?? '',
+        summary: FIGURE_STYLE_LARGEUR_LABELS[etat.largeurBarres] ?? '',
       }
     }
-    if (id === 'dessin-nom-source') {
+    if (id === 'style-nom-source') {
       return {
-        id, kind: 'dessin' as const,
-        label: FIGURE_DESSIN_NOM_SOURCE_LABEL,
-        summary: FIGURE_DESSIN_SOURCE_LABELS[nomSourceCourant.value] ?? '',
+        id, kind: 'style' as const,
+        label: FIGURE_STYLE_NOM_SOURCE_LABEL,
+        summary: FIGURE_STYLE_SOURCE_LABELS[nomSourceCourant.value] ?? '',
       }
     }
     return {
-      id, kind: 'dessin' as const,
+      id, kind: 'style' as const,
       label: FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
-      summary: etat.percentScale ? FIGURE_DESSIN_ECHELLE_ACTIVEE_LABEL : FIGURE_DESSIN_ECHELLE_DESACTIVEE_LABEL,
+      summary: etat.percentScale ? FIGURE_STYLE_ECHELLE_ACTIVEE_LABEL : FIGURE_STYLE_ECHELLE_DESACTIVEE_LABEL,
     }
   })
 })
@@ -352,7 +352,7 @@ const dimensionActive = ref<CleDimensionPresentation>('textes')
 
 const lignes = computed<LignePresentation[]>(() => {
   if (dimensionActive.value === 'mise-en-page') return lignesMiseEnPage.value
-  if (dimensionActive.value === 'dessin') return lignesDessin.value
+  if (dimensionActive.value === 'style') return lignesStyle.value
   return lignesTextes.value
 })
 
@@ -360,7 +360,7 @@ const onglets = computed<readonly OngletDonnee[]>(() => {
   const resumes: Record<CleDimensionPresentation, string> = {
     textes: resumeTextes.value,
     'mise-en-page': resumeMiseEnPage.value,
-    dessin: resumeDessin.value,
+    style: resumeStyle.value,
   }
   return DIMENSIONS_PRESENTATION.map((id) => ({
     id,
@@ -516,7 +516,7 @@ const documentApercu = computed<CahierDocument>(() => ({ type: 'doc', content: [
             </button>
           </li>
         </ul>
-        <p v-else-if="marque" class="choix-donnees__vide" data-presentation-vide>{{ FIGURE_DESSIN_AUCUN_REGLAGE_LABEL }}</p>
+        <p v-else-if="marque" class="choix-donnees__vide" data-presentation-vide>{{ FIGURE_STYLE_AUCUN_REGLAGE_LABEL }}</p>
       </div>
     </template>
 
@@ -598,13 +598,13 @@ const documentApercu = computed<CahierDocument>(() => ({ type: 'doc', content: [
           </div>
         </template>
 
-        <template v-else-if="ligneSelectionnee.kind === 'dessin'">
+        <template v-else-if="ligneSelectionnee.kind === 'style'">
           <div
-            v-if="ligneSelectionnee.id === 'dessin-orientation'"
+            v-if="ligneSelectionnee.id === 'style-orientation'"
             class="choix-donnees__detail-actions"
             role="group"
             :aria-label="FIGURE_BARRES_ORIENTATION_LABEL"
-            data-presentation-controle="dessin-orientation"
+            data-presentation-controle="style-orientation"
           >
             <button
               v-for="orientation in FIGURE_BAR_ORIENTATIONS"
@@ -612,20 +612,20 @@ const documentApercu = computed<CahierDocument>(() => ({ type: 'doc', content: [
               type="button"
               class="choix-donnees__btn choix-donnees__btn--secondaire"
               :data-presentation-option="orientation"
-              :title="FIGURE_DESSIN_ORIENTATION_LABELS[orientation]"
-              :aria-label="FIGURE_DESSIN_ORIENTATION_LABELS[orientation]"
-              :aria-pressed="etatDessinFigure.orientation === orientation"
+              :title="FIGURE_STYLE_ORIENTATION_LABELS[orientation]"
+              :aria-label="FIGURE_STYLE_ORIENTATION_LABELS[orientation]"
+              :aria-pressed="etatStyleFigure.orientation === orientation"
               @click="emit('setFigureBars', { orientation })"
             >
               <component :is="ICONES_ORIENTATION[orientation]" :size="16" aria-hidden="true" />
             </button>
           </div>
           <div
-            v-else-if="ligneSelectionnee.id === 'dessin-largeur'"
+            v-else-if="ligneSelectionnee.id === 'style-largeur'"
             class="choix-donnees__detail-actions"
             role="group"
             :aria-label="FIGURE_BARRES_LARGEUR_LABEL"
-            data-presentation-controle="dessin-largeur"
+            data-presentation-controle="style-largeur"
           >
             <button
               v-for="largeur in FIGURE_BAR_WIDTHS"
@@ -633,16 +633,16 @@ const documentApercu = computed<CahierDocument>(() => ({ type: 'doc', content: [
               type="button"
               class="choix-donnees__btn choix-donnees__btn--secondaire"
               :data-presentation-option="largeur"
-              :aria-pressed="etatDessinFigure.largeurBarres === largeur"
+              :aria-pressed="etatStyleFigure.largeurBarres === largeur"
               @click="emit('setFigureBars', { barWidth: largeur })"
-            >{{ FIGURE_DESSIN_LARGEUR_LABELS[largeur] }}</button>
+            >{{ FIGURE_STYLE_LARGEUR_LABELS[largeur] }}</button>
           </div>
           <div
-            v-else-if="ligneSelectionnee.id === 'dessin-nom-source'"
+            v-else-if="ligneSelectionnee.id === 'style-nom-source'"
             class="choix-donnees__detail-actions"
             role="group"
-            :aria-label="FIGURE_DESSIN_NOM_SOURCE_LABEL"
-            data-presentation-controle="dessin-nom-source"
+            :aria-label="FIGURE_STYLE_NOM_SOURCE_LABEL"
+            data-presentation-controle="style-nom-source"
           >
             <button
               v-for="source in FIGURE_BAR_NAME_SOURCES"
@@ -652,21 +652,21 @@ const documentApercu = computed<CahierDocument>(() => ({ type: 'doc', content: [
               :data-presentation-option="source"
               :aria-pressed="nomSourceCourant === source"
               @click="choisirNomSource(source)"
-            >{{ FIGURE_DESSIN_SOURCE_LABELS[source] }}</button>
+            >{{ FIGURE_STYLE_SOURCE_LABELS[source] }}</button>
           </div>
           <div
             v-else
             class="choix-donnees__detail-actions"
             role="group"
             :aria-label="FIGURE_BARRES_ECHELLE_POURCENT_LABEL"
-            data-presentation-controle="dessin-echelle-pourcent"
+            data-presentation-controle="style-echelle-pourcent"
           >
             <button
               type="button"
               class="choix-donnees__btn choix-donnees__btn--secondaire"
               data-presentation-option="echelle-pourcent"
-              :aria-pressed="etatDessinFigure.percentScale"
-              @click="emit('setFigureBars', { percentScale: !etatDessinFigure.percentScale })"
+              :aria-pressed="etatStyleFigure.percentScale"
+              @click="emit('setFigureBars', { percentScale: !etatStyleFigure.percentScale })"
             >{{ FIGURE_BARRES_ECHELLE_POURCENT_LABEL }}</button>
           </div>
         </template>

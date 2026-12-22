@@ -927,7 +927,7 @@ export const FIGURE_PRESENTATION_TYPE_LABEL = 'Type'
 export const FIGURE_PRESENTATION_DIMENSIONS_LABEL = 'Dimensions de la présentation'
 export const FIGURE_DIMENSION_TEXTES_LABEL = 'Textes'
 export const FIGURE_DIMENSION_MISE_EN_PAGE_LABEL = 'Mise en page'
-export const FIGURE_DIMENSION_DESSIN_LABEL = 'Dessin'
+export const FIGURE_DIMENSION_STYLE_LABEL = 'Style'
 
 /* --- Dimension Mise en page (#1609) : largeur, hauteur, alignement --- */
 export const FIGURE_MISE_EN_PAGE_LARGEUR_LABEL = 'Largeur'
@@ -966,32 +966,32 @@ export const FIGURE_MISE_EN_PAGE_ALIGNEMENT_ACTIONS: Readonly<Record<string, str
   right: 'Aligner la figure à droite',
 }
 
-/* --- Dimension Dessin (#1609) : les réglages propres à la marque --- */
-export const FIGURE_DESSIN_NOM_SOURCE_LABEL = 'Nom source'
-export const FIGURE_DESSIN_ORIENTATION_LABELS: Readonly<Record<string, string>> = {
+/* --- Dimension Style (#1609) : les réglages propres à la marque --- */
+export const FIGURE_STYLE_NOM_SOURCE_LABEL = 'Nom source'
+export const FIGURE_STYLE_ORIENTATION_LABELS: Readonly<Record<string, string>> = {
   colonnes: FIGURE_BARRES_COLONNES_LABEL,
   lignes: FIGURE_BARRES_LIGNES_LABEL,
 }
-export const FIGURE_DESSIN_LARGEUR_LABELS: Readonly<Record<string, string>> = {
+export const FIGURE_STYLE_LARGEUR_LABELS: Readonly<Record<string, string>> = {
   fine: FIGURE_BARRES_LARGEUR_FINE_LABEL,
   moyenne: FIGURE_BARRES_LARGEUR_MOYENNE_LABEL,
   large: FIGURE_BARRES_LARGEUR_LARGE_LABEL,
 }
-export const FIGURE_DESSIN_SOURCE_LABELS: Readonly<Record<string, string>> = {
+export const FIGURE_STYLE_SOURCE_LABELS: Readonly<Record<string, string>> = {
   cellule: FIGURE_BARRES_SOURCE_CELLULE_LABEL,
   territoire: FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL,
 }
-export const FIGURE_DESSIN_ECHELLE_ACTIVEE_LABEL = 'Activée'
-export const FIGURE_DESSIN_ECHELLE_DESACTIVEE_LABEL = 'Désactivée'
-export const FIGURE_DESSIN_ECHELLE_RESUME_LABEL = 'Échelle 100 %'
-export const FIGURE_DESSIN_AUCUN_REGLAGE_LABEL = 'Aucun réglage'
+export const FIGURE_STYLE_ECHELLE_ACTIVEE_LABEL = 'Activée'
+export const FIGURE_STYLE_ECHELLE_DESACTIVEE_LABEL = 'Désactivée'
+export const FIGURE_STYLE_ECHELLE_RESUME_LABEL = 'Échelle 100 %'
+export const FIGURE_STYLE_AUCUN_REGLAGE_LABEL = 'Aucun réglage'
 
 export function figurePresentationResumeMiseEnPage(largeur: string, hauteur: string, alignement: string): string {
   return `${largeur} · ${hauteur} · ${alignement}`
 }
-export function figurePresentationResumeDessin(parties: readonly (string | null | undefined)[]): string {
+export function figurePresentationResumeStyle(parties: readonly (string | null | undefined)[]): string {
   const presentes = parties.filter((partie): partie is string => Boolean(partie))
-  return presentes.length ? presentes.join(' · ') : FIGURE_DESSIN_AUCUN_REGLAGE_LABEL
+  return presentes.length ? presentes.join(' · ') : FIGURE_STYLE_AUCUN_REGLAGE_LABEL
 }
 export const FIGURE_PRESENTATION_AFFICHE_LABEL = 'Affiché'
 export const FIGURE_PRESENTATION_MASQUE_LABEL = 'Masqué'

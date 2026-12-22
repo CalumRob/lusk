@@ -1,6 +1,6 @@
 /**
  * #1609 — câblage Atelier : le dialogue Présentation applique en direct les
- * attributs de Mise en page et les réglages de Dessin de la Figure sélectionnée.
+ * attributs de Mise en page et les réglages de Style de la Figure sélectionnée.
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
@@ -123,8 +123,8 @@ async function settle(wrapper: ReturnType<typeof mount>): Promise<void> {
   }
 }
 
-describe('Atelier — Mise en page et Dessin appliqués en direct depuis le dialogue (#1609)', () => {
-  it('Mise en page change la largeur ; Dessin change l’orientation ; chaque geste s’annule', async () => {
+describe('Atelier — Mise en page et Style appliqués en direct depuis le dialogue (#1609)', () => {
+  it('Mise en page change la largeur ; Style change l’orientation ; chaque geste s’annule', async () => {
     vi.stubGlobal('fetch', fakeApi())
     const wrapper = await monterAtelier()
     await vi.waitFor(() => {
@@ -163,26 +163,26 @@ describe('Atelier — Mise en page et Dessin appliqués en direct depuis le dial
     expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('1/2 · Normale · Gauche')
     expect(wrapper.find('[data-presentation-apercu] [data-cahier-figure]').attributes('data-largeur')).toBe('half')
 
-    // Dessin : orientation, largeur des barres, nom source et échelle 0–100 % (unité « % »).
-    await wrapper.find('[data-onglet="dessin"]').trigger('click')
-    expect(wrapper.find('[data-onglet="dessin"]').text()).toContain('Colonnes · Moyennes · Indicateur')
-    await wrapper.find('[data-presentation-controle="dessin-orientation"] [data-presentation-option="lignes"]').trigger('click')
+    // Style : orientation, largeur des barres, nom source et échelle 0–100 % (unité « % »).
+    await wrapper.find('[data-onglet="style"]').trigger('click')
+    expect(wrapper.find('[data-onglet="style"]').text()).toContain('Colonnes · Moyennes · Indicateur')
+    await wrapper.find('[data-presentation-controle="style-orientation"] [data-presentation-option="lignes"]').trigger('click')
     await settle(wrapper)
     expect((figureCourante().attrs.spec as CahierFigureSpec).bars!.orientation).toBe('lignes')
-    expect(wrapper.find('[data-onglet="dessin"]').text()).toContain('Lignes · Moyennes · Indicateur')
+    expect(wrapper.find('[data-onglet="style"]').text()).toContain('Lignes · Moyennes · Indicateur')
 
-    await wrapper.find('[data-presentation-ligne="dessin-nom-source"]').trigger('click')
-    await wrapper.find('[data-presentation-controle="dessin-nom-source"] [data-presentation-option="territoire"]').trigger('click')
+    await wrapper.find('[data-presentation-ligne="style-nom-source"]').trigger('click')
+    await wrapper.find('[data-presentation-controle="style-nom-source"] [data-presentation-option="territoire"]').trigger('click')
     await settle(wrapper)
     expect((figureCourante().attrs.spec as CahierFigureSpec).bars!.nameSource).toBe('territoire')
-    expect(wrapper.find('[data-onglet="dessin"]').text()).toContain('Lignes · Moyennes · Territoire')
+    expect(wrapper.find('[data-onglet="style"]').text()).toContain('Lignes · Moyennes · Territoire')
 
-    await wrapper.find('[data-presentation-ligne="dessin-echelle-pourcent"]').trigger('click')
-    await wrapper.find('[data-presentation-controle="dessin-echelle-pourcent"] [data-presentation-option="echelle-pourcent"]').trigger('click')
+    await wrapper.find('[data-presentation-ligne="style-echelle-pourcent"]').trigger('click')
+    await wrapper.find('[data-presentation-controle="style-echelle-pourcent"] [data-presentation-option="echelle-pourcent"]').trigger('click')
     await settle(wrapper)
     expect((figureCourante().attrs.spec as CahierFigureSpec).bars!.percentScale).toBe(true)
     expect(wrapper.find('[data-presentation-apercu] .cahier-barres').attributes('data-echelle-pourcent')).toBe('')
-    expect(wrapper.find('[data-onglet="dessin"]').text()).toContain('Échelle 100 %')
+    expect(wrapper.find('[data-onglet="style"]').text()).toContain('Échelle 100 %')
 
     // Chaque geste est un pas d'historique.
     ed.commands.undo()
