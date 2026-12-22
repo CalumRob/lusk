@@ -163,6 +163,30 @@ describe('Barres — marge basse émise par la géométrie (#1613 round 3)', () 
     expect(margeBasseEmise(w)).toBe(136)
   })
 
+  it('rotation implicite Colonnes (étroit, inclineLabels faux) : inclinée dès le premier rendu (round 5)', async () => {
+    const bars = modeleBarres()
+    const noms = ['Accès en voiture', 'Accès à vélo', 'Accès à pied', 'Transports en commun']
+    bars.bars = noms.map((name, i) => ({
+      id: `b${i}`, key: `b${i}`, name, territory: { id: '22001', type: 'commune', nom: 'Commune A' },
+      total: 50, missing: false, sourceIndex: i,
+      segments: [{ key: `s${i}`, cellLabel: name, value: 50, reason: null, unit: '%', fill: '#111111', fraction: 1 }],
+    }))
+    bars.groupes = noms.map((name, i) => ({
+      id: `groupe-${i}`, name, defaultName: name, customLabel: false, barres: [bars.bars[i]!], sourceIndex: i, missing: false,
+    }))
+    // Créneau de décision (280 − 64 − 26) / 4 ≈ 47 < 52 ; incliné si le créneau
+    // élargi garde ≥ une interligne → inclinées, dès la première géométrie émise.
+    const w = await monterBarres(bars, 280)
+    const etiquette = w.find('.cahier-barres__nom')
+    expect(etiquette.attributes('transform')).toContain('rotate(-45')
+    expect(Number.isFinite(Number(etiquette.attributes('x')))).toBe(true)
+    const evenements = w.emitted('geometry') ?? []
+    expect(evenements.length).toBeGreaterThan(0)
+    // Plus long nom « Transports en commun » (20 car.) : projection ≈ 104,7 → 18 + 104,7 + 3 + 3, ceil = 129.
+    expect((evenements[0]![0] as { bottomMargin: number }).bottomMargin).toBe(129)
+    expect(evenements.every((e) => (e[0] as { bottomMargin: number }).bottomMargin === 129)).toBe(true)
+  })
+
   it('le titre d’axe Y se replie sur la hauteur réelle du tracé, marge basse comprise (round 4)', async () => {
     const titreLong = 'Distribution des étiquettes DPE (A à G) : A (%) — une très longue légende de variable qui doit se replier sans jamais être coupée en haut ni en bas du graphique'
     const x1 = async (incline: boolean) => {
@@ -262,6 +286,26 @@ describe('Courbe — marge basse émise par la géométrie (#1613 round 3)', () 
     // Droites : bas 24 → repli sur 288. Inclinées (libellés longs) : bas ≈ 108 → repli sur 204,
     // davantage de lignes donc rail plus épais. Avec l'ancien 36 fixe, les deux replis étaient identiques.
     expect(await x1(true)).toBeGreaterThan(await x1(false))
+  })
+
+  it('rotation implicite (largeur étroite, inclineLabels faux) : tournée dès le premier rendu, jamais NaN (round 5)', async () => {
+    const libelles = ['Catégorie très longue un', 'Catégorie très longue deux', 'Catégorie très longue trois', 'Catégorie très longue quatre']
+    // Créneau de décision (260 − 64 − 26) / 4 ≈ 42 < 52 : rotation automatique,
+    // sans que le rail du titre d'axe Y entre dans la décision. La largeur est
+    // mesurée au montage (flush post) : la première géométrie émise doit déjà
+    // être tournée — sur le code cyclique du round 4, l'entrée par le rail
+    // (titreTourne → basNoms → tourner → créneau) lisait une valeur périmée.
+    const w = await monterCourbe(modeleCourbe({ inclineLabels: false, axisLabels: libelles }), 260, 216)
+    const textes = w.findAll('.cahier-courbe__valeur')
+    expect(textes.length).toBeGreaterThan(0)
+    // Tournée dès le premier rendu → tronqués à la réserve (21 car. à 216 px), positions finies.
+    expect(textes.every((e) => e.text().length <= 21)).toBe(true)
+    expect(textes.every((e) => Number.isFinite(Number(e.attributes('x'))))).toBe(true)
+    const evenements = w.emitted('geometry') ?? []
+    expect(evenements.length).toBeGreaterThan(0)
+    // La première géométrie émise est déjà la géométrie tournée — aucun rattrapage au redimensionnement.
+    expect((evenements[0]![0] as { bottomMargin: number }).bottomMargin).toBe(134)
+    expect(evenements.every((e) => (e[0] as { bottomMargin: number }).bottomMargin === 134)).toBe(true)
   })
 })
 

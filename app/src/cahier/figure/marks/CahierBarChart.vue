@@ -211,12 +211,9 @@ const INTERLIGNE = INTERLIGNE_ETIQUETTE
 /** La part gauche des noms (Lignes) : de quoi enrouler, jamais une ellipse. */
 const zoneNoms = computed(() => Math.min(180, Math.max(104, Math.round(largeur.value * 0.34))))
 
-/** Marge gauche d'un créneau de Colonnes : la base, ou celle qui accueille les noms inclinés à 45°. */
-function margeGaucheColonnes(inclinee: boolean): number {
-  let gauche = Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left))
-  if (!inclinee) return gauche
-  // La première étiquette inclinée file vers la gauche : sa marge lui laisse
-  // la place de s'étendre dans la Figure.
+/** Élargissement pour les noms inclinés à 45° : la première étiquette file vers la gauche. */
+function elargirMargeGaucheInclinees(gaucheDepart: number): number {
+  let gauche = gaucheDepart
   const plafond = Math.max(gauche, Math.floor(largeur.value * 0.35))
   for (let passe = 0; passe < 2; passe++) {
     const creneauEstime = Math.max(1, largeur.value - gauche - MARGE.right) / emplacements.value
@@ -225,16 +222,32 @@ function margeGaucheColonnes(inclinee: boolean): number {
   return gauche
 }
 
-/** Le créneau de Colonnes à marge gauche de base (sans l'élargissement des noms inclinés). */
+/** Marge gauche d'un créneau de Colonnes : la base, ou celle qui accueille les noms inclinés à 45°. */
+function margeGaucheColonnes(inclinee: boolean): number {
+  const gauche = Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left))
+  return inclinee ? elargirMargeGaucheInclinees(gauche) : gauche
+}
+
+/**
+ * La même marge SANS le rail du titre d'axe Y (#1613 round 5) : la décision
+ * de rotation et l'enroulement des noms se jouent sur cette place bien
+ * fondée — aucun cycle titreTourne → basNoms → rotation → rail (valeur
+ * périmée au premier rendu). Le rail réel ne sert qu'à la marge rendue.
+ */
+function margeGaucheBaseColonnes(inclinee: boolean): number {
+  return inclinee ? elargirMargeGaucheInclinees(MARGE.left) : MARGE.left
+}
+
+/** Le créneau de Colonnes à marge gauche de base (sans l'élargissement des noms inclinés ni le rail du titre). */
 const creneauColonnes = computed(() => Math.max(
   1,
-  largeur.value - margeGaucheColonnes(false) - MARGE.right,
+  largeur.value - margeGaucheBaseColonnes(false) - MARGE.right,
 ) / emplacements.value)
 
-/** Le créneau qu'aurait le même dessin avec des noms inclinés à 45°, marge élargie comprise. */
+/** Le créneau qu'aurait le même dessin avec des noms inclinés à 45°, marge élargie comprise (hors rail du titre). */
 const creneauColonnesIncline = computed(() => Math.max(
   1,
-  largeur.value - margeGaucheColonnes(true) - MARGE.right,
+  largeur.value - margeGaucheBaseColonnes(true) - MARGE.right,
 ) / emplacements.value)
 
 const presentationValeur = computed<FigureAxisPresentationResolue>(() => props.bars.valueAxisPresentation ?? presentationAxeParDefaut())
@@ -246,9 +259,10 @@ const presentationCategorie = computed<FigureAxisPresentationResolue>(() => prop
  * Comment les noms de Colonnes sont posés : enroulés, inclinés à 45° ou
  * verticaux. En densité automatique, les étiquettes inclinées ne sont gardées
  * que si l'espacement perpendiculaire qu'elles auront VRAIMENT — marge gauche
- * élargie comprise — suffit (≥ hauteur d'une ligne) ; sans cela elles passent
- * verticales, où tout l'espace horizontal du créneau sépare les lignes : aucune
- * étiquette n'est éclaircie silencieusement (#1564).
+ * élargie comprise, hors rail du titre d'axe Y (#1613 round 5 : décision sur
+ * la place de base, acyclique) — suffit (≥ hauteur d'une ligne) ; sans cela
+ * elles passent verticales, où tout l'espace horizontal du créneau sépare
+ * les lignes : aucune étiquette n'est éclaircie silencieusement (#1564).
  */
 type RotationNoms = 'aucune' | 'inclinee' | 'verticale'
 const rotationColonnes = computed<RotationNoms>(() => {

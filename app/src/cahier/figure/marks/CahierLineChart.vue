@@ -12,7 +12,7 @@
  * Une série sans aucun point reste dans la légende, « non disponible ».
  * Aucune règle de composition ici : le modèle est déjà composé.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch, type ComputedRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import CahierFigureAxes from '@/fiche/prototype/CahierFigureAxes.vue'
 import CahierFigureAxisLabels from '@/fiche/prototype/CahierFigureAxisLabels.vue'
@@ -124,16 +124,23 @@ const LARGEUR_CARACTERE = 7.4
 /** Les jetons de trait partagés (#1024) : largeur, extrémités, grille, axe (#1471). */
 const figureStrokeStyle = cahierFigureStrokeVars(CAHIER_FIGURE_STROKE)
 
-const gaucheBase: ComputedRef<number> = computed(() => Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left)))
+const gaucheBase = computed(() => Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left)))
 const nombreValeurs = computed(() => Math.max(1, props.courbe.axisValues.length))
-const creneau: ComputedRef<number> = computed(() => Math.max(1, largeur.value - gaucheBase.value - MARGE.right) / nombreValeurs.value)
+/**
+ * Le créneau de décision de la rotation (#1613 round 5) : la place des
+ * étiquettes AVANT le rail du titre d'axe Y. Décider la rotation depuis ce
+ * quantum bien fondé casse le cycle titreTourne → basNoms → tourner →
+ * gaucheBase → titreTourne (valeur périmée au premier rendu) : le rail se
+ * résout ensuite, depuis le titre déjà replié sur la marge basse résolue.
+ */
+const creneauDecision = computed<number>(() => Math.max(1, largeur.value - MARGE.left - MARGE.right) / nombreValeurs.value)
 const presentationValeur = computed<FigureAxisPresentationResolue>(() => props.courbe.valueAxisPresentation ?? presentationAxeParDefaut())
 const presentationCategorie = computed<FigureAxisPresentationResolue>(() => props.courbe.categoryAxisPresentation ?? {
   ...presentationAxeParDefaut(), inclineLabels: props.courbe.inclineLabels,
 })
 const etiquettesCategorieVisibles = computed(() => presentationCategorie.value.labelsVisible)
-const tourner: ComputedRef<boolean> = computed(() => etiquettesCategorieVisibles.value
-  && (presentationCategorie.value.inclineLabels || creneau.value < 52))
+const tourner = computed<boolean>(() => etiquettesCategorieVisibles.value
+  && (presentationCategorie.value.inclineLabels || creneauDecision.value < 52))
 
 const reserveEtiquettes = computed<number>(() => reserveMargeBasse(hauteurTotale.value, HAUT))
 
@@ -150,12 +157,10 @@ const libellesAffiches = computed<string[]>(() => props.courbe.axisLabels.map((l
   tourner.value ? tronquerLibelle(label, caracteresInclinesMaxCourbe.value) : label
 )))
 const plusLongLibelle = computed<number>(() => libellesAffiches.value.reduce((maximum, label) => Math.max(maximum, label.length), 0))
-const debordementIncline: ComputedRef<number> = computed(() => (tourner.value ? plusLongLibelle.value * LARGEUR_CARACTERE * Math.SQRT1_2 : 0))
+const debordementIncline = computed<number>(() => (tourner.value ? plusLongLibelle.value * LARGEUR_CARACTERE * Math.SQRT1_2 : 0))
 
 /** La marge basse partagée (#1613 round 3) : extension réelle des étiquettes + garde. */
-// Annotation explicite : le cycle titreTourne → basNoms → tourner → gaucheBase
-// est réel à l'exécution (calculs paresseux en cascade), le type casse le cycle d'inférence.
-const basNoms: ComputedRef<number> = computed(() => {
+const basNoms = computed<number>(() => {
   if (!etiquettesCategorieVisibles.value) return margeBasseFigure(extensionTraitsAxe())
   if (tourner.value) {
     return margeBasseFigure(
@@ -170,7 +175,7 @@ const basNoms: ComputedRef<number> = computed(() => {
  * Le titre d'axe Y se replie sur la hauteur réelle du tracé (#1613 round 4 :
  * marge basse émise, plus le 36 fixe partagé) — même loi que le nuage.
  */
-const titreTourne: ComputedRef<ReturnType<typeof wrapRotatedAxisTitle>> = computed(() => wrapRotatedAxisTitle(
+const titreTourne = computed(() => wrapRotatedAxisTitle(
   props.yTitle, Math.max(1, hauteurTotale.value - HAUT - basNoms.value - 12), measureAxisTitle,
 ))
 
