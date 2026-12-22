@@ -9,7 +9,7 @@
  */
 import { specAvecCouleurs, specSansEncodage, specApresEditionFigure } from '../couleurFigure'
 import {
-  definirPresentationAxe as appliquerPresentationAxe, renommerCategorieFigure,
+  axeCategorie, definirPresentationAxe as appliquerPresentationAxe, renommerCategorieFigure,
   type ChangementPresentationAxe,
 } from '../axesPresentation'
 import { memeSourceFigure } from '../core/source'
@@ -25,7 +25,9 @@ import type { FigureAnneauSpec } from '../anneau/types'
 import type { FiltreSpecData } from '../core/filtre'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import type { FigurePrereglage } from '../prereglages'
-import type { CahierFigureSpec, FigureColours, FigureColourSource, FigureDisplay, FigureEncoding, FigureLevel } from '../types'
+import type {
+  CahierFigureSpec, FigureAxisKey, FigureColours, FigureColourSource, FigureDisplay, FigureEncoding, FigureLevel,
+} from '../types'
 import { displayedByDefault } from '../types'
 import { compositionMarqueOptionnelle } from '../core/registreCompositions'
 import { descripteurMarqueOptionnel } from './registreMarques'
@@ -162,6 +164,56 @@ function echangerBlocsAxes(
   if (axes.y) echanges.x = axes.y
   if (axes.x) echanges.y = axes.x
   return Object.keys(echanges).length ? echanges : undefined
+}
+
+/**
+ * L'orientation dont les blocs `spec.axes` portent le repère dans le brouillon
+ * d'un dialogue de données : le dialogue garde les axes de l'orientation
+ * d'origine jusqu'au commit, où `commettreFigure` les échange si l'orientation
+ * change. Une figure neuve, sans origine, écrit dans son repère courant.
+ */
+export function orientationAxesBrouillon(
+  brouillon: CahierFigureSpec,
+  origine: CahierFigureSpec | null | undefined,
+): FigureBarsSpec['orientation'] | null {
+  if (brouillon.mark !== 'bar' || !brouillon.bars) return null
+  if (origine?.mark === 'bar' && origine.bars) return origine.bars.orientation
+  return brouillon.bars.orientation
+}
+
+/**
+ * L'axe des catégories dans le repère où un brouillon écrit ses blocs `axes`
+ * (même loi que `orientationAxesBrouillon`). Une Figure de Barres y range ses
+ * catégories selon l'orientation de ce repère ; les autres marques sur `x`.
+ */
+export function axeCategorieRepereBrouillon(
+  brouillon: CahierFigureSpec,
+  origine: CahierFigureSpec | null | undefined,
+): FigureAxisKey | null {
+  const repere = orientationAxesBrouillon(brouillon, origine)
+  if (!repere) return axeCategorie(brouillon)
+  return repere === 'lignes' ? 'y' : 'x'
+}
+
+/**
+ * La spec d'un brouillon de dialogue dont les blocs `axes` sont ramenés dans le
+ * repère de son orientation courante : toutes les lectures du brouillon
+ * (aperçu composé, champ de renommage) voient ainsi un seul repère, celui que
+ * le commit persistera. Les écritures du brouillon gardent le repère d'origine
+ * (`orientationAxesBrouillon`), que `commettreFigure` échange une seule fois.
+ */
+export function brouillonEnRepereCourant(
+  brouillon: CahierFigureSpec,
+  origine: CahierFigureSpec | null | undefined,
+): CahierFigureSpec {
+  if (brouillon.mark !== 'bar' || !brouillon.bars || !brouillon.axes) return brouillon
+  const repere = orientationAxesBrouillon(brouillon, origine)
+  if (!repere || repere === brouillon.bars.orientation) return brouillon
+  const axes = echangerBlocsAxes(brouillon.axes)
+  const next: CahierFigureSpec = { ...brouillon }
+  if (axes) next.axes = axes
+  else delete next.axes
+  return next
 }
 
 /**

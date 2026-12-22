@@ -48,6 +48,15 @@ function specBarres(): CahierFigureSpec {
   return { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { points: false }, texts: {}, bars }
 }
 
+/** Une Figure de Barres à un créneau (g1) et une sous-barre nommable (b1). */
+function specBarresUnCreneau(): CahierFigureSpec {
+  const bars = {
+    ...assurerIdsBarres(barresVides()),
+    bars: [{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell, territory: { kind: 'cahier' as const } }] }] }],
+  }
+  return { ...specBarres(), bars }
+}
+
 function specCourbe(): CahierFigureSpec {
   // #1539: couleur portée par encodings.colour (plus courbe.colourSource).
   return { prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: { colour: { kind: 'source', par: 'cellule' } }, display: { points: false }, texts: {}, courbe: { series: [{ id: 's1', cell, territory: { kind: 'cahier' } }], nameSource: 'cellule', axe: 'detail' } }
@@ -130,6 +139,57 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     expect(saved.bars?.labels).toBeUndefined()
     const modele = composeFigure({ spec: saved, reference: [], cohorts: [], discovery, cahierTerritory: territoire as never })
     expect(modele.bars?.bars[0]?.name).toBe('Nom du dialogue')
+  })
+
+  it("renommer puis basculer l'orientation au dialogue garde le renommage (champ + aperçu) et le commit le rend", async () => {
+    const start = specBarresUnCreneau()
+    const w = mountChooser({ spec: start, level: 'commune' })
+    const canvas = () => w.findComponent({ name: 'BarresCanvas' })
+    await canvas().vm.$emit('renameCategory', 'b1', 'Nom du dialogue')
+    await w.vm.$nextTick()
+    await canvas().find('[data-orientation-barres="lignes"]').trigger('click')
+    await w.vm.$nextTick()
+    await canvas().find('[data-barre-id="b1"]').trigger('click')
+    await w.vm.$nextTick()
+    const champ = canvas().find('[data-libelle-barre]')
+    expect(champ.exists()).toBe(true)
+    expect((champ.element as HTMLInputElement).value).toBe('Nom du dialogue')
+    expect(canvas().find('[data-barre-id="b1"]').attributes('data-nom')).toBe('Nom du dialogue')
+    expect(canvas().findAll('.cahier-barres__nom').map((n) => n.text()).join(' ')).toContain('Nom du dialogue')
+    await valider(w)
+    const saved = dernierSave(w)
+    expect(saved.bars?.orientation).toBe('lignes')
+    const committed = commettreFigure(start, saved)
+    expect(committed.bars?.orientation).toBe('lignes')
+    expect(committed.axes?.y?.labelOverrides).toEqual({ b1: 'Nom du dialogue' })
+    const modele = composeFigure({ spec: committed, reference: [], cohorts: [], discovery, cahierTerritory: territoire as never })
+    expect(modele.bars?.bars[0]?.name).toBe('Nom du dialogue')
+  })
+
+  it("basculer l'orientation puis renommer au dialogue garde le renommage (champ + aperçu) et le commit le rend", async () => {
+    const start = specBarresUnCreneau()
+    const w = mountChooser({ spec: start, level: 'commune' })
+    const canvas = () => w.findComponent({ name: 'BarresCanvas' })
+    await canvas().find('[data-orientation-barres="lignes"]').trigger('click')
+    await w.vm.$nextTick()
+    await canvas().find('[data-barre-id="b1"]').trigger('click')
+    await w.vm.$nextTick()
+    const champ = canvas().find('[data-libelle-barre]')
+    expect(champ.exists()).toBe(true)
+    ;(champ.element as HTMLInputElement).value = 'Renommé après bascule'
+    await champ.trigger('change')
+    await w.vm.$nextTick()
+    expect((canvas().find('[data-libelle-barre]').element as HTMLInputElement).value).toBe('Renommé après bascule')
+    expect(canvas().find('[data-barre-id="b1"]').attributes('data-nom')).toBe('Renommé après bascule')
+    expect(canvas().findAll('.cahier-barres__nom').map((n) => n.text()).join(' ')).toContain('Renommé après bascule')
+    await valider(w)
+    const saved = dernierSave(w)
+    expect(saved.bars?.orientation).toBe('lignes')
+    const committed = commettreFigure(start, saved)
+    expect(committed.bars?.orientation).toBe('lignes')
+    expect(committed.axes?.y?.labelOverrides).toEqual({ b1: 'Renommé après bascule' })
+    const modele = composeFigure({ spec: committed, reference: [], cohorts: [], discovery, cahierTerritory: territoire as never })
+    expect(modele.bars?.bars[0]?.name).toBe('Renommé après bascule')
   })
 
   it("équivalence (option Courbe) : changement de part Courbe via dialogue == opération puis commit", async () => {

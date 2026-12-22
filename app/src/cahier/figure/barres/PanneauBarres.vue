@@ -22,7 +22,7 @@ import { resoudreFiltre, texteAppercuFiltre, type FiltreSpecData } from '../core
 import { axeCategorie, renommerCategorieFigure } from '../axesPresentation'
 import type { FigureModel } from '../grammar'
 import {
-  appliquerFiltreSegmentsBarres, changerPrereglage, definirPartieBarres,
+  appliquerFiltreSegmentsBarres, changerPrereglage, definirPartieBarres, axeCategorieRepereBrouillon,
 } from '../operations'
 import type { FigurePrereglage } from '../prereglages'
 import {
@@ -575,15 +575,14 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     },
     surRenommerCategorie(cle: string, libelle: string | null): void {
       env.appliquerAuBrouillon((spec) => {
-        const axe = axeCategorie(spec)
-        if (!axe) return spec
         // Le brouillon du dialogue garde ses axes dans le repère de
         // l'orientation d'origine jusqu'au commit, où `commettreFigure` les
         // échange si l'orientation change : écrire la clé de ce repère
         // garantit que le renommage atterrit sur l'axe des catégories commité.
-        const origine = env.specOrigine?.() ?? null
-        const axeEcrit = origine?.mark === 'bar' && origine.bars ? axeCategorie(origine) ?? axe : axe
-        return renommerCategorieFigure(spec, axeEcrit, cle, libelle)
+        // Même loi que les lectures (`brouillonEnRepereCourant`).
+        const axe = axeCategorieRepereBrouillon(spec, env.specOrigine?.() ?? null)
+        if (!axe) return spec
+        return renommerCategorieFigure(spec, axe, cle, libelle)
       })
     },
     surPorteeFigure,
