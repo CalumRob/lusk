@@ -13,7 +13,8 @@ import { nextTick } from 'vue'
 import { describe, expect, it } from 'vitest'
 
 import {
-  extensionEtiquettesDroites, extensionEtiquettesInclinees, extensionEtiquettesSpanAxe,
+  caracteresInclinesMax, extensionEtiquettesDroites, extensionEtiquettesInclinees,
+  extensionEtiquettesInclineesLignes, extensionEtiquettesSpanAxe,
   extensionEtiquettesVerticales, extensionTraitsAxe, margeBasseFigure, reserveMargeBasse,
 } from '@/cahier/figure/margeBasse'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
@@ -55,6 +56,17 @@ describe('marge basse — loi pure (#1613 round 3)', () => {
     expect(reserveMargeBasse(480, 16)).toBe(400)
     expect(margeBasseFigure(extensionEtiquettesInclinees(500), reserveMargeBasse(316, 16))).toBe(236)
   })
+
+  it('round 4 : les caractères inclinés qui tiennent dans la réserve, et l’extension en Lignes', () => {
+    // Départ Colonnes/Courbe 21 (18 + descente 3), réserve 136 (216 − 16 − 64) :
+    // floor((136 − 21 − 3) / (7,4 × √½)) = 21 caractères.
+    expect(caracteresInclinesMax(136, 21, 7.4)).toBe(21)
+    // Départ Lignes 7 (décalage 4 + descente 3) : floor((136 − 7 − 3) / 5,234) = 24.
+    expect(caracteresInclinesMax(136, 7, 7.4)).toBe(24)
+    // Lignes : le nom tourné part du centre du créneau (+4), pas de la baseline +18.
+    expect(extensionEtiquettesInclineesLignes(52.3)).toBeCloseTo(59.3, 5)
+    expect(margeBasseFigure(extensionEtiquettesInclineesLignes(52.3))).toBe(63)
+  })
 })
 
 /* ---------------------------------------------------------- Barres */
@@ -81,12 +93,18 @@ function modeleBarres(override: Partial<FigureBarsModel> = {}): FigureBarsModel 
   return fusionne
 }
 
-async function monterBarres(bars: FigureBarsModel, largeur = 800) {
+async function monterBarres(bars: FigureBarsModel, largeur = 800, heightPx?: number, yTitle?: string) {
   const proto = HTMLElement.prototype as unknown as { clientWidth?: number }
   const desc = Object.getOwnPropertyDescriptor(proto, 'clientWidth')
   Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => largeur })
   try {
-    const w = mount(CahierBarChart, { props: { bars, height: 'normal' } })
+    const w = mount(CahierBarChart, {
+      props: {
+        bars, height: 'normal',
+        ...(heightPx === undefined ? {} : { heightPx }),
+        ...(yTitle === undefined ? {} : { yTitle }),
+      },
+    })
     await nextTick()
     return w
   } finally {
@@ -132,6 +150,29 @@ describe('Barres — marge basse émise par la géométrie (#1613 round 3)', () 
     const w = await monterBarres(modeleBarres({ orientation: 'lignes' }))
     expect(margeBasseEmise(w)).toBe(27)
   })
+
+  it('Lignes + inclinées explicites : la marge basse compte les noms tournés, tronqués à la réserve (round 4)', async () => {
+    const bars = modeleBarres({ orientation: 'lignes', inclineLabels: true })
+    bars.bars[0]!.name = 'Accès en voiture très dense'
+    bars.groupes![0]!.name = 'Accès en voiture très dense'
+    // Hauteur compacte + Compact (216) : réserve 136, départ Lignes 7 → 24 caractères max.
+    const w = await monterBarres(bars, 800, 216)
+    const texte = w.find('.cahier-barres__nom tspan').text()
+    expect(texte.length).toBeLessThanOrEqual(24)
+    // Projection des 24 tronqués ≈ 125,6 → 4 + 125,6 + 3 + garde 3, ceil = 136 = réserve.
+    expect(margeBasseEmise(w)).toBe(136)
+  })
+
+  it('le titre d’axe Y se replie sur la hauteur réelle du tracé, marge basse comprise (round 4)', async () => {
+    const titreLong = 'Distribution des étiquettes DPE (A à G) : A (%) — une très longue légende de variable qui doit se replier sans jamais être coupée en haut ni en bas du graphique'
+    const x1 = async (incline: boolean) => {
+      const w = await monterBarres(modeleBarres({ inclineLabels: incline }), 800, undefined, titreLong)
+      return Number(w.find('.cahier-figure-axis').attributes('x1'))
+    }
+    // Droites : bas 24 → repli sur 288. Inclinées : bas 77 → repli sur 235, plus de lignes,
+    // rail plus épais. Avec l'ancien 36 fixe, les deux replis étaient identiques.
+    expect(await x1(true)).toBeGreaterThan(await x1(false))
+  })
 })
 
 /* ---------------------------------------------------------- Courbe */
@@ -157,12 +198,18 @@ function modeleCourbe(override: Partial<FigureCourbeModel> = {}): FigureCourbeMo
   } as FigureCourbeModel
 }
 
-async function monterCourbe(courbe: FigureCourbeModel, largeur = 800) {
+async function monterCourbe(courbe: FigureCourbeModel, largeur = 800, heightPx?: number, yTitle?: string) {
   const proto = HTMLElement.prototype as unknown as { clientWidth?: number }
   const desc = Object.getOwnPropertyDescriptor(proto, 'clientWidth')
   Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => largeur })
   try {
-    const w = mount(CahierLineChart, { props: { courbe, height: 'normal' } })
+    const w = mount(CahierLineChart, {
+      props: {
+        courbe, height: 'normal',
+        ...(heightPx === undefined ? {} : { heightPx }),
+        ...(yTitle === undefined ? {} : { yTitle }),
+      },
+    })
     await nextTick()
     return w
   } finally {
@@ -183,6 +230,38 @@ describe('Courbe — marge basse émise par la géométrie (#1613 round 3)', () 
     const dernier = (w.emitted('geometry') ?? []).at(-1)?.[0] as { bottomMargin: number }
     // Plus long libellé « 10 min » = 6 caractères → projection ≈ 31,4 → 18 + 31,4 + 3 + 3, ceil = 56.
     expect(dernier.bottomMargin).toBe(56)
+  })
+
+  it('pire cas (216 = Hauteur compacte + Compact) : libellés longs inclinés tronqués à la réserve, jamais débordants (round 4)', async () => {
+    const libelles = ['Catégorie très longue un', 'Catégorie très longue deux', 'Catégorie très longue trois', 'Catégorie très longue quatre']
+    const w = await monterCourbe(modeleCourbe({ inclineLabels: true, axisLabels: libelles }), 800, 216)
+    const textes = w.findAll('.cahier-courbe__valeur').map((e) => e.text())
+    expect(textes.length).toBeGreaterThan(0)
+    // Réserve 136, départ 21 : 21 caractères max, ellipse comprise — comme les Barres.
+    expect(textes.every((t) => t.length <= 21)).toBe(true)
+    const dernier = (w.emitted('geometry') ?? []).at(-1)?.[0] as { bottomMargin: number }
+    // Projection des tronqués (21 × 7,4 × √½ ≈ 109,9) → 18 + 109,9 + 3 + 3, ceil = 134 ≤ réserve.
+    expect(dernier.bottomMargin).toBe(134)
+    expect(dernier.bottomMargin).toBeLessThanOrEqual(136)
+  })
+
+  it('en hauteur normale, les mêmes libellés tiennent entiers (réserve 260)', async () => {
+    const libelles = ['Catégorie très longue un', 'Catégorie très longue deux', 'Catégorie très longue trois', 'Catégorie très longue quatre']
+    const w = await monterCourbe(modeleCourbe({ inclineLabels: true, axisLabels: libelles }), 800)
+    const textes = w.findAll('.cahier-courbe__valeur').map((e) => e.text())
+    expect(textes).toEqual(libelles)
+  })
+
+  it('le titre d’axe Y se replie sur la hauteur réelle du tracé (round 4)', async () => {
+    const titreLong = 'Distribution des étiquettes DPE (A à G) : A (%) — une très longue légende de variable qui doit se replier sans jamais être coupée en haut ni en bas du graphique'
+    const libelles = ['Catégorie un', 'Catégorie deux', 'Catégorie trois', 'Catégorie quatre']
+    const x1 = async (incline: boolean) => {
+      const w = await monterCourbe(modeleCourbe({ inclineLabels: incline, axisLabels: libelles }), 800, undefined, titreLong)
+      return Number(w.find('.cahier-figure-axis').attributes('x1'))
+    }
+    // Droites : bas 24 → repli sur 288. Inclinées (libellés longs) : bas ≈ 108 → repli sur 204,
+    // davantage de lignes donc rail plus épais. Avec l'ancien 36 fixe, les deux replis étaient identiques.
+    expect(await x1(true)).toBeGreaterThan(await x1(false))
   })
 })
 

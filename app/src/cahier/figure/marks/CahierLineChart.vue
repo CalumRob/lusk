@@ -12,7 +12,7 @@
  * Une série sans aucun point reste dans la légende, « non disponible ».
  * Aucune règle de composition ici : le modèle est déjà composé.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, type ComputedRef } from 'vue'
 
 import CahierFigureAxes from '@/fiche/prototype/CahierFigureAxes.vue'
 import CahierFigureAxisLabels from '@/fiche/prototype/CahierFigureAxisLabels.vue'
@@ -40,9 +40,11 @@ import {
   CAHIER_SCATTER_HEIGHTS, nearestScatterPoint, pointerToViewBox, scatterTooltipAnchor, viewBoxTransform, type ScatterTitleBox,
 } from './cahierScatterGeometry'
 import {
-  BASE_ETIQUETTE_BASSE, extensionEtiquettesDroites, extensionEtiquettesInclinees,
+  BASE_ETIQUETTE_BASSE, DESCENTE_ETIQUETTE, caracteresInclinesMax,
+  extensionEtiquettesDroites, extensionEtiquettesInclinees,
   extensionTraitsAxe, margeBasseFigure, reserveMargeBasse,
 } from '../margeBasse'
+import { tronquerLibelle } from '@/cahier/figure/core/noms'
 import { useCahierRenderedBox } from './useCahierRenderedBox'
 
 const props = withDefaults(defineProps<{
@@ -122,35 +124,55 @@ const LARGEUR_CARACTERE = 7.4
 /** Les jetons de trait partagés (#1024) : largeur, extrémités, grille, axe (#1471). */
 const figureStrokeStyle = cahierFigureStrokeVars(CAHIER_FIGURE_STROKE)
 
-const titreTourne = computed(() => wrapRotatedAxisTitle(
-  props.yTitle, Math.max(1, hauteurTotale.value - HAUT - MARGE.bottom - 12), measureAxisTitle,
-))
-
-const gaucheBase = computed(() => Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left)))
+const gaucheBase: ComputedRef<number> = computed(() => Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left)))
 const nombreValeurs = computed(() => Math.max(1, props.courbe.axisValues.length))
-const creneau = computed<number>(() => Math.max(1, largeur.value - gaucheBase.value - MARGE.right) / nombreValeurs.value)
+const creneau: ComputedRef<number> = computed(() => Math.max(1, largeur.value - gaucheBase.value - MARGE.right) / nombreValeurs.value)
 const presentationValeur = computed<FigureAxisPresentationResolue>(() => props.courbe.valueAxisPresentation ?? presentationAxeParDefaut())
 const presentationCategorie = computed<FigureAxisPresentationResolue>(() => props.courbe.categoryAxisPresentation ?? {
   ...presentationAxeParDefaut(), inclineLabels: props.courbe.inclineLabels,
 })
 const etiquettesCategorieVisibles = computed(() => presentationCategorie.value.labelsVisible)
-const tourner = computed<boolean>(() => etiquettesCategorieVisibles.value
+const tourner: ComputedRef<boolean> = computed(() => etiquettesCategorieVisibles.value
   && (presentationCategorie.value.inclineLabels || creneau.value < 52))
 
-const plusLongLibelle = computed(() => props.courbe.axisLabels.reduce((maximum, label) => Math.max(maximum, label.length), 0))
-const debordementIncline = computed<number>(() => (tourner.value ? plusLongLibelle.value * LARGEUR_CARACTERE * Math.SQRT1_2 : 0))
+const reserveEtiquettes = computed<number>(() => reserveMargeBasse(hauteurTotale.value, HAUT))
+
+/**
+ * Les libellés inclinés sont tronqués à ce qui tient dans la réserve
+ * (#1613 round 4) : la marge basse ne plafonne plus jamais sous l'extension
+ * réelle — plus de débordement dans la légende, comme les Barres qui
+ * tronquent déjà selon leur place disponible.
+ */
+const caracteresInclinesMaxCourbe = computed<number>(() => caracteresInclinesMax(
+  reserveEtiquettes.value, BASE_ETIQUETTE_BASSE + DESCENTE_ETIQUETTE, LARGEUR_CARACTERE,
+))
+const libellesAffiches = computed<string[]>(() => props.courbe.axisLabels.map((label) => (
+  tourner.value ? tronquerLibelle(label, caracteresInclinesMaxCourbe.value) : label
+)))
+const plusLongLibelle = computed<number>(() => libellesAffiches.value.reduce((maximum, label) => Math.max(maximum, label.length), 0))
+const debordementIncline: ComputedRef<number> = computed(() => (tourner.value ? plusLongLibelle.value * LARGEUR_CARACTERE * Math.SQRT1_2 : 0))
 
 /** La marge basse partagée (#1613 round 3) : extension réelle des étiquettes + garde. */
-const basNoms = computed<number>(() => {
+// Annotation explicite : le cycle titreTourne → basNoms → tourner → gaucheBase
+// est réel à l'exécution (calculs paresseux en cascade), le type casse le cycle d'inférence.
+const basNoms: ComputedRef<number> = computed(() => {
   if (!etiquettesCategorieVisibles.value) return margeBasseFigure(extensionTraitsAxe())
   if (tourner.value) {
     return margeBasseFigure(
       extensionEtiquettesInclinees(debordementIncline.value),
-      reserveMargeBasse(hauteurTotale.value, HAUT),
+      reserveEtiquettes.value,
     )
   }
   return margeBasseFigure(extensionEtiquettesDroites(1))
 })
+
+/**
+ * Le titre d'axe Y se replie sur la hauteur réelle du tracé (#1613 round 4 :
+ * marge basse émise, plus le 36 fixe partagé) — même loi que le nuage.
+ */
+const titreTourne: ComputedRef<ReturnType<typeof wrapRotatedAxisTitle>> = computed(() => wrapRotatedAxisTitle(
+  props.yTitle, Math.max(1, hauteurTotale.value - HAUT - basNoms.value - 12), measureAxisTitle,
+))
 
 const marges = computed<CahierFigureGeometry['margin']>(() => {
   let gauche = gaucheBase.value
@@ -219,7 +241,7 @@ const graduationsCategorie = computed<CahierFigureAxisTick[]>(() => props.courbe
 const xTicks = computed(() => graduationsCategorie.value)
 const yTicks = computed(() => (presentationValeur.value.ticksVisible ? graduationsValeur.value : []))
 const etiquettesX = computed(() => (etiquettesCategorieVisibles.value
-  ? props.courbe.axisLabels.map((label, i) => ({
+  ? libellesAffiches.value.map((label, i) => ({
     key: `c-${props.courbe.axisValues[i] ?? i}`, position: abscisse(i), label,
   }))
   : []))

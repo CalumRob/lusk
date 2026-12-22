@@ -21,6 +21,13 @@
  * inchangé. La géométrie partagée de la fiche (`CAHIER_FIGURE_GEOMETRY`)
  * n'est pas touchée : les Figures portent leur propre marge basse.
  *
+ * Round 4 : le plafond ne doit jamais laisser déborder une étiquette. Les
+ * marques qui ne tronquaient pas encore leurs libellés inclinés (Courbe,
+ * Barres en Lignes) tronquent désormais à ce qui tient dans la réserve
+ * (`caracteresInclinesMax`), comme les Barres en Colonnes le faisaient
+ * déjà via leur place disponible — le plafond devient inaccessible par
+ * construction, à toute hauteur × densité.
+ *
  * Module pur : aucun Vue, aucune I/O.
  */
 import { CAHIER_FIGURE_AXIS } from '@/fiche/cahierFigureGrammaire'
@@ -36,6 +43,12 @@ export const INTERLIGNE_ETIQUETTE = 13
 
 /** Descente des glyphes sous leur baseline (police d'étiquette 11 px). */
 export const DESCENTE_ETIQUETTE = 3
+
+/**
+ * Décalage des noms de Barres en Lignes sous le centre de leur créneau
+ * (leur baseline de départ) : leurs étiquettes tournées partent de là.
+ */
+export const DECALAGE_ETIQUETTE_LIGNE = 4
 
 /** Hauteur de la boîte de ligne des spans de graduations (11 px × 1,2, arrondie). */
 const HAUTEUR_BOITE_SPAN = 14
@@ -68,6 +81,26 @@ export function extensionEtiquettesVerticales(longueurPx: number): number {
  */
 export function extensionEtiquettesSpanAxe(): number {
   return CAHIER_FIGURE_AXIS.xLabelOffset + HAUTEUR_BOITE_SPAN
+}
+
+/**
+ * Extension d'étiquettes inclinées en Barres Lignes : le nom tourné part du
+ * centre du dernier créneau (décalage `DECALAGE_ETIQUETTE_LIGNE` au-dessus
+ * du bas du tracé au pire), sa projection verticale pleine s'ajoute en
+ * dessous — même métrique que les inclinées verticales.
+ */
+export function extensionEtiquettesInclineesLignes(debordementPx: number): number {
+  return DECALAGE_ETIQUETTE_LIGNE + debordementPx + DESCENTE_ETIQUETTE
+}
+
+/**
+ * Combien de caractères inclinés tiennent dans la marge basse réservée,
+ * pour un départ sous le tracé donné (BASE + descente en Colonnes/Courbe,
+ * décalage + descente en Lignes) : les marques tronquent leurs libellés
+ * à ce compte, ellipse comprise (round 4).
+ */
+export function caracteresInclinesMax(reserve: number, depart: number, largeurCaractere: number): number {
+  return Math.max(1, Math.floor((reserve - depart - GARDE_SOUS_ETIQUETTE) / (largeurCaractere * Math.SQRT1_2)))
 }
 
 /**
