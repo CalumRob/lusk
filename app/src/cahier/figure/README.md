@@ -74,6 +74,17 @@ vit dans son panneau `<marque>/Panneau<Marque>.vue` :
   `anneau/brouillon.ts`) : libellé écrit, sinon premier anneau, sinon
   « Groupe N ».
 
+## Le squelette partagé des dialogues
+
+Les dialogues de figure partagent `dialogue/SqueletteDialogueFigure.vue` : le dialogue `DataChooser.vue` aujourd'hui, le dialogue « Présentation de la figure » demain. Il possède, par emplacements :
+
+- l'en-tête : la ligne « Type » (intitulé fourni, contrôles dans le slot `type`) et la vraie bande `OngletsDonnees` (prop `onglets`) ; le slot `entete` reçoit le reste de l'en-tête (le niveau du dialogue Données) ;
+- la grille du corps : le slot `toile` pleine largeur en tête (panneau / toile de la marque, aperçu vivant), puis les colonnes `liste` et `detail` ; le mode `plein` remplace les colonnes par le slot `plein` (onglet Filtre, Territoire(s), début d'insertion) et le mode `etat` remplace le corps par le slot `etat` (chargement, erreur) ;
+- la bascule téléphone (≤ 760 px) : une seule colonne, `liste` ↔ `detail` selon `mobileStep`, et le lien retour (prop `backLabel`, événement `back`) ;
+- le pied d'actions (slot `pied`).
+
+La coquille et le vocabulaire `choix-donnees__*` (ligne, liste, bascule, détail, champs, boutons) vivent une seule fois dans `dialogue/dialogueFigure.css`, importé par le squelette ; un dialogue n'a pas de CSS de coquille à recopier. Le palier téléphone est partagé par `dialogue/telephone.ts`.
+
 ## Contenus et libellés
 
 Les libellés et textes d'interface vivent dans `app/src/cahier/content.ts` (ou
