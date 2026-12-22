@@ -14,6 +14,7 @@ import CahierFigureAxes from '@/fiche/prototype/CahierFigureAxes.vue'
 import CahierFigureAxisLabels from '@/fiche/prototype/CahierFigureAxisLabels.vue'
 import CahierFigureTooltip from '@/fiche/prototype/CahierFigureTooltip.vue'
 import RepereFigure from '../repere/RepereFigure.vue'
+import FlecheHorsEtendue from './FlecheHorsEtendue.vue'
 import type { FigureRepereAxis } from '../repere/types'
 import CahierActionButton from '@/fiche/prototype/CahierActionButton.vue'
 import { formaterNombreFR } from '@/payload/selectors'
@@ -107,6 +108,12 @@ const props = withDefaults(defineProps<{
   yLabelsVisible?: boolean
   /** Smallest nice-number step for the full-view maximum. */
   domainStep?: number
+  /**
+   * Comptes hors étendue du modèle, par axe et côté (#1612 retour) : les
+   * flèches se lisent ici, jamais recalculées depuis les points — dialogue
+   * et tracé ne peuvent pas diverger.
+   */
+  horsEtendue?: { x?: { bas: number; haut: number }; y?: { bas: number; haut: number } }
 }>(), {
   references: () => [],
   reperes: null,
@@ -210,7 +217,8 @@ const titleBox = computed<ScatterTitleBox>(() => scatterAxisTitleGeometry(geomet
 watch(titleBox, (box) => emit('geometry', box), { flush: 'post' })
 onMounted(() => emit('geometry', titleBox.value))
 const focalPoint = computed(() => props.points.find((point) => point.isFocal) ?? null)
-const focalPlot = computed(() => plotted.value.find((entry) => entry.point.isFocal && entry.inside) ?? null)
+// Le focal hors étendue n'a ni anneau ni étiquette : même loi que les autres points.
+const focalPlot = computed(() => plotted.value.find((entry) => entry.point.isFocal && entry.inside && entry.etendue) ?? null)
 const minimumX = computed(() => props.xMinimum ?? 0)
 const minimumY = computed(() => props.yMinimum ?? 0)
 const maximumX = computed(() => props.xMaximum ?? scatterMaximum(props.domainValues, props.domainStep, props.domainStep))
@@ -233,8 +241,35 @@ const plotted = computed(() => props.points.map((point) => {
   const py = y(point.y)
   const inside = px >= geometry.value.margin.left && px <= geometry.value.width - geometry.value.margin.right
     && py >= geometry.value.margin.top && py <= geometry.value.height - geometry.value.margin.bottom
-  return { point, x: px, y: py, inside }
+  // Hors du domaine dessiné : le modèle l'a décidé (`horsEtendue` du point,
+  // posé par l'hôte depuis le modèle composé) — jamais dessiné, zoom ou pas.
+  // Le nuage ne recalcule aucune comparaison de bornes (#1612 retour).
+  const etendue = !point.horsEtendue
+  return { point, x: px, y: py, inside, etendue }
 }))
+const pointsDessines = computed(() => plotted.value.filter((entry) => entry.etendue))
+/** Les flèches d'Étendue (#1612 retour) : lues du compte du modèle, par côté. */
+const flechesEtendue = computed(() => {
+  const { margin, width, height } = geometry.value
+  const milieuX = margin.left + plotWidth.value / 2
+  const milieuY = margin.top + plotHeight.value / 2
+  const fleches: Array<{ axe: 'x' | 'y'; cote: 'min' | 'max'; x: number; y: number; direction: 'haut' | 'bas' | 'gauche' | 'droite' }> = []
+  const horsX = props.horsEtendue?.x
+  const horsY = props.horsEtendue?.y
+  if (horsX?.bas) {
+    fleches.push({ axe: 'x', cote: 'min', x: margin.left, y: milieuY, direction: 'gauche' })
+  }
+  if (horsX?.haut) {
+    fleches.push({ axe: 'x', cote: 'max', x: width - margin.right, y: milieuY, direction: 'droite' })
+  }
+  if (horsY?.bas) {
+    fleches.push({ axe: 'y', cote: 'min', x: milieuX, y: height - margin.bottom, direction: 'bas' })
+  }
+  if (horsY?.haut) {
+    fleches.push({ axe: 'y', cote: 'max', x: milieuX, y: margin.top, direction: 'haut' })
+  }
+  return fleches
+})
 const formatX = (value: number, digits: number): string =>
   (props.formatXTick ?? props.formatTick)(value, digits)
 const formatY = (value: number, digits: number): string =>
@@ -272,7 +307,7 @@ const tooltipAnchor = computed(() => {
 
 const focalLabel = computed(() => {
   const point = focalPoint.value
-  if (!point) return null
+  if (!point || point.horsEtendue) return null
   const px = x(point.x)
   const py = y(point.y)
   const { margin, width, height } = geometry.value
@@ -316,7 +351,7 @@ function pointAtPointer(event: PointerEvent): P | null {
   // pour `none`, l'échelle la plus grande garde un rayon CSS au plus de 24 px).
   const transform = viewBoxTransform(box, geometry.value, preserveAspectRatio)
   const tolerance = 24 / Math.max(transform.scaleX, transform.scaleY)
-  const candidates = plotted.value.filter((plot) => plot.inside)
+  const candidates = plotted.value.filter((plot) => plot.inside && plot.etendue)
   return nearestScatterPoint(candidates, point.x, point.y, tolerance)?.point ?? null
 }
 
@@ -425,7 +460,10 @@ function revealSelected(): void {
 }
 function onFocus(event: FocusEvent): void {
   if (selectedKey.value === null) {
-    selectedKey.value = focalPoint.value?.key ?? props.points[0]?.key ?? null
+    const focalDessine = focalPoint.value && plotted.value.some((entry) => entry.point.key === focalPoint.value!.key && entry.etendue)
+      ? focalPoint.value
+      : null
+    selectedKey.value = focalDessine?.key ?? pointsDessines.value[0]?.point.key ?? null
   }
   if ((event.currentTarget as SVGSVGElement).matches(':focus-visible')) revealSelected()
 }
@@ -433,10 +471,11 @@ function onBlur(): void {
   if (pinnedKey.value === null) selectedKey.value = null
 }
 function cycle(delta: number): void {
-  if (!props.points.length) return
-  const current = props.points.findIndex((point) => point.key === selectedKey.value)
-  const index = (current + delta + props.points.length) % props.points.length
-  selectedKey.value = props.points[index]!.key
+  const liste = pointsDessines.value.map((entry) => entry.point)
+  if (!liste.length) return
+  const current = liste.findIndex((point) => point.key === selectedKey.value)
+  const index = (current + delta + liste.length) % liste.length
+  selectedKey.value = liste[index]!.key
   pinnedKey.value = null
 }
 function onKeydown(event: KeyboardEvent): void {
@@ -543,7 +582,7 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
             <g :clip-path="`url(#${clipMarqueursId})`">
               <g class="cahier-scatter-points" aria-hidden="true">
                 <circle
-                  v-for="plotPoint in plotted"
+                  v-for="plotPoint in pointsDessines"
                   :key="plotPoint.point.key"
                   :cx="plotPoint.x"
                   :cy="plotPoint.y"
@@ -561,22 +600,31 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
                 />
               </g>
             </g>
+            <!-- Repère hors du domaine pleine vue (Étendue auteur comprise) :
+                 pas dessiné, surtout pas plaqué au bord comme s'il valait la
+                 borne (#1612 retour). Dans le domaine mais hors de la fenêtre
+                 zoomée, `RepereFigure` le plaque toujours au bord visible. -->
             <g :clip-path="`url(#${clipId})`">
               <RepereFigure
-                v-if="reperes?.y"
+                v-if="reperes?.y && reperes.y.value >= minimumY && reperes.y.value <= maximumY"
                 axis="y"
                 :at="y(reperes.y.value)"
                 :label="reperes.y.label"
                 :plot="{ left: geometry.margin.left, top: geometry.margin.top, right: geometry.width - geometry.margin.right, bottom: geometry.height - geometry.margin.bottom }"
               />
               <RepereFigure
-                v-if="reperes?.x"
+                v-if="reperes?.x && reperes.x.value >= minimumX && reperes.x.value <= maximumX"
                 axis="x"
                 :at="x(reperes.x.value)"
                 :label="reperes.x.label"
                 :plot="{ left: geometry.margin.left, top: geometry.margin.top, right: geometry.width - geometry.margin.right, bottom: geometry.height - geometry.margin.bottom }"
               />
             </g>
+            <FlecheHorsEtendue
+              v-for="fleche in flechesEtendue"
+              :key="`${fleche.axe}-${fleche.cote}`"
+              v-bind="fleche"
+            />
             <text
               v-if="focalLabel && focalText"
               class="cahier-scatter-focal-label"

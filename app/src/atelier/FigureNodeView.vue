@@ -260,6 +260,7 @@ const markStyle = computed<Record<string, string>>(() => {
 })
 const scatterPoints = computed<CahierScatterPoint[]>(() => (modele.value?.points ?? []).map((point: FigurePoint) => ({
   key: point.key, x: point.x, y: point.y, isFocal: Boolean(point.isFocal), fill: point.fill ?? markColor.value,
+  horsEtendue: point.horsEtendue,
 })))
 function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
   const territoire: FigureTerritory | undefined = territoires.value.get(point.key)

@@ -27,6 +27,8 @@ export const renduNuage: DescripteurRenduMarque = {
       xMaximum: ctx.modele.axes.x?.maximum,
       yMinimum: ctx.modele.axes.y?.minimum,
       yMaximum: ctx.modele.axes.y?.maximum,
+      // Flèches lues du compte du modèle (#1612 retour), jamais recalculées.
+      horsEtendue: { x: ctx.modele.axes.x?.horsEtendue, y: ctx.modele.axes.y?.horsEtendue },
       formatXTick: (valeur: number, digits: number) => formaterEtiquetteAxe(valeur, presX?.format ?? 'auto', digits),
       formatYTick: (valeur: number, digits: number) => formaterEtiquetteAxe(valeur, presY?.format ?? 'auto', digits),
       xTicksVisible: presX?.ticksVisible !== false,
@@ -63,6 +65,8 @@ export const renduNuage: DescripteurRenduMarque = {
       xMaximum: ctx.modele.axes.x?.maximum,
       yMinimum: ctx.modele.axes.y?.minimum,
       yMaximum: ctx.modele.axes.y?.maximum,
+      // Flèches lues du compte du modèle (#1612 retour), jamais recalculées.
+      horsEtendue: { x: ctx.modele.axes.x?.horsEtendue, y: ctx.modele.axes.y?.horsEtendue },
       formatXTick: (valeur: number, digits: number) => formaterEtiquetteAxe(valeur, presX?.format ?? 'auto', digits),
       formatYTick: (valeur: number, digits: number) => formaterEtiquetteAxe(valeur, presY?.format ?? 'auto', digits),
       xTicksVisible: presX?.ticksVisible !== false,

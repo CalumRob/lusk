@@ -20,6 +20,12 @@ export interface CahierScatterPoint {
   readonly ring?: string | null
   /** Full opacity instead of the muted default. */
   readonly solid?: boolean
+  /**
+   * Hors du domaine dessiné selon le modèle (#1612 retour) : l'hôte le décide
+   * (même loi que le compte du dialogue), le nuage ne recalcule rien — le
+   * point n'est pas dessiné.
+   */
+  readonly horsEtendue?: boolean
 }
 
 /** A vertical (`x`) or horizontal (`y`) reference line at a data value. */

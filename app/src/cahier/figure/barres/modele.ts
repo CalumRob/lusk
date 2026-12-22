@@ -29,7 +29,8 @@ import {
 import type { CahierFigureSpec, FigureCell } from '../types'
 import type { FigureRepereAxis } from '../repere/types'
 import {
-  renommagesAxe, resoudrePresentationCategorie, resoudrePresentationNumerique,
+  compterHorsEtendue, etendueAxe, etenduePresente, renommagesAxe, resoudreDomaineEtendue,
+  resoudrePresentationCategorie, resoudrePresentationNumerique, valeurHorsDomaine,
 } from '../axesPresentation'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import { deployerBarres, regionDeLaReference, resoudreTerritoire, totaliserComptesGenerateurs } from '../core/generateur'
@@ -410,8 +411,22 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     return { value: valeur, ...(libelle ? { label: libelle } : {}), axis: axeMesure }
   })()
   if (repereResoluBarres) valeurs.push(repereResoluBarres.value)
-  const domaine = barsSpec.percentScale ? { minimum: 0, maximum: 100 } : domaineIncluantZero(valeurs)
-  const ticks = barsSpec.percentScale
+  // Domaine naturel dérivé (échelle 0–100 % comprise, loi inchangée), puis
+  // Étendue auteur sur l'axe des valeurs, quel que soit son rôle (#1612).
+  const naturel = barsSpec.percentScale ? { minimum: 0, maximum: 100 } : domaineIncluantZero(valeurs)
+  const etendueValeur = etendueAxe(spec, valeurEncoding)
+  const domaine = resoudreDomaineEtendue(naturel, etendueValeur)
+  // Règle Barres (#1612 retour) : une barre — pile entière comprise — dont le
+  // TOTAL tombe hors du domaine dessiné n'est pas dessinée du tout. Le compte
+  // ci-dessous est donc par total de barre, et la flèche du tracé lit ce même
+  // compte : les deux ne peuvent pas diverger.
+  const horsEtendue = compterHorsEtendue(triees.map((barre) => barre.total), domaine)
+  // L'éligibilité de chaque barre est décidée ici (même loi que le compte) :
+  // le tracé consomme le drapeau, il ne compare plus lui-même total et bornes.
+  for (const barre of triees) {
+    if (barre.total !== null && valeurHorsDomaine(barre.total, domaine)) barre.horsEtendue = true
+  }
+  const ticks = barsSpec.percentScale && !etenduePresente(etendueValeur)
     ? [0, 25, 50, 75, 100]
     : Array.from({ length: 5 }, (_, i) => domaine.minimum + ((domaine.maximum - domaine.minimum) * i) / 4)
 
@@ -432,6 +447,10 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       unit: unite,
       minimum: domaine.minimum,
       maximum: domaine.maximum,
+      naturelMinimum: naturel.minimum,
+      naturelMaximum: naturel.maximum,
+      ...(horsEtendue.bas || horsEtendue.haut ? { horsEtendue } : {}),
+      ...(domaine.etendueIgnoree ? { etendueIgnoree: true } : {}),
       presentation: presentationValeur,
     }
     const categorieOverride = spec.texts[categorieEncoding]
@@ -629,6 +648,8 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       unit: unite,
       minimum: domaine.minimum,
       maximum: domaine.maximum,
+      ...(horsEtendue.bas || horsEtendue.haut ? { horsEtendue } : {}),
+      ...(domaine.etendueIgnoree ? { etendueIgnoree: true } : {}),
       ticks,
       valueAxisPresentation: presentationValeur,
       categoryAxisPresentation: presentationCategorie,

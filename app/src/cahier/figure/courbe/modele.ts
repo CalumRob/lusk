@@ -32,7 +32,10 @@ import {
   resolutionSousTitreFiltre, resoudreFiltre, verbaliserFiltre,
 } from '../core/filtre'
 import type { FigureRepereAxis } from '../repere/types'
-import { renommagesAxe, resoudrePresentationCategorie, resoudrePresentationNumerique } from '../axesPresentation'
+import {
+  compterHorsEtendue, etendueAxe, renommagesAxe, resoudreDomaineEtendue, resoudrePresentationCategorie,
+  resoudrePresentationNumerique,
+} from '../axesPresentation'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import { resoudreTerritoire } from '../barres/modele'
@@ -408,7 +411,13 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
     return { value: valeur, ...(libelle ? { label: libelle } : {}), axis: 'y' as FigureRepereAxis }
   })()
   if (repere) valeursTracees.push(repere.value)
-  const domaine = domaineIncluantZero(valeursTracees)
+  // Domaine naturel dérivé (repère compris, loi inchangée), puis Étendue auteur (#1612).
+  const naturel = domaineIncluantZero(valeursTracees)
+  const domaine = resoudreDomaineEtendue(naturel, etendueAxe(spec, 'y'))
+  const horsEtendue = compterHorsEtendue(
+    series.flatMap((serie) => serie.points.map((point) => point.value)),
+    domaine,
+  )
   const ticks = Array.from({ length: 5 }, (_, i) => domaine.minimum + ((domaine.maximum - domaine.minimum) * i) / 4)
 
   // Variable de Couleur (#1539) : loi unique pour Cellule numérique / référence.
@@ -556,6 +565,10 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       unit: unite,
       minimum: domaine.minimum,
       maximum: domaine.maximum,
+      naturelMinimum: naturel.minimum,
+      naturelMaximum: naturel.maximum,
+      ...(horsEtendue.bas || horsEtendue.haut ? { horsEtendue } : {}),
+      ...(domaine.etendueIgnoree ? { etendueIgnoree: true } : {}),
       presentation: presentationValeur,
     }
   }
@@ -626,6 +639,8 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       unit: unite,
       minimum: domaine.minimum,
       maximum: domaine.maximum,
+      ...(horsEtendue.bas || horsEtendue.haut ? { horsEtendue } : {}),
+      ...(domaine.etendueIgnoree ? { etendueIgnoree: true } : {}),
       ticks,
       valueAxisPresentation: presentationValeur,
       categoryAxisPresentation: presentationCategorie,

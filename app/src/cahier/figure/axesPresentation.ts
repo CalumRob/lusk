@@ -3,7 +3,8 @@
  * validation et formatage partagés.
  *
  * Une seule source pour les réglages d'axes (graduations, étiquettes, format
- * des étiquettes, étiquettes inclinées, renommages des libellés de catégorie)
+ * des étiquettes, étiquettes inclinées, renommages des libellés de catégorie,
+ * Étendue des axes numériques #1612)
  * vit dans `spec.axes` (x / y). Les champs historiques par marque
  * (`bars.inclineLabels`, `courbe.inclineLabels`, `bars.labels`,
  * `groupe.libelle`) restent lus en migration ; toute écriture unifiée les
@@ -95,12 +96,118 @@ export function resoudrePresentationNumerique(
   axe: FigureAxisKey,
 ): FigureAxisPresentationResolue {
   const reglage = reglagesAxe(spec, axe)
+  const etendue = etendueAxe(spec, axe)
   return {
     ticksVisible: reglage.ticks !== false,
     labelsVisible: reglage.labels !== false,
     format: formatAxeValide(reglage.format) ? reglage.format : 'auto',
     inclineLabels: false,
+    ...etendue,
   }
+}
+
+/* ---------------------------------------------------------- Étendue (#1612) */
+
+/** L'Étendue écrite par l'auteur pour un axe : bornes finies seulement. */
+export interface EtendueAxe {
+  minimum?: number
+  maximum?: number
+}
+
+/** Les bornes d'étendue écrites d'un axe (une borne non finie est ignorée). */
+export function etendueAxe(spec: CahierFigureSpec, axe: FigureAxisKey): EtendueAxe {
+  const reglage = reglagesAxe(spec, axe)
+  const etendue: EtendueAxe = {}
+  if (typeof reglage.minimum === 'number' && Number.isFinite(reglage.minimum)) etendue.minimum = reglage.minimum
+  if (typeof reglage.maximum === 'number' && Number.isFinite(reglage.maximum)) etendue.maximum = reglage.maximum
+  return etendue
+}
+
+/** Une Étendue écrite porte-t-elle au moins une borne ? (loi unique, #1612). */
+export function etenduePresente(etendue: EtendueAxe): boolean {
+  return etendue.minimum !== undefined || etendue.maximum !== undefined
+}
+
+/** Le domaine réellement dessiné, et si l'Étendue écrite a dû être ignorée. */
+export interface DomaineEtendueResolu {
+  minimum: number
+  maximum: number
+  /**
+   * Vrai quand une Étendue écrite ne laisse aucun domaine dessiné (min ≥ max,
+   * seule ou contre le domaine naturel — les données ont pu rétrécir depuis
+   * l'écriture) : le domaine naturel s'applique entier, et le dialogue le dit
+   * au lieu de prétendre la borne appliquée (#1612 retour).
+   */
+  etendueIgnoree?: boolean
+}
+
+/**
+ * Le domaine réellement dessiné : le domaine naturel dérivé, borné par
+ * l'Étendue auteur quand elle est écrite. Une étendue qui inverse l'axe
+ * (min ≥ max, seule ou contre le naturel) retombe sur le naturel entier :
+ * jamais une échelle cassée, jamais une borne appliquée à moitié — et
+ * `etendueIgnoree` le dit, pour que modèle, dialogue et rendu parlent du
+ * même domaine réellement appliqué.
+ */
+export function resoudreDomaineEtendue(
+  naturel: { minimum: number; maximum: number },
+  etendue: EtendueAxe,
+): DomaineEtendueResolu {
+  const minimum = etendue.minimum ?? naturel.minimum
+  const maximum = etendue.maximum ?? naturel.maximum
+  if (!(minimum < maximum)) {
+    return {
+      minimum: naturel.minimum,
+      maximum: naturel.maximum,
+      ...(etenduePresente(etendue) ? { etendueIgnoree: true } : {}),
+    }
+  }
+  return { minimum, maximum }
+}
+
+/** Une valeur tombe-t-elle hors du domaine dessiné ? (loi unique, #1612). */
+export function valeurHorsDomaine(
+  valeur: number,
+  domaine: { minimum: number; maximum: number },
+): boolean {
+  return valeur < domaine.minimum || valeur > domaine.maximum
+}
+
+/**
+ * Les valeurs tombant sous / sur l'étendue dessinée, par côté.
+ *
+ * Seules les valeurs données comptent : un repère hors étendue n'est pas une
+ * valeur tracée — il n'est ni compté ni dessiné (#1612 retour), jamais plaqué
+ * au bord comme s'il valait la borne.
+ */
+export function compterHorsEtendue(
+  valeurs: readonly (number | null)[],
+  domaine: { minimum: number; maximum: number },
+): { bas: number; haut: number } {
+  let bas = 0
+  let haut = 0
+  for (const valeur of valeurs) {
+    if (valeur === null || !Number.isFinite(valeur)) continue
+    if (valeur < domaine.minimum) bas += 1
+    else if (valeurHorsDomaine(valeur, domaine)) haut += 1
+  }
+  return { bas, haut }
+}
+
+/**
+ * Lit une borne tapée par l'auteur : espaces (y compris les espaces fines
+ * françaises) et virgule décimale acceptés. Vide = `undefined` (la borne
+ * disparaît, le naturel reprend) ; illisible = `null`.
+ */
+export function parserBorneEtendue(texte: string): number | undefined | null {
+  // `\s` couvre aussi les espaces fines/insécables françaises.
+  const propre = texte.replace(/\s/g, '')
+  if (!propre) return undefined
+  // Le format visé est le décimal tapé (virgule ou point) : `Number()` seul
+  // accepterait aussi « 0x10 » et « 1e3 », qui ne sont pas une borne tapée.
+  if (!/^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(propre)) return null
+  const valeur = Number(propre.replace(',', '.'))
+  return Number.isFinite(valeur) ? valeur : null
 }
 
 /** La présentation résolue d'un axe de catégories (étiquettes, inclinaison). */
@@ -320,7 +427,16 @@ export function axesPresentationInvalidPath(value: unknown): string | null {
     if (bloc === undefined) continue
     if (!isRecord(bloc)) return `axes.${axe}`
     const cles = Object.keys(bloc)
-    if (cles.some((cle) => !['ticks', 'labels', 'format', 'inclineLabels', 'labelOverrides'].includes(cle))) {
+    if (cles.some((cle) => !['ticks', 'labels', 'format', 'inclineLabels', 'labelOverrides', 'minimum', 'maximum'].includes(cle))) {
+      return `axes.${axe}`
+    }
+    for (const champ of ['minimum', 'maximum'] as const) {
+      const borne = bloc[champ]
+      if (borne !== undefined && (typeof borne !== 'number' || !Number.isFinite(borne))) {
+        return `axes.${axe}.${champ}`
+      }
+    }
+    if (typeof bloc.minimum === 'number' && typeof bloc.maximum === 'number' && !(bloc.minimum < bloc.maximum)) {
       return `axes.${axe}`
     }
     for (const champ of ['ticks', 'labels', 'inclineLabels'] as const) {

@@ -120,6 +120,8 @@ const scatterPoints = computed<CahierScatterPoint[]>(() => modele.value.points.m
   y: point.y,
   isFocal: point.isFocal,
   fill: point.fill ?? markColor.value,
+  // Décidé par le modèle (#1612 retour) : propagé tel quel au tracé.
+  horsEtendue: point.horsEtendue,
 })))
 
 function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
@@ -219,6 +221,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
       :x-maximum="titreAxe('x')?.maximum"
       :y-minimum="titreAxe('y')?.minimum"
       :y-maximum="titreAxe('y')?.maximum"
+      :hors-etendue="{ x: titreAxe('x')?.horsEtendue, y: titreAxe('y')?.horsEtendue }"
       :domain-key="domainKey"
       :region-id="regionId"
       :uid="props.uid"

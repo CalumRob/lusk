@@ -37,8 +37,23 @@ export interface FigureAxis {
   visible: boolean
   /** L'unité déclarée par le producteur, ou null. */
   unit: string | null
+  /** Domaine DESSINÉ : naturel borné par l'Étendue auteur quand elle est écrite (#1612). */
   minimum: number
   maximum: number
+  /** Le domaine naturel dérivé de la marque, avant Étendue (#1612 : indications du dialogue). */
+  naturelMinimum?: number
+  naturelMaximum?: number
+  /**
+   * Valeurs tombant hors du domaine dessiné, par côté (#1612) : présent
+   * seulement quand des valeurs sont exclues du dessin par l'Étendue.
+   */
+  horsEtendue?: { bas: number; haut: number }
+  /**
+   * L'Étendue écrite ne laisse aucun domaine dessiné avec les données
+   * actuelles (#1612 retour) : le domaine naturel ci-dessus est celui qui
+   * s'applique réellement — le dialogue le dit au lieu de prétendre la borne.
+   */
+  etendueIgnoree?: boolean
   /** Présentation résolue de l'axe (#1611) : graduations, étiquettes, format. */
   presentation?: FigureAxisPresentationResolue
 }
@@ -54,6 +69,12 @@ export interface FigurePoint {
   /** Clé de catégorie quand la Couleur est catégorielle/référence (#1369 r18). */
   colourKey?: string
   fill?: string
+  /**
+   * Le point tombe hors du domaine dessiné (Étendue auteur sur x ou y,
+   * #1612 retour) : le modèle décide, le tracé ne recalcule pas — le point
+   * n'est pas dessiné, la flèche vient du compte `horsEtendue` des axes.
+   */
+  horsEtendue?: boolean
 }
 
 export interface FigureNonTracee {
