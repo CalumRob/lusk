@@ -332,8 +332,6 @@ export const FIGURE_BARRES_LARGEUR_MOYENNE_LABEL = 'Moyennes'
 export const FIGURE_BARRES_LARGEUR_LARGE_LABEL = 'Larges'
 export const FIGURE_BARRES_MODIFIER_NOM_LABEL = 'Modifier le nom de la barre'
 export const FIGURE_BARRES_NOM_AUTO_LABEL = 'Automatique'
-/** Afficher ou masquer tous les noms de barres sur le dessin (#1564). */
-export const FIGURE_BARRES_AFFICHER_NOMS_LABEL = 'Afficher les noms des barres'
 /** Afficher ou masquer le nom de la barre choisie (#1564). */
 export const FIGURE_BARRES_AFFICHER_NOM_BARRE_LABEL = 'Afficher le nom de la barre'
 /** Afficher ou masquer le libellé du créneau choisi (#1564). */
@@ -796,9 +794,6 @@ export const FIGURE_SECTION_DONNEES_LABEL = 'Données'
 export const FIGURE_CHARGEMENT_COURT_TEXT = 'Chargement…'
 export const FIGURE_INDICATEURS_LABEL = 'Indicateurs'
 export const FIGURE_DETAIL_FALLBACK_LABEL = 'Détail'
-export const FIGURE_SECTION_AFFICHER_LABEL = 'Afficher'
-/** Rangée « Afficher » : libellé des titres des axes (texte propre à la rangée). */
-export const FIGURE_AFFICHER_TITRES_AXES_LABEL = 'Titres des axes'
 export const FIGURE_SECTION_MISE_EN_PAGE_LABEL = 'Mise en page'
 export const FIGURE_SECTION_COULEURS_LABEL = 'Couleurs'
 
@@ -920,8 +915,51 @@ export const FIGURE_LEGENDE_LABEL = 'Légende'
 export const FIGURE_LEGENDE_LIBELLE_LABEL = 'Libellé de la légende'
 export const FIGURE_ELEMENT_TITRE_LABEL = 'Titre'
 export const FIGURE_ELEMENT_SOUS_TITRE_LABEL = 'Sous-titre'
+export const FIGURE_ELEMENT_TITRE_AXE_X_LABEL = 'Titre de l’axe X'
+export const FIGURE_ELEMENT_TITRE_AXE_Y_LABEL = 'Titre de l’axe Y'
+export const FIGURE_ELEMENT_NOMS_GROUPE_LABEL = 'Noms de groupe'
+export const FIGURE_ELEMENT_NOMS_BARRES_LABEL = 'Noms des barres'
 /** L'option d'insertion « Figure nue » (#1607) : la Figure sans aucun nœud de texte. */
 export const FIGURE_NUE_LABEL = 'Nue'
+
+/* ------------------------------------ Présentation de la figure (#1608) */
+
+export const FIGURE_PRESENTATION_LABEL = 'Présentation'
+export const FIGURE_PRESENTATION_DIALOG_LABEL = 'Présentation de la figure'
+export const FIGURE_PRESENTATION_TYPE_LABEL = 'Type'
+export const FIGURE_PRESENTATION_DIMENSIONS_LABEL = 'Dimensions de la présentation'
+export const FIGURE_DIMENSION_TEXTES_LABEL = 'Textes'
+export const FIGURE_PRESENTATION_AFFICHE_LABEL = 'Affiché'
+export const FIGURE_PRESENTATION_MASQUE_LABEL = 'Masqué'
+export const FIGURE_PRESENTATION_AFFICHER_ACTION_LABEL = 'Afficher'
+export const FIGURE_PRESENTATION_MASQUER_ACTION_LABEL = 'Masquer'
+export const FIGURE_PRESENTATION_MASQUER_TEXTES_LABEL = 'Masquer tous les textes'
+export const FIGURE_PRESENTATION_RETABLIR_TEXTES_LABEL = 'Rétablir les textes de la figure'
+export const FIGURE_PRESENTATION_FIGURE_NUE_LABEL = 'Figure nue'
+export const FIGURE_PRESENTATION_REINITIALISER_LABEL = 'Réinitialiser la présentation'
+export const FIGURE_PRESENTATION_APPLIQUE_TEXT = 'Appliqué en direct'
+export const FIGURE_PRESENTATION_FERMER_LABEL = 'Fermer'
+export const FIGURE_APERCU_LABEL = 'Aperçu'
+
+/** Le libellé lecteur d'une marque pour la ligne « Type » (jamais un code). */
+export const FIGURE_MARK_TYPE_LABELS: Readonly<Record<string, string>> = {
+  point: 'Nuage',
+  bar: 'Barres',
+  line: 'Courbe',
+  arc: 'Anneau',
+}
+export function figureMarkTypeLabel(mark: string): string {
+  return FIGURE_MARK_TYPE_LABELS[mark] ?? ''
+}
+export function figurePresentationResumeTextes(actifs: number, total: number): string {
+  return `${actifs} / ${total} affichés`
+}
+export function figurePresentationBasculeLabel(label: string, actif: boolean): string {
+  return actif ? `Masquer : ${label}` : `Afficher : ${label}`
+}
+export function figurePresentationNueBasculeLabel(actif: boolean): string {
+  return actif ? FIGURE_PRESENTATION_RETABLIR_TEXTES_LABEL : FIGURE_PRESENTATION_MASQUER_TEXTES_LABEL
+}
 export const FIGURE_ALIGNER_GAUCHE_LABEL = 'Aligner à gauche'
 export const FIGURE_RETABLIR_LABEL = 'Rétablir'
 export const FIGURE_COMMANDES_LABEL = 'Commandes de la figure'
