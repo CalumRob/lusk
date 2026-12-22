@@ -164,6 +164,8 @@ const variantesCouleur = computed(() => {
   })
 })
 function appliquerVariante(variante: VarianteCouleurFigure): void {
+  // Comme `changerKind` du dialogue : recliquer le dégradé déjà actif n'écrit rien (pas de pas d'annulation vide).
+  if (variante.mode === 'numerique' && variante.active) return
   if (variante.mode === 'marque') emit('setFigureMarkColor', variante.color)
   else emit('setFigureColours', variante.change)
 }
@@ -464,7 +466,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
       </div>
 
       <div
-        v-if="variantesCouleur.length"
+        v-if="variantesCouleur.length && (!isPhone || figurePanelOpen)"
         class="ed-variantes"
         role="group"
         :aria-label="FIGURE_VARIANTES_COULEUR_LABEL"
@@ -721,9 +723,9 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-toolbar__context--figure { flex-direction: column; align-items: stretch; }
 .ed-figure-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ed-variantes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
-.ed-variantes__label { font-size: 12px; font-weight: 700; color: var(--editorial-muted, var(--muted, #666)); flex: 0 0 auto; }
+.ed-variantes__label { font-size: 12px; font-weight: 700; color: var(--editorial-muted, var(--muted)); flex: 0 0 auto; }
 .ed-variante { flex: 1 1 44px; max-width: 72px; min-width: 44px; padding: 6px; }
-.ed-variante__pastille { display: block; width: 22px; height: 22px; margin-inline: auto; border: 1px solid var(--editorial-page-border-color, #ddd); }
+.ed-variante__pastille { display: block; width: 22px; height: 22px; margin-inline: auto; border: 1px solid var(--editorial-page-border-color); }
 .ed-variante__plus { flex: 0 0 auto; white-space: nowrap; }
 .ed-figure-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }
 .ed-figure-panel { display: block; min-width: 0; }

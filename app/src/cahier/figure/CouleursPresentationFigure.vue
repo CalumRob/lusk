@@ -42,6 +42,7 @@ import {
   CLASSES_ECHELLE,
   MAX_ARRETS_SEQUENTIELLE,
   PRESETS_PALETTES_CATEGORIELLES,
+  categoriesPourPalette,
   echelleAvecArrets,
   echelleAvecKind,
   echelleEffective,
@@ -209,11 +210,7 @@ function choisirPalette(presetId: string): void {
   const preset = PRESETS_PALETTES_CATEGORIELLES.find((p) => p.id === presetId)
   const categories = props.figureCategories
   if (!preset || !categories.length) return
-  const categoriesColors: Record<string, string> = {}
-  categories.forEach((categorie, index) => {
-    categoriesColors[categorie.key] = preset.colors[index % preset.colors.length]!
-  })
-  changerEchelle(null, categoriesColors)
+  changerEchelle(null, categoriesPourPalette(categories, preset))
 }
 
 /** « Personnalisé… » d'une Couleur catégorielle : déplie la 1re catégorie dans sa rangée. */

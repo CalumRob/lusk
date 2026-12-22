@@ -1033,6 +1033,15 @@ export const FIGURE_VARIANTE_PLUS_LABEL = 'Plus…'
 export function figureVarianteCouleurLabel(libelle: string): string {
   return `Variante de couleur : ${libelle}`
 }
+/** Le nom accessible d'une variante, sa couleur seule quand elle la porte (le repère). */
+export function figureVarianteCouleurAriaLabel(libelle: string, couleur?: string): string {
+  const base = figureVarianteCouleurLabel(libelle)
+  return couleur ? `${base} — ${couleur}` : base
+}
+/** L'infobulle d'une variante : son nom, puis ses couleurs espacées. */
+export function figureVarianteCouleurTitre(libelle: string, couleurs: readonly string[]): string {
+  return `${libelle} — ${couleurs.join(' ')}`
+}
 export function figureVariantePlusAriaLabel(): string {
   return `${FIGURE_VARIANTE_PLUS_LABEL} — ${FIGURE_DIMENSION_COULEURS_LABEL}`
 }

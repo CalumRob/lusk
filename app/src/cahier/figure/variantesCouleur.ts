@@ -11,12 +11,14 @@
 import {
   FIGURE_ECHELLE_DIVERGENTE_LABEL,
   FIGURE_ECHELLE_SEQUENTIELLE_LABEL,
-  figureVarianteCouleurLabel,
+  figureVarianteCouleurAriaLabel,
+  figureVarianteCouleurTitre,
 } from '@/cahier/content'
-import { FAMILLES_ATOMES, valeurAtome } from '@/couleurs/atomes'
+import { FAMILLES_VARIANTES_MARQUE, valeurAtome } from '@/couleurs/atomes'
 import type { CategorieFigureCouleur } from './couleurFigure'
 import {
   PRESETS_PALETTES_CATEGORIELLES,
+  categoriesPourPalette,
   echelleAvecKind,
   echelleEffective,
   paletteCategorielleAppliquee,
@@ -58,26 +60,22 @@ export type VarianteCouleurFigure =
     change: ChangementCouleurs
   }
 
-/** Les familles de thème offertes pour la couleur du repère, dans l'ordre de l'aperçu. */
-const FAMILLES_VARIANTES_MARQUE = ['marque', 'mobilite', 'demographie', 'habitat'] as const
-
 /** Quatre aperçus catégoriels en accès rapide ; le dialogue en montre les cinq. */
 const NOMBRE_VARIANTES_CATEGORIELLES = 4
 
 function varianteMarque(
-  familleId: string,
+  famille: { id: string; label: string },
   couleurRepere: string | null,
 ): VarianteCouleurFigure | null {
-  const famille = FAMILLES_ATOMES.find((f) => f.id === familleId)
-  const color = valeurAtome(familleId, 'moyenne')
-  if (!famille || !color) return null
+  const color = valeurAtome(famille.id, 'moyenne')
+  if (!color) return null
   const libelle = famille.label
   return {
-    id: familleId,
+    id: famille.id,
     mode: 'marque',
     label: libelle,
-    ariaLabel: `${figureVarianteCouleurLabel(libelle)} — ${color}`,
-    title: `${libelle} — ${color}`,
+    ariaLabel: figureVarianteCouleurAriaLabel(libelle, color),
+    title: figureVarianteCouleurTitre(libelle, [color]),
     colors: [color],
     active: couleurRepere?.toLowerCase() === color.toLowerCase(),
     color,
@@ -88,19 +86,15 @@ function varianteCategorielle(
   preset: PresetPaletteCategorielle,
   categories: readonly CategorieFigureCouleur[],
 ): VarianteCouleurFigure {
-  const categoriesColors: Record<string, string> = {}
-  categories.forEach((categorie, index) => {
-    categoriesColors[categorie.key] = preset.colors[index % preset.colors.length]!
-  })
   return {
     id: preset.id,
     mode: 'categoriel',
     label: preset.label,
-    ariaLabel: figureVarianteCouleurLabel(preset.label),
-    title: `${preset.label} — ${preset.colors.join(' ')}`,
+    ariaLabel: figureVarianteCouleurAriaLabel(preset.label),
+    title: figureVarianteCouleurTitre(preset.label, preset.colors),
     colors: preset.colors,
     active: paletteCategorielleAppliquee(categories)?.id === preset.id,
-    change: { scale: null, categories: categoriesColors },
+    change: { scale: null, categories: categoriesPourPalette(categories, preset) },
   }
 }
 
@@ -116,8 +110,8 @@ function variantesNumeriques(spec: CahierFigureSpec): VarianteCouleurFigure[] {
       id: kind,
       mode: 'numerique' as const,
       label,
-      ariaLabel: figureVarianteCouleurLabel(label),
-      title: `${label} — ${colors.join(' ')}`,
+      ariaLabel: figureVarianteCouleurAriaLabel(label),
+      title: figureVarianteCouleurTitre(label, colors),
       colors,
       active: effective.kind === kind,
       change: { scale, categories: null },
@@ -129,8 +123,10 @@ function variantesNumeriques(spec: CahierFigureSpec): VarianteCouleurFigure[] {
  * Les variantes de couleur de la Figure, ou rien quand aucune ne s'applique :
  * pas de Figure, une toile catégorielle sans catégorie réelle (aucune palette
  * ne peut s'appliquer), ou un type de Couleur inconnu de l'hôte — jamais une
- * variante devinée. Le type inconnu retombe sur la présence d'une échelle
- * portée par la spec, comme le résumé de la dimension Couleurs.
+ * variante devinée. Le type est celui de l'hôte (`typeCouleurFigure`, une
+ * seule loi, défauts Barres/Courbe compris) : inconnu, aucune variante de
+ * teintes n'est proposée ; seules les variantes du repère, qui n'en dépendent
+ * pas, peuvent paraître.
  */
 export function variantesCouleurFigure(
   spec: CahierFigureSpec | null | undefined,
@@ -143,11 +139,11 @@ export function variantesCouleurFigure(
       ? contexte.markColor
       : couleurRepereFigure(spec)
     return FAMILLES_VARIANTES_MARQUE
-      .map((familleId) => varianteMarque(familleId, couleurRepere))
+      .map((famille) => varianteMarque(famille, couleurRepere))
       .filter((variante): variante is VarianteCouleurFigure => variante !== null)
   }
   if (!rangees.includes('teintes')) return []
-  const colourType = contexte.colourType ?? (spec.colours?.scale ? 'numerique' : null)
+  const colourType = contexte.colourType
   if (colourType === 'categoriel') {
     if (!contexte.categories.length) return []
     return PRESETS_PALETTES_CATEGORIELLES

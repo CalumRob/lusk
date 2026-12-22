@@ -765,7 +765,7 @@ describe('Boîte à outils — plus de section Couleurs (#1610)', () => {
     return w
   }
 
-  it('aucune section, aucun contrôle de couleur de figure dans la boîte à outils', () => {
+  it('aucune section Couleurs complète dans la boîte à outils (hors variantes rapides #1614)', () => {
     const w = monterToolbar()
     expect(w.findAll('button.ed-btn--section').some((b) => b.text().includes('Couleurs'))).toBe(false)
     expect(w.find('[data-section-couleurs]').exists()).toBe(false)

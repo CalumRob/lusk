@@ -21,6 +21,7 @@ import { displayedByDefault } from '@/cahier/figure/types'
 import {
   PRESETS_ECHELLES,
   PRESETS_PALETTES_CATEGORIELLES,
+  categoriesPourPalette,
   echelleAvecKind,
   echelleEffective,
 } from '@/cahier/figure/echellesCouleur'
@@ -204,6 +205,31 @@ describe('Variantes de couleur — modèle adapté au mode (#1614)', () => {
     expect(divergente.find((v) => v.id === 'sequentielle')?.active).toBe(false)
   })
 
+  it('categoriesPourPalette : la règle unique d’écriture d’un ensemble, cyclage inclus', () => {
+    const preset = PRESETS_PALETTES_CATEGORIELLES.find((p) => p.id === 'pale8-alterne')!
+    const categories = Array.from(
+      { length: preset.colors.length + 2 },
+      (_, i) => ({ key: `c${i}`, label: `C${i}`, color: '#000000' }),
+    )
+    const ecrites = categoriesPourPalette(categories, preset)
+    expect(ecrites[`c0`]).toBe(preset.colors[0])
+    expect(ecrites[`c${preset.colors.length}`]).toBe(preset.colors[0])
+    expect(ecrites[`c${preset.colors.length + 1}`]).toBe(preset.colors[1])
+    expect(categoriesPourPalette([], preset)).toEqual({})
+  })
+
+  it('type de Couleur inconnu (null) : aucune variante de teintes devinée, même avec une échelle portée', () => {
+    const spec = specNuageCouleur({
+      colours: {
+        scale: {
+          preset: 'chaine', kind: 'divergente', mode: 'classes', classes: 5,
+          colors: ['#000000', '#cdccc7', '#ffffff'], center: { kind: 'milieu' },
+        },
+      },
+    })
+    expect(variantesCouleurFigure(spec, { categories: [], colourType: null })).toEqual([])
+  })
+
   it('cachées : pas de spec, toile catégorielle sans catégorie, cellule sans type connu', () => {
     expect(variantesCouleurFigure(null, { categories: [], colourType: null })).toEqual([])
     // Une toile (Barres) sans Couleur Cellule est « Palette » dans le dialogue :
@@ -314,9 +340,28 @@ describe('Boîte à outils — rangée des variantes de couleur (#1614)', () => 
     expect(rangee.find('[data-variante-couleur="divergente"]').attributes('aria-pressed')).toBe('false')
     expect(rangee.find('[data-variante-couleur="sequentielle"]').attributes('aria-label')).toContain('Séquentielle')
 
+    // Comme `changerKind` du dialogue : recliquer le dégradé déjà actif n’écrit rien (pas de pas d’annulation vide).
+    await rangee.find('[data-variante-couleur="sequentielle"]').trigger('click')
+    expect(w.emitted('setFigureColours')).toBeUndefined()
+
     await rangee.find('[data-variante-couleur="divergente"]').trigger('click')
     const attendue = echelleAvecKind('divergente', echelleEffective(null))
     expect(w.emitted('setFigureColours')).toEqual([[{ scale: attendue, categories: null }]])
+  })
+
+  it('sur téléphone : la rangée suit le panneau Figure (cachée replié, visible déplié)', async () => {
+    stubPhone(true)
+    const w = monterToolbar()
+    await nextTick()
+    const boutonFigure = () => w.findAll('button').find((b) => b.text().trim() === 'Figure')
+    expect(boutonFigure()).toBeDefined()
+    expect(w.find('[data-variantes-couleur]').exists()).toBe(false)
+
+    await boutonFigure()!.trigger('click')
+    expect(w.find('[data-variantes-couleur]').exists()).toBe(true)
+
+    await boutonFigure()!.trigger('click')
+    expect(w.find('[data-variantes-couleur]').exists()).toBe(false)
   })
 
   it('« Plus… » en fin de rangée : ouvre la Présentation sur Couleurs ; le bouton Présentation reste sans dimension', async () => {
