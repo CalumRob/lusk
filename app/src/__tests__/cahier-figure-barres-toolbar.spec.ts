@@ -100,28 +100,35 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     const nuage = monteRacineNuage()
     expect(expandues(nuage)).toEqual([])
     // Chaque section bascule indépendamment, sans en ouvrir d'autre.
-    await ouvrirSection(barres, 'Barres')
-    expect(expandues(barres)).toEqual(['Barres'])
-    await ouvrirSection(barres, 'Données')
-    expect(expandues(barres)).toEqual(['Données', 'Barres'])
     await ouvrirSection(barres, 'Ligne de repère')
-    expect(expandues(barres)).toEqual(['Données', 'Barres', 'Ligne de repère'])
+    expect(expandues(barres)).toEqual(['Ligne de repère'])
+    await ouvrirSection(barres, 'Données')
+    expect(expandues(barres)).toEqual(['Données', 'Ligne de repère'])
+    await ouvrirSection(barres, 'Couleurs')
+    expect(expandues(barres)).toEqual(['Données', 'Couleurs', 'Ligne de repère'])
   })
-  it('montre les options de barres et cache les rangées d’encodages ; plus de bouton « Modifier » texte (#1578)', async () => {
+  it('les sections Barres, Courbe et Mise en page ont quitté la boîte à outils (#1609)', async () => {
     const w = monter(specBarres())
     await ouvrirSection(w, 'Données')
-    await ouvrirSection(w, 'Barres')
     await ouvrirSection(w, 'Ligne de repère')
     expect(w.find('[data-barres-modifier]').exists()).toBe(false)
     expect(w.find('[data-courbe-modifier]').exists()).toBe(false)
     expect(w.text()).not.toContain('Modifier les barres')
     expect(w.text()).not.toContain('Trier par valeur')
     expect(w.text()).toContain('Ligne de repère')
-    expect(w.text()).toContain('Nom des barres')
+    // Les sections et leurs contrôles ont rejoint le dialogue Présentation.
+    expect(w.findAll('button.ed-btn--section').some((b) => /Barres|Courbes|Mise en page/.test(b.text()))).toBe(false)
+    expect(w.find('[data-orientation-barres]').exists()).toBe(false)
+    expect(w.find('[data-largeur-barre]').exists()).toBe(false)
+    expect(w.find('[data-nom-source]').exists()).toBe(false)
+    expect(w.find('[data-echelle-pourcent]').exists()).toBe(false)
+    expect(w.find('[data-etiquettes-inclinees]').exists()).toBe(false)
+    expect(w.text()).not.toContain('Nom des barres')
+    expect(w.text()).not.toContain('Échelle 0–100 %')
+    expect(w.text()).not.toContain('Largeur des barres')
     // #1539: sélecteur de source couleur retiré (Couleur = onglet du dialogue).
     expect(w.text()).not.toContain('Couleur des barres')
     expect(w.text()).not.toContain('X :')
-    expect(w.text()).toContain('Échelle 0–100 %')
   })
 
   it('un seul bouton de figure : insérer sans figure sélectionnée, modifier la figure sélectionnée (#1578)', async () => {
@@ -151,28 +158,6 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
       expect(w.emitted('editFigure'), `${nom} : ouvre la modification`).toHaveLength(1)
       expect(w.emitted('insertFigure')).toBeUndefined()
     }
-  })
-
-  it('bascule Lignes / Colonnes par boutons d’icônes nommés, sans aucun tri dans la boîte à outils (#1490)', async () => {
-    const w = monter(specBarres())
-    await ouvrirSection(w, 'Données')
-    await ouvrirSection(w, 'Barres')
-    await ouvrirSection(w, 'Ligne de repère')
-    const lignes = w.find('[data-orientation-barres="lignes"]')
-    expect(lignes.attributes('aria-label')).toBe('Lignes')
-    expect(lignes.attributes('title')).toBe('Lignes')
-    expect(lignes.find('svg').exists()).toBe(true)
-    expect(lignes.text()).toBe('')
-    await lignes.trigger('click')
-    expect(w.emitted('setFigureBars')![0]).toEqual([{ orientation: 'lignes' }])
-    expect(w.find('[data-orientation-barres="colonnes"]').attributes('aria-label')).toBe('Colonnes')
-    // Les tris vivent dans l'onglet Barres de la modale, jamais dans la boîte à outils.
-    expect(w.find('[data-tri]').exists()).toBe(false)
-    expect(w.find('[data-tri-creneaux]').exists()).toBe(false)
-    expect(w.find('[data-tri-sous-barres]').exists()).toBe(false)
-    expect(w.text()).not.toContain('Trier par valeur')
-    expect(w.text()).not.toContain('Inter-groupe')
-    expect(w.text()).not.toContain('Intra-groupe')
   })
 
   it('la ligne de repère est éteinte par défaut ; la case l\'allume dans l\'axe de mesure, puis l\'éteint (#1369 r15)', async () => {
@@ -253,17 +238,6 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect((champ2.element as HTMLInputElement).value).toBe('7')
   })
 
-  it('la largeur des barres se règle en trois presets, Moyennes par défaut (#1369)', async () => {
-    const w = monter(specBarres())
-    await ouvrirSection(w, 'Données')
-    await ouvrirSection(w, 'Barres')
-    await ouvrirSection(w, 'Ligne de repère')
-    expect(w.find('[data-largeur-barre="moyenne"]').attributes('aria-pressed')).toBe('true')
-    await w.find('[data-largeur-barre="large"]').trigger('click')
-    await w.find('[data-largeur-barre="fine"]').trigger('click')
-    expect(w.emitted('setFigureBars')!.map((e) => (e[0] as any).barWidth)).toEqual(['large', 'fine'])
-  })
-
   it('« Présentation » remplace la section « Afficher » de la boîte à outils (#1608)', async () => {
     const w = monter(specBarres())
     await ouvrirSection(w, 'Données')
@@ -283,19 +257,6 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(sansFigure.find('[data-figure-presentation]').exists()).toBe(false)
   })
 
-  it('le nom des barres se choisit par boutons segmentés, sans liste native (#1539: source couleur retirée, Couleur = encodage)', async () => {
-    const w = monter(specBarres())
-    await ouvrirSection(w, 'Données')
-    await ouvrirSection(w, 'Barres')
-    await ouvrirSection(w, 'Ligne de repère')
-    expect(w.find('[data-section-barres] select').exists()).toBe(false)
-    await w.find('[data-nom-source="territoire"]').trigger('click')
-    expect(w.emitted('setFigureBars')![0]).toEqual([{ nameSource: 'territoire' }])
-    // #1539: plus de sélecteur de source couleur (onglet Couleur du dialogue).
-    expect(w.find('[data-couleur-source="territoire"]').exists()).toBe(false)
-    expect(w.find('[data-nom-source="cellule"]').attributes('aria-pressed')).toBe('true')
-  })
-
   it('la boîte à outils ne garde aucun contrôle de tri, même sous un tri actif (#1490)', async () => {
     const w = monter(specBarres({ sort: 'descendant' }))
     await ouvrirSection(w, 'Données')
@@ -307,22 +268,6 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.text()).not.toContain('Trier par valeur')
     expect(w.text()).not.toContain('Inter-groupe')
     expect(w.text()).not.toContain('Intra-groupe')
-  })
-
-  it('n’offre l’échelle 0–100 % que pour une unité « % »', async () => {
-    const avecPourcent = monter(specBarres())
-    await ouvrirSection(avecPourcent, 'Données')
-    await ouvrirSection(avecPourcent, 'Barres')
-    await ouvrirSection(avecPourcent, 'Ligne de repère')
-    expect(avecPourcent.text()).toContain('Échelle 0–100 %')
-    const sansPourcent = monter({
-      ...specBarres(),
-      bars: { ...specBarres().bars!, bars: [{ barres: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }] }] },
-    })
-    await ouvrirSection(sansPourcent, 'Données')
-    await ouvrirSection(sansPourcent, 'Barres')
-    await ouvrirSection(sansPourcent, 'Ligne de repère')
-    expect(sansPourcent.text()).not.toContain('Échelle 0–100 %')
   })
 
   it('la section Couleurs du Nuage sert les Barres : barre de palette, préréglages, couleur par catégorie (#1369)', async () => {
@@ -453,20 +398,12 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(sectionCouleurs).toBeDefined()
   })
 
-  it('« Étiquettes inclinées » n’existe qu’en Colonnes et émet son changement', async () => {
+  it('« Étiquettes inclinées » a quitté la boîte à outils (rejoint la dimension Axes, #1611)', async () => {
     const w = monter(specBarres())
     await ouvrirSection(w, 'Données')
-    await ouvrirSection(w, 'Barres')
     await ouvrirSection(w, 'Ligne de repère')
-    const bascule = w.find('[data-etiquettes-inclinees]')
-    expect(bascule.attributes('aria-pressed')).toBe('false')
-    await bascule.trigger('click')
-    expect(w.emitted('setFigureBars')!.at(-1)).toEqual([{ inclineLabels: true }])
-    const lignes = monter(specBarres({ orientation: 'lignes' }))
-    await ouvrirSection(lignes, 'Données')
-    await ouvrirSection(lignes, 'Barres')
-    await ouvrirSection(lignes, 'Ligne de repère')
-    expect(lignes.find('[data-etiquettes-inclinees]').exists()).toBe(false)
+    expect(w.find('[data-etiquettes-inclinees]').exists()).toBe(false)
+    expect(w.text()).not.toContain('Étiquettes inclinées')
   })
 
   it('le Nuage garde ses rangées d’encodages et n’a pas d’options de barres', async () => {

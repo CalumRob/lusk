@@ -692,7 +692,6 @@ onBeforeRouteLeave(async () => { await flush() })
                 @set-font-family="(v: string | null) => editorRef!.toolbarActions.setFontFamily(v)"
                 @set-line-height="(v: string | null) => editorRef!.toolbarActions.setLineHeight(v)"
                 @set-text-align="(v: string) => editorRef!.toolbarActions.setTextAlign(v)"
-                @set-figure-attr="(name: string, value: unknown) => editorRef!.toolbarActions.setFigureAttr(name, value)"
                 @set-figure-mark-color="(v: string | null) => editorRef!.toolbarActions.setFigureMarkColor(v)"
                 @set-figure-category-color="(key: string, v: string | null) => editorRef!.toolbarActions.setFigureCategoryColor(key, v)"
                 @set-figure-colours="(v: ChangementCouleurs) => editorRef!.toolbarActions.setFigureColours(v)"
@@ -846,6 +845,9 @@ onBeforeRouteLeave(async () => { await flush() })
         :territoire="territoire"
         @set-text-element="(elements: readonly ElementTexteFigure[], present: boolean) => editorRef?.toolbarActions.setFigureTextElement(elements, present)"
         @set-display="(key: 'points' | 'names', value: boolean) => editorRef?.toolbarActions.setFigureDisplay(key, value)"
+        @set-figure-attr="(name: string, value: unknown) => editorRef?.toolbarActions.setFigureAttr(name, value)"
+        @set-figure-bars="(change: ChangementBarres) => editorRef?.toolbarActions.setFigureBars(change)"
+        @set-figure-courbe="(change: ChangementCourbe) => editorRef?.toolbarActions.setFigureCourbe(change)"
         @reset="() => editorRef?.toolbarActions.reinitialiserPresentation()"
         @close="presentationOuverte = false"
       />

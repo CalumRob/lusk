@@ -929,6 +929,74 @@ export const FIGURE_PRESENTATION_DIALOG_LABEL = 'Présentation de la figure'
 export const FIGURE_PRESENTATION_TYPE_LABEL = 'Type'
 export const FIGURE_PRESENTATION_DIMENSIONS_LABEL = 'Dimensions de la présentation'
 export const FIGURE_DIMENSION_TEXTES_LABEL = 'Textes'
+export const FIGURE_DIMENSION_MISE_EN_PAGE_LABEL = 'Mise en page'
+export const FIGURE_DIMENSION_DESSIN_LABEL = 'Dessin'
+
+/* --- Dimension Mise en page (#1609) : largeur, hauteur, alignement --- */
+export const FIGURE_MISE_EN_PAGE_LARGEUR_LABEL = 'Largeur'
+export const FIGURE_MISE_EN_PAGE_HAUTEUR_LABEL = 'Hauteur'
+export const FIGURE_MISE_EN_PAGE_ALIGNEMENT_LABEL = 'Alignement'
+export const FIGURE_MISE_EN_PAGE_LARGEUR_LABELS: Readonly<Record<string, string>> = {
+  full: '100 %',
+  'two-thirds': '2/3',
+  half: '1/2',
+  third: '1/3',
+}
+export const FIGURE_MISE_EN_PAGE_LARGEUR_TITRES: Readonly<Record<string, string>> = {
+  full: 'Pleine largeur',
+  'two-thirds': 'Deux tiers',
+  half: 'Moitié',
+  third: 'Tiers',
+}
+export const FIGURE_MISE_EN_PAGE_HAUTEUR_LABELS: Readonly<Record<string, string>> = {
+  compact: 'Compacte',
+  normal: 'Normale',
+  tall: 'Haute',
+}
+export const FIGURE_MISE_EN_PAGE_HAUTEUR_ACTIONS: Readonly<Record<string, string>> = {
+  compact: 'Hauteur compacte',
+  normal: 'Hauteur normale',
+  tall: 'Hauteur haute',
+}
+export const FIGURE_MISE_EN_PAGE_ALIGNEMENT_LABELS: Readonly<Record<string, string>> = {
+  left: 'Gauche',
+  center: 'Centrée',
+  right: 'Droite',
+}
+export const FIGURE_MISE_EN_PAGE_ALIGNEMENT_ACTIONS: Readonly<Record<string, string>> = {
+  left: 'Aligner la figure à gauche',
+  center: 'Centrer la figure',
+  right: 'Aligner la figure à droite',
+}
+
+/* --- Dimension Dessin (#1609) : les réglages propres à la marque --- */
+export const FIGURE_DESSIN_ORIENTATION_LABEL = 'Orientation'
+export const FIGURE_DESSIN_LARGEUR_LABEL = 'Largeur des barres'
+export const FIGURE_DESSIN_NOM_SOURCE_LABEL = 'Nom source'
+export const FIGURE_DESSIN_ORIENTATION_LABELS: Readonly<Record<string, string>> = {
+  colonnes: FIGURE_BARRES_COLONNES_LABEL,
+  lignes: FIGURE_BARRES_LIGNES_LABEL,
+}
+export const FIGURE_DESSIN_LARGEUR_LABELS: Readonly<Record<string, string>> = {
+  fine: FIGURE_BARRES_LARGEUR_FINE_LABEL,
+  moyenne: FIGURE_BARRES_LARGEUR_MOYENNE_LABEL,
+  large: FIGURE_BARRES_LARGEUR_LARGE_LABEL,
+}
+export const FIGURE_DESSIN_SOURCE_LABELS: Readonly<Record<string, string>> = {
+  cellule: FIGURE_BARRES_SOURCE_CELLULE_LABEL,
+  territoire: FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL,
+}
+export const FIGURE_DESSIN_ECHELLE_ACTIVEE_LABEL = 'Activée'
+export const FIGURE_DESSIN_ECHELLE_DESACTIVEE_LABEL = 'Désactivée'
+export const FIGURE_DESSIN_AUCUN_REGLAGE_LABEL = 'Aucun réglage'
+
+export function figurePresentationResumeMiseEnPage(largeur: string, hauteur: string): string {
+  return `${largeur} · ${hauteur}`
+}
+export function figurePresentationResumeDessin(parties: readonly (string | null | undefined)[]): string {
+  const presentes = parties.filter((partie): partie is string => Boolean(partie))
+  return presentes.length ? presentes.join(' · ') : FIGURE_DESSIN_AUCUN_REGLAGE_LABEL
+}
 export const FIGURE_PRESENTATION_AFFICHE_LABEL = 'Affiché'
 export const FIGURE_PRESENTATION_MASQUE_LABEL = 'Masqué'
 export const FIGURE_PRESENTATION_AFFICHER_ACTION_LABEL = 'Afficher'
