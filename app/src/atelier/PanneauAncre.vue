@@ -26,7 +26,7 @@ const props = withDefaults(defineProps<{
   ouvert: boolean
   /** L'élément déclencheur capturé à l'ouverture (bouton portant `data-popover`). */
   ancre: HTMLElement | null
-  /** Panneau large (sélecteur de Teintes) : largeur fixe bornée au viewport. */
+  /** Panneau large (sélecteur Dégradé/Palette) : largeur fixe bornée au viewport. */
   large?: boolean
   /** Panneau compact (#1452 revue) : padding resserré pour les tables denses (couleur de catégorie). */
   compact?: boolean

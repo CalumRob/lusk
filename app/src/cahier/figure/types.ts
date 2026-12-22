@@ -135,7 +135,7 @@ export interface FigureColourScale {
 
 /** Couleurs choisies par l'auteur ; absentes, les couleurs par défaut s'appliquent. */
 export interface FigureColours {
-  /** Couleur du repère (série unique). */
+  /** Couleur de la figure (série unique). */
   mark?: string
   /** Couleurs par catégorie (clé = libellé/valeur de catégorie). */
   categories?: Record<string, string>

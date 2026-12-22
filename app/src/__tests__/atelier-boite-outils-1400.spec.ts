@@ -343,7 +343,10 @@ describe('Boîte à outils — taille du texte en panneau (#1400)', () => {
     const grille = panel.querySelector('.ed-size-grid')
     expect(grille).not.toBeNull()
     expect(grille!.querySelectorAll('[data-taille-option]')).toHaveLength(10)
-    const src = fs.readFileSync(path.resolve(__dirname, '../atelier/EditorToolbar.vue'), 'utf8')
+    const src = [
+      fs.readFileSync(path.resolve(__dirname, '../atelier/EditorToolbar.vue'), 'utf8'),
+      fs.readFileSync(path.resolve(__dirname, '../atelier/edControls.css'), 'utf8'),
+    ].join('\n')
     expect(src).toMatch(/\.ed-size-grid\s*\{[^}]*grid-template-columns:\s*repeat\(5/)
     // La grille épouse la largeur du panneau, jamais plus large que la boîte (#1400 r7).
     expect(src).toMatch(/\.ed-size-grid\s*\{[^}]*(?<![-\w])width:\s*100%/)

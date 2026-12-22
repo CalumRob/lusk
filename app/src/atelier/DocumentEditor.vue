@@ -19,7 +19,7 @@ import { setFigureAttrs } from './figureAttrs'
 import { insetClavierMobile, type ViewportVisuel } from './clavierMobile'
 import { dupliquerFigureJson } from './figureDuplication'
 import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
-import { categoriesFigure, typeCouleurFigure } from '@/cahier/figure/couleurFigure'
+import { categoriesFigure, domaineCouleurFigure, typeCouleurFigure } from '@/cahier/figure/couleurFigure'
 import {
   changerPartieBarres, changerPartieCourbe, commettreFigure,
   definirAffichage, definirCouleurCategorie, definirCouleurMarque, definirCouleurs,
@@ -722,27 +722,10 @@ const figureColourType = computed(() => typeCouleurFigure(
 ))
 
 /** L'étendue des valeurs de Couleur montrées, pour dessiner la barre identique à la légende. */
-const figureColourDomain = computed<{ min: number; max: number } | null>(() => {
-  const spec = figureAttrs.value?.spec as CahierFigureSpec | undefined
-  if (!spec?.encodings?.colour) return null
-  const model = selectedFigureModel()
-  const values = (model?.points ?? [])
-    .map((point) => point.colourValue)
-    .filter((value): value is number => value !== undefined && Number.isFinite(value))
-  if (values.length) return { min: Math.min(...values), max: Math.max(...values) }
-  const legend = model?.colourLegend
-  const bands = legend?.bands
-  if (bands?.length) {
-    const nums = bands.flatMap((band) => [band.from, band.to]).filter((value) => Number.isFinite(value))
-    if (nums.length) return { min: Math.min(...nums), max: Math.max(...nums) }
-  }
-  const ticks = legend?.ticks
-  if (ticks?.length) {
-    const nums = ticks.filter((value): value is number => Number.isFinite(value))
-    if (nums.length) return { min: Math.min(...nums), max: Math.max(...nums) }
-  }
-  return null
-})
+const figureColourDomain = computed<{ min: number; max: number } | null>(() => domaineCouleurFigure(
+  (figureAttrs.value?.spec ?? null) as CahierFigureSpec | null,
+  selectedFigureModel(),
+))
 
 /** L'étendue de l'axe des valeurs de la Figure de Barres sélectionnée. */
 const figureBarsAxis = computed<{ minimum: number; maximum: number } | null>(() => {
@@ -1278,10 +1261,6 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :text-align="textAlign"
         :is-figure="isFigure"
         :figure-attrs="figureAttrs"
-        :figure-mark-color="figureMarkColor"
-        :figure-categories="figureCategories"
-        :figure-colour-type="figureColourType"
-        :figure-colour-domain="figureColourDomain"
         :figure-bars-axis="figureBarsAxis"
         :figure-courbe-axis="figureCourbeAxis"
         :figure-y-axis="figureYAxis"
@@ -1316,9 +1295,6 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @set-font-family="(v) => toolbarActions.setFontFamily(v)"
         @set-line-height="(v) => toolbarActions.setLineHeight(v)"
         @set-text-align="(v) => toolbarActions.setTextAlign(v)"
-        @set-figure-mark-color="(v: string | null) => toolbarActions.setFigureMarkColor(v)"
-        @set-figure-category-color="(key: string, v: string | null) => toolbarActions.setFigureCategoryColor(key, v)"
-        @set-figure-colours="(v: ChangementCouleurs) => toolbarActions.setFigureColours(v)"
         @remove-figure-encoding="(enc: FigureEncoding) => toolbarActions.removeFigureEncoding(enc)"
         @remove-figure-filter="() => toolbarActions.removeFigureFilter()"
         @edit-figure="(enc: any) => toolbarActions.editFigure(enc)"

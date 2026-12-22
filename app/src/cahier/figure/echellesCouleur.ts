@@ -234,6 +234,20 @@ export const PRESETS_PALETTES_CATEGORIELLES: readonly PresetPaletteCategorielle[
     colors: ensemble.colors,
   }))
 
+/**
+ * L'ensemble catégoriel que les couleurs des catégories reproduisent, ou null.
+ * Une seule règle pour le contour d'un ensemble et le résumé des Couleurs.
+ */
+export function paletteCategorielleAppliquee(
+  categories: readonly { color: string }[],
+): PresetPaletteCategorielle | null {
+  if (!categories.length) return null
+  return PRESETS_PALETTES_CATEGORIELLES.find((preset) =>
+    preset.colors.length > 0 && categories.every((categorie, index) =>
+      categorie.color.toLowerCase() === preset.colors[index % preset.colors.length]!.toLowerCase()),
+  ) ?? null
+}
+
 /** L'ensemble catégoriel par défaut d'une figure neuve : Pale10 alterné. */
 const ID_PALETTE_CATEGORIELLE_DEFAUT = 'pale10-alterne'
 

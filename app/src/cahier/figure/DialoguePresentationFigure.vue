@@ -1,13 +1,15 @@
 <script setup lang="ts">
 /**
- * Le dialogue « Présentation de la figure » (#1608, #1609).
+ * Le dialogue « Présentation de la figure » (#1608, #1609, #1610).
  *
  * Deuxième consommateur du squelette partagé (#1606) : en-tête « Type » fixe
  * (la marque de la Figure, jamais modifiable) et la vraie bande
- * `OngletsDonnees` avec les dimensions (Textes, Mise en page, Style) et leurs
- * résumés vivants ; aperçu plein largeur en tête du corps, rendu par le même
- * `DocumentRenderer` que le document et l'Aperçu, à partir du nœud de Figure
- * vivant ; liste des lignes de la dimension active et détail de la ligne
+ * `OngletsDonnees` avec les dimensions (Textes, Mise en page, Style,
+ * Couleurs) et leurs résumés vivants ; aperçu plein largeur en tête du
+ * corps, rendu par le même `DocumentRenderer` que le document et
+ * l'Aperçu, à partir du nœud de Figure vivant ; liste des lignes de la
+ * dimension active (éléments à bascules Check/Plus pour Textes, réglages
+ * à déplier pour les autres dimensions) et détail de la ligne
  * sélectionnée ; pied avec « Réinitialiser la présentation », statut et
  * « Fermer ».
  *
@@ -33,6 +35,9 @@ import {
   FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
   FIGURE_BARRES_LARGEUR_LABEL,
   FIGURE_BARRES_ORIENTATION_LABEL,
+  FIGURE_COULEUR_FIGURE_LABEL,
+  FIGURE_COULEURS_PAR_CATEGORIE_LABEL,
+  FIGURE_DIMENSION_COULEURS_LABEL,
   FIGURE_DIMENSION_MISE_EN_PAGE_LABEL,
   FIGURE_DIMENSION_STYLE_LABEL,
   FIGURE_DIMENSION_TEXTES_LABEL,
@@ -84,6 +89,23 @@ import {
   figurePresentationResumeStyle,
   figurePresentationResumeTextes,
 } from '@/cahier/content'
+import { categoriesFigure, domaineCouleurFigure, typeCouleurFigure } from './couleurFigure'
+import type { CategorieFigureCouleur } from './couleurFigure'
+import type { ChangementCouleurs } from './operations'
+import {
+  couleurRepereFigure,
+  libelleEchelleCouleursFigure,
+  rangeesCouleursDisponibles,
+  resumeCouleurRepere,
+  resumePaletteCategorielle,
+  resumeCouleursFigure,
+  resumeTeintesFigure,
+  type CleLigneCouleurs,
+  type ContexteCouleursFigure,
+} from './couleursPresentation'
+import CouleursPresentationFigure from './CouleursPresentationFigure.vue'
+import { composeFigure } from './grammar'
+import { figureReadLevel } from './read'
 import { FIGURE_PREREGLAGES } from './prereglages'
 import SqueletteDialogueFigure from './dialogue/SqueletteDialogueFigure.vue'
 import type { OngletDonnee } from './OngletsDonnees.vue'
@@ -131,6 +153,11 @@ const props = withDefaults(defineProps<{
   loading?: boolean
   erreur?: string | null
   territoire?: Territoire | null
+  /** Couleurs résolues par l'hôte (Atelier) ; sans elles, le dialogue les résout depuis le nœud. */
+  figureMarkColor?: string | null
+  figureCategories?: readonly CategorieFigureCouleur[]
+  figureColourType?: 'numerique' | 'categoriel' | null
+  figureColourDomain?: { min: number; max: number } | null
 }>(), {
   reference: () => [],
   cohorts: () => [],
@@ -146,6 +173,9 @@ const emit = defineEmits<{
   setFigureAttr: [name: string, value: unknown]
   setFigureBars: [change: ChangementBarres]
   setFigureCourbe: [change: ChangementCourbe]
+  setFigureMarkColor: [color: string | null]
+  setFigureCategoryColor: [key: string, color: string | null]
+  setFigureColours: [change: ChangementCouleurs]
   reset: []
   close: []
 }>()
@@ -176,18 +206,32 @@ const libelleParDimension: Readonly<Record<CleDimensionPresentation, string>> = 
   textes: FIGURE_DIMENSION_TEXTES_LABEL,
   'mise-en-page': FIGURE_DIMENSION_MISE_EN_PAGE_LABEL,
   style: FIGURE_DIMENSION_STYLE_LABEL,
+  couleurs: FIGURE_DIMENSION_COULEURS_LABEL,
+}
+function libelleParCleCouleur(cle: CleLigneCouleurs, contexte: ContexteCouleursFigure): string {
+  if (cle === 'mark') return FIGURE_COULEUR_FIGURE_LABEL
+  if (cle === 'teintes') return libelleEchelleCouleursFigure(contexte)
+  return FIGURE_COULEURS_PAR_CATEGORIE_LABEL
 }
 
-type CleLigneDialogue = CleLignePresentation | CleLigneMiseEnPage | CleLigneStyle
+type IdLigneCouleurs = 'couleur-marque' | 'couleur-teintes' | 'couleur-categories'
+type CleLigneDialogue = CleLignePresentation | CleLigneMiseEnPage | CleLigneStyle | IdLigneCouleurs
+
+const ID_LIGNE_COULEURS: Readonly<Record<CleLigneCouleurs, IdLigneCouleurs>> = {
+  mark: 'couleur-marque',
+  teintes: 'couleur-teintes',
+  categories: 'couleur-categories',
+}
 
 interface LignePresentation {
   id: CleLigneDialogue
-  kind: 'texte' | 'canvas' | 'nue' | 'mise-en-page' | 'style'
+  kind: 'texte' | 'canvas' | 'nue' | 'mise-en-page' | 'style' | 'couleur'
   label: string
   summary: string
   actif?: boolean
   element?: NoeudContenuFigure
   cleCanvas?: CleLigneCanvas
+  cleCouleur?: CleLigneCouleurs
 }
 
 /* --------------------------------------------------------- Dimension Textes */
@@ -229,6 +273,71 @@ const lignesTextes = computed<LignePresentation[]>(() => {
     actif: nue,
   })
   return rows
+})
+
+/** Le modèle de la Figure, seulement quand l'hôte ne fournit pas les résumés de Couleur. */
+const modeleCouleurs = computed(() => {
+  const s = spec.value
+  if (!s) return null
+  const reference = props.reference
+  const discovery = props.discovery
+  if (!reference || !discovery) return null
+  const focusTerritoryId = props.territoire && props.territoire.type === figureReadLevel(s)
+    ? props.territoire.territoire
+    : null
+  return composeFigure({
+    spec: s,
+    reference,
+    cohorts: props.cohorts,
+    discovery,
+    focusTerritoryId,
+    cahierTerritory: props.territoire ?? null,
+  })
+})
+
+const markColorEffectif = computed(() => (
+  props.figureMarkColor !== undefined ? props.figureMarkColor : couleurRepereFigure(spec.value)
+))
+const categoriesEffectives = computed<readonly CategorieFigureCouleur[]>(() => (
+  props.figureCategories !== undefined
+    ? props.figureCategories
+    : categoriesFigure(spec.value, modeleCouleurs.value)
+))
+const colourTypeEffectif = computed(() => (
+  props.figureColourType !== undefined
+    ? props.figureColourType
+    : typeCouleurFigure(spec.value, modeleCouleurs.value)
+))
+const colourDomainEffectif = computed(() => (
+  props.figureColourDomain !== undefined
+    ? props.figureColourDomain
+    : domaineCouleurFigure(spec.value, modeleCouleurs.value)
+))
+const contexteCouleurs = computed(() => ({
+  categories: categoriesEffectives.value,
+  colourType: colourTypeEffectif.value,
+  markColor: markColorEffectif.value,
+}))
+
+const lignesCouleurs = computed<LignePresentation[]>(() => {
+  const s = spec.value
+  if (!s) return []
+  const contexte = contexteCouleurs.value
+  return rangeesCouleursDisponibles(s, contexte).map((cle) => {
+    const summary = cle === 'mark'
+      ? resumeCouleurRepere(contexte.markColor)
+      : cle === 'teintes'
+        ? resumeTeintesFigure(s, contexte)
+        : resumePaletteCategorielle(contexte.categories)
+    return {
+      id: ID_LIGNE_COULEURS[cle],
+      kind: 'couleur',
+      cleCouleur: cle,
+      label: libelleParCleCouleur(cle, contexte),
+      summary,
+      actif: false,
+    }
+  })
 })
 
 const resumeTextes = computed<string>(() => {
@@ -346,6 +455,10 @@ const lignesStyle = computed<LignePresentation[]>(() => {
   })
 })
 
+/* --------------------------------------------------------- Dimension Couleurs */
+
+const resumeCouleurs = computed<string>(() => resumeCouleursFigure(spec.value, contexteCouleurs.value))
+
 /* ------------------------------------------------------------- Dimensions */
 
 const dimensionActive = ref<CleDimensionPresentation>('textes')
@@ -353,6 +466,7 @@ const dimensionActive = ref<CleDimensionPresentation>('textes')
 const lignes = computed<LignePresentation[]>(() => {
   if (dimensionActive.value === 'mise-en-page') return lignesMiseEnPage.value
   if (dimensionActive.value === 'style') return lignesStyle.value
+  if (dimensionActive.value === 'couleurs') return lignesCouleurs.value
   return lignesTextes.value
 })
 
@@ -361,6 +475,7 @@ const onglets = computed<readonly OngletDonnee[]>(() => {
     textes: resumeTextes.value,
     'mise-en-page': resumeMiseEnPage.value,
     style: resumeStyle.value,
+    couleurs: resumeCouleurs.value,
   }
   return DIMENSIONS_PRESENTATION.map((id) => ({
     id,
@@ -382,9 +497,20 @@ const libelleType = computed<string>(() => {
 
 const selection = ref<CleLigneDialogue>('title')
 const mobileStep = ref<'list' | 'details'>('list')
+const categorieFocus = ref<string | null>(null)
 
 const ligneSelectionnee = computed<LignePresentation | null>(() =>
   lignes.value.find((ligne) => ligne.id === selection.value) ?? lignes.value[0] ?? null)
+const cleCouleurSelectionnee = computed<CleLigneCouleurs | null>(() => (
+  ligneSelectionnee.value?.kind === 'couleur' ? (ligneSelectionnee.value.cleCouleur ?? null) : null
+))
+
+function premiereLigneDe(dimension: CleDimensionPresentation): CleLigneDialogue {
+  if (dimension === 'couleurs') return lignesCouleurs.value[0]?.id ?? 'title'
+  if (dimension === 'mise-en-page') return lignesMiseEnPage.value[0]?.id ?? 'title'
+  if (dimension === 'style') return lignesStyle.value[0]?.id ?? 'title'
+  return lignesTextes.value[0]?.id ?? 'title'
+}
 
 watch(lignes, (rows) => {
   if (!rows.some((ligne) => ligne.id === selection.value)) {
@@ -399,11 +525,16 @@ watch(() => props.open, (open) => {
     dimensionActive.value = 'textes'
     selection.value = 'title'
     mobileStep.value = 'list'
+    categorieFocus.value = null
   }
 }, { immediate: true })
 
 function choisirDimension(id: string): void {
-  if (estDimensionPresentation(id)) dimensionActive.value = id
+  if (!estDimensionPresentation(id)) return
+  dimensionActive.value = id
+  selection.value = premiereLigneDe(id)
+  categorieFocus.value = null
+  mobileStep.value = 'list'
 }
 
 function estLigneBascule(ligne: LignePresentation): boolean {
@@ -411,6 +542,7 @@ function estLigneBascule(ligne: LignePresentation): boolean {
 }
 
 function libelleBascule(ligne: LignePresentation): string {
+  if (ligne.kind === 'couleur') return ligne.label
   if (ligne.kind === 'nue') return FIGURE_PRESENTATION_FIGURE_NUE_LABEL
   return figurePresentationBasculeLabel(ligne.label, ligne.actif === true)
 }
@@ -422,10 +554,19 @@ function libelleActionDetail(ligne: LignePresentation): string {
 
 function choisir(ligne: LignePresentation): void {
   selection.value = ligne.id
+  categorieFocus.value = null
+  mobileStep.value = 'details'
+}
+
+function ouvrirCategorieCouleur(cle: string): void {
+  if (!lignesCouleurs.value.some((ligne) => ligne.id === 'couleur-categories')) return
+  selection.value = 'couleur-categories'
+  categorieFocus.value = cle
   mobileStep.value = 'details'
 }
 
 function basculer(ligne: LignePresentation): void {
+  if (ligne.kind === 'couleur') return
   if (ligne.kind === 'texte' && ligne.element) {
     emit('setTextElement', [ligne.element], !ligne.actif)
     return
@@ -495,6 +636,7 @@ const documentApercu = computed<CahierDocument>(() => ({ type: 'doc', content: [
               type="button"
               class="choix-donnees__item"
               :data-presentation-ligne="ligne.id"
+              :data-couleur-ligne="ligne.kind === 'couleur' ? ligne.cleCouleur : undefined"
               :aria-pressed="selection === ligne.id"
               @click="choisir(ligne)"
             >
@@ -524,9 +666,23 @@ const documentApercu = computed<CahierDocument>(() => ({ type: 'doc', content: [
       <div v-if="ligneSelectionnee" class="choix-donnees__details" data-presentation-detail>
         <p class="choix-donnees__label">{{ ligneSelectionnee.label }}</p>
         <p class="choix-donnees__vide" data-presentation-etat>{{ ligneSelectionnee.summary }}</p>
-
-        <div v-if="estLigneBascule(ligneSelectionnee)" class="choix-donnees__detail-actions">
+        <CouleursPresentationFigure
+          v-if="cleCouleurSelectionnee && spec"
+          :row="cleCouleurSelectionnee"
+          :spec="spec"
+          :figure-mark-color="markColorEffectif"
+          :figure-categories="categoriesEffectives"
+          :figure-colour-type="colourTypeEffectif"
+          :figure-colour-domain="colourDomainEffectif"
+          :focus-categorie="categorieFocus"
+          @set-figure-mark-color="(v: string | null) => emit('setFigureMarkColor', v)"
+          @set-figure-category-color="(key: string, v: string | null) => emit('setFigureCategoryColor', key, v)"
+          @set-figure-colours="(v: ChangementCouleurs) => emit('setFigureColours', v)"
+          @ouvrir-categorie="ouvrirCategorieCouleur"
+        />
+        <div v-else-if="estLigneBascule(ligneSelectionnee)" class="choix-donnees__detail-actions">
           <button
+            v-if="ligneSelectionnee.kind !== 'couleur'"
             type="button"
             class="choix-donnees__btn choix-donnees__btn--secondaire"
             data-presentation-detail-bascule

@@ -111,14 +111,10 @@ function onLibelle(ev: Event): void {
 </template>
 
 <style scoped>
-.ed-field { display: grid; gap: 4px; min-width: 0; }
-.ed-panel__label { font-size: 12px; font-weight: 700; color: var(--editorial-muted, var(--muted, #666)); }
-.ed-field__input { width: 64px; min-height: 32px; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; color: inherit; font: inherit; font-size: 13px; padding: 0 4px; box-sizing: border-box; }
-.ed-field__input--fluide { width: 100%; max-width: 100%; }
 .ed-repere { display: grid; gap: 8px; min-width: 0; padding-inline-start: 0; }
 .ed-repere__actions { display: flex; gap: 6px; flex-wrap: wrap; }
 /* Boutons de boîte à outils : règles partagées (fichier unique, plus de copie locale). */
 .ed-repere__actions .ed-btn { background: transparent; border: 1px solid var(--editorial-page-border-color, #ddd); color: inherit; font: inherit; font-size: 12px; cursor: pointer; min-height: 28px; padding: 0 8px; }
 </style>
 
-<style scoped src="@/atelier/edButtons.css"></style>
+<style scoped src="@/atelier/edControls.css"></style>

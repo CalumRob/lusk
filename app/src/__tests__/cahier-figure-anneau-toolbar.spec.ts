@@ -70,14 +70,13 @@ describe('EditorToolbar — Figure Anneau (#1575)', () => {
     expect(boutonFigure.attributes('title')).toBe('Modifier la figure')
   })
 
-  it('aucun repère Nuage (X / Y) et aucune commande de couleur de marque Nuage', async () => {
+  it('aucun repère Nuage (X / Y) ; la section Couleurs a quitté la boîte à outils (#1610)', async () => {
     const w = monter()
     expect(w.find('[data-section-repere]').exists()).toBe(false)
     expect(document.querySelector('[data-repere-bascule]')).toBeNull()
-    await ouvrirSection(w, 'Couleurs')
-    // Une figure à toile montre l'échelle de couleur, jamais le sélecteur de couleur de marque du Nuage.
-    expect(w.find('div.ed-group[aria-label="Couleur"]').exists()).toBe(false)
-    expect(w.find('.ed-scale[aria-label="Échelle de couleur"]').exists()).toBe(true)
+    expect(w.findAll('button.ed-btn--section').some((b) => b.text().includes('Couleurs'))).toBe(false)
+    expect(w.find('.ed-scale[aria-label="Échelle de couleur"]').exists()).toBe(false)
+    expect(w.find('[data-preset-color]').exists()).toBe(false)
   })
 
   it('le Préréglage de la figure est nommé au pluriel : « Anneaux »', async () => {

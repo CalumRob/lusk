@@ -19,7 +19,7 @@ import type { CahierFigureSpec, FigureColours, FigureEncoding } from './types'
 
 type TypeCouleurFigure = 'numerique' | 'categoriel'
 
-interface CategorieCouleur {
+export interface CategorieFigureCouleur {
   key: string
   label: string
   color: string
@@ -34,7 +34,7 @@ export function paletteCategorielleFigure(): readonly string[] {
  * Les catégories réelles d'une Couleur : celles que l'auteur a nommées, sinon
  * les entrées catégorielles du modèle composé (jamais l'entrée de série).
  */
-export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureModel | null): CategorieCouleur[] {
+export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureModel | null): CategorieFigureCouleur[] {
   if (!spec) return []
   const descripteur = descripteurMarqueOptionnel(spec.mark)
   const estModelePropre = descripteur?.legendeDepuisModelePropre ?? false
@@ -112,6 +112,34 @@ export function typeCouleurFigure(spec: CahierFigureSpec | null, modele: FigureM
   if (modele?.colourLegend) return 'numerique'
   if (categoriesFigure(spec, modele).length) return 'categoriel'
   return 'numerique'
+}
+
+/**
+ * L'étendue des valeurs de Couleur montrées dans la barre et la boîte à outils
+ * (les mêmes bornes que celles de la légende) : valeurs du modèle, sinon les
+ * bandes ou les graduations de l'échelle.
+ */
+export function domaineCouleurFigure(
+  spec: CahierFigureSpec | null,
+  modele: FigureModel | null,
+): { min: number; max: number } | null {
+  if (!spec?.encodings?.colour) return null
+  const values = (modele?.points ?? [])
+    .map((point) => point.colourValue)
+    .filter((value): value is number => value !== undefined && Number.isFinite(value))
+  if (values.length) return { min: Math.min(...values), max: Math.max(...values) }
+  const legend = modele?.colourLegend
+  const bands = legend?.bands
+  if (bands?.length) {
+    const nums = bands.flatMap((band) => [band.from, band.to]).filter((value) => Number.isFinite(value))
+    if (nums.length) return { min: Math.min(...nums), max: Math.max(...nums) }
+  }
+  const ticks = legend?.ticks
+  if (ticks?.length) {
+    const nums = ticks.filter((value): value is number => Number.isFinite(value))
+    if (nums.length) return { min: Math.min(...nums), max: Math.max(...nums) }
+  }
+  return null
 }
 
 /** Écrit (ou retire) l'échelle et les catégories d'une Couleur. */
