@@ -235,45 +235,6 @@ export function retirerSegment(spec: FigureBarsSpec, barId: string, segmentIndex
   return next
 }
 
-/**
- * Écrit (ou rend à l'auto) le nom d'une sous-barre, par son id (#1369) : `null`
- * ou un blanc retire la surcharge, la barre retrouve son nom automatique.
- */
-export function definirLibelleBarre(spec: FigureBarsSpec, barId: string, libelle: string | null): FigureBarsSpec {
-  const base = assurerIdsBarres(spec)
-  if (!localiser(base, barId)) return spec
-  const labels = { ...(base.labels ?? {}) }
-  const texte = libelle?.trim()
-  if (texte) labels[barId] = texte
-  else delete labels[barId]
-  const next: FigureBarsSpec = { ...base }
-  if (Object.keys(labels).length) next.labels = labels
-  else delete next.labels
-  return next
-}
-
-/**
- * Écrit (ou rend à l'auto) le libellé du CRÉNEAU d'un groupe, par son id
- * (#1452) : distinct des noms de sous-barres. `null` ou un blanc rend la
- * première sous-barre maîtresse du nom du créneau.
- */
-export function definirLibelleGroupe(spec: FigureBarsSpec, groupeId: string, libelle: string | null): FigureBarsSpec {
-  const base = assurerIdsBarres(spec)
-  const index = base.bars.findIndex((groupe, i) => idGroupe(groupe, i) === groupeId)
-  if (index < 0) return spec
-  const texte = libelle?.trim()
-  return {
-    ...base,
-    bars: base.bars.map((groupe, i) => {
-      if (i !== index) return groupe
-      const suivant: FigureBarGroup = { ...groupe }
-      if (texte) suivant.libelle = texte
-      else delete suivant.libelle
-      return suivant
-    }),
-  }
-}
-
 /** Pose, retire ou rend au défaut de la figure la surcharge `showName` d'une unité (#1564). */
 function avecNomVisible<T extends { showName?: boolean }>(unite: T, visible: boolean | null): T {
   const suivant = { ...unite }

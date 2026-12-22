@@ -61,7 +61,7 @@ function modeleSimple(): FigureBarsModel {
   ])
 }
 
-function monter(spec: FigureBarsSpec, modeleFigure: FigureBarsModel) {
+function monter(spec: FigureBarsSpec, modeleFigure: FigureBarsModel, extra: Record<string, unknown> = {}) {
   return mount(BarresCanvas, {
     props: {
       spec: specBarres(spec),
@@ -71,6 +71,7 @@ function monter(spec: FigureBarsSpec, modeleFigure: FigureBarsModel) {
       unite: '%',
       loading: false,
       cible: { kind: 'nouvelle' } as const,
+      ...extra,
     },
   })
 }
@@ -439,7 +440,7 @@ describe('toile de Barres groupées (#1452)', () => {
     expect(wrapper.find('[data-alpha-plage]').exists()).toBe(false)
   })
 
-  it('le panneau écrit le libellé du créneau par l’id du groupe et le rend à l’auto par un blanc', async () => {
+  it('le panneau demande le renommage du créneau par l’id du groupe (source partagée de l’hôte)', async () => {
     const spec: FigureBarsSpec = {
       bars: [{
         id: 'g1',
@@ -458,18 +459,17 @@ describe('toile de Barres groupées (#1452)', () => {
     expect(champ.exists()).toBe(true)
     ;(champ.element as HTMLInputElement).value = '  Mon créneau  '
     await champ.trigger('change')
-    const next = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
-    expect(next.bars[0]!.libelle).toBe('Mon créneau')
+    expect(wrapper.emitted('renameCategory')!.at(-1)).toEqual(['g1', '  Mon créneau  '])
 
-    const auLarge = monter({ ...next, bars: next.bars }, modele([
+    const auLarge = monter(spec, modele([
       { ...groupeModele('g1', [sousBarreModele('a', 50, 'g1'), sousBarreModele('b', 20, 'g1')]), name: 'Mon créneau', customLabel: true },
-    ]))
+    ]), { labelOverrides: { g1: 'Mon créneau' } })
     await auLarge.find('[data-barre-id="a"]').trigger('click')
     const champ2 = auLarge.find('[data-libelle-groupe]')
+    expect((champ2.element as HTMLInputElement).value).toBe('Mon créneau')
     ;(champ2.element as HTMLInputElement).value = '   '
     await champ2.trigger('change')
-    const rendu = auLarge.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
-    expect(rendu.bars[0]!.libelle).toBeUndefined()
+    expect(auLarge.emitted('renameCategory')!.at(-1)).toEqual(['g1', '   '])
   })
 
   it('le panneau nomme directement la sous-barre choisie et un blanc rend le nom automatique (#1490)', async () => {
@@ -495,13 +495,11 @@ describe('toile de Barres groupées (#1452)', () => {
     expect((champ.element as HTMLInputElement).value).toBe('Nom auto')
     ;(champ.element as HTMLInputElement).value = '  Mon nom  '
     await champ.trigger('change')
-    const next = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
-    expect(next.labels).toEqual({ a: 'Mon nom' })
-    // Vider le champ rend le nom automatique : plus d'entrée dans `labels`.
+    expect(wrapper.emitted('renameCategory')!.at(-1)).toEqual(['a', '  Mon nom  '])
+    // Vider le champ rend le nom automatique : la valeur brute est confiée à l'hôte.
     ;(champ.element as HTMLInputElement).value = '   '
     await champ.trigger('change')
-    const remis = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
-    expect(remis.labels).toBeUndefined()
+    expect(wrapper.emitted('renameCategory')!.at(-1)).toEqual(['a', '   '])
   })
 
   it('un singleton portant un libellé de créneau expose le champ du panneau pour le rendre à l’auto (#1452 revue)', async () => {
@@ -520,8 +518,7 @@ describe('toile de Barres groupées (#1452)', () => {
     expect(champ.exists()).toBe(true)
     ;(champ.element as HTMLInputElement).value = '   '
     await champ.trigger('change')
-    const next = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
-    expect(next.bars[0]!.libelle).toBeUndefined()
+    expect(wrapper.emitted('renameCategory')!.at(-1)).toEqual(['g1', '   '])
   })
 
   it('« Ajouter dans le groupe » et « Hors du groupe » passent par le panneau (téléphone)', async () => {

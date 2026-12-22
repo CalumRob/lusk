@@ -258,6 +258,13 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     await ouvrirSection(w, 'Ligne de repère')
     expect(w.find('[data-etiquettes-inclinees]').exists()).toBe(false)
     expect(w.text()).not.toContain('Étiquettes inclinées')
+    // La source partagée (#1611) ne réintroduit aucun bouton dans la boîte :
+    // l'inclinaison se règle dans le dialogue Présentation, dimension Axes.
+    const partage = monter({ ...specBarres({ inclineLabels: false }), axes: { x: { inclineLabels: true } } })
+    await ouvrirSection(partage, 'Données')
+    await ouvrirSection(partage, 'Ligne de repère')
+    expect(partage.find('[data-etiquettes-inclinees]').exists()).toBe(false)
+    expect(partage.text()).not.toContain('Étiquettes inclinées')
   })
 
   it('le Nuage garde ses rangées d’encodages et n’a pas d’options de barres', async () => {

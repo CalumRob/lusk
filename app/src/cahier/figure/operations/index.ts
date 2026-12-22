@@ -8,6 +8,10 @@
  * `commettreFigure`.
  */
 import { specAvecCouleurs, specSansEncodage, specApresEditionFigure } from '../couleurFigure'
+import {
+  axeCategorie, definirPresentationAxe as appliquerPresentationAxe, renommerCategorieFigure,
+  type ChangementPresentationAxe,
+} from '../axesPresentation'
 import { memeSourceFigure } from '../core/source'
 import {
   appliquerFiltreSegments, barresVides, changerBarres, definirNomVisibleBarre, definirNomVisibleGroupe,
@@ -21,12 +25,34 @@ import type { FigureAnneauSpec } from '../anneau/types'
 import type { FiltreSpecData } from '../core/filtre'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import type { FigurePrereglage } from '../prereglages'
-import type { CahierFigureSpec, FigureColours, FigureColourSource, FigureDisplay, FigureEncoding, FigureLevel } from '../types'
+import type {
+  CahierFigureSpec, FigureAxisKey, FigureColours, FigureColourSource, FigureDisplay, FigureEncoding, FigureLevel,
+} from '../types'
 import { displayedByDefault } from '../types'
 import { compositionMarqueOptionnelle } from '../core/registreCompositions'
 import { descripteurMarqueOptionnel } from './registreMarques'
 
 export type { ChangementBarres, ChangementCourbe }
+export type { ChangementPresentationAxe }
+
+/** Change un réglage de présentation d'un axe (source partagée `spec.axes`). */
+export function definirPresentationAxe(
+  spec: CahierFigureSpec,
+  axe: 'x' | 'y',
+  changement: ChangementPresentationAxe,
+): CahierFigureSpec {
+  return appliquerPresentationAxe(spec, axe, changement)
+}
+
+/** Renomme un libellé de catégorie (ou le rend à l'auto avec `null`). */
+export function definirLibelleCategorie(
+  spec: CahierFigureSpec,
+  axe: 'x' | 'y',
+  cle: string,
+  libelle: string | null,
+): CahierFigureSpec {
+  return renommerCategorieFigure(spec, axe, cle, libelle)
+}
 
 
 /** Changement d'échelle / catégories de la Couleur (partagé avec specAvecCouleurs). */
@@ -120,7 +146,94 @@ export function commettreFigure(
   apres: CahierFigureSpec,
 ): CahierFigureSpec {
   const normalise = sansPartEtrangere(sansFiltreVide(apres))
-  return normaliserReperesNuage(avant, specApresEditionFigure(avant, normalise))
+  const avecCouleurs = specApresEditionFigure(avant, normalise)
+  return echangerAxesBarres(avant, normaliserReperesNuage(avant, avecCouleurs))
+}
+
+/**
+ * Échange les blocs d'axes x ↔ y : les réglages suivent leur rôle
+ * (catégories ↔ valeurs) quand l'orientation d'une Figure de Barres change.
+ * Loi unique, partagée par le commit (`echangerAxesBarres`) et la
+ * réinitialisation de présentation.
+ */
+function echangerBlocsAxes(
+  axes: NonNullable<CahierFigureSpec['axes']> | undefined,
+): NonNullable<CahierFigureSpec['axes']> | undefined {
+  if (!axes) return undefined
+  const echanges: NonNullable<CahierFigureSpec['axes']> = {}
+  if (axes.y) echanges.x = axes.y
+  if (axes.x) echanges.y = axes.x
+  return Object.keys(echanges).length ? echanges : undefined
+}
+
+/**
+ * L'orientation dont les blocs `spec.axes` portent le repère dans le brouillon
+ * d'un dialogue de données : le dialogue garde les axes de l'orientation
+ * d'origine jusqu'au commit, où `commettreFigure` les échange si l'orientation
+ * change. Une figure neuve, sans origine, écrit dans son repère courant.
+ */
+export function orientationAxesBrouillon(
+  brouillon: CahierFigureSpec,
+  origine: CahierFigureSpec | null | undefined,
+): FigureBarsSpec['orientation'] | null {
+  if (brouillon.mark !== 'bar' || !brouillon.bars) return null
+  if (origine?.mark === 'bar' && origine.bars) return origine.bars.orientation
+  return brouillon.bars.orientation
+}
+
+/**
+ * L'axe des catégories dans le repère où un brouillon écrit ses blocs `axes`
+ * (même loi que `orientationAxesBrouillon`). Une Figure de Barres y range ses
+ * catégories selon l'orientation de ce repère ; les autres marques sur `x`.
+ */
+export function axeCategorieRepereBrouillon(
+  brouillon: CahierFigureSpec,
+  origine: CahierFigureSpec | null | undefined,
+): FigureAxisKey | null {
+  const repere = orientationAxesBrouillon(brouillon, origine)
+  if (!repere) return axeCategorie(brouillon)
+  return repere === 'lignes' ? 'y' : 'x'
+}
+
+/**
+ * La spec d'un brouillon de dialogue dont les blocs `axes` sont ramenés dans le
+ * repère de son orientation courante : toutes les lectures du brouillon
+ * (aperçu composé, champ de renommage) voient ainsi un seul repère, celui que
+ * le commit persistera. Les écritures du brouillon gardent le repère d'origine
+ * (`orientationAxesBrouillon`), que `commettreFigure` échange une seule fois.
+ */
+export function brouillonEnRepereCourant(
+  brouillon: CahierFigureSpec,
+  origine: CahierFigureSpec | null | undefined,
+): CahierFigureSpec {
+  if (brouillon.mark !== 'bar' || !brouillon.bars || !brouillon.axes) return brouillon
+  const repere = orientationAxesBrouillon(brouillon, origine)
+  if (!repere || repere === brouillon.bars.orientation) return brouillon
+  const axes = echangerBlocsAxes(brouillon.axes)
+  const next: CahierFigureSpec = { ...brouillon }
+  if (axes) next.axes = axes
+  else delete next.axes
+  return next
+}
+
+/**
+ * Barres : changer d'orientation échange l'axe des catégories et l'axe des
+ * valeurs (#1611). Les réglages d'axes écrits pour l'orientation précédente
+ * suivent leur rôle (catégories ↔ valeurs) au lieu de devenir orphelins.
+ */
+function echangerAxesBarres(
+  avant: CahierFigureSpec | null,
+  apres: CahierFigureSpec,
+): CahierFigureSpec {
+  if (apres.mark !== 'bar' || !apres.axes || avant?.mark !== 'bar' || !avant.bars) return apres
+  const orientationAvant = avant.bars.orientation
+  const orientationApres = apres.bars?.orientation
+  if (!orientationApres || orientationAvant === orientationApres) return apres
+  const axes = echangerBlocsAxes(apres.axes)
+  const next: CahierFigureSpec = { ...apres }
+  if (axes) next.axes = axes
+  else delete next.axes
+  return next
 }
 
 /** Change la couleur du repère (série unique). */
@@ -319,6 +432,8 @@ export function reporterVersMarque(cible: CahierFigureSpec, source: CahierFigure
   else delete next.alignments
   if (source.colours) next.colours = { ...source.colours }
   else delete next.colours
+  if (source.axes) next.axes = JSON.parse(JSON.stringify(source.axes)) as CahierFigureSpec['axes']
+  else delete next.axes
   if (source.filtre) next.filtre = JSON.parse(JSON.stringify(source.filtre)) as CahierFigureSpec['filtre']
   else delete next.filtre
   return next
@@ -350,6 +465,29 @@ export function reinitialiserPresentationFigure(spec: CahierFigureSpec): CahierF
   // Mise en page / Couleurs : les défauts sont l'absence.
   delete next.alignments
   delete next.colours
+  const orientationBarresAvant = next.bars?.orientation
+  const orientationBarresApres = next.bars ? barresVides().orientation : null
+  // Axes (#1611) : les réglages de présentation reviennent aux défauts ; les
+  // renommages de libellés de catégorie sont du contenu écrit par l'auteur et
+  // restent — et suivent leur rôle si l'orientation des Barres revient à
+  // « colonnes » (même loi d'échange que le commit).
+  if (next.axes) {
+    const axes: NonNullable<CahierFigureSpec['axes']> = {}
+    for (const axe of ['x', 'y'] as const) {
+      const bloc = next.axes[axe]
+      if (!bloc) continue
+      const renommages = bloc.labelOverrides && Object.keys(bloc.labelOverrides).length
+        ? { ...bloc.labelOverrides }
+        : null
+      if (renommages) axes[axe] = { labelOverrides: renommages }
+    }
+    const axesFinaux = orientationBarresAvant && orientationBarresApres
+      && orientationBarresAvant !== orientationBarresApres
+      ? echangerBlocsAxes(axes)
+      : axes
+    if (axesFinaux && Object.keys(axesFinaux).length) next.axes = axesFinaux
+    else delete next.axes
+  }
   if (next.bars) {
     const defauts = barresVides()
     const orientationAvant = next.bars.orientation

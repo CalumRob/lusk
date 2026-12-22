@@ -92,6 +92,16 @@ const props = withDefaults(defineProps<{
   controlsLabel: string
   /** Formats one tick; the default is fr-FR with `digits` decimals. */
   formatTick?: (value: number, digits: number) => string
+  /** Formats one X-axis tick (#1611); defaults to `formatTick`. */
+  formatXTick?: (value: number, digits: number) => string
+  /** Formats one Y-axis tick (#1611); defaults to `formatTick`. */
+  formatYTick?: (value: number, digits: number) => string
+  /** Graduations of X/Y axis shown (#1611) ; default true. */
+  xTicksVisible?: boolean
+  yTicksVisible?: boolean
+  /** Labels of X/Y axis shown (#1611) ; default true. */
+  xLabelsVisible?: boolean
+  yLabelsVisible?: boolean
   /** Smallest nice-number step for the full-view maximum. */
   domainStep?: number
 }>(), {
@@ -104,6 +114,12 @@ const props = withDefaults(defineProps<{
   loadingText: '',
   errorText: '',
   formatTick: (value: number, digits: number) => formaterNombreFR(value, digits),
+  formatXTick: undefined,
+  formatYTick: undefined,
+  xTicksVisible: true,
+  yTicksVisible: true,
+  xLabelsVisible: true,
+  yLabelsVisible: true,
   domainStep: 5,
 })
 const emit = defineEmits<{ open: [key: string]; geometry: [box: ScatterTitleBox] }>()
@@ -204,16 +220,24 @@ const plotted = computed(() => props.points.map((point) => {
     && py >= geometry.value.margin.top && py <= geometry.value.height - geometry.value.margin.bottom
   return { point, x: px, y: py, inside }
 }))
+const formatX = (value: number, digits: number): string =>
+  (props.formatXTick ?? props.formatTick)(value, digits)
+const formatY = (value: number, digits: number): string =>
+  (props.formatYTick ?? props.formatTick)(value, digits)
 const xTicks = computed(() => axisTicks(originX.value, spanX.value, rangeX.value)
   .map((tick) => {
     const value = minimumX.value + tick.value
-    return { key: value, position: x(value), label: props.formatTick(value, tick.digits) }
+    return { key: value, position: x(value), label: formatX(value, tick.digits) }
   }))
 const yTicks = computed(() => axisTicks(originY.value, spanY.value, rangeY.value)
   .map((tick) => {
     const value = minimumY.value + tick.value
-    return { key: value, position: y(value), label: props.formatTick(value, tick.digits) }
+    return { key: value, position: y(value), label: formatY(value, tick.digits) }
   }))
+const xTicksCadre = computed(() => (props.xTicksVisible ? xTicks.value : []))
+const yTicksCadre = computed(() => (props.yTicksVisible ? yTicks.value : []))
+const xTicksEtiquettes = computed(() => (props.xLabelsVisible ? xTicks.value : []))
+const yTicksEtiquettes = computed(() => (props.yLabelsVisible ? yTicks.value : []))
 
 const activePlot = computed(() => plotted.value.find((plot) => plot.point.key === selectedKey.value) ?? null)
 const active = computed(() => activePlot.value?.point ?? null)
@@ -495,7 +519,7 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
                 <rect :x="clipMarqueursRect.x" :y="clipMarqueursRect.y" :width="clipMarqueursRect.width" :height="clipMarqueursRect.height" />
               </clipPath>
             </defs>
-            <CahierFigureAxes :geometry="geometry" :x-ticks="xTicks" :y-ticks="yTicks" :show-labels="false" />
+            <CahierFigureAxes :geometry="geometry" :x-ticks="xTicksCadre" :y-ticks="yTicksCadre" :show-labels="false" />
             <g :clip-path="`url(#${clipId})`">
               <g v-if="references.length" class="cahier-scatter-references" aria-hidden="true">
                 <line v-for="(reference, index) in references" :key="index" v-bind="referenceLine(reference)" />
@@ -546,7 +570,7 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
               :text-anchor="focalLabel.anchor"
             >{{ focalText }}</text>
           </svg>
-          <CahierFigureAxisLabels :geometry="geometry" :x-ticks="xTicks" :y-ticks="yTicks" />
+          <CahierFigureAxisLabels :geometry="geometry" :x-ticks="xTicksEtiquettes" :y-ticks="yTicksEtiquettes" />
           <CahierFigureTooltip
             v-if="content"
             :id="tooltipId"

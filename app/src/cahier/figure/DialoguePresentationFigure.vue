@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
- * Le dialogue « Présentation de la figure » (#1608, #1609, #1610).
+ * Le dialogue « Présentation de la figure » (#1608, #1609, #1610, #1611).
  *
  * Deuxième consommateur du squelette partagé (#1606) : en-tête « Type » fixe
  * (la marque de la Figure, jamais modifiable) et la vraie bande
- * `OngletsDonnees` avec les dimensions (Textes, Mise en page, Style,
- * Couleurs) et leurs résumés vivants ; aperçu plein largeur en tête du
+ * `OngletsDonnees` avec les dimensions (Textes, Axes, Mise en page,
+ * Couleurs, Style) et leurs résumés vivants ; aperçu plein largeur en tête du
  * corps, rendu par le même `DocumentRenderer` que le document et
  * l'Aperçu, à partir du nœud de Figure vivant ; liste des lignes de la
  * dimension active (éléments à bascules Check/Plus pour Textes, réglages
@@ -37,6 +37,7 @@ import {
   FIGURE_BARRES_ORIENTATION_LABEL,
   FIGURE_COULEUR_FIGURE_LABEL,
   FIGURE_COULEURS_PAR_CATEGORIE_LABEL,
+  FIGURE_DIMENSION_AXES_LABEL,
   FIGURE_DIMENSION_COULEURS_LABEL,
   FIGURE_DIMENSION_MISE_EN_PAGE_LABEL,
   FIGURE_DIMENSION_STYLE_LABEL,
@@ -83,8 +84,12 @@ import {
   FIGURE_STYLE_SOURCE_LABELS,
   SOURCES_LABEL,
   figureMarkTypeLabel,
+  figurePresentationAxeLabel,
   figurePresentationBasculeLabel,
   figurePresentationNueActionLabel,
+  figurePresentationResumeAxeCategorie,
+  figurePresentationResumeAxeNumerique,
+  figurePresentationResumeAxes,
   figurePresentationResumeMiseEnPage,
   figurePresentationResumeStyle,
   figurePresentationResumeTextes,
@@ -104,6 +109,11 @@ import {
   type ContexteCouleursFigure,
 } from './couleursPresentation'
 import CouleursPresentationFigure from './CouleursPresentationFigure.vue'
+import {
+  axesApplicables, categoriesAxe, resoudrePresentationAxe,
+  type ChangementPresentationAxe, type FigureCategorieAxe,
+} from './axesPresentation'
+import AxePresentationDetail from './dialogue/AxePresentationDetail.vue'
 import { composeFigure } from './grammar'
 import { figureReadLevel } from './read'
 import { FIGURE_PREREGLAGES } from './prereglages'
@@ -141,7 +151,10 @@ import {
   FIGURE_BAR_WIDTHS,
   type FigureBarNameSource,
 } from './barres/types'
-import type { CahierFigureSpec, FigureDisplay, FigureMark } from './types'
+import type {
+  CahierFigureSpec, FigureAxisKey, FigureAxisKind, FigureAxisPresentationResolue,
+  FigureDisplay, FigureMark,
+} from './types'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -176,6 +189,8 @@ const emit = defineEmits<{
   setFigureMarkColor: [color: string | null]
   setFigureCategoryColor: [key: string, color: string | null]
   setFigureColours: [change: ChangementCouleurs]
+  setAxisPresentation: [axe: FigureAxisKey, change: ChangementPresentationAxe]
+  setCategoryLabel: [axe: FigureAxisKey, cle: string, libelle: string | null]
   reset: []
   close: []
 }>()
@@ -204,6 +219,7 @@ const libelleParCleCanvas: Readonly<Record<CleLigneCanvas, string>> = {
 }
 const libelleParDimension: Readonly<Record<CleDimensionPresentation, string>> = {
   textes: FIGURE_DIMENSION_TEXTES_LABEL,
+  axes: FIGURE_DIMENSION_AXES_LABEL,
   'mise-en-page': FIGURE_DIMENSION_MISE_EN_PAGE_LABEL,
   style: FIGURE_DIMENSION_STYLE_LABEL,
   couleurs: FIGURE_DIMENSION_COULEURS_LABEL,
@@ -215,7 +231,8 @@ function libelleParCleCouleur(cle: CleLigneCouleurs, contexte: ContexteCouleursF
 }
 
 type IdLigneCouleurs = 'couleur-marque' | 'couleur-teintes' | 'couleur-categories'
-type CleLigneDialogue = CleLignePresentation | CleLigneMiseEnPage | CleLigneStyle | IdLigneCouleurs
+type CleLigneAxe = 'axe-x' | 'axe-y'
+type CleLigneDialogue = CleLignePresentation | CleLigneMiseEnPage | CleLigneStyle | IdLigneCouleurs | CleLigneAxe
 
 const ID_LIGNE_COULEURS: Readonly<Record<CleLigneCouleurs, IdLigneCouleurs>> = {
   mark: 'couleur-marque',
@@ -225,13 +242,17 @@ const ID_LIGNE_COULEURS: Readonly<Record<CleLigneCouleurs, IdLigneCouleurs>> = {
 
 interface LignePresentation {
   id: CleLigneDialogue
-  kind: 'texte' | 'canvas' | 'nue' | 'mise-en-page' | 'style' | 'couleur'
+  kind: 'texte' | 'canvas' | 'nue' | 'mise-en-page' | 'style' | 'couleur' | 'axe'
   label: string
   summary: string
   actif?: boolean
   element?: NoeudContenuFigure
   cleCanvas?: CleLigneCanvas
   cleCouleur?: CleLigneCouleurs
+  axe?: FigureAxisKey
+  axeKind?: FigureAxisKind
+  presentation?: FigureAxisPresentationResolue
+  categories?: readonly FigureCategorieAxe[]
 }
 
 /* --------------------------------------------------------- Dimension Textes */
@@ -338,6 +359,41 @@ const lignesCouleurs = computed<LignePresentation[]>(() => {
       actif: false,
     }
   })
+})
+
+/* ------------------------------------------------------------- Dimension Axes */
+
+const lignesAxes = computed<LignePresentation[]>(() => {
+  const s = spec.value
+  if (!s) return []
+  return axesApplicables(s).map(({ axe, kind }) => {
+    const presentation = resoudrePresentationAxe(s, axe, kind)
+    const categories = kind === 'categorie' ? categoriesAxe(s, axe, modeleCouleurs.value) : []
+    const summary = kind === 'numerique'
+      ? figurePresentationResumeAxeNumerique(presentation)
+      : figurePresentationResumeAxeCategorie({
+        ...presentation,
+        renommes: categories.filter((categorie) => categorie.renomme).length,
+      })
+    return {
+      id: `axe-${axe}` as CleLigneAxe,
+      kind: 'axe' as const,
+      label: figurePresentationAxeLabel(axe, kind),
+      summary,
+      actif: true,
+      axe,
+      axeKind: kind,
+      presentation,
+      categories,
+    }
+  })
+})
+
+const resumeAxes = computed<string>(() => {
+  if (!spec.value) return FIGURE_PRESENTATION_INDISPONIBLE_LABEL
+  return figurePresentationResumeAxes(lignesAxes.value.flatMap((ligne) => (
+    ligne.axe ? [{ axe: ligne.axe, summary: ligne.summary }] : []
+  )))
 })
 
 const resumeTextes = computed<string>(() => {
@@ -464,6 +520,7 @@ const resumeCouleurs = computed<string>(() => resumeCouleursFigure(spec.value, c
 const dimensionActive = ref<CleDimensionPresentation>('textes')
 
 const lignes = computed<LignePresentation[]>(() => {
+  if (dimensionActive.value === 'axes') return lignesAxes.value
   if (dimensionActive.value === 'mise-en-page') return lignesMiseEnPage.value
   if (dimensionActive.value === 'style') return lignesStyle.value
   if (dimensionActive.value === 'couleurs') return lignesCouleurs.value
@@ -473,6 +530,7 @@ const lignes = computed<LignePresentation[]>(() => {
 const onglets = computed<readonly OngletDonnee[]>(() => {
   const resumes: Record<CleDimensionPresentation, string> = {
     textes: resumeTextes.value,
+    axes: resumeAxes.value,
     'mise-en-page': resumeMiseEnPage.value,
     style: resumeStyle.value,
     couleurs: resumeCouleurs.value,
@@ -506,6 +564,7 @@ const cleCouleurSelectionnee = computed<CleLigneCouleurs | null>(() => (
 ))
 
 function premiereLigneDe(dimension: CleDimensionPresentation): CleLigneDialogue {
+  if (dimension === 'axes') return lignesAxes.value[0]?.id ?? 'title'
   if (dimension === 'couleurs') return lignesCouleurs.value[0]?.id ?? 'title'
   if (dimension === 'mise-en-page') return lignesMiseEnPage.value[0]?.id ?? 'title'
   if (dimension === 'style') return lignesStyle.value[0]?.id ?? 'title'
@@ -566,7 +625,7 @@ function ouvrirCategorieCouleur(cle: string): void {
 }
 
 function basculer(ligne: LignePresentation): void {
-  if (ligne.kind === 'couleur') return
+  if (ligne.kind === 'couleur' || ligne.kind === 'axe') return
   if (ligne.kind === 'texte' && ligne.element) {
     emit('setTextElement', [ligne.element], !ligne.actif)
     return
@@ -583,6 +642,14 @@ function basculer(ligne: LignePresentation): void {
       emit('setTextElement', [...tousElementsTexteFigure()], false)
     }
   }
+}
+
+function changerPresentationAxe(axe: FigureAxisKey, change: ChangementPresentationAxe): void {
+  emit('setAxisPresentation', axe, change)
+}
+
+function renommerCategorie(axe: FigureAxisKey, cle: string, libelle: string | null): void {
+  emit('setCategoryLabel', axe, cle, libelle)
 }
 
 function choisirNomSource(source: FigureBarNameSource): void {
@@ -679,6 +746,15 @@ const documentApercu = computed<CahierDocument>(() => ({ type: 'doc', content: [
           @set-figure-category-color="(key: string, v: string | null) => emit('setFigureCategoryColor', key, v)"
           @set-figure-colours="(v: ChangementCouleurs) => emit('setFigureColours', v)"
           @ouvrir-categorie="ouvrirCategorieCouleur"
+        />
+        <AxePresentationDetail
+          v-else-if="ligneSelectionnee.kind === 'axe' && ligneSelectionnee.axe && ligneSelectionnee.axeKind && ligneSelectionnee.presentation"
+          :axe="ligneSelectionnee.axe"
+          :kind="ligneSelectionnee.axeKind"
+          :presentation="ligneSelectionnee.presentation"
+          :categories="ligneSelectionnee.categories ?? []"
+          @set-presentation="changerPresentationAxe"
+          @rename-category="renommerCategorie"
         />
         <div v-else-if="estLigneBascule(ligneSelectionnee)" class="choix-donnees__detail-actions">
           <button

@@ -1,4 +1,5 @@
 import { FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_COMMANDES_LABEL } from '../../content'
+import { formaterEtiquetteAxe } from '../axesPresentation'
 import { CAHIER_SCATTER_HEIGHTS } from '../marks/cahierScatterGeometry'
 import CahierScatterCloud from '../marks/CahierScatterCloud.vue'
 import type { DescripteurRenduMarque } from '../renduMarque'
@@ -10,6 +11,8 @@ export const renduNuage: DescripteurRenduMarque = {
   peutRendre: (modele) => modele.mark === 'point',
   slotTitreY: true,
   propsEditeur(ctx) {
+    const presX = ctx.modele.axes.x?.presentation
+    const presY = ctx.modele.axes.y?.presentation
     return {
       class: 'cahier-figure__nuage',
       contenteditable: 'false',
@@ -23,6 +26,12 @@ export const renduNuage: DescripteurRenduMarque = {
       xMaximum: ctx.modele.axes.x?.maximum,
       yMinimum: ctx.modele.axes.y?.minimum,
       yMaximum: ctx.modele.axes.y?.maximum,
+      formatXTick: (valeur: number, digits: number) => formaterEtiquetteAxe(valeur, presX?.format ?? 'auto', digits),
+      formatYTick: (valeur: number, digits: number) => formaterEtiquetteAxe(valeur, presY?.format ?? 'auto', digits),
+      xTicksVisible: presX?.ticksVisible !== false,
+      yTicksVisible: presY?.ticksVisible !== false,
+      xLabelsVisible: presX?.labelsVisible !== false,
+      yLabelsVisible: presY?.labelsVisible !== false,
       domainKey: ctx.domainKey,
       regionId: `${ctx.uid}-nuage`,
       uid: ctx.uid,
@@ -39,6 +48,8 @@ export const renduNuage: DescripteurRenduMarque = {
     }
   },
   propsLecteur(ctx) {
+    const presX = ctx.modele.axes.x?.presentation
+    const presY = ctx.modele.axes.y?.presentation
     return {
       class: 'cahier-figure__nuage',
       points: ctx.scatterPoints,
@@ -51,6 +62,12 @@ export const renduNuage: DescripteurRenduMarque = {
       xMaximum: ctx.modele.axes.x?.maximum,
       yMinimum: ctx.modele.axes.y?.minimum,
       yMaximum: ctx.modele.axes.y?.maximum,
+      formatXTick: (valeur: number, digits: number) => formaterEtiquetteAxe(valeur, presX?.format ?? 'auto', digits),
+      formatYTick: (valeur: number, digits: number) => formaterEtiquetteAxe(valeur, presY?.format ?? 'auto', digits),
+      xTicksVisible: presX?.ticksVisible !== false,
+      yTicksVisible: presY?.ticksVisible !== false,
+      xLabelsVisible: presX?.labelsVisible !== false,
+      yLabelsVisible: presY?.labelsVisible !== false,
       domainKey: ctx.domainKey,
       regionId: `${ctx.uid}-nuage`,
       uid: ctx.uid,

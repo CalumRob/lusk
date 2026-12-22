@@ -36,6 +36,7 @@ import type { ChangementCourbe } from '@/cahier/figure/courbe/brouillon'
 import type { AdmittedCohort } from '@/atelier/types'
 import DataChooser from '@/cahier/figure/DataChooser.vue'
 import DialoguePresentationFigure from '@/cahier/figure/DialoguePresentationFigure.vue'
+import type { ChangementPresentationAxe } from '@/cahier/figure/operations'
 import ChoixVariableRepere from '@/atelier/ChoixVariableRepere.vue'
 import type { Territoire } from '@/payload/types'
 import {
@@ -848,6 +849,8 @@ onBeforeRouteLeave(async () => { await flush() })
         @set-figure-attr="(name: string, value: unknown) => editorRef?.toolbarActions.setFigureAttr(name, value)"
         @set-figure-bars="(change: ChangementBarres) => editorRef?.toolbarActions.setFigureBars(change)"
         @set-figure-courbe="(change: ChangementCourbe) => editorRef?.toolbarActions.setFigureCourbe(change)"
+        @set-axis-presentation="(axe: 'x' | 'y', change: ChangementPresentationAxe) => editorRef?.toolbarActions.setFigureAxisPresentation(axe, change)"
+        @set-category-label="(axe: 'x' | 'y', cle: string, libelle: string | null) => editorRef?.toolbarActions.setFigureCategoryLabel(axe, cle, libelle)"
         @reset="() => editorRef?.toolbarActions.reinitialiserPresentation()"
         @close="presentationOuverte = false"
       />

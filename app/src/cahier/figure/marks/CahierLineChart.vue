@@ -29,6 +29,9 @@ import {
   figureCourbeDescriptionLabel,
 } from '@/cahier/content'
 import type { FigureCourbeModel, FigureCourbeSerieModel } from '@/cahier/figure/courbe/types'
+import { formaterEtiquetteAxe } from '@/cahier/figure/axesPresentation'
+import { presentationAxeParDefaut, type FigureAxisPresentationResolue } from '@/cahier/figure/types'
+import { formaterNombreFR } from '@/payload/selectors'
 import { idParentModele } from '@/cahier/figure/core/generateur'
 import type { HauteurFigure } from '@/cahier/document'
 import { measureAxisTitle } from '@/cahier/figure/cahierAxisTitleMesure'
@@ -122,12 +125,19 @@ const titreTourne = computed(() => wrapRotatedAxisTitle(
 const gaucheBase = computed(() => Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left)))
 const nombreValeurs = computed(() => Math.max(1, props.courbe.axisValues.length))
 const creneau = computed<number>(() => Math.max(1, largeur.value - gaucheBase.value - MARGE.right) / nombreValeurs.value)
-const tourner = computed<boolean>(() => props.courbe.inclineLabels || creneau.value < 52)
+const presentationValeur = computed<FigureAxisPresentationResolue>(() => props.courbe.valueAxisPresentation ?? presentationAxeParDefaut())
+const presentationCategorie = computed<FigureAxisPresentationResolue>(() => props.courbe.categoryAxisPresentation ?? {
+  ...presentationAxeParDefaut(), inclineLabels: props.courbe.inclineLabels,
+})
+const etiquettesCategorieVisibles = computed(() => presentationCategorie.value.labelsVisible)
+const tourner = computed<boolean>(() => etiquettesCategorieVisibles.value
+  && (presentationCategorie.value.inclineLabels || creneau.value < 52))
 
 const plusLongLibelle = computed(() => props.courbe.axisLabels.reduce((maximum, label) => Math.max(maximum, label.length), 0))
 const debordementIncline = computed<number>(() => (tourner.value ? plusLongLibelle.value * LARGEUR_CARACTERE * Math.SQRT1_2 : 0))
 
 const basNoms = computed<number>(() => {
+  if (!etiquettesCategorieVisibles.value) return MARGE.bottom
   if (tourner.value) {
     const reserve = Math.max(96, hauteurTotale.value - HAUT - 64)
     return Math.min(Math.max(96, Math.ceil(debordementIncline.value) + 30), reserve)
@@ -137,7 +147,7 @@ const basNoms = computed<number>(() => {
 
 const marges = computed<CahierFigureGeometry['margin']>(() => {
   let gauche = gaucheBase.value
-  if (tourner.value) {
+  if (tourner.value && etiquettesCategorieVisibles.value) {
     const plafond = Math.max(gauche, Math.floor(largeur.value * 0.35))
     for (let passe = 0; passe < 2; passe++) {
       // Le premier point touche le bord gauche de la zone : toute la projection
@@ -170,8 +180,10 @@ onMounted(() => emit('geometry', boite.value))
 const minimum = computed(() => props.courbe.minimum)
 const maximum = computed(() => Math.max(props.courbe.maximum, minimum.value + 1e-9))
 
-const nombreFr = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
-function format(valeur: number): string { return nombreFr.format(valeur) }
+function format(valeur: number): string { return formaterNombreFR(valeur, 1) }
+function formatEtiquette(valeur: number): string {
+  return formaterEtiquetteAxe(valeur, presentationValeur.value.format)
+}
 function valeurAvecUnite(valeur: number): string {
   return props.courbe.unit ? `${format(valeur)} ${props.courbe.unit}` : format(valeur)
 }
@@ -192,17 +204,19 @@ function abscisse(index: number): number {
 }
 
 const graduationsValeur = computed<CahierFigureAxisTick[]>(() => props.courbe.ticks.map((tick) => ({
-  key: `v-${tick}`, position: pos(tick), label: format(tick),
+  key: `v-${tick}`, position: pos(tick), label: formatEtiquette(tick),
 })))
 const graduationsCategorie = computed<CahierFigureAxisTick[]>(() => props.courbe.axisValues.map((valeur, i) => ({
   key: `c-${valeur}`, position: abscisse(i), label: null,
 })))
 const xTicks = computed(() => graduationsCategorie.value)
-const yTicks = computed(() => graduationsValeur.value)
-const etiquettesX = computed(() => props.courbe.axisLabels.map((label, i) => ({
-  key: `c-${props.courbe.axisValues[i] ?? i}`, position: abscisse(i), label,
-})))
-const etiquettesY = computed(() => graduationsValeur.value)
+const yTicks = computed(() => (presentationValeur.value.ticksVisible ? graduationsValeur.value : []))
+const etiquettesX = computed(() => (etiquettesCategorieVisibles.value
+  ? props.courbe.axisLabels.map((label, i) => ({
+    key: `c-${props.courbe.axisValues[i] ?? i}`, position: abscisse(i), label,
+  }))
+  : []))
+const etiquettesY = computed(() => (presentationValeur.value.labelsVisible ? graduationsValeur.value : []))
 
 const xNom = (index: number): number => abscisse(index)
 function yNom(): number {
@@ -395,8 +409,10 @@ const description = computed(() => figureCourbeDescriptionLabel(
             @click="surClicSurface"
           >
             <g class="cahier-courbe__grille" aria-hidden="true">
-              <template v-for="tick in courbe.ticks" :key="`t-${tick}`">
+              <template v-if="presentationValeur.ticksVisible">
                 <line
+                  v-for="tick in courbe.ticks"
+                  :key="`t-${tick}`"
                   data-grille-y
                   :x1="marges.left" :x2="marges.left + zone.largeur"
                   :y1="pos(tick)" :y2="pos(tick)"

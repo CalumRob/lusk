@@ -15,6 +15,7 @@ import {
   FIGURE_COLOUR_SCALE_MODES, FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark,
 } from './figure/types'
 import { descripteurPersistancePourValidation } from './figure/persistanceMarque'
+import { axesPresentationInvalidPath } from './figure/axesPresentation'
 import {
   IDS_PRESETS_ECHELLES, IDS_PRESETS_HISTORIQUES, MAX_ARRETS_SEQUENTIELLE,
   PRESET_CHAINE, PRESET_PERSONNALISE, presetEchelle, typeEchelleDepuisPreset,
@@ -413,7 +414,7 @@ const validateFiltreSpec = (value: unknown, path: string): string | null => {
 
 export function figureSpecInvalidPath(value: unknown): string | null {
   if (!isRecord(value)) return 'figure'
-  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts', 'alignments', 'colours', 'bars', 'courbe', 'anneau', 'reperes', 'filtre'])) return 'figure'
+  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts', 'alignments', 'colours', 'axes', 'bars', 'courbe', 'anneau', 'reperes', 'filtre'])) return 'figure'
   if (typeof value.prereglage !== 'string' || value.prereglage.length === 0) return 'figure.prereglage'
   if (typeof value.mark !== 'string' || !FIGURE_MARKS.includes(value.mark as FigureMark)) return 'figure.mark'
   const rows = value.rows
@@ -474,6 +475,10 @@ export function figureSpecInvalidPath(value: unknown): string | null {
   }
   if (value.colours !== undefined) {
     const err = figureColoursInvalidPath(value.colours)
+    if (err) return `figure.${err}`
+  }
+  if (value.axes !== undefined) {
+    const err = axesPresentationInvalidPath(value.axes)
     if (err) return `figure.${err}`
   }
   if (value.filtre !== undefined) {

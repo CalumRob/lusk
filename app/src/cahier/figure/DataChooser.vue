@@ -50,7 +50,8 @@ import { FIGURE_ENCODINGS, FIGURE_LEVELS } from './types'
 import { ATTRIBUTS_REFERENCE, attributDisponiblePourNiveaux, attributPorteParReference, attributReference } from './referencesCouleur'
 import { descripteurMarqueOptionnel, descripteurMarqueParDefaut, descripteursMarques } from './operations/registreMarques'
 import {
-  definirEncodage, definirFiltreFigure, definirNiveau, reporterVersMarque, retirerEncodage as retirerEncodageSpec,
+  brouillonEnRepereCourant, definirEncodage, definirFiltreFigure, definirNiveau, reporterVersMarque,
+  retirerEncodage as retirerEncodageSpec,
 } from './operations'
 import { composeFigure, type FigureModel } from './grammar'
 import FiltreEditor from './filtre/FiltreEditor.vue'
@@ -143,6 +144,8 @@ function brouillonsInitiaux(): Record<MarqueBrouillon, CahierFigureSpec> {
 const brouillons = ref<Record<MarqueBrouillon, CahierFigureSpec>>(brouillonsInitiaux())
 const marqueActive = ref<MarqueBrouillon>(MARQUE_DEFAUT)
 const brouillonActif = computed(() => brouillons.value[marqueActive.value])
+/** Le brouillon actif ramené au repère de son orientation courante pour les lectures des panneaux. */
+const brouillonLecture = computed(() => brouillonEnRepereCourant(brouillonActif.value, props.spec))
 
 /** Écrit le brouillon actif via une opération nommée (jamais de mutation directe). */
 function appliquerAuBrouillonActif(operation: (spec: CahierFigureSpec) => CahierFigureSpec): void {
@@ -263,7 +266,7 @@ function specBrouillonActif(): CahierFigureSpec {
 const modeleBrouillon = computed<FigureModel | null>(() => {
   if (props.mode === 'variable') return null
   return composeFigure({
-    spec: specBrouillonActif(),
+    spec: brouillonEnRepereCourant(specBrouillonActif(), props.spec),
     reference: props.reference,
     cohorts: draftCohorts.value,
     discovery: props.discovery,
@@ -275,7 +278,7 @@ const modeleBrouillon = computed<FigureModel | null>(() => {
 const modeleApercuFiltre = computed<FigureModel | null>(() => {
   if (props.mode === 'variable' || !brouillonApercu.value) return null
   return composeFigure({
-    spec: brouillonApercu.value,
+    spec: brouillonEnRepereCourant(brouillonApercu.value, props.spec),
     reference: props.reference,
     cohorts: draftCohorts.value,
     discovery: props.discovery,
@@ -1086,6 +1089,7 @@ const env: EnvironnementPanneau = {
   territoire: () => props.territoire,
   targetEncoding: () => props.targetEncoding,
   brouillonActif: () => brouillonActif.value,
+  specOrigine: () => props.spec ?? null,
   selectedResourceId: () => selectedResourceId.value,
   setSelectedResourceId: (id) => { selectedResourceId.value = id },
   selectedResource: () => selectedResource.value,
@@ -1308,7 +1312,7 @@ watch(() => props.open, (open) => {
       <component
         :is="panneauComposantActif"
         :controleur="controleurActif"
-        :brouillon="brouillonActif"
+        :brouillon="brouillonLecture"
         :modele="modeleBrouillon"
         :discovery="props.discovery"
         :reference="props.reference"

@@ -17,7 +17,7 @@
 import type { FigureBarNameSource, FigureBarTerritory, FigureTerritoryBinding } from '../barres/types'
 import { FIGURE_ALPHA_DEMI_TEINTE_MIGRATION } from '../core/alpha'
 import type { FigureRepereAxis, FigureReperes } from '../repere/types'
-import type { FigureCell, FigureLevel } from '../types'
+import type { FigureAxisPresentationResolue, FigureCell, FigureLevel } from '../types'
 
 /** Une série : une Cellule sans sa coordonnée d'axe, et le territoire où elle se lit. */
 export interface FigureCourbeSerie {
@@ -160,6 +160,8 @@ export interface FigureCourbeModel {
   axeUnit: string | null
   axisValues: readonly string[]
   axisLabels: readonly string[]
+  /** Les libellés automatiques déclarés (avant renommage) : indication du champ de renommage. */
+  axisAutoLabels?: readonly string[]
   inclineLabels: boolean
   repere: { value: number; label?: string; axis: FigureRepereAxis } | null
   nameSource: FigureBarNameSource
@@ -173,6 +175,10 @@ export interface FigureCourbeModel {
   minimum: number
   maximum: number
   ticks: number[]
+  /** Présentation résolue de l'axe des valeurs (#1611) : graduations, étiquettes, format. */
+  valueAxisPresentation?: FigureAxisPresentationResolue
+  /** Présentation résolue de l'axe des catégories (#1611) : étiquettes, inclinaison. */
+  categoryAxisPresentation?: FigureAxisPresentationResolue
   /** Les séries dans l'ordre ÉCRIT (la Courbe ne trie pas). */
   series: FigureCourbeSerieModel[]
   legend: FigureCourbeLegendEntry[]

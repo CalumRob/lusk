@@ -32,7 +32,7 @@ import {
 import type { Territoire } from '@/payload/types'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import {
-  appliquerGlisserBarre, definirAlphaSegment, definirLibelleBarre, definirLibelleGroupe, definirNomVisibleBarre,
+  appliquerGlisserBarre, definirAlphaSegment, definirNomVisibleBarre,
   definirNomVisibleGroupe, definirTerritoire, definirTerritoireBarres, degagerBarre, retirerFiltreSegment,
   retirerSegment,
 } from '@/cahier/figure/barres/brouillon'
@@ -63,12 +63,16 @@ const props = defineProps<{
   discovery?: readonly FigureDiscoveryResource[]
   unite: string | null
   loading: boolean
+  /** Les renommages partagés de l'axe des catégories (`spec.axes[catégorie].labelOverrides`). */
+  labelOverrides?: Readonly<Record<string, string>>
   /** La barre que le prochain choix de Cellule remplira, nommée par son id (de barre ou de groupe, #1452). */
   cible: { kind: 'nouvelle' } | { kind: 'segment'; barId: string } | { kind: 'groupe'; groupeId: string }
 }>()
 
 const emit = defineEmits<{
   'update:spec': [spec: FigureBarsSpec]
+  /** Renommer un libellé de catégorie (barre ou créneau) : la source partagée est écrite par l'hôte. */
+  renameCategory: [cle: string, libelle: string | null]
   ajouter: []
   empiler: [barId: string]
   ajouterDansGroupe: [groupeId: string]
@@ -221,6 +225,7 @@ const nomChoisi = computed(() => (selectionUnique.value === null
   : nomBarreEcrite(props.spec, props.modele, selectionUnique.value, {
     discovery: props.discovery,
     repli: figureBarresSousBarreLabel(Math.max(1, indexChoisi.value + 1)),
+    overrides: props.labelOverrides,
   })))
 /**
  * Le défaut de la figure et les surcharges de nom des unités (#1564) : lues
@@ -376,7 +381,7 @@ function surRetrait(barId: string, segmentIndex: number): void {
 }
 
 function surNomBarre(barId: string, libelle: string | null): void {
-  emit('update:spec', definirLibelleBarre(props.spec, barId, libelle))
+  emit('renameCategory', barId, libelle)
 }
 
 function surVisibiliteNomBarre(): void {
@@ -392,7 +397,7 @@ function surVisibiliteNomGroupe(): void {
 }
 
 function surNomGroupe(groupeId: string, libelle: string | null): void {
-  emit('update:spec', definirLibelleGroupe(props.spec, groupeId, libelle))
+  emit('renameCategory', groupeId, libelle)
 }
 
 /** Résumé lisible du filtre d'un segment écrit (#1488), ou null s'il n'en porte pas. */
@@ -597,7 +602,7 @@ const noteCible = computed(() => {
           class="toile-champ"
           data-libelle-groupe
           maxlength="120"
-          :value="groupeModeleChoisi?.name ?? groupeChoisi.libelle ?? ''"
+          :value="groupeModeleChoisi?.name ?? (idGroupeChoisi !== null ? labelOverrides?.[idGroupeChoisi] : undefined) ?? groupeChoisi.libelle ?? ''"
           :placeholder="groupeModeleChoisi?.defaultName ?? ''"
           :aria-label="FIGURE_BARRES_LIBELLE_CRENEAU_LABEL"
           @change="surNomGroupe(idGroupeChoisi!, ($event.target as HTMLInputElement).value)"

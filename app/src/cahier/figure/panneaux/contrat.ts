@@ -98,6 +98,8 @@ export interface EnvironnementPanneau {
   targetEncoding(): FigureEncoding | 'filtre' | null
 
   brouillonActif(): CahierFigureSpec
+  /** La spec d'origine du document en édition (null à l'insertion). */
+  specOrigine?(): CahierFigureSpec | null
   selectedResourceId(): string | null
   setSelectedResourceId(id: string | null): void
   selectedResource(): FigureDiscoveryResource | null

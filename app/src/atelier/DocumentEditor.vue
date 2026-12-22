@@ -23,8 +23,9 @@ import { categoriesFigure, domaineCouleurFigure, typeCouleurFigure } from '@/cah
 import {
   changerPartieBarres, changerPartieCourbe, commettreFigure,
   definirAffichage, definirCouleurCategorie, definirCouleurMarque, definirCouleurs,
+  definirLibelleCategorie, definirPresentationAxe,
   definirRepere, reinitialiserPresentationFigure, retirerEncodage, retirerFiltre,
-  type ChangementBarres, type ChangementCourbe, type ChangementCouleurs,
+  type ChangementBarres, type ChangementCourbe, type ChangementCouleurs, type ChangementPresentationAxe,
 } from '@/cahier/figure/operations'
 import { elementsTextePourMarque } from '@/cahier/figure/elementsTexte'
 import { descripteurMarqueOptionnel } from '@/cahier/figure/operations/registreMarques'
@@ -1123,6 +1124,24 @@ const toolbarActions = {
     if (!found) return
     const spec = found.node.attrs.spec as CahierFigureSpec
     ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, definirAffichage(spec, key, value))
+  },
+  /** Présentation d'un axe (#1611) : graduations, étiquettes, format, inclinées. */
+  setFigureAxisPresentation: (axe: 'x' | 'y', change: ChangementPresentationAxe) => {
+    const ed = editor.value
+    if (!ed) return
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec = found.node.attrs.spec as CahierFigureSpec
+    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, definirPresentationAxe(spec, axe, change))
+  },
+  /** Renomme un libellé de catégorie (source partagée des axes, #1611). */
+  setFigureCategoryLabel: (axe: 'x' | 'y', cle: string, libelle: string | null) => {
+    const ed = editor.value
+    if (!ed) return
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec = found.node.attrs.spec as CahierFigureSpec
+    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, definirLibelleCategorie(spec, axe, cle, libelle))
   },
   /**
    * L'unique API publique des éléments de texte d'une Figure (#1607),

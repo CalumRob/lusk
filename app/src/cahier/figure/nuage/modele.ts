@@ -30,6 +30,7 @@ import type {
 import type { FigureDiscoveryResource } from '../discovery'
 
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
+import { resoudrePresentationNumerique } from '../axesPresentation'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import type { CahierFigureSpec, FigureLevel } from '../types'
 
@@ -85,6 +86,7 @@ function axis(
     unit: celluleUnit(resource, cell),
     minimum: domain.minimum,
     maximum: domain.maximum,
+    presentation: resoudrePresentationNumerique(spec, encoding),
   }
 }
 

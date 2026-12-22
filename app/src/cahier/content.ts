@@ -8,7 +8,7 @@
  * tout le texte du Cahier.
  */
 
-import type { FigureLevel } from './figure/types'
+import type { FigureAxisFormat, FigureAxisKey, FigureAxisKind, FigureLevel } from './figure/types'
 
 export const DEFAULT_CAHIER_TITLE = 'Cahier sans titre'
 export const DEFAULT_PAGE_TITLE = 'Page sans titre'
@@ -1012,6 +1012,66 @@ export const FIGURE_PRESENTATION_INDISPONIBLE_LABEL = 'Indisponible'
 export const FIGURE_PRESENTATION_REINITIALISER_LABEL = 'Réinitialiser la présentation'
 export const FIGURE_PRESENTATION_APPLIQUE_TEXT = 'Appliqué en direct'
 export const FIGURE_PRESENTATION_FERMER_LABEL = 'Fermer'
+
+/* ------------------------------------------ Présentation — Axes (#1611) */
+
+export const FIGURE_DIMENSION_AXES_LABEL = 'Axes'
+export const FIGURE_AXE_GRADUATIONS_LABEL = 'Graduations'
+export const FIGURE_AXE_ETIQUETTES_LABEL = 'Étiquettes'
+export const FIGURE_AXE_FORMAT_LABEL = 'Format des étiquettes'
+export const FIGURE_AXE_INCLINEES_LABEL = FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL
+export const FIGURE_AXE_RENOMMER_LIBELLES_LABEL = 'Renommer les libellés'
+export const FIGURE_AXE_AUCUN_LABEL = 'Aucun axe'
+export const FIGURE_AXE_SANS_GRADUATIONS_LABEL = 'Sans graduations'
+export const FIGURE_AXE_SANS_ETIQUETTES_LABEL = 'Sans étiquettes'
+export const FIGURE_AXE_FORMAT_LABELS: Readonly<Record<FigureAxisFormat, string>> = {
+  auto: 'Auto',
+  milliers: 'En milliers (÷ 1 000)',
+  decimales1: 'Une décimale',
+  pourcentage: 'Pourcentage',
+}
+
+/** Le nom lecteur d'un axe dans la dimension Axes (« Axe des valeurs (Y) »). */
+export function figurePresentationAxeLabel(axe: FigureAxisKey, kind: FigureAxisKind): string {
+  const lettre = axe === 'x' ? 'X' : 'Y'
+  return kind === 'categorie' ? `Axe des catégories (${lettre})` : `Axe des valeurs (${lettre})`
+}
+
+export function figurePresentationResumeAxeNumerique(etat: {
+  ticksVisible: boolean
+  labelsVisible: boolean
+  format: FigureAxisFormat
+}): string {
+  return [
+    etat.ticksVisible ? FIGURE_AXE_GRADUATIONS_LABEL : FIGURE_AXE_SANS_GRADUATIONS_LABEL,
+    etat.labelsVisible ? FIGURE_AXE_ETIQUETTES_LABEL : FIGURE_AXE_SANS_ETIQUETTES_LABEL,
+    FIGURE_AXE_FORMAT_LABELS[etat.format],
+  ].join(' · ')
+}
+
+export function figurePresentationResumeAxeCategorie(etat: {
+  labelsVisible: boolean
+  inclineLabels: boolean
+  renommes: number
+}): string {
+  if (!etat.labelsVisible) return FIGURE_AXE_SANS_ETIQUETTES_LABEL
+  const morceaux = [FIGURE_AXE_ETIQUETTES_LABEL]
+  if (etat.inclineLabels) morceaux.push('inclinées')
+  if (etat.renommes > 0) morceaux.push(`${etat.renommes} renommé${etat.renommes > 1 ? 's' : ''}`)
+  return morceaux.join(' · ')
+}
+
+/** Le résumé de la cellule « Axes » de la bande des dimensions. */
+export function figurePresentationResumeAxes(
+  lignes: readonly { axe: FigureAxisKey; summary: string }[],
+): string {
+  if (!lignes.length) return FIGURE_AXE_AUCUN_LABEL
+  return lignes.map((ligne) => `${ligne.axe.toUpperCase()} : ${ligne.summary}`).join(' — ')
+}
+
+export function figurePresentationRenommerCategorieAriaLabel(libelle: string): string {
+  return `${FIGURE_AXE_RENOMMER_LIBELLES_LABEL} : ${libelle}`
+}
 
 /** Le libellé lecteur d'une marque pour la ligne « Type » (jamais un code). */
 export const FIGURE_MARK_TYPE_LABELS: Readonly<Record<string, string>> = {
