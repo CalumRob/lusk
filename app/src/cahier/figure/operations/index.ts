@@ -10,11 +10,11 @@
 import { specAvecCouleurs, specSansEncodage, specApresEditionFigure } from '../couleurFigure'
 import { memeSourceFigure } from '../core/source'
 import {
-  appliquerFiltreSegments, changerBarres, definirNomVisibleBarre, definirNomVisibleGroupe,
+  appliquerFiltreSegments, barresVides, changerBarres, definirNomVisibleBarre, definirNomVisibleGroupe,
   type ChangementBarres,
 } from '../barres/brouillon'
-import { changerCourbe, type ChangementCourbe } from '../courbe/brouillon'
-import { appliquerFiltrePartsAnneau } from '../anneau/brouillon'
+import { changerCourbe, courbeVide, type ChangementCourbe } from '../courbe/brouillon'
+import { anneauVide, appliquerFiltrePartsAnneau } from '../anneau/brouillon'
 import type { FigureBarsSpec } from '../barres/types'
 import type { FigureCourbeSpec } from '../courbe/types'
 import type { FigureAnneauSpec } from '../anneau/types'
@@ -22,6 +22,7 @@ import type { FiltreSpecData } from '../core/filtre'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import type { FigurePrereglage } from '../prereglages'
 import type { CahierFigureSpec, FigureColours, FigureColourSource, FigureDisplay, FigureEncoding, FigureLevel } from '../types'
+import { displayedByDefault } from '../types'
 import { compositionMarqueOptionnelle } from '../core/registreCompositions'
 import { descripteurMarqueOptionnel } from './registreMarques'
 
@@ -330,4 +331,68 @@ export function definirFiltreFigure(
 ): CahierFigureSpec {
   if (filtre == null || estFiltreVide(filtre)) return retirerFiltre(spec)
   return { ...spec, filtre: JSON.parse(JSON.stringify(filtre)) as NonNullable<CahierFigureSpec['filtre']> }
+}
+
+/**
+ * Réinitialise la PRÉSENTATION d'une Figure (#1608) : seuls les réglages des
+ * dimensions Textes / Axes / Mise en page / Couleurs / Dessin reviennent à
+ * leurs défauts. Les données (encodages, Cellules, filtres, tris, structure
+ * des parts), les textes écrits (`spec.texts`, noms de catégories/barres/
+ * groupes), les repères, `percentScale` et les références restent intacts.
+ * La présence des nœuds de texte est du ressort de l'écrivain de l'éditeur
+ * (même transaction annulable).
+ */
+export function reinitialiserPresentationFigure(spec: CahierFigureSpec): CahierFigureSpec {
+  const next: CahierFigureSpec = {
+    ...spec,
+    display: displayedByDefault(),
+  }
+  // Mise en page / Couleurs : les défauts sont l'absence.
+  delete next.alignments
+  delete next.colours
+  if (next.bars) {
+    const defauts = barresVides()
+    const orientationAvant = next.bars.orientation
+    const orientationApres = defauts.orientation
+    let reperes = next.bars.reperes
+    // Le repère suit l'axe de mesure, comme dans `changerBarres` : il reste
+    // ainsi dessiné sur les colonnes par défaut.
+    if (reperes && orientationAvant !== orientationApres) {
+      const ancienAxe = orientationAvant === 'colonnes' ? 'y' : 'x'
+      const nouvelAxe = orientationApres === 'colonnes' ? 'y' : 'x'
+      const ancien = reperes[ancienAxe]
+      if (ancien) {
+        reperes = { [nouvelAxe]: { ...ancien, axis: nouvelAxe } }
+      }
+    }
+    const bars = {
+      ...next.bars,
+      orientation: orientationApres,
+      nameSource: defauts.nameSource,
+      ...(reperes ? { reperes } : {}),
+      bars: next.bars.bars.map((groupe) => {
+        const { showName: _showGroupe, ...groupeSansDrapeau } = groupe
+        return {
+          ...groupeSansDrapeau,
+          barres: groupe.barres.map((barre) => {
+            const { showName: _showBarre, ...barreSansDrapeau } = barre
+            return barreSansDrapeau
+          }),
+        }
+      }),
+    }
+    delete bars.inclineLabels
+    delete bars.barWidth
+    if (!reperes) delete bars.reperes
+    next.bars = bars
+  }
+  if (next.courbe) {
+    const courbe = { ...next.courbe, nameSource: courbeVide().nameSource }
+    delete courbe.inclineLabels
+    next.courbe = courbe
+  }
+  if (next.anneau) {
+    next.anneau = { ...next.anneau, echelle: anneauVide().echelle }
+  }
+  return next
 }

@@ -35,6 +35,7 @@ import type { ChangementBarres } from '@/cahier/figure/barres/brouillon'
 import type { ChangementCourbe } from '@/cahier/figure/courbe/brouillon'
 import type { AdmittedCohort } from '@/atelier/types'
 import DataChooser from '@/cahier/figure/DataChooser.vue'
+import DialoguePresentationFigure from '@/cahier/figure/DialoguePresentationFigure.vue'
 import ChoixVariableRepere from '@/atelier/ChoixVariableRepere.vue'
 import type { Territoire } from '@/payload/types'
 import {
@@ -47,6 +48,7 @@ import { emptyCahier, emptyPage, type Cahier, type CahierPage } from '@/cahier/c
 import { CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
 import type { Editor } from '@tiptap/core'
 import type { CahierFigureSpec, FigureCell, FigureEncoding } from '@/cahier/figure/types'
+import type { CahierNode } from '@/cahier/document'
 import type { ElementTexteFigure } from '@/cahier/figure/elementsTexte'
 import { repereDe, type ChangementCouleurs } from '@/cahier/figure/operations'
 import { insererFigureDansDocument } from '@/atelier/insertionFigure'
@@ -57,6 +59,7 @@ import { deplacerElementParDelta, deplacerSurElement } from '@/cahier/deplacemen
 import {
   AJOUTER_FIGURE_LABEL, ATELIER_LABEL, DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE,
   FIGURE_RECHERCHE_INDISPONIBLE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT, APERCU_LABEL, MODIFIER_LABEL,
+  FIGURE_PRESENTATION_LABEL,
   FIGURE_REFERENCE_INDISPONIBLE_TEXT,
   FORMATS, FORMAT_BIENTOT_LABEL, FORMAT_LABEL,
   LIEN_COPIE_LABEL, MES_CAHIERS_LABEL, MES_CAHIERS_VIDE_TEXT, NOUVEAU_CAHIER_LABEL, PARTAGER_LABEL,
@@ -95,6 +98,7 @@ const panneauOuvert = ref(false)
 const constructeurOuvert = ref(false)
 const figureEditOuvert = ref(false)
 const figureEditEncoding = ref<string | null>(null)
+const presentationOuverte = ref(false)
 const variableRepereOuvert = ref(false)
 const variableRepereAxe = ref<'x' | 'y'>('y')
 const suppression = ref<{ kind: 'page'; pageId: string; titre: string } | { kind: 'cahier'; id: string; titre: string; nombrePages: number } | null>(null)
@@ -405,6 +409,21 @@ function appliquerFigure(spec: CahierFigureSpec) {
   figureEditOuvert.value = false
   figureEditEncoding.value = null
 }
+
+/** Le nœud vivant de la Figure sélectionnée : l'aperçu et les éléments du dialogue Présentation (#1608). */
+const figurePresentationNode = computed<CahierNode | null>(() => {
+  const state = editorRef.value?.toolbarState as { figureNode?: CahierNode | null } | undefined
+  return state?.figureNode ?? null
+})
+function ouvrirPresentation() {
+  if (!figurePresentationNode.value) return
+  presentationOuverte.value = true
+  if (!discovery.value) void chargerCatalogue()
+  void chargerLaReference()
+}
+watch(figurePresentationNode, (node) => {
+  if (presentationOuverte.value && !node) presentationOuverte.value = false
+})
 /**
  * « Choisir une variable… » d'un repère (#1369 r18) : le dialogue dédié à une
  * seule Cellule (mode variable du dialogue de données) — la Couleur de la
@@ -645,7 +664,6 @@ onBeforeRouteLeave(async () => { await flush() })
                 :figure-x-axis="editorRef!.toolbarState.figureXAxis"
                 :figure-discovery="discovery ?? []"
                 :figure-reference="editorRef!.toolbarState.figureReference ?? []"
-                :figure-elements="editorRef!.toolbarState.figureElements"
                 @bold="editorRef!.toolbarActions.bold()"
                 @italic="editorRef!.toolbarActions.italic()"
                 @underline="editorRef!.toolbarActions.underline()"
@@ -683,8 +701,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 @edit-figure="(enc: any) => ouvrirEditeurFigure(enc)"
                 @remove-figure="() => editorRef!.toolbarActions.removeFigure()"
                 @duplicate-figure="() => editorRef!.toolbarActions.duplicateFigure()"
-                @set-figure-display="(k: string, v: boolean) => editorRef!.toolbarActions.setFigureDisplay(k, v)"
-                @set-figure-text-element="(elements: readonly ElementTexteFigure[], present: boolean) => editorRef!.toolbarActions.setFigureTextElement(elements, present)"
+                @open-presentation="ouvrirPresentation"
                 @set-figure-bars="(change: ChangementBarres) => editorRef!.toolbarActions.setFigureBars(change)"
                 @set-figure-courbe="(change: ChangementCourbe) => editorRef!.toolbarActions.setFigureCourbe(change)"
                 @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => editorRef!.toolbarActions.setFigureRepere(axe, repere)"
@@ -736,6 +753,7 @@ onBeforeRouteLeave(async () => { await flush() })
                     @insert-figure-request="ouvrirConstructeur"
                     @edit-figure-request="(enc: any) => ouvrirEditeurFigure(enc)"
                     @choisir-variable-repere-request="(axe: FigureRepereAxis) => ouvrirChoixVariableRepere(axe)"
+                    @presentation-request="ouvrirPresentation"
                   />
                   <DocumentRenderer
                     v-else
@@ -806,6 +824,30 @@ onBeforeRouteLeave(async () => { await flush() })
         @retry="() => void chargerCatalogue()"
         @save="appliquerFigure"
         @cancel="figureEditOuvert = false; figureEditEncoding = null"
+      />
+    </CahierDialog>
+
+    <CahierDialog
+      v-if="presentationOuverte && figurePresentationNode"
+      class="atelier-dialog-figure"
+      :open="presentationOuverte"
+      :title="FIGURE_PRESENTATION_LABEL"
+      labelled-by="atelier-presentation-titre"
+      @close="presentationOuverte = false"
+    >
+      <DialoguePresentationFigure
+        :open="presentationOuverte"
+        :figure-node="figurePresentationNode"
+        :reference="reference ?? []"
+        :cohorts="cohorts"
+        :discovery="discovery ?? []"
+        :loading="lecturesEnChargement"
+        :erreur="erreurLectures"
+        :territoire="territoire"
+        @set-text-element="(elements: readonly ElementTexteFigure[], present: boolean) => editorRef?.toolbarActions.setFigureTextElement(elements, present)"
+        @set-display="(key: 'points' | 'names', value: boolean) => editorRef?.toolbarActions.setFigureDisplay(key, value)"
+        @reset="() => editorRef?.toolbarActions.reinitialiserPresentation()"
+        @close="presentationOuverte = false"
       />
     </CahierDialog>
 

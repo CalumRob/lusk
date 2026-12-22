@@ -259,7 +259,7 @@ describe('Figure — présence des nœuds de texte (#1607)', () => {
     expect(typesEnfants()).toEqual(['figureTitle', 'figureSource'])
   })
 
-  it('« Afficher » : les cinq textes pilotent la présence des nœuds (une transaction, annulable) ; Points/Noms gardent leur drapeau', async () => {
+  it('les éléments de texte pilotent la présence des nœuds (une transaction, annulable) ; Points/Noms gardent leur drapeau', async () => {
     const { vm, ed, docRef, typesEnfants, texteEnfant, figureNode } = await monterEditeur(docAvec([
       nodeFigure(specNuage(), [
         { type: 'figureTitle', attrs: { auto: true } },
@@ -268,12 +268,12 @@ describe('Figure — présence des nœuds de texte (#1607)', () => {
       ]),
     ]))
     expect(texteEnfant('figureLegend')).toBe('Légende écrite')
-    expect(vm.toolbarState.figureElements).toEqual({ title: true, subtitle: false, axisTitles: false, legend: true, sources: true })
+    expect(typesEnfants()).toEqual(['figureTitle', 'figureLegend', 'figureSource'])
 
     vm.toolbarActions.setFigureTextElement('figureLegend', false)
     await settle()
     expect(typesEnfants()).toEqual(['figureTitle', 'figureSource'])
-    expect(vm.toolbarState.figureElements.legend).toBe(false)
+    expect(typesEnfants()).not.toContain('figureLegend')
 
     // Undo restaure le nœud de légende et son contenu écrit.
     ed.chain().focus().undo().run()
@@ -287,7 +287,6 @@ describe('Figure — présence des nœuds de texte (#1607)', () => {
     expect(typesEnfants()).toEqual(['figureTitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource'])
     expect(texteEnfant('figureAxisX').length).toBeGreaterThan(0)
     expect(texteEnfant('figureAxisY').length).toBeGreaterThan(0)
-    expect(vm.toolbarState.figureElements.axisTitles).toBe(true)
     ed.chain().focus().undo().run()
     await settle()
     expect(typesEnfants()).toEqual(['figureTitle', 'figureLegend', 'figureSource'])

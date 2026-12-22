@@ -4,17 +4,13 @@ import {
   ALargeSmall,
   AlignCenter, AlignJustify, AlignLeft, AlignRight,
   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
-  Baseline, Bold, ChartBar, ChartColumn, ChartLine, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Copy, Database, Eye, Highlighter, Image as ImageIcon,
+  Baseline, Bold, ChartBar, ChartColumn, ChartLine, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Copy, Database, Highlighter, Image as ImageIcon,
   Italic, LayoutGrid, LetterText, List, ListOrdered, Minus, PaintBucket, Palette, PanelBottom, PanelLeft, PanelRight, PanelTop, Plus,
   Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
 import type { Editor } from '@tiptap/core'
-import type { CahierFigureSpec, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
+import type { CahierFigureSpec, FigureEncoding } from '@/cahier/figure/types'
 import { FIGURE_ENCODINGS } from '@/cahier/figure/types'
-import {
-  ELEMENTS_PAR_CLE_AFFICHER, FIGURE_ELEMENTS_DEFAUT,
-  type CleTexteAfficher, type ElementTexteFigure, type ElementsTextePresents,
-} from '@/cahier/figure/elementsTexte'
 import { celluleLabel, celluleTexte, celluleUnit } from '@/atelier/celluleLabels'
 import { attributReference } from '@/cahier/figure/referencesCouleur'
 import { type ChangementBarres } from '@/cahier/figure/barres/brouillon'
@@ -39,17 +35,17 @@ import {
   FIGURE_AJOUTER_ARRET_LABEL, FIGURE_ARRETS_MAX_LABEL, FIGURE_RETIRER_ARRET_LABEL, FIGURE_TEINTE_ARRET_LABEL,
   FIGURE_ENCODING_COURT_LABELS, FIGURE_MILIEU_LABEL, FIGURE_MILIEU_ETENDUE_LABEL, FIGURE_MILIEU_VALEUR_LABEL, FIGURE_MILIEU_ZERO_LABEL,
   FIGURE_REGLAGES_AVANCES_LABEL, FIGURE_RETIRER_VARIABLE_LABEL,
-  FIGURE_SECTION_AFFICHER_LABEL, FIGURE_SECTION_COULEURS_LABEL, FIGURE_SECTION_FILTRE_LABEL, FIGURE_FILTRE_AUCUN_LABEL,
-  FIGURE_AFFICHER_TITRES_AXES_LABEL, FIGURE_ELEMENT_SOUS_TITRE_LABEL, FIGURE_ELEMENT_TITRE_LABEL, FIGURE_LEGENDE_LABEL, SOURCES_LABEL,
+  FIGURE_SECTION_COULEURS_LABEL, FIGURE_SECTION_FILTRE_LABEL, FIGURE_FILTRE_AUCUN_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_MISE_EN_PAGE_LABEL, FIGURE_VALEUR_SEUIL_LABEL,
+  FIGURE_PRESENTATION_LABEL,
   FIGURE_INSERER_LABEL, FIGURE_MODIFIER_FIGURE_LABEL,
   FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
-  FIGURE_BARRES_AFFICHER_NOMS_LABEL, FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_NOM_SOURCE_LABEL,
+  FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_NOM_SOURCE_LABEL,
   FIGURE_BARRES_ORIENTATION_LABEL, FIGURE_BARRES_REPERE_LABEL, FIGURE_REPERE_AXE_X_LABEL, FIGURE_REPERE_AXE_Y_LABEL, FIGURE_SECTION_BARRES_LABEL,
   FIGURE_BARRES_SOURCE_CELLULE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL,
   FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL,
   FIGURE_BARRES_LARGEUR_LABEL, FIGURE_BARRES_LARGEUR_FINE_LABEL, FIGURE_BARRES_LARGEUR_MOYENNE_LABEL, FIGURE_BARRES_LARGEUR_LARGE_LABEL,
-  FIGURE_SECTION_COURBE_LABEL, FIGURE_POINTS_LABEL,
+  FIGURE_SECTION_COURBE_LABEL,
   FIGURE_COURBE_NOM_SOURCE_LABEL,
 } from '@/cahier/content'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
@@ -63,7 +59,9 @@ import { couleurAuRang, echelleNumerique } from '@/cahier/figure/grammar'
 import EchelleCouleurBar from '@/cahier/figure/EchelleCouleurBar.vue'
 import PanneauAncre from './PanneauAncre.vue'
 import PresetsCouleur from './PresetsCouleur.vue'
-import { INTERLIGNES, PADDINGS_CELLULE } from '@/cahier/document'
+import {
+  ALIGNEMENT_FIGURE_DEFAUT, HAUTEUR_FIGURE_DEFAUT, INTERLIGNES, LARGEUR_FIGURE_DEFAUT, PADDINGS_CELLULE,
+} from '@/cahier/document'
 import { POLICES_DECLAREES } from '@/cahier/fonts'
 
 const props = defineProps<{
@@ -100,8 +98,6 @@ const props = defineProps<{
   figureXAxis?: { minimum: number; maximum: number } | null
   /** La référence territoriale : catégories des prédicats de référence (#1089). */
   figureReference?: readonly Territoire[]
-  /** Les éléments de texte présents dans la Figure sélectionnée (#1607). */
-  figureElements?: ElementsTextePresents | null
 }>()
 const emit = defineEmits<{
   bold: []; italic: []; underline: []; bullet: []; ordered: []; undo: []; redo: []; table: [rows: number, cols: number]
@@ -125,8 +121,7 @@ const emit = defineEmits<{
   editFigure: [encoding?: FigureEncoding]
   removeFigure: []
   duplicateFigure: []
-  setFigureDisplay: [key: keyof FigureDisplay, value: boolean]
-  setFigureTextElement: [elements: readonly ElementTexteFigure[], present: boolean]
+  openPresentation: []
   setFigureBars: [change: ChangementBarres]
   setFigureCourbe: [change: ChangementCourbe]
   setFigureRepere: [axe: 'x' | 'y', repere: FigureRepere | null]
@@ -283,22 +278,6 @@ const libelleBoutonFigure = computed(() => (props.isFigure ? FIGURE_MODIFIER_FIG
 function surBoutonFigure(): void {
   if (props.isFigure) emit('editFigure')
   else emit('insertFigure')
-}
-
-/** Les drapeaux de dessin restants (Points, Noms des barres) (#1607). */
-const figureDisplay = computed(() => {
-  const d: Partial<FigureDisplay> = figureSpec.value?.display ?? {}
-  return {
-    points: d.points === true,
-    names: d.names !== false,
-  }
-})
-/** Les éléments de texte présents dans la Figure (la présence du nœud fait foi). */
-const figureElements = computed<ElementsTextePresents>(() => props.figureElements ?? FIGURE_ELEMENTS_DEFAUT)
-
-/** Une bascule de texte d'« Afficher » émet ses nœuds à ajouter ou retirer (#1607). */
-function basculerElementTexte(cle: CleTexteAfficher): void {
-  emit('setFigureTextElement', ELEMENTS_PAR_CLE_AFFICHER[cle], !figureElements.value[cle])
 }
 
 /** Les encodages que le Préréglage de la Figure déclare requis : jamais retirables. */
@@ -605,6 +584,15 @@ const encodingLabel = (enc: FigureEncoding): string => {
       <div class="ed-figure-head">
         <span v-if="!isPhone" class="ed-context-label">Figure</span>
         <button v-if="isPhone" type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="figurePanelOpen" @mousedown.prevent @click="basculerFigurePanneau">Figure</button>
+        <button
+          type="button"
+          class="ed-btn ed-btn--text"
+          data-figure-presentation
+          :title="FIGURE_PRESENTATION_LABEL"
+          :aria-label="FIGURE_PRESENTATION_LABEL"
+          @mousedown.prevent
+          @click="emit('openPresentation')"
+        >{{ FIGURE_PRESENTATION_LABEL }}</button>
         <button type="button" class="ed-btn" title="Dupliquer la figure" aria-label="Dupliquer la figure" @mousedown.prevent @click="emit('duplicateFigure')"><Copy :size="16" /></button>
         <button type="button" class="ed-btn ed-btn--danger" title="Supprimer la figure" aria-label="Supprimer la figure" @mousedown.prevent @click="emit('removeFigure')"><Trash2 :size="16" /></button>
       </div>
@@ -724,23 +712,6 @@ const encodingLabel = (enc: FigureEncoding): string => {
           </div>
 
           <div class="ed-figure-section-wrap">
-            <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="sectionOuverte('afficher')" @mousedown.prevent @click="basculerSection('afficher')">
-              <Eye :size="14" />
-              <span class="ed-section-name">{{ FIGURE_SECTION_AFFICHER_LABEL }}</span>
-              <component :is="sectionOuverte('afficher') ? ChevronDown : ChevronRight" class="ed-section-chevron" :size="14" aria-hidden="true" />
-            </button>
-            <div v-if="sectionOuverte('afficher')" class="ed-figure-section" role="group" :aria-label="FIGURE_SECTION_AFFICHER_LABEL">
-              <button type="button" class="ed-btn ed-btn--text" data-afficher="title" :aria-pressed="figureElements.title" @mousedown.prevent @click="basculerElementTexte('title')">{{ FIGURE_ELEMENT_TITRE_LABEL }}</button>
-              <button type="button" class="ed-btn ed-btn--text" data-afficher="subtitle" :aria-pressed="figureElements.subtitle" @mousedown.prevent @click="basculerElementTexte('subtitle')">{{ FIGURE_ELEMENT_SOUS_TITRE_LABEL }}</button>
-              <button type="button" class="ed-btn ed-btn--text" data-afficher="axisTitles" :aria-pressed="figureElements.axisTitles" @mousedown.prevent @click="basculerElementTexte('axisTitles')">{{ FIGURE_AFFICHER_TITRES_AXES_LABEL }}</button>
-              <button type="button" class="ed-btn ed-btn--text" data-afficher="legend" :aria-pressed="figureElements.legend" @mousedown.prevent @click="basculerElementTexte('legend')">{{ FIGURE_LEGENDE_LABEL }}</button>
-              <button type="button" class="ed-btn ed-btn--text" data-afficher="sources" :aria-pressed="figureElements.sources" @mousedown.prevent @click="basculerElementTexte('sources')">{{ SOURCES_LABEL }}</button>
-              <button v-if="estFigureCourbe" type="button" class="ed-btn ed-btn--text" data-afficher="points" :aria-pressed="figureDisplay.points" @mousedown.prevent @click="emit('setFigureDisplay', 'points', !figureDisplay.points)">{{ FIGURE_POINTS_LABEL }}</button>
-              <button v-if="estFigureBarres" type="button" class="ed-btn ed-btn--text" data-afficher="names" :aria-pressed="figureDisplay.names" @mousedown.prevent @click="emit('setFigureDisplay', 'names', !figureDisplay.names)">{{ FIGURE_BARRES_AFFICHER_NOMS_LABEL }}</button>
-            </div>
-          </div>
-
-          <div class="ed-figure-section-wrap">
             <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="sectionOuverte('mise-en-page')" @mousedown.prevent @click="basculerSection('mise-en-page')">
               <LayoutGrid :size="14" />
               <span class="ed-section-name">{{ FIGURE_SECTION_MISE_EN_PAGE_LABEL }}</span>
@@ -749,21 +720,21 @@ const encodingLabel = (enc: FigureEncoding): string => {
             <div v-if="sectionOuverte('mise-en-page')" class="ed-figure-section" role="group" :aria-label="FIGURE_SECTION_MISE_EN_PAGE_LABEL">
               <div class="ed-group" aria-label="Largeur">
                 <span class="ed-panel__label">Largeur</span>
-                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureAttrs?.width ?? 'full') === 'full'" title="Pleine largeur" aria-label="Pleine largeur" @mousedown.prevent @click="emit('setFigureAttr','width','full')">100%</button>
+                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureAttrs?.width ?? LARGEUR_FIGURE_DEFAUT) === LARGEUR_FIGURE_DEFAUT" title="Pleine largeur" aria-label="Pleine largeur" @mousedown.prevent @click="emit('setFigureAttr','width','full')">100%</button>
                 <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.width === 'two-thirds'" title="Deux tiers" aria-label="Deux tiers" @mousedown.prevent @click="emit('setFigureAttr','width','two-thirds')">2/3</button>
                 <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.width === 'half'" title="Moitié" aria-label="Moitié" @mousedown.prevent @click="emit('setFigureAttr','width','half')">1/2</button>
                 <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.width === 'third'" title="Tiers" aria-label="Tiers" @mousedown.prevent @click="emit('setFigureAttr','width','third')">1/3</button>
               </div>
               <div class="ed-group" aria-label="Alignement">
                 <span class="ed-panel__label">Alignement</span>
-                <button type="button" class="ed-btn" :aria-pressed="(figureAttrs?.align ?? 'left') === 'left'" title="Aligner à gauche" aria-label="Aligner la figure à gauche" @mousedown.prevent @click="emit('setFigureAttr','align','left')"><AlignLeft :size="16" /></button>
+                <button type="button" class="ed-btn" :aria-pressed="(figureAttrs?.align ?? ALIGNEMENT_FIGURE_DEFAUT) === ALIGNEMENT_FIGURE_DEFAUT" title="Aligner à gauche" aria-label="Aligner la figure à gauche" @mousedown.prevent @click="emit('setFigureAttr','align','left')"><AlignLeft :size="16" /></button>
                 <button type="button" class="ed-btn" :aria-pressed="figureAttrs?.align === 'center'" title="Centrer" aria-label="Centrer la figure" @mousedown.prevent @click="emit('setFigureAttr','align','center')"><AlignCenter :size="16" /></button>
                 <button type="button" class="ed-btn" :aria-pressed="figureAttrs?.align === 'right'" title="Aligner à droite" aria-label="Aligner la figure à droite" @mousedown.prevent @click="emit('setFigureAttr','align','right')"><AlignRight :size="16" /></button>
               </div>
               <div class="ed-group" aria-label="Hauteur">
                 <span class="ed-panel__label">Hauteur</span>
                 <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.height === 'compact'" title="Compacte" aria-label="Hauteur compacte" @mousedown.prevent @click="emit('setFigureAttr','height','compact')">Compacte</button>
-                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureAttrs?.height ?? 'normal') === 'normal'" title="Normale" aria-label="Hauteur normale" @mousedown.prevent @click="emit('setFigureAttr','height','normal')">Normale</button>
+                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureAttrs?.height ?? HAUTEUR_FIGURE_DEFAUT) === HAUTEUR_FIGURE_DEFAUT" title="Normale" aria-label="Hauteur normale" @mousedown.prevent @click="emit('setFigureAttr','height','normal')">Normale</button>
                 <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.height === 'tall'" title="Haute" aria-label="Hauteur haute" @mousedown.prevent @click="emit('setFigureAttr','height','tall')">Haute</button>
               </div>
             </div>

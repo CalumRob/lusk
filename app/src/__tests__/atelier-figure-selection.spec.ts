@@ -119,7 +119,8 @@ describe('la Figure reste sélectionnée après une option (#1369)', () => {
     doc.value = premier
     await settle()
     expect((ed.state.selection as NodeSelection).node.type.name).toBe('figure')
-    expect(vm.toolbarState.figureElements.legend).toBe(false)
+    const content = (vm.toolbarState.figureNode.content ?? []) as Array<{ type?: string }>
+    expect(content.some((n) => n.type === 'figureLegend')).toBe(false)
     wrapper.unmount()
   })
 

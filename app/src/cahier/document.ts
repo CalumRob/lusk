@@ -77,11 +77,13 @@ export function positionInsertionContenuFigure(types: readonly string[], type: s
  * tous par cette liste.
  */
 export function contenuTexteFigureInitialJson(
-  options: { avecNomsGroupes?: CahierNode | null } = {},
+  options: { avecNomsGroupes?: CahierNode | null; elements?: readonly NoeudContenuFigure[] } = {},
 ): CahierNode[] {
   const conteneur = options.avecNomsGroupes ?? null
+  const demandes = new Set<string>(options.elements ?? ORDRE_NOEUDS_CONTENU_FIGURE)
   const out: CahierNode[] = []
   for (const type of ORDRE_NOEUDS_CONTENU_FIGURE) {
+    if (!demandes.has(type)) continue
     if (type === NOM_NOEUD_GROUPES_NOM_FIGURE) {
       if (conteneur) out.push(conteneur)
     } else {
@@ -108,6 +110,10 @@ export const ALIGNEMENTS_FIGURE = ['left', 'center', 'right'] as const
 export type AlignementFigure = (typeof ALIGNEMENTS_FIGURE)[number]
 export const HAUTEURS_FIGURE = ['compact', 'normal', 'tall'] as const
 export type HauteurFigure = (typeof HAUTEURS_FIGURE)[number]
+/** Les valeurs d'un attribut de Figure neuf, propriétaire unique (#1608). */
+export const LARGEUR_FIGURE_DEFAUT: LargeurFigure = 'full'
+export const ALIGNEMENT_FIGURE_DEFAUT: AlignementFigure = 'left'
+export const HAUTEUR_FIGURE_DEFAUT: HauteurFigure = 'normal'
 type AlignementImage = (typeof ALIGNEMENTS_IMAGE)[number]
 
 export const ATTRS_CELLULE = ['colspan', 'rowspan', 'colwidth', 'background', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'borderColor', 'borderWidth', 'padding', 'verticalAlign'] as const

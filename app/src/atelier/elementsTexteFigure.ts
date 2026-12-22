@@ -17,27 +17,19 @@ import {
   positionInsertionContenuFigure,
   type CahierNode,
 } from '@/cahier/document'
-import {
-  elementsTextePresentsDepuisTypes,
-  type ElementTexteFigure,
-  type ElementsTextePresents,
-} from '@/cahier/figure/elementsTexte'
+import type { ElementTexteFigure } from '@/cahier/figure/elementsTexte'
 import { noeudGroupesNomPourSpec } from '@/cahier/figure/anneau/noms'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 
 import { META_FIGURE_AUTO_SUPPRESS } from './editorSchema'
 
-export type { CleTexteAfficher, ElementTexteFigure, ElementsTextePresents } from '@/cahier/figure/elementsTexte'
+export type { CleLigneTextes, CleLigneCanvas, CleLignePresentation, ElementTexteFigure } from '@/cahier/figure/elementsTexte'
 
 /** Les nœuds texte présents dans le contenu d'une Figure, par type. */
 export function typesContenuFigure(node: PMNode): string[] {
   const types: string[] = []
   for (let i = 0; i < node.childCount; i += 1) types.push(node.child(i).type.name)
   return types
-}
-
-export function elementsTextePresents(node: PMNode): ElementsTextePresents {
-  return elementsTextePresentsDepuisTypes(typesContenuFigure(node))
 }
 
 /**
@@ -52,14 +44,14 @@ export function offsetInsertionElementFigure(node: PMNode, element: ElementTexte
   return offset
 }
 
-/** Le nœud JSON d'un élément texte neuf, `auto: true`. */
+/** Le nœud JSON d'un élément texte neuf, `auto: true` ; null si le conteneur n'a pas lieu. */
 function elementNeufJson(
   element: ElementTexteFigure,
   spec: CahierFigureSpec | null | undefined,
-): CahierNode {
+): CahierNode | null {
   if (element === NOM_NOEUD_GROUPES_NOM_FIGURE) {
     const conteneur = spec ? noeudGroupesNomPourSpec(spec) : null
-    return conteneur ?? { type: NOM_NOEUD_GROUPES_NOM_FIGURE, content: [] }
+    return conteneur ?? null
   }
   return { type: element, attrs: { auto: true } }
 }
@@ -83,9 +75,11 @@ export function ajouterElementsTexteFigure(
   const parType = new Map<string, PMNode>()
   for (const child of existants) parType.set(child.type.name, child)
   for (const element of manquants) {
+    const json = elementNeufJson(element, spec)
+    if (!json) continue
     const typeNoeud = ed.schema.nodes[element]
     if (!typeNoeud) continue
-    parType.set(element, ed.schema.nodeFromJSON(elementNeufJson(element, spec)))
+    parType.set(element, ed.schema.nodeFromJSON(json))
   }
   const ordre = ORDRE_NOEUDS_CONTENU_FIGURE as readonly string[]
   const nouveaux: PMNode[] = []

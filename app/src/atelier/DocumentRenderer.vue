@@ -5,7 +5,8 @@
  */
 import { computed, defineComponent, h, ref, type PropType } from 'vue'
 import {
-  contenuTexteFigureInitialJson, INTERLIGNES, styleDeCellule, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE,
+  ALIGNEMENT_FIGURE_DEFAUT, contenuTexteFigureInitialJson, HAUTEUR_FIGURE_DEFAUT, INTERLIGNES,
+  LARGEUR_FIGURE_DEFAUT, styleDeCellule, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE,
   type CahierDocument, type CahierNode, type HauteurFigure,
 } from '@/cahier/document'
 import { migrerDisplayTexte } from '@/cahier/figure/elementsTexte'
@@ -71,9 +72,9 @@ const CahierDocNodes = defineComponent({
   },
   setup(props) {
     const figureSizeStyle = (attrs: any) => {
-      const w = String(attrs?.width ?? 'full')
-      const a = String(attrs?.align ?? 'left')
-      const h = String(attrs?.height ?? 'normal')
+      const w = String(attrs?.width ?? LARGEUR_FIGURE_DEFAUT)
+      const a = String(attrs?.align ?? ALIGNEMENT_FIGURE_DEFAUT)
+      const h = String(attrs?.height ?? HAUTEUR_FIGURE_DEFAUT)
       const maxWidth = w === 'third' ? '33%' : w === 'half' ? '50%' : w === 'two-thirds' ? '66.666%' : '100%'
       const marginLeft = a === 'center' ? 'auto' : a === 'right' ? 'auto' : '0'
       const marginRight = a === 'center' ? 'auto' : a === 'right' ? '0' : 'auto'
@@ -197,7 +198,7 @@ const CahierDocNodes = defineComponent({
           const yAuto = ((yChild?.attrs as { auto?: boolean } | undefined)?.auto !== false)
           // Sans nœud figureAxisY, aucun titre n'est réservé au rail (#1607).
           const axisYText = yChild ? (yText || (yAuto ? (defauts.figureAxisY ?? '') : '')) : ''
-          const titleBox = titleBoxes.value[i] ?? scatterAxisTitleGeometry(CAHIER_SCATTER_HEIGHTS[figureAttrs.height ?? 'normal'])
+          const titleBox = titleBoxes.value[i] ?? scatterAxisTitleGeometry(CAHIER_SCATTER_HEIGHTS[figureAttrs.height ?? HAUTEUR_FIGURE_DEFAUT])
           const rendu = descripteurRenduOptionnel(spec.mark)
           const legendeDoc = rendu?.legendeDocumentaire(spec, model) ?? null
           // Noms de groupe Anneau (#1600) : même loi partagée que l'éditeur et
@@ -313,9 +314,9 @@ const CahierDocNodes = defineComponent({
             class: 'cahier-figure-node cahier-figure',
             'data-cahier-figure': '',
             'data-mark': model.mark,
-            'data-largeur': String(figureAttrs.width ?? 'full'),
-            'data-align': String(figureAttrs.align ?? 'left'),
-            'data-hauteur': String(figureAttrs.height ?? 'normal'),
+            'data-largeur': String(figureAttrs.width ?? LARGEUR_FIGURE_DEFAUT),
+            'data-align': String(figureAttrs.align ?? ALIGNEMENT_FIGURE_DEFAUT),
+            'data-hauteur': String(figureAttrs.height ?? HAUTEUR_FIGURE_DEFAUT),
             style: {
               ...sizeStyle,
               '--cahier-figure-mark-color': markColor,
@@ -336,7 +337,7 @@ const CahierDocNodes = defineComponent({
                         spec,
                         modele: model,
                         axisYText,
-                        height: (figureAttrs.height as HauteurFigure | undefined) ?? 'normal',
+                        height: (figureAttrs.height as HauteurFigure | undefined) ?? HAUTEUR_FIGURE_DEFAUT,
                         plotLabel: figurePlotLabel(model.points.length, model.title),
                         loading: Boolean(props.loading),
                         erreur: props.erreur ?? null,
@@ -360,7 +361,7 @@ const CahierDocNodes = defineComponent({
         case 'image': {
           const src = typeof n.attrs?.src === 'string' ? n.attrs.src : null
           const alt = typeof n.attrs?.alt === 'string' ? n.attrs.alt : ''
-          const width = typeof n.attrs?.width === 'string' ? n.attrs.width : 'full'
+          const width = typeof n.attrs?.width === 'string' ? n.attrs.width : LARGEUR_FIGURE_DEFAUT
           return h('figure', { key: i, class: `cahier-image cahier-image--${width}`, 'data-cahier-image': '', 'data-largeur': width }, [
             src
               ? h('img', { src, alt, class: 'cahier-image__img' })

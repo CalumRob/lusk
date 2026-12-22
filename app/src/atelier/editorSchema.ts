@@ -18,9 +18,9 @@ import { isHistoryTransaction } from '@tiptap/pm/history'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 
 import {
-  ALIGNEMENTS_TEXTE,
-  ALIGNEMENTS_VERTICAUX_CELLULE,
-  INTERLIGNES,
+  ALIGNEMENT_FIGURE_DEFAUT, ALIGNEMENTS_TEXTE,
+  ALIGNEMENTS_VERTICAUX_CELLULE, HAUTEUR_FIGURE_DEFAUT,
+  INTERLIGNES, LARGEUR_FIGURE_DEFAUT,
   DEFAUTS_CELLULE,
   NIVEAUX_TITRE as NIVEAUX_TITRE_DOC,
   NOMS_NOEUDS_TEXTE_FIGURE,
@@ -378,14 +378,14 @@ const FigureNode = Node.create({
   addAttributes() {
     return {
       spec: { default: null },
-      width: { default: 'full' },
-      align: { default: 'left' },
-      height: { default: 'normal' },
+      width: { default: LARGEUR_FIGURE_DEFAUT },
+      align: { default: ALIGNEMENT_FIGURE_DEFAUT },
+      height: { default: HAUTEUR_FIGURE_DEFAUT },
       id: { default: null },
     }
   },
   parseHTML() { return [{ tag: 'figure[data-cahier-figure]' }] },
-  renderHTML({ HTMLAttributes }) { return ['figure', mergeAttributes(HTMLAttributes, { 'data-cahier-figure': '', 'data-largeur': String(HTMLAttributes.width ?? 'full'), 'data-align': String(HTMLAttributes.align ?? 'left'), 'data-hauteur': String(HTMLAttributes.height ?? 'normal') }), 0] },
+  renderHTML({ HTMLAttributes }) { return ['figure', mergeAttributes(HTMLAttributes, { 'data-cahier-figure': '', 'data-largeur': String(HTMLAttributes.width ?? LARGEUR_FIGURE_DEFAUT), 'data-align': String(HTMLAttributes.align ?? ALIGNEMENT_FIGURE_DEFAUT), 'data-hauteur': String(HTMLAttributes.height ?? HAUTEUR_FIGURE_DEFAUT) }), 0] },
   addNodeView() { return VueNodeViewRenderer(FigureNodeView) },
 })
 
