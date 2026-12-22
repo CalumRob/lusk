@@ -39,6 +39,10 @@ import { rotatedAxisTitleRail, wrapRotatedAxisTitle } from '@/cahier/figure/cahi
 import {
   CAHIER_SCATTER_HEIGHTS, nearestScatterPoint, pointerToViewBox, scatterTooltipAnchor, viewBoxTransform, type ScatterTitleBox,
 } from './cahierScatterGeometry'
+import {
+  BASE_ETIQUETTE_BASSE, extensionEtiquettesDroites, extensionEtiquettesInclinees,
+  extensionTraitsAxe, margeBasseFigure, reserveMargeBasse,
+} from '../margeBasse'
 import { useCahierRenderedBox } from './useCahierRenderedBox'
 
 const props = withDefaults(defineProps<{
@@ -136,13 +140,16 @@ const tourner = computed<boolean>(() => etiquettesCategorieVisibles.value
 const plusLongLibelle = computed(() => props.courbe.axisLabels.reduce((maximum, label) => Math.max(maximum, label.length), 0))
 const debordementIncline = computed<number>(() => (tourner.value ? plusLongLibelle.value * LARGEUR_CARACTERE * Math.SQRT1_2 : 0))
 
+/** La marge basse partagée (#1613 round 3) : extension réelle des étiquettes + garde. */
 const basNoms = computed<number>(() => {
-  if (!etiquettesCategorieVisibles.value) return MARGE.bottom
+  if (!etiquettesCategorieVisibles.value) return margeBasseFigure(extensionTraitsAxe())
   if (tourner.value) {
-    const reserve = Math.max(96, hauteurTotale.value - HAUT - 64)
-    return Math.min(Math.max(96, Math.ceil(debordementIncline.value) + 30), reserve)
+    return margeBasseFigure(
+      extensionEtiquettesInclinees(debordementIncline.value),
+      reserveMargeBasse(hauteurTotale.value, HAUT),
+    )
   }
-  return MARGE.bottom
+  return margeBasseFigure(extensionEtiquettesDroites(1))
 })
 
 const marges = computed<CahierFigureGeometry['margin']>(() => {
@@ -220,7 +227,7 @@ const etiquettesY = computed(() => (presentationValeur.value.labelsVisible ? gra
 
 const xNom = (index: number): number => abscisse(index)
 function yNom(): number {
-  return marges.value.top + zone.value.hauteur + 18
+  return marges.value.top + zone.value.hauteur + BASE_ETIQUETTE_BASSE
 }
 
 /* ------------------------------------------------ traits, points et zones */

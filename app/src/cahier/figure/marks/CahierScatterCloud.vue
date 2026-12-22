@@ -39,6 +39,9 @@ import type {
   CahierScatterTooltipContent,
 } from './cahierScatterGeometry'
 import {
+  extensionEtiquettesSpanAxe, extensionTraitsAxe, margeBasseFigure,
+} from '../margeBasse'
+import {
   axisTicks,
   CAHIER_SCATTER_DRAG_TOLERANCE,
   CAHIER_SCATTER_ZOOM_MAX,
@@ -157,7 +160,19 @@ onMounted(() => {
 })
 onBeforeUnmount(() => observer?.disconnect())
 
-const baseGeometry = computed(() => scatterGeometry(renderedWidth.value, props.plotHeight))
+/**
+ * La marge basse du nuage (#1613 round 3) : elle épouse ce qui vit sous
+ * l'axe X — les spans de graduations quand ils sont affichés, les traits
+ * sinon, la garde seule quand tout est masqué.
+ */
+const margeBasse = computed(() => margeBasseFigure(
+  props.xLabelsVisible
+    ? extensionEtiquettesSpanAxe()
+    : props.xTicksVisible
+      ? extensionTraitsAxe()
+      : 0,
+))
+const baseGeometry = computed(() => scatterGeometry(renderedWidth.value, props.plotHeight, margeBasse.value))
 const plotHeight = computed(() => baseGeometry.value.height - baseGeometry.value.margin.top - baseGeometry.value.margin.bottom)
 
 const yTitleLayout = computed(() => wrapRotatedAxisTitle(
@@ -191,7 +206,7 @@ const clipMarqueursRect = computed(() => {
   return { x, y, width: droite - x, height: bas - y }
 })
 /** La boîte du titre Y suit la géométrie réelle du cadre (largeur mesurée, hauteur, titre). */
-const titleBox = computed<ScatterTitleBox>(() => scatterAxisTitleGeometry(geometry.value.height))
+const titleBox = computed<ScatterTitleBox>(() => scatterAxisTitleGeometry(geometry.value.height, geometry.value.margin.bottom))
 watch(titleBox, (box) => emit('geometry', box), { flush: 'post' })
 onMounted(() => emit('geometry', titleBox.value))
 const focalPoint = computed(() => props.points.find((point) => point.isFocal) ?? null)

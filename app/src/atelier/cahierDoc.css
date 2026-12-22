@@ -69,9 +69,11 @@
 /* Espacement (#1613) : la densité résolue de la spec, posée sur le nœud par
    Modifier, l'Aperçu et l'aperçu du dialogue, choisit les écarts internes
    dans les jetons partagés — une seule table pour toutes les marques.
-   Normal (et l'absence d'attribut) reproduit l'espacement d'aujourd'hui, au
+   Normal (et l'absence d'attribut) garde les jetons d'aujourd'hui, au
    pixel : serré = ½ pas (2 px), bloc = 2 pas (8 px), texte = 6 px,
-   large = 3 pas (12 px), groupes = 4 pas (16 px).
+   large = 3 pas (12 px), groupes = 4 pas (16 px) — sauf l'écart
+   étiquettes → légende, dont l'espace mort fixe a disparu (round 3,
+   `figure/margeBasse.ts`) : ~11 px en Normal au lieu de 26.
    Compact colle vraiment (bloc = ½ pas, serré nul) et Aéré respire vraiment
    (bloc = 5 pas, serré = 2 pas) : l'écart entre densités se lit à 100 %
    sur la Figure entière, pas seulement sur un écart isolé (round 2). */

@@ -31,7 +31,8 @@ export function espacementValide(valeur: unknown): valeur is FigureSpacing {
 /**
  * La densité résolue d'une Figure : celle de sa spec, retombée sur le défaut
  * partagé (Normal) quand elle est absente ou illisible — les Figures
- * enregistrées avant #1613 rendent exactement comme aujourd'hui.
+ * enregistrées avant #1613 rendent avec les jetons Normal d'aujourd'hui
+ * (round 3 excepté pour l'écart étiquettes → légende, voir `margeBasse.ts`).
  */
 export function resoudreEspacementFigure(
   spec: CahierFigureSpec | null | undefined,

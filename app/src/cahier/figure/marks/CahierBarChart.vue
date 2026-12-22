@@ -51,6 +51,11 @@ import { rotatedAxisTitleRail, wrapRotatedAxisTitle } from '@/cahier/figure/cahi
 import {
   CAHIER_SCATTER_HEIGHTS, pointerToViewBox, scatterTooltipAnchor, type ScatterTitleBox,
 } from './cahierScatterGeometry'
+import {
+  BASE_ETIQUETTE_BASSE, DESCENTE_ETIQUETTE, GARDE_SOUS_ETIQUETTE, INTERLIGNE_ETIQUETTE,
+  extensionEtiquettesDroites, extensionEtiquettesInclinees, extensionEtiquettesSpanAxe,
+  extensionEtiquettesVerticales, extensionTraitsAxe, margeBasseFigure, reserveMargeBasse,
+} from '../margeBasse'
 import { useCahierRenderedBox } from './useCahierRenderedBox'
 import EditionNomEnPlace from './EditionNomEnPlace.vue'
 import { elementDeclencheur, useEditionNomEnPlace } from './useEditionNomEnPlace'
@@ -199,7 +204,7 @@ const hauteurTotale = computed(() => props.heightPx ?? CAHIER_SCATTER_HEIGHTS[pr
 const MARGE = CAHIER_FIGURE_GEOMETRY.margin
 const HAUT = 16
 const LARGEUR_CARACTERE = 7.4
-const INTERLIGNE = 13
+const INTERLIGNE = INTERLIGNE_ETIQUETTE
 
 const titreTourne = computed(() => wrapRotatedAxisTitle(
   props.yTitle, Math.max(1, hauteurTotale.value - HAUT - MARGE.bottom - 12), measureAxisTitle,
@@ -326,7 +331,7 @@ function longueurMaxIncline(indexGroupe: number): number {
  * La place maximale réservée aux noms sous le tracé : le bas de la Figure peut
  * grandir jusqu'à cette limite, jamais écraser le tracé.
  */
-const reserveNoms = computed(() => Math.max(96, hauteurTotale.value - HAUT - 64))
+const reserveNoms = computed(() => reserveMargeBasse(hauteurTotale.value, HAUT))
 
 /**
  * Longueur d'un nom vertical : la hauteur du bas de Figure disponible, plafonnée
@@ -334,7 +339,12 @@ const reserveNoms = computed(() => Math.max(96, hauteurTotale.value - HAUT - 64)
  */
 const longueurMaxVerticale = computed(() => Math.max(
   1,
-  Math.min(LONGUEUR_MAX_LIBELLE, Math.floor((reserveNoms.value - 24) / LARGEUR_CARACTERE)),
+  Math.min(
+    LONGUEUR_MAX_LIBELLE,
+    Math.floor(
+      (reserveNoms.value - (BASE_ETIQUETTE_BASSE + DESCENTE_ETIQUETTE + GARDE_SOUS_ETIQUETTE)) / LARGEUR_CARACTERE,
+    ),
+  ),
 ))
 
 function lignesNom(indexGroupe: number): string[] {
@@ -347,24 +357,38 @@ function lignesNom(indexGroupe: number): string[] {
   return envelopper(tronquerLibelle(nom), maxLignes.value, 3)
 }
 
+/**
+ * La marge basse (#1613 round 3) : elle épouse l'extension réelle des
+ * étiquettes sous le tracé plus la garde partagée — plus d'espace mort
+ * fixe, l'écart étiquettes → légende vient de la loi de densité.
+ */
 const basNoms = computed(() => {
-  if (horizontale.value) return MARGE.bottom
-  if (!groupesDessines.value.some((_, i) => nomVisible(i))) return MARGE.bottom
+  if (horizontale.value) {
+    // Lignes : les graduations de valeur vivent en spans HTML sous l'axe.
+    return margeBasseFigure(presentationValeur.value.labelsVisible
+      ? extensionEtiquettesSpanAxe()
+      : extensionTraitsAxe())
+  }
+  if (!groupesDessines.value.some((_, i) => nomVisible(i))) {
+    return margeBasseFigure(extensionTraitsAxe())
+  }
   if (verticales.value) {
-    return Math.min(reserveNoms.value, 24 + longueurMaxVerticale.value * LARGEUR_CARACTERE)
+    return margeBasseFigure(
+      extensionEtiquettesVerticales(longueurMaxVerticale.value * LARGEUR_CARACTERE),
+      reserveNoms.value,
+    )
   }
   if (inclinees.value) {
-    return Math.min(Math.max(96, Math.ceil(debordementIncline.value) + 30), reserveNoms.value)
+    return margeBasseFigure(extensionEtiquettesInclinees(debordementIncline.value), reserveNoms.value)
   }
   const lignes = Math.max(0, ...groupesDessines.value.map((_, i) => (nomVisible(i) ? lignesNom(i).length : 0)))
-  if (!lignes) return MARGE.bottom
-  return Math.max(MARGE.bottom, 26 + lignes * INTERLIGNE)
+  return margeBasseFigure(extensionEtiquettesDroites(lignes))
 })
 
 const marges = computed<CahierFigureGeometry['margin']>(() => {
   if (horizontale.value) {
     const rail = rotatedAxisTitleRail(titreTourne.value, 0)
-    return { top: HAUT, right: MARGE.right, bottom: MARGE.bottom, left: zoneNoms.value + rail }
+    return { top: HAUT, right: MARGE.right, bottom: basNoms.value, left: zoneNoms.value + rail }
   }
   return {
     top: HAUT,
@@ -612,8 +636,9 @@ const repere = computed(() => props.bars.repere)
 
 function yNom(indexGroupe: number): number {
   if (horizontale.value) return centre(indexGroupe) + 4 - (lignesNom(indexGroupe).length - 1) * (INTERLIGNE / 2)
-  // Même resserrement que les graduations X du cadre partagé (#1391 retour).
-  return marges.value.top + zone.value.hauteur + 18
+  // Même resserrement que les graduations X du cadre partagé (#1391 retour) :
+  // la baseline de départ de la marge basse partagée (#1613 round 3).
+  return marges.value.top + zone.value.hauteur + BASE_ETIQUETTE_BASSE
 }
 function xNom(indexGroupe: number): number {
   return horizontale.value ? marges.value.left - 14 : centre(indexGroupe)

@@ -350,6 +350,16 @@ describe('Espacement — rendu Aperçu (#1613)', () => {
     }
   })
 
+  it('la marge basse émise est identique en Aperçu, Modifier et aperçu du dialogue (round 3)', async () => {
+    // Barres à nom sur une ligne : extension droite 21 + garde 3 = 24, partout pareil.
+    const apercu = monterApercu(specBarres())
+    await nextTick()
+    expect(apercu.find('[data-cahier-figure]').attributes('style')).toContain('--figure-axis-y-bottom: 24px')
+    const { wrapper } = await monterEditeurAvecDialogue(figureNode(specBarres()))
+    expect(wrapper.find('.ProseMirror [data-cahier-figure]').attributes('style')).toContain('--figure-axis-y-bottom: 24px')
+    expect(wrapper.find('[data-presentation-apercu] [data-cahier-figure]').attributes('style')).toContain('--figure-axis-y-bottom: 24px')
+  })
+
   it('le diamètre de l’Anneau suit la même loi (base Hauteur × ½, écart ±24)', async () => {
     for (const [spacing, attendu] of [
       [undefined, '170px'],
