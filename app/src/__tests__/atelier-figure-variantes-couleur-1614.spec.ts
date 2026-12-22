@@ -9,6 +9,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { computed, defineComponent, nextTick, ref } from 'vue'
+import fs from 'node:fs'
+import path from 'node:path'
 import { NodeSelection } from '@tiptap/pm/state'
 
 import DialoguePresentationFigure from '@/cahier/figure/DialoguePresentationFigure.vue'
@@ -375,6 +377,36 @@ describe('Boîte à outils — rangée des variantes de couleur (#1614)', () => 
 
     await w.find('[data-figure-presentation]').trigger('click')
     expect(w.emitted('openPresentation')!.at(-1)).toEqual([])
+  })
+
+  it('aperçus rendus des deux côtés : barre de cases en catégoriel, pastille en mono-couleur', () => {
+    const pale10 = PRESETS_PALETTES_CATEGORIELLES.find((p) => p.id === 'pale10-alterne')!
+    const wCat = monterToolbar({
+      figureAttrs: { spec: specNuageCouleur() },
+      figureColourType: 'categoriel',
+      figureCategories: [{ key: 'a', label: 'A', color: pale10.colors[0]! }],
+    })
+    for (const bouton of wCat.findAll('[data-variante-couleur]')) {
+      const barre = bouton.find('.ed-variante .echelle-couleur__barre')
+      expect(barre.exists()).toBe(true)
+      expect(bouton.findAll('.echelle-couleur__case').length).toBeGreaterThan(0)
+    }
+
+    const wMarque = monterToolbar()
+    for (const bouton of wMarque.findAll('[data-variante-couleur]')) {
+      expect(bouton.find('.ed-variante__pastille').exists()).toBe(true)
+      expect(bouton.find('.echelle-couleur').exists()).toBe(false)
+    }
+  })
+
+  it('largeur définie de l’aperçu : la règle .ed-variante donne une colonne à la barre (jamais 0)', () => {
+    // Régression (#1614 retour) : dans le bouton flex, `.echelle-couleur { width: 100% }`
+    // se résolvait contre une largeur indéfinie et la barre mesurait 0 px — aperçus vides.
+    const source = fs.readFileSync(path.resolve(__dirname, '../atelier/EditorToolbar.vue'), 'utf8')
+    const regle = source.match(/\.ed-variante\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(regle, regle).toContain('display: grid')
+    expect(regle, regle).toContain('grid-template-columns: minmax(0, 1fr)')
+    expect(source).toContain('.ed-variante .echelle-couleur')
   })
 })
 

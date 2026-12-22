@@ -724,7 +724,11 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-figure-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ed-variantes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .ed-variantes__label { font-size: 12px; font-weight: 700; color: var(--editorial-muted, var(--muted)); flex: 0 0 auto; }
-.ed-variante { flex: 1 1 44px; max-width: 72px; min-width: 44px; padding: 6px; }
+/* Grille à colonne définie (#1614 retour) : dans le bouton flex/grille implicite,
+   la barre `.echelle-couleur { width: 100% }` se résolvait contre une largeur
+   indéfinie (max-content des cases = 0) et l’aperçu de palette était vide. */
+.ed-variante { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; box-sizing: border-box; flex: 1 1 44px; max-width: 72px; min-width: 44px; padding: 6px; }
+.ed-variante .echelle-couleur { width: 100%; min-width: 0; }
 .ed-variante__pastille { display: block; width: 22px; height: 22px; margin-inline: auto; border: 1px solid var(--editorial-page-border-color); }
 .ed-variante__plus { flex: 0 0 auto; white-space: nowrap; }
 .ed-figure-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }
