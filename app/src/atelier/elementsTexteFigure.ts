@@ -17,27 +17,19 @@ import {
   positionInsertionContenuFigure,
   type CahierNode,
 } from '@/cahier/document'
-import {
-  elementsTextePresentsDepuisTypes,
-  type ElementTexteFigure,
-  type ElementsTextePresents,
-} from '@/cahier/figure/elementsTexte'
+import type { ElementTexteFigure } from '@/cahier/figure/elementsTexte'
 import { noeudGroupesNomPourSpec } from '@/cahier/figure/anneau/noms'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 
 import { META_FIGURE_AUTO_SUPPRESS } from './editorSchema'
 
-export type { CleTexteAfficher, ElementTexteFigure, ElementsTextePresents } from '@/cahier/figure/elementsTexte'
+export type { CleLigneTextes, CleLigneCanvas, CleLignePresentation, ElementTexteFigure } from '@/cahier/figure/elementsTexte'
 
 /** Les nœuds texte présents dans le contenu d'une Figure, par type. */
 export function typesContenuFigure(node: PMNode): string[] {
   const types: string[] = []
   for (let i = 0; i < node.childCount; i += 1) types.push(node.child(i).type.name)
   return types
-}
-
-export function elementsTextePresents(node: PMNode): ElementsTextePresents {
-  return elementsTextePresentsDepuisTypes(typesContenuFigure(node))
 }
 
 /**

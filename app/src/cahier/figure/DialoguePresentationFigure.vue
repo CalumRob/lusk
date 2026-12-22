@@ -24,7 +24,7 @@ import type { CahierDocument, CahierNode, NoeudContenuFigure } from '@/cahier/do
 import type { Territoire } from '@/payload/types'
 import type { FigureDiscoveryResource } from './discovery'
 import {
-  FIGURE_APERCU_LABEL,
+  APERCU_LABEL,
   FIGURE_DIMENSION_TEXTES_LABEL,
   FIGURE_ELEMENT_NOMS_BARRES_LABEL,
   FIGURE_ELEMENT_NOMS_GROUPE_LABEL,
@@ -42,15 +42,17 @@ import {
   FIGURE_PRESENTATION_DIMENSIONS_LABEL,
   FIGURE_PRESENTATION_FERMER_LABEL,
   FIGURE_PRESENTATION_FIGURE_NUE_LABEL,
+  FIGURE_PRESENTATION_INDISPONIBLE_LABEL,
   FIGURE_PRESENTATION_MASQUE_LABEL,
   FIGURE_PRESENTATION_MASQUER_ACTION_LABEL,
-  FIGURE_PRESENTATION_MASQUER_TEXTES_LABEL,
   FIGURE_PRESENTATION_REINITIALISER_LABEL,
+  FIGURE_PRESENTATION_TEXTES_AFFICHES_LABEL,
+  FIGURE_PRESENTATION_TYPE_ABSENT_LABEL,
   FIGURE_PRESENTATION_TYPE_LABEL,
   SOURCES_LABEL,
   figureMarkTypeLabel,
   figurePresentationBasculeLabel,
-  figurePresentationNueBasculeLabel,
+  figurePresentationNueActionLabel,
   figurePresentationResumeTextes,
 } from '@/cahier/content'
 import { FIGURE_PREREGLAGES } from './prereglages'
@@ -69,7 +71,7 @@ import {
   type CleLigneCanvas,
   type CleLignePresentation,
   type CleLigneTextes,
-} from './presentation'
+} from './elementsTexte'
 import type { CahierFigureSpec, FigureDisplay, FigureMark } from './types'
 
 const props = withDefaults(defineProps<{
@@ -102,7 +104,7 @@ const spec = computed<CahierFigureSpec | null>(() => {
   const attrs = props.figureNode.attrs as { spec?: CahierFigureSpec | null } | undefined
   return attrs?.spec ?? null
 })
-const marque = computed<FigureMark>(() => spec.value?.mark ?? 'point')
+const marque = computed<FigureMark | null>(() => spec.value?.mark ?? null)
 const display = computed<FigureDisplay>(() => spec.value?.display ?? {})
 const typesPresents = computed<ReadonlySet<string>>(() => new Set(typesEnfantsFigure(props.figureNode as { content?: readonly unknown[] })))
 
@@ -132,6 +134,7 @@ interface LignePresentation {
 
 const lignes = computed<LignePresentation[]>(() => {
   const m = marque.value
+  if (!m) return []
   const presents = typesPresents.value
   const disp = display.value
   const rows: LignePresentation[] = clesTextesPourMarque(m).map((cle) => {
@@ -162,15 +165,17 @@ const lignes = computed<LignePresentation[]>(() => {
     id: 'nue',
     kind: 'nue',
     label: FIGURE_NUE_LABEL,
-    summary: nue ? FIGURE_PRESENTATION_FIGURE_NUE_LABEL : FIGURE_PRESENTATION_MASQUER_TEXTES_LABEL,
+    summary: nue ? FIGURE_PRESENTATION_FIGURE_NUE_LABEL : FIGURE_PRESENTATION_TEXTES_AFFICHES_LABEL,
     actif: nue,
   })
   return rows
 })
 
 const resumeTextes = computed<string>(() => {
-  if (estFigureNue(marque.value, typesPresents.value)) return FIGURE_NUE_LABEL
-  const { actifs, total } = compterTextesAffiches(marque.value, typesPresents.value, display.value)
+  const m = marque.value
+  if (!m) return FIGURE_PRESENTATION_INDISPONIBLE_LABEL
+  if (estFigureNue(m, typesPresents.value)) return FIGURE_NUE_LABEL
+  const { actifs, total } = compterTextesAffiches(m, typesPresents.value, display.value)
   return figurePresentationResumeTextes(actifs, total)
 })
 
@@ -179,9 +184,13 @@ const onglets = computed<readonly OngletDonnee[]>(() => [
 ])
 
 const libelleType = computed<string>(() => {
-  return figureMarkTypeLabel(marque.value)
-    || FIGURE_PREREGLAGES.find((prereglage) => prereglage.id === spec.value?.prereglage)?.label
-    || ''
+  const m = marque.value
+  if (m) {
+    const label = figureMarkTypeLabel(m)
+    if (label) return label
+  }
+  return FIGURE_PREREGLAGES.find((prereglage) => prereglage.id === spec.value?.prereglage)?.label
+    ?? FIGURE_PRESENTATION_TYPE_ABSENT_LABEL
 })
 
 const selection = ref<CleLignePresentation>('title')
@@ -204,12 +213,12 @@ watch(() => props.open, (open) => {
 }, { immediate: true })
 
 function libelleBascule(ligne: LignePresentation): string {
-  if (ligne.kind === 'nue') return figurePresentationNueBasculeLabel(ligne.actif)
+  if (ligne.kind === 'nue') return FIGURE_PRESENTATION_FIGURE_NUE_LABEL
   return figurePresentationBasculeLabel(ligne.label, ligne.actif)
 }
 
 function libelleActionDetail(ligne: LignePresentation): string {
-  if (ligne.kind === 'nue') return figurePresentationNueBasculeLabel(ligne.actif)
+  if (ligne.kind === 'nue') return figurePresentationNueActionLabel(ligne.actif)
   return ligne.actif ? FIGURE_PRESENTATION_MASQUER_ACTION_LABEL : FIGURE_PRESENTATION_AFFICHER_ACTION_LABEL
 }
 
@@ -227,8 +236,14 @@ function basculer(ligne: LignePresentation): void {
     emit('setDisplay', ligne.cleCanvas, !ligne.actif)
     return
   }
-  if (ligne.actif) emit('setTextElement', elementsTextePourMarque(marque.value), true)
-  else emit('setTextElement', [...tousElementsTexteFigure()], false)
+  if (ligne.kind === 'nue') {
+    if (ligne.actif) {
+      const m = marque.value
+      if (m) emit('setTextElement', elementsTextePourMarque(m), true)
+    } else {
+      emit('setTextElement', [...tousElementsTexteFigure()], false)
+    }
+  }
 }
 
 const documentApercu = computed<CahierDocument>(() => ({ type: 'doc', content: [props.figureNode] }))
@@ -252,7 +267,7 @@ const documentApercu = computed<CahierDocument>(() => ({ type: 'doc', content: [
     </template>
 
     <template #toile>
-      <section class="presentation-apercu" :aria-label="FIGURE_APERCU_LABEL" data-presentation-apercu>
+      <section class="presentation-apercu" :aria-label="APERCU_LABEL" data-presentation-apercu>
         <DocumentRenderer
           :document="documentApercu"
           :reference="props.reference"
@@ -336,7 +351,7 @@ const documentApercu = computed<CahierDocument>(() => ({ type: 'doc', content: [
 <style scoped>
 .presentation-apercu {
   min-width: 0;
-  padding-bottom: var(--space-3, 12px);
+  padding-bottom: var(--space-3);
   border-bottom: 1px solid var(--red-soft);
 }
 .presentation-apercu :deep(.cahier-figure-node) { max-width: 100%; }

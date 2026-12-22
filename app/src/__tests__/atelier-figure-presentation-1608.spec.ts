@@ -12,6 +12,7 @@ import DialoguePresentationFigure from '@/cahier/figure/DialoguePresentationFigu
 import DocumentEditor from '@/atelier/DocumentEditor.vue'
 import { documentInvalidPath, type CahierDocument, type CahierNode } from '@/cahier/document'
 import { courbeVide } from '@/cahier/figure/courbe/brouillon'
+import { reinitialiserPresentationFigure } from '@/cahier/figure/operations'
 import { displayedByDefault, type CahierFigureSpec } from '@/cahier/figure/types'
 import { figurePourPrereglage } from '@/cahier/figure/prereglages'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
@@ -241,6 +242,11 @@ describe('Dialogue Présentation — coquille partagée et dimension Textes (#16
     expect(partiel.find('[data-onglet="textes"]').text()).toContain('2 / 7 affichés')
     const nue = monterDialog({ figureNode: figureNode(specBarres(), []) })
     expect(nue.find('[data-onglet="textes"]').text()).toContain('Nue')
+    const singulier = monterDialog({
+      figureNode: figureNode(specNuage(), ['figureTitle']),
+    })
+    expect(singulier.find('[data-onglet="textes"]').text()).toContain('1 / 6 affiché')
+    expect(singulier.find('[data-onglet="textes"]').text()).not.toContain('affichés')
   })
 
   it('liste les éléments de texte, les drapeaux de dessin et « Nue », avec leur état', () => {
@@ -262,7 +268,19 @@ describe('Dialogue Présentation — coquille partagée et dimension Textes (#16
     expect(etat('nue')).toBe('false')
     expect(w.find('[data-presentation-bascule="title"]').attributes('aria-label')).toBe('Masquer : Titre')
     expect(w.find('[data-presentation-bascule="subtitle"]').attributes('aria-label')).toBe('Afficher : Sous-titre')
-    expect(w.find('[data-presentation-bascule="nue"]').attributes('aria-label')).toBe('Masquer tous les textes')
+    expect(w.find('[data-presentation-bascule="nue"]').attributes('aria-label')).toBe('Figure nue')
+    // Le résumé de la ligne Nue est un état, jamais une commande.
+    expect(w.find('[data-presentation-ligne="nue"] .choix-donnees__item-detail').text()).toBe('Textes affichés')
+  })
+
+  it('sans spec ni marque, le dialogue n’invente pas de marque', () => {
+    const w = monterDialog({ figureNode: { type: 'figure', attrs: {}, content: [] } })
+    expect(w.find('[data-presentation-type]').text()).toBe('Type indisponible')
+    expect(w.find('[data-presentation-type]').text()).not.toBe('Nuage')
+    expect(w.find('[data-onglet="textes"]').text()).toContain('Indisponible')
+    expect(w.find('[data-presentation-ligne]').exists()).toBe(false)
+    expect(w.find('[data-presentation-detail]').exists()).toBe(false)
+    expect(w.find('[data-presentation-apercu] [data-cahier-figure]').exists()).toBe(false)
   })
 
   it('chaque bascule émet son opération ; la ligne sélectionnée pilote le panneau de détail', async () => {
@@ -285,26 +303,44 @@ describe('Dialogue Présentation — coquille partagée et dimension Textes (#16
     // « Nue » allumé retire tous les textes ; éteint les rétablit tous.
     const nue = monterDialog({ figureNode: figureNode(specBarres(), []) })
     expect(nue.find('[data-presentation-bascule="nue"]').attributes('aria-pressed')).toBe('true')
+    expect(nue.find('[data-presentation-bascule="nue"]').attributes('aria-label')).toBe('Figure nue')
+    expect(nue.find('[data-presentation-ligne="nue"] .choix-donnees__item-detail').text()).toBe('Figure nue')
     await nue.find('[data-presentation-ligne="nue"]').trigger('click')
     expect(nue.find('[data-presentation-detail]').text()).toContain('Figure nue')
+    expect(nue.find('[data-presentation-detail-bascule]').text()).toBe('Rétablir les textes de la figure')
     await nue.find('[data-presentation-bascule="nue"]').trigger('click')
     const restaure = nue.emitted('setTextElement')!.at(-1)![0] as string[]
     expect(restaure).toEqual(SIX)
     expect(nue.emitted('setTextElement')!.at(-1)![1]).toBe(true)
 
     const pleine = monterDialog({ figureNode: figureNode(specBarres()) })
+    await pleine.find('[data-presentation-ligne="nue"]').trigger('click')
+    expect(pleine.find('[data-presentation-detail-bascule]').text()).toBe('Masquer tous les textes')
     await pleine.find('[data-presentation-bascule="nue"]').trigger('click')
     const retire = pleine.emitted('setTextElement')!.at(-1)![0] as string[]
     expect(retire).toEqual(['figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureGroupNames', 'figureLegend', 'figureSource'])
     expect(pleine.emitted('setTextElement')!.at(-1)![1]).toBe(false)
   })
 
-  it('chaque marque offre ses lignes : Anneau sans axes avec Noms de groupe, Courbe avec Points, Nuage sans drapeau', async () => {
+  it('chaque marque offre ses lignes : Anneau avec ses deux axes et Noms de groupe, Courbe avec Points, Nuage sans drapeau', async () => {
     const arc = monterDialog({ figureNode: figureNode(specAnneau(), ['figureTitle', 'figureSubtitle', 'figureLegend', 'figureSource']) })
-    expect(nomsLignes(arc)).toEqual(['Titre', 'Sous-titre', 'Noms de groupe', 'Légende', 'Sources', 'Nue'])
+    expect(nomsLignes(arc)).toEqual([
+      'Titre', 'Sous-titre', 'Titre de l’axe X', 'Titre de l’axe Y', 'Noms de groupe', 'Légende', 'Sources', 'Nue',
+    ])
     expect(arc.find('[data-presentation-type]').text()).toBe('Anneau')
-    expect(arc.find('[data-onglet="textes"]').text()).toContain('4 / 5 affichés')
-    expect(arc.find('[data-presentation-ligne="axisX"]').exists()).toBe(false)
+    expect(arc.find('[data-onglet="textes"]').text()).toContain('4 / 7 affichés')
+    expect(arc.find('[data-presentation-ligne="axisX"]').exists()).toBe(true)
+    expect(arc.find('[data-presentation-ligne="axisY"]').exists()).toBe(true)
+    await arc.find('[data-presentation-bascule="nue"]').trigger('click')
+    expect(arc.emitted('setTextElement')!.at(-1)![0]).toEqual([
+      'figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureGroupNames', 'figureLegend', 'figureSource',
+    ])
+    const arcNue = monterDialog({ figureNode: figureNode(specAnneau(), []) })
+    await arcNue.find('[data-presentation-bascule="nue"]').trigger('click')
+    expect(arcNue.emitted('setTextElement')!.at(-1)![0]).toEqual([
+      'figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureGroupNames', 'figureLegend', 'figureSource',
+    ])
+    expect(arcNue.emitted('setTextElement')!.at(-1)![1]).toBe(true)
 
     const courbe = monterDialog({
       figureNode: figureNode(specCourbe({ display: { points: true } }), [...SIX]),
@@ -653,6 +689,34 @@ describe('Présentation — les Textes pilotent les nœuds du document en direct
     expect((figureNodeCourant().attrs.spec as CahierFigureSpec).display.names).toBe(true)
   })
 
+  it('Sous-titre, Titre de l’axe X, Titre de l’axe Y et Sources : chaque bascule retire/ajoute son nœud et met le résumé à jour', async () => {
+    const cas: Array<[string, string]> = [
+      ['subtitle', 'figureSubtitle'],
+      ['axisX', 'figureAxisX'],
+      ['axisY', 'figureAxisY'],
+      ['sources', 'figureSource'],
+    ]
+    const { wrapper, typesEnfants, texteEnfant, autoEnfant } = await monterEditeurAvecDialogue(
+      figureNode(specNuage(), SIX),
+    )
+    let restants = SIX.length
+    for (const [cle, type] of cas) {
+      await wrapper.find(`[data-presentation-bascule="${cle}"]`).trigger('click')
+      await settle()
+      restants -= 1
+      expect(typesEnfants(), `${cle} retiré`).not.toContain(type)
+      expect(wrapper.find('[data-onglet="textes"]').text(), `${cle} : résumé`)
+        .toContain(`${restants} / 6 ${restants > 1 ? 'affichés' : 'affiché'}`)
+      await wrapper.find(`[data-presentation-bascule="${cle}"]`).trigger('click')
+      await settle()
+      restants += 1
+      expect(typesEnfants(), `${cle} rétabli`).toEqual(SIX)
+      expect(autoEnfant(type), `${cle} : auto`).toBe(true)
+      if (type === 'figureSource') expect(texteEnfant(type).length, `${cle} : contenu auto`).toBeGreaterThan(0)
+      expect(wrapper.find('[data-onglet="textes"]').text()).toContain('6 / 6 affichés')
+    }
+  })
+
   it('Anneau : Noms de groupe crée le conteneur peuplé depuis le modèle ; retiré, il disparaît', async () => {
     const spec = specAnneauDonnees()
     const { wrapper, contenuEnfant, typesEnfants, apercu, docCourant } = await monterEditeurAvecDialogue(
@@ -696,7 +760,7 @@ describe('Présentation — les Textes pilotent les nœuds du document en direct
     expect(wrapper.find('[data-presentation-bascule="points"]').attributes('aria-pressed')).toBe('true')
   })
 
-  it('« Réinitialiser la présentation » : textes auto complets, drapeaux et réglages par défaut, un seul pas d’annulation', async () => {
+  it('« Réinitialiser la présentation » : la présentation revient aux défauts, les contenus et données restent, un seul pas d’annulation', async () => {
     const base = specBarres()
     const specPerso: CahierFigureSpec = {
       ...base,
@@ -707,13 +771,17 @@ describe('Présentation — les Textes pilotent les nœuds du document en direct
       bars: {
         ...base.bars!,
         orientation: 'lignes',
+        sort: 'descendant',
+        sortSousBarres: 'ascendant',
         percentScale: true,
         nameSource: 'territoire',
         inclineLabels: true,
         barWidth: 'large',
-        reperes: { x: { value: 12 } },
+        labels: { b1: 'Barre écrite' },
+        reperes: { x: { value: 12, label: 'Cible' } },
         bars: [{
           id: 'g1',
+          libelle: 'Groupe écrit',
           showName: false,
           barres: [{
             id: 'b1',
@@ -735,11 +803,12 @@ describe('Présentation — les Textes pilotent les nœuds du document en direct
     await wrapper.find('[data-presentation-reinitialiser]').trigger('click')
     await settle()
 
+    // Présence par défaut : les textes manquants sont rétablis en `auto`, le titre écrit reste tel quel.
     expect(typesEnfants()).toEqual(SIX)
-    for (const type of SIX) expect(autoEnfant(type), type).toBe(true)
-    expect(texteEnfant('figureTitle')).not.toBe('Titre écrit')
-    expect(texteEnfant('figureTitle').length).toBeGreaterThan(0)
-    expect(apercu().find('[data-figure-text="figureTitle"]').text()).not.toBe('Titre écrit')
+    expect(autoEnfant('figureTitle')).toBe(false)
+    expect(texteEnfant('figureTitle')).toBe('Titre écrit')
+    for (const type of SIX.filter((t) => t !== 'figureTitle')) expect(autoEnfant(type), type).toBe(true)
+    expect(apercu().find('[data-figure-text="figureTitle"]').text()).toBe('Titre écrit')
     expect(documentInvalidPath(docCourant())).toBeNull()
 
     const figure = figureNodeCourant()
@@ -748,18 +817,23 @@ describe('Présentation — les Textes pilotent les nœuds du document en direct
     expect(figure.attrs.height).toBe('normal')
     const specApres = figure.attrs.spec as CahierFigureSpec
     expect(specApres.display).toEqual(displayedByDefault())
-    expect(specApres.texts).toEqual({})
+    expect(specApres.texts).toEqual({ title: 'Titre écrit' })
     expect(specApres.alignments).toBeUndefined()
     expect(specApres.colours).toBeUndefined()
     const bars = specApres.bars!
     expect(bars.orientation).toBe('colonnes')
-    expect(bars.percentScale).toBe(false)
     expect(bars.nameSource).toBe('cellule')
     expect(bars.inclineLabels).toBeUndefined()
     expect(bars.barWidth).toBeUndefined()
-    expect(bars.reperes).toBeUndefined()
     expect(bars.bars[0]!.showName).toBeUndefined()
     expect(bars.bars[0]!.barres[0]!.showName).toBeUndefined()
+    // Données, contenus écrits, repères et percentScale sont préservés.
+    expect(bars.percentScale).toBe(true)
+    expect(bars.sort).toBe('descendant')
+    expect(bars.sortSousBarres).toBe('ascendant')
+    expect(bars.labels).toEqual({ b1: 'Barre écrite' })
+    expect(bars.bars[0]!.libelle).toBe('Groupe écrit')
+    expect(bars.reperes).toEqual({ y: { value: 12, label: 'Cible', axis: 'y' } })
     expect(bars.bars[0]!.barres[0]!.segments[0]!.cell).toEqual(cellX)
 
     // Un seul annuler rend le document d'avant (nœud écrit, spec et attributs).
@@ -780,6 +854,85 @@ describe('Présentation — les Textes pilotent les nœuds du document en direct
     expect(specAvant.bars!.percentScale).toBe(true)
     expect(specAvant.bars!.nameSource).toBe('territoire')
     expect(specAvant.bars!.barWidth).toBe('large')
+    expect(specAvant.bars!.reperes).toEqual({ x: { value: 12, label: 'Cible' } })
     expect(ed.state.doc.content.size).toBeGreaterThan(0)
+  })
+
+  it('Anneau : Réinitialiser rétablit les sept nœuds de l’insertion (axes compris) ; Rétablir après Nue aussi', async () => {
+    const base = specAnneauDonnees()
+    const specPerso: CahierFigureSpec = {
+      ...base,
+      texts: { title: 'Titre anneau' },
+      anneau: { ...base.anneau!, echelle: 'commun' },
+    }
+    const noeud = figureNode(specPerso, ['figureTitle'], { width: 'half', align: 'right', height: 'tall' })
+    noeud.content = [{
+      type: 'figureTitle',
+      attrs: { auto: false },
+      content: [{ type: 'text', text: 'Titre anneau' }],
+    }]
+    const { wrapper, figureNodeCourant, contenuEnfant, typesEnfants, texteEnfant, autoEnfant, docCourant } =
+      await monterEditeurAvecDialogue(noeud, { cohorts: cohortsAvecAnneau, discovery: discoveryAvecAnneau })
+    const SEPT = ['figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureGroupNames', 'figureLegend', 'figureSource']
+
+    await wrapper.find('[data-presentation-reinitialiser]').trigger('click')
+    await settle()
+    expect(typesEnfants()).toEqual(SEPT)
+    expect(autoEnfant('figureTitle')).toBe(false)
+    expect(texteEnfant('figureTitle')).toBe('Titre anneau')
+    for (const type of SEPT.filter((t) => t !== 'figureTitle' && t !== 'figureGroupNames')) {
+      expect(autoEnfant(type), type).toBe(true)
+    }
+    const groupeNoms = contenuEnfant('figureGroupNames')
+    expect(groupeNoms).not.toBeNull()
+    let nomGroupeAuto: boolean | undefined
+    groupeNoms.forEach((child: any) => { if (child.type.name === 'figureGroupName') nomGroupeAuto = child.attrs.auto })
+    expect(nomGroupeAuto).toBe(true)
+    expect(documentInvalidPath(docCourant())).toBeNull()
+    expect(wrapper.find('[data-onglet="textes"]').text()).toContain('7 / 7 affichés')
+    const specApres = figureNodeCourant().attrs.spec as CahierFigureSpec
+    expect(specApres.anneau!.echelle).toBe('chacun-le-sien')
+    expect(specApres.anneau!.tri).toBe('manuel')
+    expect(specApres.anneau!.groupes[0]!.rings[0]!.parts[0]!.cell).toEqual(partCellA)
+
+    // « Nue » retire tout ; le rabattre rétablit les sept nœuds par défaut (auto).
+    await wrapper.find('[data-presentation-bascule="nue"]').trigger('click')
+    await settle()
+    expect(typesEnfants()).toEqual([])
+    await wrapper.find('[data-presentation-bascule="nue"]').trigger('click')
+    await settle()
+    expect(typesEnfants()).toEqual(SEPT)
+    for (const type of SEPT.filter((t) => t !== 'figureGroupNames')) expect(autoEnfant(type), type).toBe(true)
+    expect(contenuEnfant('figureGroupNames')).not.toBeNull()
+    expect(documentInvalidPath(docCourant())).toBeNull()
+  })
+
+  it('réinitialiserPresentationFigure préserve repères, textes, séries et données d’une Courbe', () => {
+    const base = specCourbeDonnees()
+    const specPerso: CahierFigureSpec = {
+      ...base,
+      display: { points: true },
+      texts: { title: 'Courbe écrite' },
+      alignments: { title: 'centre' },
+      colours: { mark: '#abcdef' },
+      courbe: {
+        ...base.courbe!,
+        nameSource: 'territoire',
+        inclineLabels: true,
+        labels: { s1: 'Série écrite' },
+        reperes: { y: { value: 12, label: 'Cible' } },
+      },
+    }
+    const r = reinitialiserPresentationFigure(specPerso)
+    expect(r.display).toEqual(displayedByDefault())
+    expect(r.texts).toEqual({ title: 'Courbe écrite' })
+    expect(r.alignments).toBeUndefined()
+    expect(r.colours).toBeUndefined()
+    expect(r.courbe!.nameSource).toBe('cellule')
+    expect(r.courbe!.inclineLabels).toBeUndefined()
+    expect(r.courbe!.labels).toEqual({ s1: 'Série écrite' })
+    expect(r.courbe!.reperes).toEqual({ y: { value: 12, label: 'Cible' } })
+    expect(r.courbe!.series).toEqual(specPerso.courbe!.series)
+    expect(r.encodings).toEqual(specPerso.encodings)
   })
 })

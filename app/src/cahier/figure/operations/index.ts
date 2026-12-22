@@ -10,11 +10,11 @@
 import { specAvecCouleurs, specSansEncodage, specApresEditionFigure } from '../couleurFigure'
 import { memeSourceFigure } from '../core/source'
 import {
-  appliquerFiltreSegments, changerBarres, definirNomVisibleBarre, definirNomVisibleGroupe,
+  appliquerFiltreSegments, barresVides, changerBarres, definirNomVisibleBarre, definirNomVisibleGroupe,
   type ChangementBarres,
 } from '../barres/brouillon'
-import { changerCourbe, type ChangementCourbe } from '../courbe/brouillon'
-import { appliquerFiltrePartsAnneau } from '../anneau/brouillon'
+import { changerCourbe, courbeVide, type ChangementCourbe } from '../courbe/brouillon'
+import { anneauVide, appliquerFiltrePartsAnneau } from '../anneau/brouillon'
 import type { FigureBarsSpec } from '../barres/types'
 import type { FigureCourbeSpec } from '../courbe/types'
 import type { FigureAnneauSpec } from '../anneau/types'
@@ -334,49 +334,65 @@ export function definirFiltreFigure(
 }
 
 /**
- * Réinitialise la présentation d'une Figure (#1608) : les drapeaux de dessin
- * et les réglages de présentation de la spec reviennent à leurs défauts ; les
- * données (Cellules, structure des parts, filtres, tris) restent intactes.
- * Les textes sont des nœuds du document : c'est l'écrivain de l'éditeur qui
- * rétablit leur présence (`auto: true`) dans la même transaction.
+ * Réinitialise la PRÉSENTATION d'une Figure (#1608) : seuls les réglages des
+ * dimensions Textes / Axes / Mise en page / Couleurs / Dessin reviennent à
+ * leurs défauts. Les données (encodages, Cellules, filtres, tris, structure
+ * des parts), les textes écrits (`spec.texts`, noms de catégories/barres/
+ * groupes), les repères, `percentScale` et les références restent intacts.
+ * La présence des nœuds de texte est du ressort de l'écrivain de l'éditeur
+ * (même transaction annulable).
  */
 export function reinitialiserPresentationFigure(spec: CahierFigureSpec): CahierFigureSpec {
   const next: CahierFigureSpec = {
     ...spec,
     display: displayedByDefault(),
-    texts: {},
   }
+  // Mise en page / Couleurs : les défauts sont l'absence.
   delete next.alignments
   delete next.colours
-  delete next.reperes
   if (next.bars) {
+    const defauts = barresVides()
+    const orientationAvant = next.bars.orientation
+    const orientationApres = defauts.orientation
+    let reperes = next.bars.reperes
+    // Le repère suit l'axe de mesure, comme dans `changerBarres` : il reste
+    // ainsi dessiné sur les colonnes par défaut.
+    if (reperes && orientationAvant !== orientationApres) {
+      const ancienAxe = orientationAvant === 'colonnes' ? 'y' : 'x'
+      const nouvelAxe = orientationApres === 'colonnes' ? 'y' : 'x'
+      const ancien = reperes[ancienAxe]
+      if (ancien) {
+        reperes = { [nouvelAxe]: { ...ancien, axis: nouvelAxe } }
+      }
+    }
     const bars = {
       ...next.bars,
-      orientation: 'colonnes' as const,
-      percentScale: false,
-      nameSource: 'cellule' as const,
+      orientation: orientationApres,
+      nameSource: defauts.nameSource,
+      ...(reperes ? { reperes } : {}),
+      bars: next.bars.bars.map((groupe) => {
+        const { showName: _showGroupe, ...groupeSansDrapeau } = groupe
+        return {
+          ...groupeSansDrapeau,
+          barres: groupe.barres.map((barre) => {
+            const { showName: _showBarre, ...barreSansDrapeau } = barre
+            return barreSansDrapeau
+          }),
+        }
+      }),
     }
     delete bars.inclineLabels
     delete bars.barWidth
-    delete bars.reperes
-    bars.bars = bars.bars.map((groupe) => {
-      const { showName: _showGroupe, ...groupeSansDrapeau } = groupe
-      const barres = groupe.barres.map((barre) => {
-        const { showName: _showBarre, ...barreSansDrapeau } = barre
-        return barreSansDrapeau
-      })
-      return { ...groupeSansDrapeau, barres }
-    })
+    if (!reperes) delete bars.reperes
     next.bars = bars
   }
   if (next.courbe) {
-    const courbe = { ...next.courbe, nameSource: 'cellule' as const }
+    const courbe = { ...next.courbe, nameSource: courbeVide().nameSource }
     delete courbe.inclineLabels
-    delete courbe.reperes
     next.courbe = courbe
   }
   if (next.anneau) {
-    next.anneau = { ...next.anneau, echelle: 'chacun-le-sien' as const }
+    next.anneau = { ...next.anneau, echelle: anneauVide().echelle }
   }
   return next
 }

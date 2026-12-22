@@ -936,10 +936,12 @@ export const FIGURE_PRESENTATION_MASQUER_ACTION_LABEL = 'Masquer'
 export const FIGURE_PRESENTATION_MASQUER_TEXTES_LABEL = 'Masquer tous les textes'
 export const FIGURE_PRESENTATION_RETABLIR_TEXTES_LABEL = 'Rétablir les textes de la figure'
 export const FIGURE_PRESENTATION_FIGURE_NUE_LABEL = 'Figure nue'
+export const FIGURE_PRESENTATION_TEXTES_AFFICHES_LABEL = 'Textes affichés'
+export const FIGURE_PRESENTATION_TYPE_ABSENT_LABEL = 'Type indisponible'
+export const FIGURE_PRESENTATION_INDISPONIBLE_LABEL = 'Indisponible'
 export const FIGURE_PRESENTATION_REINITIALISER_LABEL = 'Réinitialiser la présentation'
 export const FIGURE_PRESENTATION_APPLIQUE_TEXT = 'Appliqué en direct'
 export const FIGURE_PRESENTATION_FERMER_LABEL = 'Fermer'
-export const FIGURE_APERCU_LABEL = 'Aperçu'
 
 /** Le libellé lecteur d'une marque pour la ligne « Type » (jamais un code). */
 export const FIGURE_MARK_TYPE_LABELS: Readonly<Record<string, string>> = {
@@ -952,12 +954,12 @@ export function figureMarkTypeLabel(mark: string): string {
   return FIGURE_MARK_TYPE_LABELS[mark] ?? ''
 }
 export function figurePresentationResumeTextes(actifs: number, total: number): string {
-  return `${actifs} / ${total} affichés`
+  return `${actifs} / ${total} ${actifs > 1 ? 'affichés' : 'affiché'}`
 }
 export function figurePresentationBasculeLabel(label: string, actif: boolean): string {
   return actif ? `Masquer : ${label}` : `Afficher : ${label}`
 }
-export function figurePresentationNueBasculeLabel(actif: boolean): string {
+export function figurePresentationNueActionLabel(actif: boolean): string {
   return actif ? FIGURE_PRESENTATION_RETABLIR_TEXTES_LABEL : FIGURE_PRESENTATION_MASQUER_TEXTES_LABEL
 }
 export const FIGURE_ALIGNER_GAUCHE_LABEL = 'Aligner à gauche'

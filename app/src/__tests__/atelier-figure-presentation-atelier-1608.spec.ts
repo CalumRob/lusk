@@ -6,7 +6,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { NodeSelection } from '@tiptap/pm/state'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import DocumentEditor from '@/atelier/DocumentEditor.vue'
@@ -81,7 +80,7 @@ function fakeApi(): FakeFetchV2 {
   return creerApiV2Fixture({ reference: atelierReferenceFixture, ressources })
 }
 
-let wrappers: Array<{ unmount: () => void }> = []
+let wrappers: Array<{ unmount: () => void; element?: Element }> = []
 
 beforeEach(() => {
   wrappers = []
@@ -92,7 +91,10 @@ beforeEach(() => {
 
 afterEach(async () => {
   for (const w of wrappers.splice(0)) {
-    try { w.unmount() } catch { /* déjà démonté */ }
+    try {
+      w.unmount()
+      w.element?.remove?.()
+    } catch { /* déjà démonté */ }
   }
   await flushPromises()
   vi.unstubAllGlobals()
@@ -140,12 +142,16 @@ describe('Atelier — dialogue Présentation depuis la boîte à outils (#1608)'
       return true
     })
     expect(posFigure).toBeGreaterThanOrEqual(0)
-    ed.view.dispatch(ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, posFigure)))
+    ed.chain().focus().setNodeSelection(posFigure).run()
     await settle(wrapper)
 
     const bouton = wrapper.find('[data-figure-presentation]')
     expect(bouton.exists()).toBe(true)
     expect(wrapper.text()).not.toContain('Afficher les noms des barres')
+    const boutonElement = bouton.element as HTMLElement
+    document.body.appendChild(wrapper.element)
+    boutonElement.focus()
+    expect(document.activeElement).toBe(boutonElement)
     await bouton.trigger('click')
     await settle(wrapper)
 
@@ -167,13 +173,14 @@ describe('Atelier — dialogue Présentation depuis la boîte à outils (#1608)'
     expect(wrapper.find('[data-onglet="textes"]').text()).toContain('5 / 6 affichés')
     expect(wrapper.find('[data-presentation-apercu] [data-figure-text="figureTitle"]').exists()).toBe(false)
 
-    // « Fermer » referme le dialogue (CahierDialog).
+    // « Fermer » referme le dialogue (CahierDialog) et rend le focus au déclencheur.
     await wrapper.find('[data-presentation-fermer]').trigger('click')
     await settle(wrapper)
     expect(wrapper.find('dialog.atelier-dialog-figure').exists()).toBe(false)
     expect(wrapper.find('[data-presentation-apercu]').exists()).toBe(false)
+    expect(document.activeElement).toBe(boutonElement)
 
-    // Échap (cancel natif de CahierDialog) referme aussi.
+    // Échap (cancel natif de CahierDialog) referme aussi et rend le focus.
     await wrapper.find('[data-figure-presentation]').trigger('click')
     await settle(wrapper)
     expect(wrapper.find('dialog.atelier-dialog-figure').exists()).toBe(true)
@@ -181,5 +188,6 @@ describe('Atelier — dialogue Présentation depuis la boîte à outils (#1608)'
     await settle(wrapper)
     expect(wrapper.find('dialog.atelier-dialog-figure').exists()).toBe(false)
     expect(wrapper.find('[data-presentation-apercu]').exists()).toBe(false)
+    expect(document.activeElement).toBe(boutonElement)
   })
 })

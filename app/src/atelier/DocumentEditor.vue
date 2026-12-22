@@ -26,11 +26,15 @@ import {
   definirRepere, reinitialiserPresentationFigure, retirerEncodage, retirerFiltre,
   type ChangementBarres, type ChangementCourbe, type ChangementCouleurs,
 } from '@/cahier/figure/operations'
-import { elementsTextePourMarque } from '@/cahier/figure/presentation'
+import { elementsTextePourMarque } from '@/cahier/figure/elementsTexte'
 import { descripteurMarqueOptionnel } from '@/cahier/figure/operations/registreMarques'
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
-import { contenuTexteFigureInitialJson, NOMS_MARQUES, NOMS_NOEUDS, NOMS_NOEUDS_TEXTE_FIGURE, nextFigureId, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE, type CahierDocument, type CahierNode } from '@/cahier/document'
+import {
+  ALIGNEMENT_FIGURE_DEFAUT, contenuTexteFigureInitialJson, HAUTEUR_FIGURE_DEFAUT, LARGEUR_FIGURE_DEFAUT,
+  NOMS_MARQUES, NOMS_NOEUDS, NOMS_NOEUDS_TEXTE_FIGURE, nextFigureId, NOM_NOEUD_GROUPES_NOM_FIGURE,
+  NOM_NOEUD_NOM_GROUPE_FIGURE, ORDRE_NOEUDS_CONTENU_FIGURE, type CahierDocument, type CahierNode,
+} from '@/cahier/document'
 import {
   appliquerLibellesLegacy, entreesNomsGroupesConteneur,
   groupesNomModeleDepuisSpec, libellesGroupesLegacy, noeudGroupesNomPourSpec,
@@ -39,10 +43,9 @@ import {
 } from '@/cahier/figure/anneau/noms'
 import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
 import type { CahierFigureSpec, FigureDisplay, FigureEncoding, OptionsInsertionFigure } from '@/cahier/figure/types'
-import { FIGURE_ELEMENTS_DEFAUT } from '@/cahier/figure/elementsTexte'
 import {
-  ajouterElementsTexteFigure, elementsTextePresents, offsetInsertionElementFigure,
-  retirerElementsTexteFigure, type ElementTexteFigure, type ElementsTextePresents,
+  ajouterElementsTexteFigure, offsetInsertionElementFigure,
+  retirerElementsTexteFigure, type ElementTexteFigure,
 } from './elementsTexteFigure'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL } from '@/cahier/content'
@@ -820,7 +823,6 @@ const toolbarState = computed(() => ({
   figureXAxis: figureXAxis.value,
   figureReference: figureCtx?.reference.value ?? null,
   figureSpec: figureSpecEffective.value,
-  figureElements: figureTextElements.value ?? FIGURE_ELEMENTS_DEFAUT,
   figureNode: figureNodeJson.value,
 }))
 
@@ -940,7 +942,12 @@ function ecrireFigure(
         // « Nue » (#1607) : aucun nœud de texte dans le document ; sa présence
         // est la vérité, aucune synchro ne vient en créer un. Sinon, contenu
         // initial dérivé de l'ordre canonique.
-        content: nue ? [] : contenuTexteFigureInitialJson({ avecNomsGroupes: nomsGroupes }),
+        content: nue
+          ? []
+          : contenuTexteFigureInitialJson({
+            avecNomsGroupes: nomsGroupes,
+            elements: elementsTextePourMarque(specFinale.mark),
+          }),
       }).command(({ tr }) => {
         // Le curseur va dans le paragraphe juste APRÈS la Figure insérée
         // (#1582) : s'il n'y en a pas, il est créé dans la même transaction
@@ -974,15 +981,6 @@ function ecrireFigure(
   syncFigureDefaults(ed)
 }
 
-/** Les éléments texte présents dans la Figure sélectionnée (#1607). */
-const figureTextElements = computed<ElementsTextePresents | null>(() => {
-  void selTick.value
-  const ed = editor.value
-  if (!ed) return null
-  const found = findFigureSelection(ed)
-  return found ? elementsTextePresents(found.node) : null
-})
-
 /** Le nœud JSON de la Figure sélectionnée : l'aperçu vivant du dialogue Présentation (#1608). */
 const figureNodeJson = computed<CahierNode | null>(() => {
   void selTick.value
@@ -997,18 +995,36 @@ const figureNodeJson = computed<CahierNode | null>(() => {
   return json
 })
 
-/** Le contenu texte neuf d'une Figure réinitialisée : chaque élément applicable, `auto: true`. */
-function contenuTexteReinitialiseFigure(ed: Editor, spec: CahierFigureSpec): PMNode[] {
+/**
+ * Le contenu texte après « Réinitialiser la présentation » (#1608) : la
+ * présence par défaut = celle de l'insertion pour la marque (six textes +
+ * conteneur de noms de groupe pour Anneau), sans jamais réécrire un nœud déjà
+ * présent (texte, formatage et `auto` écrits restent tels quels). Les nœuds
+ * manquants viennent du même JSON initial que l'insertion (`auto: true`).
+ */
+function contenuTexteReinitialiseFigure(ed: Editor, figure: PMNode, spec: CahierFigureSpec): PMNode[] {
+  const applicables = elementsTextePourMarque(spec.mark)
+  const autorises = new Set<string>(applicables)
+  const existants = new Map<string, PMNode>()
+  figure.forEach((child) => {
+    if (autorises.has(child.type.name)) existants.set(child.type.name, child)
+  })
+  const defauts = contenuTexteFigureInitialJson({
+    avecNomsGroupes: noeudGroupesNomPourSpec(spec),
+    elements: applicables,
+  })
+  const defautParType = new Map(defauts.map((json) => [json.type, json]))
   const noeuds: PMNode[] = []
-  for (const element of elementsTextePourMarque(spec.mark)) {
-    if (element === NOM_NOEUD_GROUPES_NOM_FIGURE) {
-      const conteneur = noeudGroupesNomPourSpec(spec)
-      if (!conteneur) continue
-      noeuds.push(ed.schema.nodeFromJSON(conteneur))
+  for (const type of ORDRE_NOEUDS_CONTENU_FIGURE) {
+    if (!autorises.has(type)) continue
+    const existant = existants.get(type)
+    if (existant) {
+      noeuds.push(existant)
       continue
     }
-    const typeNoeud = ed.schema.nodes[element]
-    if (typeNoeud) noeuds.push(typeNoeud.create({ auto: true }))
+    const json = defautParType.get(type)
+    const typeNoeud = ed.schema.nodes[type]
+    if (json && typeNoeud) noeuds.push(ed.schema.nodeFromJSON(json))
   }
   return noeuds
 }
@@ -1216,13 +1232,13 @@ const toolbarActions = {
     const spec = found.node.attrs.spec as CahierFigureSpec | undefined
     if (!spec) return
     const specReinitialisee = reinitialiserPresentationFigure(spec)
-    const noeuds = contenuTexteReinitialiseFigure(ed, specReinitialisee)
+    const noeuds = contenuTexteReinitialiseFigure(ed, found.node, specReinitialisee)
     let tr = ed.state.tr.setNodeMarkup(found.pos, undefined, {
       ...found.node.attrs,
       spec: specReinitialisee,
-      width: 'full',
-      align: 'left',
-      height: 'normal',
+      width: LARGEUR_FIGURE_DEFAUT,
+      align: ALIGNEMENT_FIGURE_DEFAUT,
+      height: HAUTEUR_FIGURE_DEFAUT,
     })
     tr = tr.replaceWith(found.pos + 1, found.pos + 1 + found.node.content.size, Fragment.fromArray(noeuds))
     if (!tr.docChanged) return

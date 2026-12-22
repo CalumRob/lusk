@@ -59,7 +59,9 @@ import { couleurAuRang, echelleNumerique } from '@/cahier/figure/grammar'
 import EchelleCouleurBar from '@/cahier/figure/EchelleCouleurBar.vue'
 import PanneauAncre from './PanneauAncre.vue'
 import PresetsCouleur from './PresetsCouleur.vue'
-import { INTERLIGNES, PADDINGS_CELLULE } from '@/cahier/document'
+import {
+  ALIGNEMENT_FIGURE_DEFAUT, HAUTEUR_FIGURE_DEFAUT, INTERLIGNES, LARGEUR_FIGURE_DEFAUT, PADDINGS_CELLULE,
+} from '@/cahier/document'
 import { POLICES_DECLAREES } from '@/cahier/fonts'
 
 const props = defineProps<{
@@ -718,21 +720,21 @@ const encodingLabel = (enc: FigureEncoding): string => {
             <div v-if="sectionOuverte('mise-en-page')" class="ed-figure-section" role="group" :aria-label="FIGURE_SECTION_MISE_EN_PAGE_LABEL">
               <div class="ed-group" aria-label="Largeur">
                 <span class="ed-panel__label">Largeur</span>
-                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureAttrs?.width ?? 'full') === 'full'" title="Pleine largeur" aria-label="Pleine largeur" @mousedown.prevent @click="emit('setFigureAttr','width','full')">100%</button>
+                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureAttrs?.width ?? LARGEUR_FIGURE_DEFAUT) === LARGEUR_FIGURE_DEFAUT" title="Pleine largeur" aria-label="Pleine largeur" @mousedown.prevent @click="emit('setFigureAttr','width','full')">100%</button>
                 <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.width === 'two-thirds'" title="Deux tiers" aria-label="Deux tiers" @mousedown.prevent @click="emit('setFigureAttr','width','two-thirds')">2/3</button>
                 <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.width === 'half'" title="Moitié" aria-label="Moitié" @mousedown.prevent @click="emit('setFigureAttr','width','half')">1/2</button>
                 <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.width === 'third'" title="Tiers" aria-label="Tiers" @mousedown.prevent @click="emit('setFigureAttr','width','third')">1/3</button>
               </div>
               <div class="ed-group" aria-label="Alignement">
                 <span class="ed-panel__label">Alignement</span>
-                <button type="button" class="ed-btn" :aria-pressed="(figureAttrs?.align ?? 'left') === 'left'" title="Aligner à gauche" aria-label="Aligner la figure à gauche" @mousedown.prevent @click="emit('setFigureAttr','align','left')"><AlignLeft :size="16" /></button>
+                <button type="button" class="ed-btn" :aria-pressed="(figureAttrs?.align ?? ALIGNEMENT_FIGURE_DEFAUT) === ALIGNEMENT_FIGURE_DEFAUT" title="Aligner à gauche" aria-label="Aligner la figure à gauche" @mousedown.prevent @click="emit('setFigureAttr','align','left')"><AlignLeft :size="16" /></button>
                 <button type="button" class="ed-btn" :aria-pressed="figureAttrs?.align === 'center'" title="Centrer" aria-label="Centrer la figure" @mousedown.prevent @click="emit('setFigureAttr','align','center')"><AlignCenter :size="16" /></button>
                 <button type="button" class="ed-btn" :aria-pressed="figureAttrs?.align === 'right'" title="Aligner à droite" aria-label="Aligner la figure à droite" @mousedown.prevent @click="emit('setFigureAttr','align','right')"><AlignRight :size="16" /></button>
               </div>
               <div class="ed-group" aria-label="Hauteur">
                 <span class="ed-panel__label">Hauteur</span>
                 <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.height === 'compact'" title="Compacte" aria-label="Hauteur compacte" @mousedown.prevent @click="emit('setFigureAttr','height','compact')">Compacte</button>
-                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureAttrs?.height ?? 'normal') === 'normal'" title="Normale" aria-label="Hauteur normale" @mousedown.prevent @click="emit('setFigureAttr','height','normal')">Normale</button>
+                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureAttrs?.height ?? HAUTEUR_FIGURE_DEFAUT) === HAUTEUR_FIGURE_DEFAUT" title="Normale" aria-label="Hauteur normale" @mousedown.prevent @click="emit('setFigureAttr','height','normal')">Normale</button>
                 <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.height === 'tall'" title="Haute" aria-label="Hauteur haute" @mousedown.prevent @click="emit('setFigureAttr','height','tall')">Haute</button>
               </div>
             </div>

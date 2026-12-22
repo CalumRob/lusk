@@ -106,10 +106,11 @@ describe('EditorToolbar — Figure Courbe (#1471)', () => {
 
   it('la section « Afficher » a quitté la boîte ; « Présentation » ouvre le dialogue (#1608)', async () => {
     const w = monter(specCourbe())
-    await ouvrirSection(w, 'Afficher')
+    expect(w.findAll('button.ed-btn--section').some((b) => b.text().includes('Afficher'))).toBe(false)
     expect(w.find('[data-afficher]').exists()).toBe(false)
     const bouton = w.find('[data-figure-presentation]')
     expect(bouton.exists()).toBe(true)
+    expect(bouton.text()).toBe('Présentation')
     await bouton.trigger('click')
     expect(w.emitted('openPresentation')).toHaveLength(1)
   })
