@@ -179,7 +179,13 @@ export interface FigureAxisPresentation {
    * valeur d'axe (Courbe) ou id de créneau / barre (Barres). Absent = aucun.
    */
   labelOverrides?: Record<string, string>
-  // #1612 ajoutera ici l'Étendue (min/max) des axes numériques.
+  /**
+   * L'Étendue d'un axe numérique (#1612 : CONTEXT.md « Étendue (d'axe) ») :
+   * borne basse / haute dessinée par l'auteur. Absente, le domaine naturel
+   * dérivé de la marque s'applique. Un axe de catégories n'a jamais d'étendue.
+   */
+  minimum?: number
+  maximum?: number
 }
 
 /** La présentation des deux axes d'une Figure ; absente = défauts d'aujourd'hui. */
@@ -194,6 +200,10 @@ export interface FigureAxisPresentationResolue {
   labelsVisible: boolean
   format: FigureAxisFormat
   inclineLabels: boolean
+  /** Borne basse de l'Étendue auteur (#1612), si elle est écrite et finie. */
+  minimum?: number
+  /** Borne haute de l'Étendue auteur (#1612), si elle est écrite et finie. */
+  maximum?: number
 }
 
 /** La présentation résolue par défaut d'un axe : tout ce que le rendu fait aujourd'hui. */

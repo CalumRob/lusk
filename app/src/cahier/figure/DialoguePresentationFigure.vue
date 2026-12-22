@@ -258,6 +258,9 @@ interface LignePresentation {
   axeKind?: FigureAxisKind
   presentation?: FigureAxisPresentationResolue
   categories?: readonly FigureCategorieAxe[]
+  /** Le domaine naturel de l'axe numérique et ses valeurs hors étendue (#1612). */
+  domaineNaturel?: { minimum: number; maximum: number }
+  horsEtendue?: { bas: number; haut: number }
 }
 
 /* --------------------------------------------------------- Dimension Textes */
@@ -380,6 +383,12 @@ const lignesAxes = computed<LignePresentation[]>(() => {
         ...presentation,
         renommes: categories.filter((categorie) => categorie.renomme).length,
       })
+    // Étendue (#1612) : domaine naturel et compte hors étendue viennent du
+    // modèle composé — la même composition que l'aperçu ci-dessus.
+    const axeModele = kind === 'numerique' ? modeleCouleurs.value?.axes[axe] : undefined
+    const domaineNaturel = axeModele && axeModele.naturelMinimum !== undefined && axeModele.naturelMaximum !== undefined
+      ? { minimum: axeModele.naturelMinimum, maximum: axeModele.naturelMaximum }
+      : undefined
     return {
       id: `axe-${axe}` as CleLigneAxe,
       kind: 'axe' as const,
@@ -390,6 +399,8 @@ const lignesAxes = computed<LignePresentation[]>(() => {
       axeKind: kind,
       presentation,
       categories,
+      domaineNaturel,
+      horsEtendue: axeModele?.horsEtendue,
     }
   })
 })
@@ -766,6 +777,8 @@ const documentApercu = computed<CahierDocument>(() => ({ type: 'doc', content: [
           :kind="ligneSelectionnee.axeKind"
           :presentation="ligneSelectionnee.presentation"
           :categories="ligneSelectionnee.categories ?? []"
+          :domaine-naturel="ligneSelectionnee.domaineNaturel"
+          :hors-etendue="ligneSelectionnee.horsEtendue"
           @set-presentation="changerPresentationAxe"
           @rename-category="renommerCategorie"
         />

@@ -46,6 +46,7 @@ import {
 } from '../margeBasse'
 import { tronquerLibelle } from '@/cahier/figure/core/noms'
 import { useCahierRenderedBox } from './useCahierRenderedBox'
+import FlecheHorsEtendue from './FlecheHorsEtendue.vue'
 
 const props = withDefaults(defineProps<{
   courbe: FigureCourbeModel
@@ -264,6 +265,8 @@ interface PointRendu {
   x: number
   y: number | null
   fille: boolean
+  /** Le point est-il DANS l'étendue dessinée (#1612) ? Dehors, il n'est pas marqué. */
+  visible: boolean
   /** La clé du point dans la Figure : série + valeur d'axe. */
   key: string
   axisValue: string
@@ -276,6 +279,28 @@ interface SerieRendue {
   points: PointRendu[]
 }
 
+/**
+ * La portion d'un segment DANS l'étendue dessinée (#1612), bornes interpolées
+ * au franchissement : le trait est coupé au bord, jamais prolongé le long du
+ * bord comme le ferait une simple saturation des coordonnées.
+ */
+function tronquerSegment(
+  a: { x: number; v: number },
+  b: { x: number; v: number },
+): [{ x: number; v: number }, { x: number; v: number }] | null {
+  const delta = b.v - a.v
+  if (delta === 0) {
+    return a.v >= minimum.value && a.v <= maximum.value ? [a, b] : null
+  }
+  const tBas = (minimum.value - a.v) / delta
+  const tHaut = (maximum.value - a.v) / delta
+  const t0 = Math.max(0, Math.min(tBas, tHaut))
+  const t1 = Math.min(1, Math.max(tBas, tHaut))
+  if (t1 < t0) return null
+  const aT = (t: number): { x: number; v: number } => ({ x: a.x + (b.x - a.x) * t, v: a.v + delta * t })
+  return [aT(t0), aT(t1)]
+}
+
 const seriesRendues = computed<SerieRendue[]>(() => props.courbe.series.map((serie) => {
   const points: PointRendu[] = serie.points.map((point, index) => ({
     serie,
@@ -283,20 +308,34 @@ const seriesRendues = computed<SerieRendue[]>(() => props.courbe.series.map((ser
     x: abscisse(index),
     y: point.value === null ? null : pos(point.value),
     fille: serie.isoles.includes(index),
+    visible: point.value !== null && point.value >= minimum.value && point.value <= maximum.value,
     key: `${serie.id}|${point.axisValue}`,
     axisValue: point.axisValue,
     value: point.value,
   }))
-  const polylignes = serie.segments
-    .map((segment) => segment
-      .map((index) => {
-        const point = points[index]
-        if (!point || point.y === null) return null
-        return `${point.x},${point.y}`
-      })
-      .filter((part): part is string => part !== null)
-      .join(' '))
-    .filter((points) => points.length > 0)
+  const polylignes: string[] = []
+  for (const segment of serie.segments) {
+    let courante: Array<{ x: number; v: number }> = []
+    const fermer = (): void => {
+      if (courante.length > 1) {
+        polylignes.push(courante.map((pt) => `${pt.x},${pos(pt.v)}`).join(' '))
+      }
+      courante = []
+    }
+    for (let i = 0; i + 1 < segment.length; i++) {
+      const a = points[segment[i]!]
+      const b = points[segment[i + 1]!]
+      if (!a || !b || a.value === null || b.value === null) { fermer(); continue }
+      const tronque = tronquerSegment({ x: a.x, v: a.value }, { x: b.x, v: b.value })
+      if (!tronque) { fermer(); continue }
+      const [c0, c1] = tronque
+      const dernier = courante[courante.length - 1]
+      if (!dernier) courante = [c0, c1]
+      else if (Math.abs(dernier.x - c0.x) < 1e-9 && Math.abs(dernier.v - c0.v) < 1e-9) courante.push(c1)
+      else { fermer(); courante = [c0, c1] }
+    }
+    fermer()
+  }
   return { serie, polylignes, points }
 }))
 
@@ -493,7 +532,7 @@ const description = computed(() => figureCourbeDescriptionLabel(
                 <!-- Marqueurs de points : option `display.points`, sauf un point
                      isolé qui reste un point visible même quand ils sont masqués. -->
                 <circle
-                  v-if="point.y !== null && (courbe.points || point.fille)"
+                  v-if="point.visible && point.y !== null && (courbe.points || point.fille)"
                   class="cahier-courbe__point"
                   :class="{ 'cahier-courbe__point--isole': point.fille }"
                   data-point
@@ -506,7 +545,7 @@ const description = computed(() => figureCourbeDescriptionLabel(
                   :stroke="entree.serie.color"
                 />
                 <circle
-                  v-if="point.y !== null && point.fille"
+                  v-if="point.visible && point.y !== null && point.fille"
                   class="cahier-courbe__isole"
                   data-point-isole
                   :cx="point.x"
@@ -545,9 +584,31 @@ const description = computed(() => figureCourbeDescriptionLabel(
               >{{ tick.label }}</text>
             </g>
 
-            <!-- Repère partagé (#1369) : axe de mesure seulement. -->
+            <!-- Flèches d'Étendue (#1612) : le trait coupé au bord ne suffit pas
+                 à le dire — la flèche signale les points au-delà. -->
+            <template v-if="courbe.horsEtendue">
+              <FlecheHorsEtendue
+                v-if="courbe.horsEtendue.bas"
+                axe="y"
+                cote="min"
+                :x="marges.left + zone.largeur / 2"
+                :y="marges.top + zone.hauteur"
+                direction="bas"
+              />
+              <FlecheHorsEtendue
+                v-if="courbe.horsEtendue.haut"
+                axe="y"
+                cote="max"
+                :x="marges.left + zone.largeur / 2"
+                :y="marges.top"
+                direction="haut"
+              />
+            </template>
+
+            <!-- Repère partagé (#1369) : axe de mesure seulement ; hors de
+                 l'étendue dessinée, il ne se plaque pas au bord (#1612). -->
             <RepereFigure
-              v-if="courbe.repere"
+              v-if="courbe.repere && courbe.repere.value >= minimum && courbe.repere.value <= maximum"
               :axis="courbe.repere.axis"
               :at="pos(courbe.repere.value)"
               :label="courbe.repere.label"

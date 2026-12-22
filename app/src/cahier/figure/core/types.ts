@@ -37,8 +37,17 @@ export interface FigureAxis {
   visible: boolean
   /** L'unité déclarée par le producteur, ou null. */
   unit: string | null
+  /** Domaine DESSINÉ : naturel borné par l'Étendue auteur quand elle est écrite (#1612). */
   minimum: number
   maximum: number
+  /** Le domaine naturel dérivé de la marque, avant Étendue (#1612 : indications du dialogue). */
+  naturelMinimum?: number
+  naturelMaximum?: number
+  /**
+   * Valeurs tombant hors du domaine dessiné, par côté (#1612) : présent
+   * seulement quand des valeurs sont exclues du dessin par l'Étendue.
+   */
+  horsEtendue?: { bas: number; haut: number }
   /** Présentation résolue de l'axe (#1611) : graduations, étiquettes, format. */
   presentation?: FigureAxisPresentationResolue
 }

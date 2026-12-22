@@ -30,7 +30,9 @@ import type {
 import type { FigureDiscoveryResource } from '../discovery'
 
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
-import { resoudrePresentationNumerique } from '../axesPresentation'
+import {
+  compterHorsEtendue, etendueAxe, resoudreDomaineEtendue, resoudrePresentationNumerique,
+} from '../axesPresentation'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import type { CahierFigureSpec, FigureLevel } from '../types'
 
@@ -73,7 +75,10 @@ function axis(
   const resource = resourceOf(discovery, cell.resource)
   const defaultTitle = celluleTitreAxe(resource, cell)
   const override = spec.texts[encoding]
-  const domain = domaineIncluantZero(values)
+  // Domaine naturel dérivé (loi inchangée), puis Étendue auteur (#1612).
+  const naturel = domaineIncluantZero(values)
+  const domaine = resoudreDomaineEtendue(naturel, etendueAxe(spec, encoding))
+  const hors = compterHorsEtendue(values, domaine)
   return {
     encoding,
     cell,
@@ -84,8 +89,11 @@ function axis(
     // le modèle le rend disponible sans drapeau d'affichage.
     visible: true,
     unit: celluleUnit(resource, cell),
-    minimum: domain.minimum,
-    maximum: domain.maximum,
+    minimum: domaine.minimum,
+    maximum: domaine.maximum,
+    naturelMinimum: naturel.minimum,
+    naturelMaximum: naturel.maximum,
+    ...(hors.bas || hors.haut ? { horsEtendue: hors } : {}),
     presentation: resoudrePresentationNumerique(spec, encoding),
   }
 }

@@ -8,6 +8,8 @@
  * tout le texte du Cahier.
  */
 
+import { formaterNombreFR } from '@/payload/selectors'
+
 import type { FigureAxisFormat, FigureAxisKey, FigureAxisKind, FigureLevel } from './figure/types'
 
 export const DEFAULT_CAHIER_TITLE = 'Cahier sans titre'
@@ -1048,15 +1050,41 @@ export function figurePresentationAxeLabel(axe: FigureAxisKey, kind: FigureAxisK
   return kind === 'categorie' ? `Axe des catégories (${lettre})` : `Axe des valeurs (${lettre})`
 }
 
+/* ------------------------------------------ Présentation — Étendue (#1612) */
+
+export const FIGURE_AXE_ETENDUE_LABEL = 'Étendue'
+export const FIGURE_AXE_MIN_LABEL = 'Min.'
+export const FIGURE_AXE_MAX_LABEL = 'Max.'
+export const FIGURE_AXE_ETENDUE_AUTO_LABEL = 'Étendue auto'
+export const FIGURE_AXE_ETENDUE_INVALIDE_TEXT = 'Le minimum doit être inférieur au maximum.'
+
+/** Le résumé de l'Étendue d'un axe numérique, bornes formatées sur la loi française des nombres. */
+export function figurePresentationResumeEtendue(minimum?: number, maximum?: number): string {
+  if (minimum === undefined && maximum === undefined) return FIGURE_AXE_ETENDUE_AUTO_LABEL
+  if (minimum !== undefined && maximum !== undefined) {
+    return `${FIGURE_AXE_ETENDUE_LABEL} ${formaterNombreFR(minimum)} – ${formaterNombreFR(maximum)}`
+  }
+  if (minimum !== undefined) return `${FIGURE_AXE_ETENDUE_LABEL} dès ${formaterNombreFR(minimum)}`
+  return `${FIGURE_AXE_ETENDUE_LABEL} jusqu’à ${formaterNombreFR(maximum!)}`
+}
+
+/** La phrase du compte des valeurs hors de l'Étendue, pendant l'édition. */
+export function figurePresentationHorsEtendueText(total: number): string {
+  return `${total} valeur${total > 1 ? 's' : ''} hors de l’étendue — flèche affichée au bord de l’axe`
+}
+
 export function figurePresentationResumeAxeNumerique(etat: {
   ticksVisible: boolean
   labelsVisible: boolean
   format: FigureAxisFormat
+  minimum?: number
+  maximum?: number
 }): string {
   return [
     etat.ticksVisible ? FIGURE_AXE_GRADUATIONS_LABEL : FIGURE_AXE_SANS_GRADUATIONS_LABEL,
     etat.labelsVisible ? FIGURE_AXE_ETIQUETTES_LABEL : FIGURE_AXE_SANS_ETIQUETTES_LABEL,
     FIGURE_AXE_FORMAT_LABELS[etat.format],
+    figurePresentationResumeEtendue(etat.minimum, etat.maximum),
   ].join(' · ')
 }
 

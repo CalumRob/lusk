@@ -406,8 +406,11 @@ export interface FigureBarsModel {
   /** Les noms de barres sont-ils affichés par défaut ? Absent = oui (#1564). */
   namesVisible?: boolean
   unit: string | null
+  /** Domaine dessiné de l'axe des valeurs (naturel borné par l'Étendue #1612). */
   minimum: number
   maximum: number
+  /** Barres hors de l'Étendue dessinée, par côté (#1612) ; absent = aucune. */
+  horsEtendue?: { bas: number; haut: number }
   ticks: number[]
   /** Présentation résolue de l'axe des valeurs (#1611) : graduations, étiquettes, format. */
   valueAxisPresentation?: FigureAxisPresentationResolue

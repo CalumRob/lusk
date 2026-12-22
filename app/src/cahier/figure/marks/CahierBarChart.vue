@@ -60,6 +60,7 @@ import {
 } from '../margeBasse'
 import { useCahierRenderedBox } from './useCahierRenderedBox'
 import EditionNomEnPlace from './EditionNomEnPlace.vue'
+import FlecheHorsEtendue from './FlecheHorsEtendue.vue'
 import { elementDeclencheur, useEditionNomEnPlace } from './useEditionNomEnPlace'
 
 const props = withDefaults(defineProps<{
@@ -1338,10 +1339,32 @@ const description = computed(() => {
               />
             </template>
 
+            <!-- Flèches d'Étendue (#1612) : une barre tronquée au bord ne suffit
+                 pas à le dire — la flèche signale les valeurs au-delà. -->
+            <template v-if="bars.horsEtendue">
+              <FlecheHorsEtendue
+                v-if="bars.horsEtendue.bas"
+                :axe="horizontale ? 'x' : 'y'"
+                cote="min"
+                :x="horizontale ? marges.left : marges.left + zone.largeur / 2"
+                :y="horizontale ? marges.top + zone.hauteur / 2 : marges.top + zone.hauteur"
+                :direction="horizontale ? 'gauche' : 'bas'"
+              />
+              <FlecheHorsEtendue
+                v-if="bars.horsEtendue.haut"
+                :axe="horizontale ? 'x' : 'y'"
+                cote="max"
+                :x="horizontale ? marges.left + zone.largeur : marges.left + zone.largeur / 2"
+                :y="horizontale ? marges.top + zone.hauteur / 2 : marges.top"
+                :direction="horizontale ? 'droite' : 'haut'"
+              />
+            </template>
+
             <!-- Repère partagé (#1369) : APRÈS les barres et leurs piles, avant
-                 la couche d'infobulle — jamais caché sous les données. -->
+                 la couche d'infobulle — jamais caché sous les données.
+                 Hors de l'étendue dessinée, il ne se plaque pas au bord (#1612). -->
             <RepereFigure
-              v-if="repere"
+              v-if="repere && repere.value >= minimum && repere.value <= maximum"
               :axis="repere.axis"
               :at="pos(repere.value)"
               :label="repere.label"

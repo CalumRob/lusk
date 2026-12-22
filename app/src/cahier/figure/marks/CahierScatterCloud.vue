@@ -14,6 +14,7 @@ import CahierFigureAxes from '@/fiche/prototype/CahierFigureAxes.vue'
 import CahierFigureAxisLabels from '@/fiche/prototype/CahierFigureAxisLabels.vue'
 import CahierFigureTooltip from '@/fiche/prototype/CahierFigureTooltip.vue'
 import RepereFigure from '../repere/RepereFigure.vue'
+import FlecheHorsEtendue from './FlecheHorsEtendue.vue'
 import type { FigureRepereAxis } from '../repere/types'
 import CahierActionButton from '@/fiche/prototype/CahierActionButton.vue'
 import { formaterNombreFR } from '@/payload/selectors'
@@ -233,8 +234,33 @@ const plotted = computed(() => props.points.map((point) => {
   const py = y(point.y)
   const inside = px >= geometry.value.margin.left && px <= geometry.value.width - geometry.value.margin.right
     && py >= geometry.value.margin.top && py <= geometry.value.height - geometry.value.margin.bottom
-  return { point, x: px, y: py, inside }
+  // Hors du domaine pleine vue (l'Étendue auteur #1612 quand l'hôte la passe
+  // en minimum/maximum) : le point n'est jamais dessiné, zoom ou pas.
+  const etendue = point.x >= minimumX.value && point.x <= maximumX.value
+    && point.y >= minimumY.value && point.y <= maximumY.value
+  return { point, x: px, y: py, inside, etendue }
 }))
+const pointsDessines = computed(() => plotted.value.filter((entry) => entry.etendue))
+/** Les flèches d'Étendue (#1612) : un côté seulement quand une valeur le dépasse. */
+const flechesEtendue = computed(() => {
+  const { margin, width, height } = geometry.value
+  const milieuX = margin.left + plotWidth.value / 2
+  const milieuY = margin.top + plotHeight.value / 2
+  const fleches: Array<{ axe: 'x' | 'y'; cote: 'min' | 'max'; x: number; y: number; direction: 'haut' | 'bas' | 'gauche' | 'droite' }> = []
+  if (props.points.some((point) => point.x < minimumX.value)) {
+    fleches.push({ axe: 'x', cote: 'min', x: margin.left, y: milieuY, direction: 'gauche' })
+  }
+  if (props.points.some((point) => point.x > maximumX.value)) {
+    fleches.push({ axe: 'x', cote: 'max', x: width - margin.right, y: milieuY, direction: 'droite' })
+  }
+  if (props.points.some((point) => point.y < minimumY.value)) {
+    fleches.push({ axe: 'y', cote: 'min', x: milieuX, y: height - margin.bottom, direction: 'bas' })
+  }
+  if (props.points.some((point) => point.y > maximumY.value)) {
+    fleches.push({ axe: 'y', cote: 'max', x: milieuX, y: margin.top, direction: 'haut' })
+  }
+  return fleches
+})
 const formatX = (value: number, digits: number): string =>
   (props.formatXTick ?? props.formatTick)(value, digits)
 const formatY = (value: number, digits: number): string =>
@@ -425,7 +451,10 @@ function revealSelected(): void {
 }
 function onFocus(event: FocusEvent): void {
   if (selectedKey.value === null) {
-    selectedKey.value = focalPoint.value?.key ?? props.points[0]?.key ?? null
+    const focalDessine = focalPoint.value && plotted.value.some((entry) => entry.point.key === focalPoint.value!.key && entry.etendue)
+      ? focalPoint.value
+      : null
+    selectedKey.value = focalDessine?.key ?? pointsDessines.value[0]?.point.key ?? null
   }
   if ((event.currentTarget as SVGSVGElement).matches(':focus-visible')) revealSelected()
 }
@@ -433,10 +462,11 @@ function onBlur(): void {
   if (pinnedKey.value === null) selectedKey.value = null
 }
 function cycle(delta: number): void {
-  if (!props.points.length) return
-  const current = props.points.findIndex((point) => point.key === selectedKey.value)
-  const index = (current + delta + props.points.length) % props.points.length
-  selectedKey.value = props.points[index]!.key
+  const liste = pointsDessines.value.map((entry) => entry.point)
+  if (!liste.length) return
+  const current = liste.findIndex((point) => point.key === selectedKey.value)
+  const index = (current + delta + liste.length) % liste.length
+  selectedKey.value = liste[index]!.key
   pinnedKey.value = null
 }
 function onKeydown(event: KeyboardEvent): void {
@@ -543,7 +573,7 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
             <g :clip-path="`url(#${clipMarqueursId})`">
               <g class="cahier-scatter-points" aria-hidden="true">
                 <circle
-                  v-for="plotPoint in plotted"
+                  v-for="plotPoint in pointsDessines"
                   :key="plotPoint.point.key"
                   :cx="plotPoint.x"
                   :cy="plotPoint.y"
@@ -577,6 +607,11 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
                 :plot="{ left: geometry.margin.left, top: geometry.margin.top, right: geometry.width - geometry.margin.right, bottom: geometry.height - geometry.margin.bottom }"
               />
             </g>
+            <FlecheHorsEtendue
+              v-for="fleche in flechesEtendue"
+              :key="`${fleche.axe}-${fleche.cote}`"
+              v-bind="fleche"
+            />
             <text
               v-if="focalLabel && focalText"
               class="cahier-scatter-focal-label"
