@@ -70,7 +70,9 @@ const emit = defineEmits<{
       class="choix-donnees__corps"
       @click.self="emit('clic-ailleurs')"
     >
-      <slot name="toile" />
+      <div class="choix-donnees__toile">
+        <slot name="toile" />
+      </div>
       <template v-if="props.mode === 'plein'">
         <slot name="plein" />
       </template>

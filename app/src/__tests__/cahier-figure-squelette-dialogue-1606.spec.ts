@@ -77,14 +77,33 @@ describe('Squelette partagé des dialogues de figure (#1606)', () => {
     const corps = w.find('.choix-donnees__corps')
     expect(corps.exists()).toBe(true)
     expect(Array.from(corps.element.children).map((el) => el.classList[0])).toEqual([
-      'toile-essai',
+      'choix-donnees__toile',
       'choix-donnees__gauche',
       'choix-donnees__droite',
     ])
+    expect(corps.find('.choix-donnees__toile > .toile-essai').exists()).toBe(true)
     expect(corps.find('.choix-donnees__gauche .liste-essai').exists()).toBe(true)
     expect(corps.find('.choix-donnees__droite .detail-essai').exists()).toBe(true)
     expect(w.find('.choix-donnees__pied .pied-essai').exists()).toBe(true)
     expect(corps.find('.pied-essai').exists()).toBe(false)
+  })
+
+  it('la toile est un élément de grille pleine largeur possédé par le squelette, sans règle du consommateur', () => {
+    const w = monter({}, {
+      toile: '<div class="toile-essai">Aperçu de la Présentation</div>',
+    })
+
+    expect(w.find('.choix-donnees__corps > .choix-donnees__toile > .toile-essai').exists()).toBe(true)
+
+    const css = readFileSync(resolve(process.cwd(), 'src/cahier/figure/dialogue/dialogueFigure.css'), 'utf8').replace(/\r\n/g, '\n')
+    expect(css).toMatch(/\.choix-donnees__toile\s*\{\s*display:\s*contents;\s*\}/)
+    const debutRegleToile = css.indexOf('.choix-donnees__toile > *')
+    expect(debutRegleToile, 'règle pleine largeur de la toile').toBeGreaterThan(-1)
+    const regleToile = css.slice(debutRegleToile, css.indexOf('}', debutRegleToile) + 1)
+    expect(regleToile).toContain('.choix-donnees__toile > *')
+    expect(regleToile).toContain('.choix-donnees__toile > .panneau-marque > *')
+    expect(regleToile).toMatch(/grid-column:\s*1\s*\/\s*-1/)
+    expect(regleToile).toMatch(/min-width:\s*0/)
   })
 
   it('sur téléphone, une seule colonne : liste ↔ détail et lien retour', async () => {
@@ -120,6 +139,7 @@ describe('Squelette partagé des dialogues de figure (#1606)', () => {
     })
 
     expect(w.find('.choix-donnees__corps .plein-essai').exists()).toBe(true)
+    expect(w.find('.choix-donnees__corps > .plein-essai').exists()).toBe(true)
     expect(w.find('.choix-donnees__gauche').exists()).toBe(false)
     expect(w.find('.choix-donnees__droite').exists()).toBe(false)
     expect(w.find('.liste-essai').exists()).toBe(false)
