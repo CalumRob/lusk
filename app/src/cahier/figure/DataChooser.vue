@@ -1086,6 +1086,7 @@ const env: EnvironnementPanneau = {
   territoire: () => props.territoire,
   targetEncoding: () => props.targetEncoding,
   brouillonActif: () => brouillonActif.value,
+  specOrigine: () => props.spec ?? null,
   selectedResourceId: () => selectedResourceId.value,
   setSelectedResourceId: (id) => { selectedResourceId.value = id },
   selectedResource: () => selectedResource.value,

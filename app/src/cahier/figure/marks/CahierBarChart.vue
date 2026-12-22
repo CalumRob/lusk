@@ -36,7 +36,7 @@ import {
 import { LONGUEUR_MAX_LIBELLE, nomGroupeAffiche, sansPrefixe, tronquerLibelle } from '@/cahier/figure/core/noms'
 import { formaterEtiquetteAxe } from '@/cahier/figure/axesPresentation'
 import { formaterNombreFR } from '@/payload/selectors'
-import type { FigureAxisPresentationResolue } from '@/cahier/figure/types'
+import { presentationAxeParDefaut, type FigureAxisPresentationResolue } from '@/cahier/figure/types'
 import { idParentModele } from '@/cahier/figure/core/generateur'
 import { cleCibleSegment, parserCibleSegment } from '@/cahier/figure/core/territoireOnglet'
 import {
@@ -234,12 +234,9 @@ const creneauColonnesIncline = computed(() => Math.max(
   largeur.value - margeGaucheColonnes(true) - MARGE.right,
 ) / emplacements.value)
 
-const PRESENTATION_DEFAUT: FigureAxisPresentationResolue = {
-  ticksVisible: true, labelsVisible: true, format: 'auto', inclineLabels: false,
-}
-const presentationValeur = computed<FigureAxisPresentationResolue>(() => props.bars.valueAxisPresentation ?? PRESENTATION_DEFAUT)
+const presentationValeur = computed<FigureAxisPresentationResolue>(() => props.bars.valueAxisPresentation ?? presentationAxeParDefaut())
 const presentationCategorie = computed<FigureAxisPresentationResolue>(() => props.bars.categoryAxisPresentation ?? {
-  ...PRESENTATION_DEFAUT, inclineLabels: props.bars.inclineLabels,
+  ...presentationAxeParDefaut(), inclineLabels: props.bars.inclineLabels,
 })
 
 /**

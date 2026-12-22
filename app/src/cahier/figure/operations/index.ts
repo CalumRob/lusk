@@ -149,6 +149,22 @@ export function commettreFigure(
 }
 
 /**
+ * Échange les blocs d'axes x ↔ y : les réglages suivent leur rôle
+ * (catégories ↔ valeurs) quand l'orientation d'une Figure de Barres change.
+ * Loi unique, partagée par le commit (`echangerAxesBarres`) et la
+ * réinitialisation de présentation.
+ */
+function echangerBlocsAxes(
+  axes: NonNullable<CahierFigureSpec['axes']> | undefined,
+): NonNullable<CahierFigureSpec['axes']> | undefined {
+  if (!axes) return undefined
+  const echanges: NonNullable<CahierFigureSpec['axes']> = {}
+  if (axes.y) echanges.x = axes.y
+  if (axes.x) echanges.y = axes.x
+  return Object.keys(echanges).length ? echanges : undefined
+}
+
+/**
  * Barres : changer d'orientation échange l'axe des catégories et l'axe des
  * valeurs (#1611). Les réglages d'axes écrits pour l'orientation précédente
  * suivent leur rôle (catégories ↔ valeurs) au lieu de devenir orphelins.
@@ -161,11 +177,9 @@ function echangerAxesBarres(
   const orientationAvant = avant.bars.orientation
   const orientationApres = apres.bars?.orientation
   if (!orientationApres || orientationAvant === orientationApres) return apres
-  const axes: NonNullable<CahierFigureSpec['axes']> = {}
-  if (apres.axes.y) axes.x = apres.axes.y
-  if (apres.axes.x) axes.y = apres.axes.x
+  const axes = echangerBlocsAxes(apres.axes)
   const next: CahierFigureSpec = { ...apres }
-  if (Object.keys(axes).length) next.axes = axes
+  if (axes) next.axes = axes
   else delete next.axes
   return next
 }
@@ -399,8 +413,12 @@ export function reinitialiserPresentationFigure(spec: CahierFigureSpec): CahierF
   // Mise en page / Couleurs : les défauts sont l'absence.
   delete next.alignments
   delete next.colours
+  const orientationBarresAvant = next.bars?.orientation
+  const orientationBarresApres = next.bars ? barresVides().orientation : null
   // Axes (#1611) : les réglages de présentation reviennent aux défauts ; les
-  // renommages de libellés de catégorie sont du contenu écrit par l'auteur et restent.
+  // renommages de libellés de catégorie sont du contenu écrit par l'auteur et
+  // restent — et suivent leur rôle si l'orientation des Barres revient à
+  // « colonnes » (même loi d'échange que le commit).
   if (next.axes) {
     const axes: NonNullable<CahierFigureSpec['axes']> = {}
     for (const axe of ['x', 'y'] as const) {
@@ -411,7 +429,11 @@ export function reinitialiserPresentationFigure(spec: CahierFigureSpec): CahierF
         : null
       if (renommages) axes[axe] = { labelOverrides: renommages }
     }
-    if (Object.keys(axes).length) next.axes = axes
+    const axesFinaux = orientationBarresAvant && orientationBarresApres
+      && orientationBarresAvant !== orientationBarresApres
+      ? echangerBlocsAxes(axes)
+      : axes
+    if (axesFinaux && Object.keys(axesFinaux).length) next.axes = axesFinaux
     else delete next.axes
   }
   if (next.bars) {

@@ -15,9 +15,10 @@ import { documentInvalidPath } from '@/cahier/document'
 import { displayedByDefault } from '@/cahier/figure/types'
 import { composeFigure } from '../cahier/figure/grammar'
 import {
-  ajouterBarre, ajouterBarreDansGroupe, appliquerGlisserBarre, definirAlphaSegment, definirLibelleBarre,
-  definirLibelleGroupe, degagerBarre, retirerSegment, segmentDe,
+  ajouterBarre, ajouterBarreDansGroupe, appliquerGlisserBarre, definirAlphaSegment,
+  degagerBarre, retirerSegment, segmentDe,
 } from '../cahier/figure/barres/brouillon'
+import { definirLibelleCategorie } from '../cahier/figure/operations'
 import { normaliserPartBarres } from '../cahier/figure/barres/types'
 import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
 import type {
@@ -240,49 +241,49 @@ describe('composition groupée (#1452)', () => {
     expect(manuel.groupes!.map((g) => g.barres[0]!.missing)).toEqual([true, false])
   })
 
-  it('le libellé du créneau : auto = première sous-barre, surcharge par l’id du groupe', () => {
+  it('le libellé du créneau : auto = première sous-barre, surcharge partagée par l’id du groupe', () => {
     const avec = compose(specDe(barsSpec([
       { id: 'g1', libelle: 'Mon créneau', barres: [barre(voiture), barre(velo)] },
     ])))
     expect(avec.groupes![0]!.name).toBe('Mon créneau')
     expect(avec.groupes![0]!.customLabel).toBe(true)
-    expect(avec.groupes![0]!.defaultName).toBe(avec.groupes![0]!.barres[0]!.name)
+    expect(avec.groupes![0]!.defaultName).toBe(avec.groupes![0]!.barres[0]!.defaultName)
     // La sous-barre garde son propre nom (infobulle), inchangé par le libellé du créneau.
     expect(avec.groupes![0]!.barres[0]!.name).not.toBe('Mon créneau')
 
-    let spec = barsSpec([{ id: 'g1', barres: [barre(voiture), barre(velo)] }])
-    spec = definirLibelleGroupe(spec, 'g1', '  Écrit au panneau  ')
-    expect(spec.bars[0]!.libelle).toBe('Écrit au panneau')
-    expect(compose(specDe(spec)).groupes![0]!.name).toBe('Écrit au panneau')
-    spec = definirLibelleGroupe(spec, 'g1', null)
-    expect(spec.bars[0]!.libelle).toBeUndefined()
-    expect(compose(specDe(spec)).groupes![0]!.name).toBe(compose(specDe(spec)).groupes![0]!.barres[0]!.name)
+    let spec = specDe(barsSpec([{ id: 'g1', barres: [barre(voiture), barre(velo)] }]))
+    spec = definirLibelleCategorie(spec, 'x', 'g1', '  Écrit au panneau  ')
+    expect(spec.axes?.x?.labelOverrides).toEqual({ g1: 'Écrit au panneau' })
+    expect(spec.bars!.bars[0]!.libelle).toBeUndefined()
+    expect(compose(spec).groupes![0]!.name).toBe('Écrit au panneau')
+    spec = definirLibelleCategorie(spec, 'x', 'g1', null)
+    expect(compose(spec).groupes![0]!.name).toBe(compose(spec).groupes![0]!.barres[0]!.name)
   })
 
   it('renommer une sous-barre met à jour le nom auto du créneau (première) sans toucher au libellé écrit (#1490)', () => {
-    let spec = barsSpec([{ id: 'g1', barres: [barre(voiture, { id: 'a' }), barre(velo, { id: 'b' })] }])
-    const auto = compose(specDe(spec))
+    let spec = specDe(barsSpec([{ id: 'g1', barres: [barre(voiture, { id: 'a' }), barre(velo, { id: 'b' })] }]))
+    const auto = compose(spec)
     expect(auto.groupes![0]!.name).toBe(auto.groupes![0]!.barres[0]!.name)
     // Renommer la première sous-barre : le nom auto du créneau la suit.
-    spec = definirLibelleBarre(spec, 'a', 'Mon nom')
-    const renomme = compose(specDe(spec))
+    spec = definirLibelleCategorie(spec, 'x', 'a', 'Mon nom')
+    const renomme = compose(spec)
     expect(renomme.groupes![0]!.name).toBe('Mon nom')
     expect(renomme.groupes![0]!.barres[0]!.name).toBe('Mon nom')
     // La seconde sous-barre ne commande pas le nom du créneau.
-    spec = definirLibelleBarre(spec, 'b', 'Autre nom')
-    expect(compose(specDe(spec)).groupes![0]!.name).toBe('Mon nom')
+    spec = definirLibelleCategorie(spec, 'x', 'b', 'Autre nom')
+    expect(compose(spec).groupes![0]!.name).toBe('Mon nom')
     // Un libellé de créneau écrit reste maître, même après un renommage de sous-barre.
-    spec = definirLibelleGroupe(spec, 'g1', 'Mon créneau')
-    spec = definirLibelleBarre(spec, 'a', 'Encore')
-    const avecLibelle = compose(specDe(spec))
+    spec = definirLibelleCategorie(spec, 'x', 'g1', 'Mon créneau')
+    spec = definirLibelleCategorie(spec, 'x', 'a', 'Encore')
+    const avecLibelle = compose(spec)
     expect(avecLibelle.groupes![0]!.name).toBe('Mon créneau')
     expect(avecLibelle.groupes![0]!.customLabel).toBe(true)
     // Retirer le libellé écrit du créneau rend la main à la première sous-barre.
-    spec = definirLibelleGroupe(spec, 'g1', null)
-    expect(compose(specDe(spec)).groupes![0]!.name).toBe('Encore')
+    spec = definirLibelleCategorie(spec, 'x', 'g1', null)
+    expect(compose(spec).groupes![0]!.name).toBe('Encore')
     // Un blanc/retrait sur la sous-barre revient au nom automatique, et le créneau suit.
-    spec = definirLibelleBarre(spec, 'a', null)
-    const remis = compose(specDe(spec))
+    spec = definirLibelleCategorie(spec, 'x', 'a', null)
+    const remis = compose(spec)
     expect(remis.groupes![0]!.name).toBe(remis.groupes![0]!.barres[0]!.name)
   })
 

@@ -18,7 +18,7 @@ import type {
   CahierFigureSpec, FigureAxisFormat, FigureAxisKey, FigureAxisKind,
   FigureAxisPresentation, FigureAxisPresentationResolue,
 } from './types'
-import { FIGURE_AXIS_FORMATS, presentationAxeParDefaut } from './types'
+import { FIGURE_AXIS_FORMATS } from './types'
 
 export interface FigureAxeApplicable {
   axe: FigureAxisKey
@@ -69,17 +69,24 @@ export function resoudreInclineLabels(spec: CahierFigureSpec, axeCategorieAxe: F
   return false
 }
 
-/** Les renommages de catégories écrits dans la source partagée. */
-export function renommagesAxe(spec: CahierFigureSpec, axe: FigureAxisKey): Record<string, string> {
-  const bruts = reglagesAxe(spec, axe).labelOverrides
-  if (!isRecord(bruts)) return {}
+/** Longueur maximale d'un libellé de catégorie renommé (même borne que le schéma). */
+export const LONGUEUR_MAX_LIBELLE_CATEGORIE = 120
+
+/** Nettoie une carte de renommages : clés non vides, valeurs non vides et dans la borne du schéma. */
+export function nettoyerRenommages(valeur: unknown): Record<string, string> {
+  if (!isRecord(valeur)) return {}
   const propres: Record<string, string> = {}
-  for (const [cle, valeur] of Object.entries(bruts)) {
-    if (typeof valeur !== 'string') continue
-    const texte = valeur.trim()
-    if (cle && texte) propres[cle] = texte
+  for (const [cle, libelle] of Object.entries(valeur)) {
+    if (typeof libelle !== 'string') continue
+    const texte = libelle.trim()
+    if (cle && texte && texte.length <= LONGUEUR_MAX_LIBELLE_CATEGORIE) propres[cle] = texte
   }
   return propres
+}
+
+/** Les renommages de catégories écrits dans la source partagée. */
+export function renommagesAxe(spec: CahierFigureSpec, axe: FigureAxisKey): Record<string, string> {
+  return nettoyerRenommages(reglagesAxe(spec, axe).labelOverrides)
 }
 
 /** La présentation résolue d'un axe numérique (graduations, étiquettes, format). */
@@ -145,18 +152,6 @@ export function formaterEtiquetteAxe(
 
 /** Changement de présentation d'un axe (source partagée). */
 export type ChangementPresentationAxe = Partial<Omit<FigureAxisPresentation, 'labelOverrides'>>
-
-/** Nettoie une carte de renommages : clés non vides, valeurs non vides. */
-export function nettoyerRenommages(valeur: unknown): Record<string, string> {
-  if (!isRecord(valeur)) return {}
-  const propres: Record<string, string> = {}
-  for (const [cle, libelle] of Object.entries(valeur)) {
-    if (typeof libelle !== 'string') continue
-    const texte = libelle.trim()
-    if (cle && texte) propres[cle] = texte
-  }
-  return propres
-}
 
 /** Retire le champ historique d'inclinaison de la part de la marque (migration d'écriture). */
 function sansInclinaisonHistorique(spec: CahierFigureSpec): CahierFigureSpec {
@@ -244,6 +239,8 @@ export function renommerCategorieFigure(
   if (!clePropre) return spec
   const renommages = { ...renommagesAxe(spec, axe) }
   const texte = libelle?.trim()
+  // La borne du schéma est appliquée ici aussi : jamais de surcharge invalide.
+  if (texte && texte.length > LONGUEUR_MAX_LIBELLE_CATEGORIE) return spec
   if (texte) renommages[clePropre] = texte
   else delete renommages[clePropre]
   let next = definirPresentationAxe(spec, axe, {
@@ -273,7 +270,7 @@ export function categoriesAxe(
   axe: FigureAxisKey,
   modele: {
     bars?: { groupes: readonly { id: string; name: string; defaultName?: string; customLabel?: boolean; barres: readonly { id?: string; key?: string; customLabel?: boolean; defaultName?: string }[] }[] }
-    courbe?: { axisValues: readonly string[]; axisLabels: readonly string[] }
+    courbe?: { axisValues: readonly string[]; axisLabels: readonly string[]; axisAutoLabels?: readonly string[] }
   } | null | undefined,
 ): FigureCategorieAxe[] {
   if (!modele) return []
@@ -299,7 +296,7 @@ export function categoriesAxe(
       return {
         cle: valeur,
         libelle,
-        autoLibelle: libelle,
+        autoLibelle: modele.courbe!.axisAutoLabels?.[index] ?? valeur,
         renomme: Boolean(overrides[valeur]?.trim()),
       }
     })
@@ -333,7 +330,8 @@ export function axesPresentationInvalidPath(value: unknown): string | null {
     if (bloc.labelOverrides !== undefined) {
       if (!isRecord(bloc.labelOverrides)) return `axes.${axe}.labelOverrides`
       for (const [cle, libelle] of Object.entries(bloc.labelOverrides)) {
-        if (!cle || typeof libelle !== 'string' || libelle.trim() === '' || libelle.length > 120) {
+        if (!cle || typeof libelle !== 'string' || libelle.trim() === ''
+          || libelle.length > LONGUEUR_MAX_LIBELLE_CATEGORIE) {
           return `axes.${axe}.labelOverrides`
         }
       }
@@ -342,7 +340,3 @@ export function axesPresentationInvalidPath(value: unknown): string | null {
   return null
 }
 
-/** Les défauts résolus d'un axe sans réglage (raccourci des tests et rendus). */
-export function presentationAxeResolueDefaut(): FigureAxisPresentationResolue {
-  return presentationAxeParDefaut()
-}

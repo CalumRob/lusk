@@ -160,6 +160,8 @@ export interface FigureCourbeModel {
   axeUnit: string | null
   axisValues: readonly string[]
   axisLabels: readonly string[]
+  /** Les libellés automatiques déclarés (avant renommage) : indication du champ de renommage. */
+  axisAutoLabels?: readonly string[]
   inclineLabels: boolean
   repere: { value: number; label?: string; axis: FigureRepereAxis } | null
   nameSource: FigureBarNameSource

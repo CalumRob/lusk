@@ -4,6 +4,7 @@ import { mount } from '@vue/test-utils'
 import DataChooser from '@/cahier/figure/DataChooser.vue'
 import OngletTerritoire from '@/cahier/figure/territoire/OngletTerritoire.vue'
 import { commettreFigure, definirFiltreFigure, definirPartieBarres, definirPartieCourbe } from '@/cahier/figure/operations'
+import { composeFigure } from '@/cahier/figure/grammar'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { barresVides, ajouterBarre, segmentDe, assurerIdsBarres, appliquerFiltreSegments } from '@/cahier/figure/barres/brouillon'
 import { courbeVide } from '@/cahier/figure/courbe/brouillon'
@@ -103,6 +104,32 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     const viaDialogue = commettreFigure(start, saved)
     const viaToolbox = commettreFigure(start, definirPartieBarres(start, bars2))
     expect(viaDialogue).toEqual(viaToolbox)
+  })
+
+  it("renommer une catégorie au dialogue Barres écrit la source partagée (après un renommage partagé) et efface l'ancien libellé", async () => {
+    const bars = {
+      ...assurerIdsBarres(barresVides()),
+      bars: [{
+        id: 'g1', libelle: 'Ancien créneau',
+        barres: [{ id: 'b1', segments: [{ cell, territory: { kind: 'cahier' as const } }] }],
+      }],
+      labels: { b1: 'Ancien nom' },
+    }
+    const start: CahierFigureSpec = {
+      ...specBarres(),
+      bars,
+      axes: { x: { labelOverrides: { b1: 'Nom partagé' } } },
+    }
+    const w = mountChooser({ spec: start, level: 'commune' })
+    const barChart = w.findComponent({ name: 'BarresCanvas' })
+    await barChart.vm.$emit('renameCategory', 'b1', '  Nom du dialogue  ')
+    await w.vm.$nextTick()
+    await valider(w)
+    const saved = dernierSave(w)
+    expect(saved.axes?.x?.labelOverrides).toEqual({ b1: 'Nom du dialogue' })
+    expect(saved.bars?.labels).toBeUndefined()
+    const modele = composeFigure({ spec: saved, reference: [], cohorts: [], discovery, cahierTerritory: territoire as never })
+    expect(modele.bars?.bars[0]?.name).toBe('Nom du dialogue')
   })
 
   it("équivalence (option Courbe) : changement de part Courbe via dialogue == opération puis commit", async () => {

@@ -455,6 +455,34 @@ describe('opérations et persistance des axes (#1611)', () => {
     expect(efface.axes?.x?.labelOverrides).toEqual({ g1: 'Nouveau créneau' })
   })
 
+  it('le renommage refuse un libellé au-delà de 120 caractères (borne du schéma)', () => {
+    const base = specBarres()
+    const tropLong = 'x'.repeat(121)
+    const refuse = definirLibelleCategorie(base, 'x', 'b1', tropLong)
+    expect(refuse).toBe(base)
+    expect(documentInvalidPath(documentPour(refuse))).toBeNull()
+    const juste = 'x'.repeat(120)
+    const accepte = definirLibelleCategorie(base, 'x', 'b1', juste)
+    expect(accepte.axes?.x?.labelOverrides).toEqual({ b1: juste })
+    expect(documentInvalidPath(documentPour(accepte))).toBeNull()
+  })
+
+  it('réinitialiser depuis Lignes déplace les renommages vers le nouvel axe des catégories (X)', () => {
+    const base = specBarres({
+      bars: { ...specBarres().bars!, orientation: 'lignes' },
+      axes: {
+        x: { ticks: false, labels: false, format: 'milliers' },
+        y: { labels: false, inclineLabels: true, labelOverrides: { b1: 'Ligne renommée' } },
+      },
+    })
+    const r = reinitialiserPresentationFigure(base)
+    expect(r.bars?.orientation).toBe('colonnes')
+    expect(r.axes).toEqual({ x: { labelOverrides: { b1: 'Ligne renommée' } } })
+    const modele = composer(r)
+    expect(modele.bars?.groupes[0]?.name).toBe('Ligne renommée')
+    expect(modele.bars?.bars[0]?.name).toBe('Ligne renommée')
+  })
+
   it('réinitialiser la présentation remet les réglages d’axes aux défauts et garde les renommages écrits', () => {
     const base = specBarres({
       display: { points: false, names: false },
@@ -655,6 +683,22 @@ describe('dialogue Présentation — dimension Axes (#1611)', () => {
     await select.setValue('milliers')
     await select.trigger('change')
     expect(w.emitted('setAxisPresentation')!.at(-1)).toEqual(['y', { format: 'milliers' }])
+  })
+
+  it('le champ de renommage indique le libellé automatique, jamais le libellé renommé', async () => {
+    const courbe = await monterDialog(specCourbe({ axes: { x: { labelOverrides: { '15': 'Quart d’heure' } } } }))
+    await courbe.find('[data-onglet="axes"]').trigger('click')
+    await nextTick()
+    const champCourbe = courbe.find('[data-presentation-renommer-cle="15"]')
+    expect((champCourbe.element as HTMLInputElement).value).toBe('Quart d’heure')
+    expect(champCourbe.attributes('placeholder')).toBe('15 min')
+
+    const barres = await monterDialog(specBarres({ axes: { x: { labelOverrides: { b1: 'Ma commune' } } } }))
+    await barres.find('[data-onglet="axes"]').trigger('click')
+    await nextTick()
+    const champBarres = barres.find('[data-presentation-renommer-cle="b1"]')
+    expect((champBarres.element as HTMLInputElement).value).toBe('Ma commune')
+    expect(champBarres.attributes('placeholder')).toBe('Indicateur X')
   })
 
   it('Courbe : x catégories et y valeurs ; Nuage : deux lignes numériques ; Anneau : aucun axe', async () => {

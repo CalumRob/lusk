@@ -360,14 +360,15 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   }
   // Les créneaux rendus (#1452) : le libellé écrit du groupe prime, sinon le
   // nom (déjà traité) de la première sous-barre — en singleton, le créneau EST
-  // sa barre et le rendu est inchangé.
+  // sa barre et le rendu est inchangé. Le défaut reste le nom AUTOMATIQUE de
+  // la première sous-barre (jamais un renommage), pour le « retour à l'auto ».
   const groupesModele: FigureBarGroupModel[] = groupesRendus.map((groupe) => {
     const premier = groupe.premiere
     const libelleEcrit = groupe.libelle?.trim()
     return {
       id: groupe.id,
       name: libelleEcrit || premier.name,
-      defaultName: premier.name,
+      defaultName: premier.defaultName ?? premier.name,
       customLabel: Boolean(libelleEcrit),
       ...(groupe.showName !== undefined ? { showName: groupe.showName } : {}),
       barres: groupe.barres,

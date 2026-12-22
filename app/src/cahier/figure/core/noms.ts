@@ -189,10 +189,16 @@ export function nomBarreEcrite(
   spec: FigureBarsSpec,
   modele: FigureBarsModel | null | undefined,
   barId: string,
-  options: { discovery?: readonly FigureDiscoveryResource[]; repli?: string } = {},
+  options: {
+    discovery?: readonly FigureDiscoveryResource[]
+    repli?: string
+    /** Les renommages partagés (`spec.axes[catégorie].labelOverrides`) : prioritaires sur l'ancien `bars.labels`. */
+    overrides?: Readonly<Record<string, string>>
+  } = {},
 ): NomUniteResolu {
   const sous = sousBarres(spec).find((entree) => idBarre(entree.barre, entree.indexPlat) === barId)
-  return resoudreNomUnite(barId, spec.labels?.[barId], modele?.bars, {
+  const labelEcrit = options.overrides?.[barId]?.trim() || spec.labels?.[barId]
+  return resoudreNomUnite(barId, labelEcrit, modele?.bars, {
     repli: options.repli,
     libelleCellule: libelleCellule(sous?.barre.segments[0]?.cell, options.discovery),
     nomPartage: modele?.sharedName,

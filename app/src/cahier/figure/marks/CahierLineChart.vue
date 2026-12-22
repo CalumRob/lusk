@@ -30,7 +30,7 @@ import {
 } from '@/cahier/content'
 import type { FigureCourbeModel, FigureCourbeSerieModel } from '@/cahier/figure/courbe/types'
 import { formaterEtiquetteAxe } from '@/cahier/figure/axesPresentation'
-import type { FigureAxisPresentationResolue } from '@/cahier/figure/types'
+import { presentationAxeParDefaut, type FigureAxisPresentationResolue } from '@/cahier/figure/types'
 import { formaterNombreFR } from '@/payload/selectors'
 import { idParentModele } from '@/cahier/figure/core/generateur'
 import type { HauteurFigure } from '@/cahier/document'
@@ -125,12 +125,9 @@ const titreTourne = computed(() => wrapRotatedAxisTitle(
 const gaucheBase = computed(() => Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left)))
 const nombreValeurs = computed(() => Math.max(1, props.courbe.axisValues.length))
 const creneau = computed<number>(() => Math.max(1, largeur.value - gaucheBase.value - MARGE.right) / nombreValeurs.value)
-const PRESENTATION_DEFAUT: FigureAxisPresentationResolue = {
-  ticksVisible: true, labelsVisible: true, format: 'auto', inclineLabels: false,
-}
-const presentationValeur = computed<FigureAxisPresentationResolue>(() => props.courbe.valueAxisPresentation ?? PRESENTATION_DEFAUT)
+const presentationValeur = computed<FigureAxisPresentationResolue>(() => props.courbe.valueAxisPresentation ?? presentationAxeParDefaut())
 const presentationCategorie = computed<FigureAxisPresentationResolue>(() => props.courbe.categoryAxisPresentation ?? {
-  ...PRESENTATION_DEFAUT, inclineLabels: props.courbe.inclineLabels,
+  ...presentationAxeParDefaut(), inclineLabels: props.courbe.inclineLabels,
 })
 const etiquettesCategorieVisibles = computed(() => presentationCategorie.value.labelsVisible)
 const tourner = computed<boolean>(() => etiquettesCategorieVisibles.value

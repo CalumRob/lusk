@@ -19,6 +19,7 @@ import {
 } from '@/cahier/content'
 import { cibleModeleDepuisSegment, selectionModeleDepuisSegments } from '../core/territoireOnglet'
 import { resoudreFiltre, texteAppercuFiltre, type FiltreSpecData } from '../core/filtre'
+import { axeCategorie, renommerCategorieFigure } from '../axesPresentation'
 import type { FigureModel } from '../grammar'
 import {
   appliquerFiltreSegmentsBarres, changerPrereglage, definirPartieBarres,
@@ -60,6 +61,8 @@ export interface ControleurPanneauBarres extends ControleurPanneau {
   readonly segmentsFiltreChoisis: readonly string[]
   readonly partieBars: FigureBarsSpec
   surPartieBars(bars: FigureBarsSpec): void
+  /** Renomme un libellé de catégorie (barre ou créneau) dans la source partagée des axes. */
+  surRenommerCategorie(cle: string, libelle: string | null): void
   surPorteeFigure(): void
   basculerSegmentModeleFiltre(modelBarId: string, modelSegmentIndex: number, modeleBars: FigureBarsModel | null): void
   raisonIndisponible(resource: FigureDiscoveryResource): string | null
@@ -570,6 +573,19 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     surPartieBars(bars: FigureBarsSpec): void {
       env.appliquerAuBrouillon((spec) => definirPartieBarres(spec, bars))
     },
+    surRenommerCategorie(cle: string, libelle: string | null): void {
+      env.appliquerAuBrouillon((spec) => {
+        const axe = axeCategorie(spec)
+        if (!axe) return spec
+        // Le brouillon du dialogue garde ses axes dans le repère de
+        // l'orientation d'origine jusqu'au commit, où `commettreFigure` les
+        // échange si l'orientation change : écrire la clé de ce repère
+        // garantit que le renommage atterrit sur l'axe des catégories commité.
+        const origine = env.specOrigine?.() ?? null
+        const axeEcrit = origine?.mark === 'bar' && origine.bars ? axeCategorie(origine) ?? axe : axe
+        return renommerCategorieFigure(spec, axeEcrit, cle, libelle)
+      })
+    },
     surPorteeFigure,
     basculerSegmentModeleFiltre,
     reinitialiser,
@@ -664,10 +680,16 @@ import { computed } from 'vue'
 
 import CahierBarChart from '../marks/CahierBarChart.vue'
 import BarresCanvas from './BarresCanvas.vue'
+import { renommagesAxe } from '../axesPresentation'
 import type { PropsPanneau } from '../panneaux'
 
 const props = defineProps<PropsPanneau>()
 const ctl = computed(() => props.controleur as ControleurPanneauBarres)
+/** Les renommages partagés de l'axe des catégories du brouillon : la toile les lit en priorité. */
+const libellesPartages = computed(() => {
+  const axe = axeCategorie(props.brouillon)
+  return axe ? renommagesAxe(props.brouillon, axe) : {}
+})
 </script>
 
 <template>
@@ -712,8 +734,10 @@ const ctl = computed(() => props.controleur as ControleurPanneauBarres)
       :discovery="props.discovery"
       :unite="ctl.uniteBarres"
       :loading="props.loading"
+      :label-overrides="libellesPartages"
       :cible="ctl.cibleBarre"
       @update:spec="ctl.surPartieBars($event)"
+      @rename-category="(cle: string, libelle: string | null) => ctl.surRenommerCategorie(cle, libelle)"
       @ajouter="ctl.definirCibleBarre({ kind: 'nouvelle' })"
       @empiler="(barId: string) => ctl.definirCibleBarre({ kind: 'segment', barId })"
       @ajouter-dans-groupe="(groupeId: string) => ctl.definirCibleBarre({ kind: 'groupe', groupeId })"

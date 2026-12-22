@@ -202,6 +202,11 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
   const axeLibelle = libelleAxe(ressourceAxe, axe)
   const axeUnite = uniteAxe(ressourceAxe, axe)
   const valeursAxe = coordonneeAxe(ressourceAxe, axe)?.values ?? []
+  // Les libellés AUTOMATIQUES déclarés par la ressource (avant tout renommage) :
+  // le champ de renommage les montre en indication, jamais le libellé renommé.
+  const libellesAutoAxe = valeursAxe.map((valeur) => (ressourceAxe
+    ? celluleCoordinateLabel(ressourceAxe, axe ?? '', valeur.value)
+    : (valeur.label ?? valeur.value)))
 
   const couleurCellule = new Map<string, number>()
   const couleurTerritoire = new Map<string, number>()
@@ -224,7 +229,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
         analyseFiltreSerie = analyserFiltrePourCible(filtreResolu.arbre, resolu.territoire, 'courbe', contexteFiltre)
       }
     }
-    for (const valeur of valeursAxe) {
+    for (const [indexValeur, valeur] of valeursAxe.entries()) {
       const cell = axe ? celluleDeSerie(serie, axe, valeur.value) : serie.cell
       let value: number | null = null
       let reason: string | null = null
@@ -280,9 +285,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       points.push({
         key: `${id}|${valeur.value}`,
         axisValue: valeur.value,
-        axisLabel: renommagesCategorie[valeur.value]?.trim() || (ressourceAxe
-          ? celluleCoordinateLabel(ressourceAxe, axe ?? '', valeur.value)
-          : (valeur.label ?? valeur.value)),
+        axisLabel: renommagesCategorie[valeur.value]?.trim() || libellesAutoAxe[indexValeur]!,
         value,
         reason,
         unit: uniteCellule,
@@ -610,10 +613,10 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       axeLabel: axeLibelle,
       axeUnit: axeUnite,
       axisValues: valeursAxe.map((valeur) => valeur.value),
-      axisLabels: series[0]?.points.map((point) => point.axisLabel) ?? valeursAxe.map((valeur) => (
-        renommagesCategorie[valeur.value]?.trim()
-          || (ressourceAxe ? celluleCoordinateLabel(ressourceAxe, axe ?? '', valeur.value) : (valeur.label ?? valeur.value))
+      axisLabels: series[0]?.points.map((point) => point.axisLabel) ?? valeursAxe.map((valeur, index) => (
+        renommagesCategorie[valeur.value]?.trim() || libellesAutoAxe[index]!
       )),
+      axisAutoLabels: libellesAutoAxe,
       inclineLabels: presentationCategorie.inclineLabels,
       repere,
       nameSource: courbe.nameSource,
