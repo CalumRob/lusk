@@ -2,9 +2,11 @@
  * La langue unique des dimensions « Mise en page » et « Dessin » du dialogue
  * Présentation (#1609) : les clés de lignes, leur applicabilité par marque,
  * l'état des attributs de Figure (largeur, hauteur, alignement) et les
- * réglages propres à la part de marque.
+ * réglages propres à la part de marque, retombés sur les défauts partagés des
+ * marques (`barresVides`, `courbeVide`, `FIGURE_BAR_WIDTH_DEFAUT`).
  *
- * Le dialogue, la boîte à outils et les tests lisent tous ces mêmes tables.
+ * Le module est nommé par ses deux dimensions (jamais « Présentation », qui
+ * nomme le dialogue entier) pour laisser Axes (#1611) vivre à côté.
  * Module pur (aucun Vue, aucun Tiptap, aucune I/O).
  */
 import {
@@ -19,13 +21,23 @@ import {
   type LargeurFigure,
 } from '@/cahier/document'
 
-import { uniteVerrouillee } from './barres/brouillon'
+import { barresVides, uniteVerrouillee } from './barres/brouillon'
+import {
+  FIGURE_BAR_WIDTH_DEFAUT,
+  type FigureBarNameSource,
+  type FigureBarOrientation,
+  type FigureBarWidth,
+} from './barres/types'
+import { courbeVide } from './courbe/brouillon'
 import type { FigureDiscoveryResource } from './discovery'
 import type { CahierFigureSpec, FigureMark } from './types'
 
 /** Les dimensions du dialogue Présentation (#1609 ; Axes et Couleurs à venir). */
 export type CleDimensionPresentation = 'textes' | 'mise-en-page' | 'dessin'
 export const DIMENSIONS_PRESENTATION: readonly CleDimensionPresentation[] = ['textes', 'mise-en-page', 'dessin']
+export function estDimensionPresentation(id: string): id is CleDimensionPresentation {
+  return (DIMENSIONS_PRESENTATION as readonly string[]).includes(id)
+}
 
 /** Les lignes de la dimension Mise en page, dans l'ordre canonique. */
 export type CleLigneMiseEnPage = 'mise-largeur' | 'mise-hauteur' | 'mise-alignement'
@@ -52,6 +64,29 @@ export function etatMiseEnPage(attrs: Record<string, unknown> | null | undefined
     largeur: valeurParmi(attrs?.width, LARGEURS_FIGURE, LARGEUR_FIGURE_DEFAUT),
     hauteur: valeurParmi(attrs?.height, HAUTEURS_FIGURE, HAUTEUR_FIGURE_DEFAUT),
     alignement: valeurParmi(attrs?.align, ALIGNEMENTS_FIGURE, ALIGNEMENT_FIGURE_DEFAUT),
+  }
+}
+
+export interface EtatDessin {
+  orientation: FigureBarOrientation
+  largeurBarres: FigureBarWidth
+  nomSourceBarres: FigureBarNameSource
+  nomSourceCourbe: FigureBarNameSource
+  percentScale: boolean
+}
+
+/** L'état de Dessin d'une Figure : ses réglages de marque, retombés sur les défauts partagés. */
+export function etatDessin(spec: CahierFigureSpec | null | undefined): EtatDessin {
+  const defautsBarres = barresVides()
+  const defautsCourbe = courbeVide()
+  const bars = spec?.bars
+  const courbe = spec?.courbe
+  return {
+    orientation: bars?.orientation ?? defautsBarres.orientation,
+    largeurBarres: bars?.barWidth ?? FIGURE_BAR_WIDTH_DEFAUT,
+    nomSourceBarres: bars?.nameSource ?? defautsBarres.nameSource,
+    nomSourceCourbe: courbe?.nameSource ?? defautsCourbe.nameSource,
+    percentScale: bars?.percentScale ?? defautsBarres.percentScale,
   }
 }
 

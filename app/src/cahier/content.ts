@@ -309,7 +309,6 @@ export function figureReferenceIndisponiblePourNiveauxText(niveaux: readonly str
   return `Sans objet pour ces territoires : attribut des ${liste.join(', des ')}.`
 }
 export const FIGURE_BARRES_ECHELLE_POURCENT_LABEL = 'Échelle 0–100 %'
-export const FIGURE_BARRES_NOM_SOURCE_LABEL = 'Nom des barres'
 export const FIGURE_BARRES_SOURCE_CELLULE_LABEL = 'Indicateur'
 export const FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL = 'Territoire'
 export const FIGURE_COULEUR_PAR_TERRITOIRE_LABEL = 'Par territoire'
@@ -520,7 +519,6 @@ export const FIGURE_COURBE_LIBELLE_SERIE_LABEL = 'Nom de la série'
 export const FIGURE_COURBE_HINT_TEXT = 'Sélectionnez une série du dessin pour régler son indicateur.'
 export const FIGURE_SECTION_COURBE_LABEL = 'Courbes'
 const FIGURE_COURBE_AXE_LABEL = 'Axe des courbes'
-export const FIGURE_COURBE_NOM_SOURCE_LABEL = 'Nom des séries'
 /** La coordonnée que la courbe suit, dite par son intitulé lecteur. */
 export function figureCourbeAxeLabel(libelle: string): string {
   return `${FIGURE_COURBE_AXE_LABEL} : ${libelle}`
@@ -794,7 +792,6 @@ export const FIGURE_SECTION_DONNEES_LABEL = 'Données'
 export const FIGURE_CHARGEMENT_COURT_TEXT = 'Chargement…'
 export const FIGURE_INDICATEURS_LABEL = 'Indicateurs'
 export const FIGURE_DETAIL_FALLBACK_LABEL = 'Détail'
-export const FIGURE_SECTION_MISE_EN_PAGE_LABEL = 'Mise en page'
 export const FIGURE_SECTION_COULEURS_LABEL = 'Couleurs'
 
 /* --------------------------------------------- Échelles de couleur (#1336) */
@@ -970,8 +967,6 @@ export const FIGURE_MISE_EN_PAGE_ALIGNEMENT_ACTIONS: Readonly<Record<string, str
 }
 
 /* --- Dimension Dessin (#1609) : les réglages propres à la marque --- */
-export const FIGURE_DESSIN_ORIENTATION_LABEL = 'Orientation'
-export const FIGURE_DESSIN_LARGEUR_LABEL = 'Largeur des barres'
 export const FIGURE_DESSIN_NOM_SOURCE_LABEL = 'Nom source'
 export const FIGURE_DESSIN_ORIENTATION_LABELS: Readonly<Record<string, string>> = {
   colonnes: FIGURE_BARRES_COLONNES_LABEL,
@@ -988,10 +983,11 @@ export const FIGURE_DESSIN_SOURCE_LABELS: Readonly<Record<string, string>> = {
 }
 export const FIGURE_DESSIN_ECHELLE_ACTIVEE_LABEL = 'Activée'
 export const FIGURE_DESSIN_ECHELLE_DESACTIVEE_LABEL = 'Désactivée'
+export const FIGURE_DESSIN_ECHELLE_RESUME_LABEL = 'Échelle 100 %'
 export const FIGURE_DESSIN_AUCUN_REGLAGE_LABEL = 'Aucun réglage'
 
-export function figurePresentationResumeMiseEnPage(largeur: string, hauteur: string): string {
-  return `${largeur} · ${hauteur}`
+export function figurePresentationResumeMiseEnPage(largeur: string, hauteur: string, alignement: string): string {
+  return `${largeur} · ${hauteur} · ${alignement}`
 }
 export function figurePresentationResumeDessin(parties: readonly (string | null | undefined)[]): string {
   const presentes = parties.filter((partie): partie is string => Boolean(partie))

@@ -31,13 +31,14 @@ import type { FigureDiscoveryResource } from './discovery'
 import {
   APERCU_LABEL,
   FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
+  FIGURE_BARRES_LARGEUR_LABEL,
+  FIGURE_BARRES_ORIENTATION_LABEL,
   FIGURE_DESSIN_AUCUN_REGLAGE_LABEL,
   FIGURE_DESSIN_ECHELLE_ACTIVEE_LABEL,
   FIGURE_DESSIN_ECHELLE_DESACTIVEE_LABEL,
-  FIGURE_DESSIN_LARGEUR_LABEL,
+  FIGURE_DESSIN_ECHELLE_RESUME_LABEL,
   FIGURE_DESSIN_LARGEUR_LABELS,
   FIGURE_DESSIN_NOM_SOURCE_LABEL,
-  FIGURE_DESSIN_ORIENTATION_LABEL,
   FIGURE_DESSIN_ORIENTATION_LABELS,
   FIGURE_DESSIN_SOURCE_LABELS,
   FIGURE_DIMENSION_DESSIN_LABEL,
@@ -104,11 +105,13 @@ import {
   CLES_MISE_EN_PAGE,
   clesDessinPourMarque,
   DIMENSIONS_PRESENTATION,
+  estDimensionPresentation,
+  etatDessin,
   etatMiseEnPage,
   type CleDimensionPresentation,
   type CleLigneDessin,
   type CleLigneMiseEnPage,
-} from './presentation'
+} from './miseEnPageDessin'
 import type { ChangementBarres, ChangementCourbe } from './operations'
 import {
   FIGURE_BAR_NAME_SOURCES,
@@ -242,10 +245,11 @@ const etatMiseEnPageFigure = computed(() => etatMiseEnPage(attrsFigure.value))
 
 const resumeMiseEnPage = computed<string>(() => {
   if (!marque.value) return FIGURE_PRESENTATION_INDISPONIBLE_LABEL
-  const { largeur, hauteur } = etatMiseEnPageFigure.value
+  const { largeur, hauteur, alignement } = etatMiseEnPageFigure.value
   return figurePresentationResumeMiseEnPage(
     FIGURE_MISE_EN_PAGE_LARGEUR_LABELS[largeur] ?? '',
     FIGURE_MISE_EN_PAGE_HAUTEUR_LABELS[hauteur] ?? '',
+    FIGURE_MISE_EN_PAGE_ALIGNEMENT_LABELS[alignement] ?? '',
   )
 })
 
@@ -283,35 +287,27 @@ const clesDessin = computed<CleLigneDessin[]>(() => {
   return clesDessinPourMarque(m, spec.value, props.discovery)
 })
 
-const etatDessin = computed(() => {
-  const s = spec.value
-  const bars = s?.bars
-  const courbe = s?.courbe
-  return {
-    orientation: bars?.orientation ?? 'colonnes',
-    largeurBarres: bars?.barWidth ?? 'moyenne',
-    nomSourceBarres: bars?.nameSource ?? 'cellule',
-    nomSourceCourbe: courbe?.nameSource ?? 'cellule',
-    percentScale: bars?.percentScale ?? false,
-  }
-})
+const etatDessinFigure = computed(() => etatDessin(spec.value))
 
 const nomSourceCourant = computed<FigureBarNameSource>(() =>
-  marque.value === 'line' ? etatDessin.value.nomSourceCourbe : etatDessin.value.nomSourceBarres)
+  marque.value === 'line' ? etatDessinFigure.value.nomSourceCourbe : etatDessinFigure.value.nomSourceBarres)
 
 const resumeDessin = computed<string>(() => {
   const m = marque.value
   if (!m) return FIGURE_PRESENTATION_INDISPONIBLE_LABEL
   if (!clesDessin.value.length) return FIGURE_DESSIN_AUCUN_REGLAGE_LABEL
+  const etat = etatDessinFigure.value
   if (m === 'bar') {
     return figurePresentationResumeDessin([
-      FIGURE_DESSIN_LARGEUR_LABELS[etatDessin.value.largeurBarres] ?? '',
-      FIGURE_DESSIN_SOURCE_LABELS[etatDessin.value.nomSourceBarres] ?? '',
+      FIGURE_DESSIN_ORIENTATION_LABELS[etat.orientation] ?? '',
+      FIGURE_DESSIN_LARGEUR_LABELS[etat.largeurBarres] ?? '',
+      FIGURE_DESSIN_SOURCE_LABELS[etat.nomSourceBarres] ?? '',
+      etat.percentScale ? FIGURE_DESSIN_ECHELLE_RESUME_LABEL : null,
     ])
   }
   if (m === 'line') {
     return figurePresentationResumeDessin([
-      FIGURE_DESSIN_SOURCE_LABELS[etatDessin.value.nomSourceCourbe] ?? '',
+      FIGURE_DESSIN_SOURCE_LABELS[etat.nomSourceCourbe] ?? '',
     ])
   }
   return FIGURE_DESSIN_AUCUN_REGLAGE_LABEL
@@ -319,19 +315,19 @@ const resumeDessin = computed<string>(() => {
 
 const lignesDessin = computed<LignePresentation[]>(() => {
   if (!marque.value) return []
-  const etat = etatDessin.value
+  const etat = etatDessinFigure.value
   return clesDessin.value.map((id) => {
     if (id === 'dessin-orientation') {
       return {
         id, kind: 'dessin' as const,
-        label: FIGURE_DESSIN_ORIENTATION_LABEL,
+        label: FIGURE_BARRES_ORIENTATION_LABEL,
         summary: FIGURE_DESSIN_ORIENTATION_LABELS[etat.orientation] ?? '',
       }
     }
     if (id === 'dessin-largeur') {
       return {
         id, kind: 'dessin' as const,
-        label: FIGURE_DESSIN_LARGEUR_LABEL,
+        label: FIGURE_BARRES_LARGEUR_LABEL,
         summary: FIGURE_DESSIN_LARGEUR_LABELS[etat.largeurBarres] ?? '',
       }
     }
@@ -360,11 +356,19 @@ const lignes = computed<LignePresentation[]>(() => {
   return lignesTextes.value
 })
 
-const onglets = computed<readonly OngletDonnee[]>(() => [
-  { id: 'textes', label: FIGURE_DIMENSION_TEXTES_LABEL, choix: resumeTextes.value, actif: dimensionActive.value === 'textes' },
-  { id: 'mise-en-page', label: FIGURE_DIMENSION_MISE_EN_PAGE_LABEL, choix: resumeMiseEnPage.value, actif: dimensionActive.value === 'mise-en-page' },
-  { id: 'dessin', label: FIGURE_DIMENSION_DESSIN_LABEL, choix: resumeDessin.value, actif: dimensionActive.value === 'dessin' },
-])
+const onglets = computed<readonly OngletDonnee[]>(() => {
+  const resumes: Record<CleDimensionPresentation, string> = {
+    textes: resumeTextes.value,
+    'mise-en-page': resumeMiseEnPage.value,
+    dessin: resumeDessin.value,
+  }
+  return DIMENSIONS_PRESENTATION.map((id) => ({
+    id,
+    label: libelleParDimension[id],
+    choix: resumes[id],
+    actif: dimensionActive.value === id,
+  }))
+})
 
 const libelleType = computed<string>(() => {
   const m = marque.value
@@ -399,9 +403,7 @@ watch(() => props.open, (open) => {
 }, { immediate: true })
 
 function choisirDimension(id: string): void {
-  if ((DIMENSIONS_PRESENTATION as readonly string[]).includes(id)) {
-    dimensionActive.value = id as CleDimensionPresentation
-  }
+  if (estDimensionPresentation(id)) dimensionActive.value = id
 }
 
 function estLigneBascule(ligne: LignePresentation): boolean {
@@ -601,7 +603,7 @@ const documentApercu = computed<CahierDocument>(() => ({ type: 'doc', content: [
             v-if="ligneSelectionnee.id === 'dessin-orientation'"
             class="choix-donnees__detail-actions"
             role="group"
-            :aria-label="FIGURE_DESSIN_ORIENTATION_LABEL"
+            :aria-label="FIGURE_BARRES_ORIENTATION_LABEL"
             data-presentation-controle="dessin-orientation"
           >
             <button
@@ -612,7 +614,7 @@ const documentApercu = computed<CahierDocument>(() => ({ type: 'doc', content: [
               :data-presentation-option="orientation"
               :title="FIGURE_DESSIN_ORIENTATION_LABELS[orientation]"
               :aria-label="FIGURE_DESSIN_ORIENTATION_LABELS[orientation]"
-              :aria-pressed="etatDessin.orientation === orientation"
+              :aria-pressed="etatDessinFigure.orientation === orientation"
               @click="emit('setFigureBars', { orientation })"
             >
               <component :is="ICONES_ORIENTATION[orientation]" :size="16" aria-hidden="true" />
@@ -622,7 +624,7 @@ const documentApercu = computed<CahierDocument>(() => ({ type: 'doc', content: [
             v-else-if="ligneSelectionnee.id === 'dessin-largeur'"
             class="choix-donnees__detail-actions"
             role="group"
-            :aria-label="FIGURE_DESSIN_LARGEUR_LABEL"
+            :aria-label="FIGURE_BARRES_LARGEUR_LABEL"
             data-presentation-controle="dessin-largeur"
           >
             <button
@@ -631,7 +633,7 @@ const documentApercu = computed<CahierDocument>(() => ({ type: 'doc', content: [
               type="button"
               class="choix-donnees__btn choix-donnees__btn--secondaire"
               :data-presentation-option="largeur"
-              :aria-pressed="etatDessin.largeurBarres === largeur"
+              :aria-pressed="etatDessinFigure.largeurBarres === largeur"
               @click="emit('setFigureBars', { barWidth: largeur })"
             >{{ FIGURE_DESSIN_LARGEUR_LABELS[largeur] }}</button>
           </div>
@@ -663,8 +665,8 @@ const documentApercu = computed<CahierDocument>(() => ({ type: 'doc', content: [
               type="button"
               class="choix-donnees__btn choix-donnees__btn--secondaire"
               data-presentation-option="echelle-pourcent"
-              :aria-pressed="etatDessin.percentScale"
-              @click="emit('setFigureBars', { percentScale: !etatDessin.percentScale })"
+              :aria-pressed="etatDessinFigure.percentScale"
+              @click="emit('setFigureBars', { percentScale: !etatDessinFigure.percentScale })"
             >{{ FIGURE_BARRES_ECHELLE_POURCENT_LABEL }}</button>
           </div>
         </template>

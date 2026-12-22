@@ -85,6 +85,8 @@ Les dialogues de figure partagent `dialogue/SqueletteDialogueFigure.vue` : le di
 
 La coquille et le vocabulaire `choix-donnees__*` (ligne, liste, bascule, détail, champs, boutons) vivent une seule fois dans `dialogue/dialogueFigure.css`, importé par le squelette ; un dialogue n'a pas de CSS de coquille à recopier. Le palier téléphone est partagé par `dialogue/telephone.ts`.
 
+Les dimensions « Mise en page » et « Dessin » du dialogue Présentation lisent leur langue unique dans `miseEnPageDessin.ts` (module pur, nommé par ses deux dimensions pour laisser Axes, #1611, à côté) : clés de lignes, applicabilité Dessin par marque, état des attributs de Figure et état Dessin retombé sur les défauts partagés des marques (`barresVides`, `courbeVide`, `FIGURE_BAR_WIDTH_DEFAUT`).
+
 ## Contenus et libellés
 
 Les libellés et textes d'interface vivent dans `app/src/cahier/content.ts` (ou

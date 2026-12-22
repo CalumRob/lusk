@@ -11,7 +11,10 @@ import { NodeSelection } from '@tiptap/pm/state'
 import DialoguePresentationFigure from '@/cahier/figure/DialoguePresentationFigure.vue'
 import DocumentEditor from '@/atelier/DocumentEditor.vue'
 import type { CahierDocument, CahierNode } from '@/cahier/document'
+import { barresVides } from '@/cahier/figure/barres/brouillon'
+import { FIGURE_BAR_WIDTH_DEFAUT } from '@/cahier/figure/barres/types'
 import { courbeVide } from '@/cahier/figure/courbe/brouillon'
+import { etatDessin } from '@/cahier/figure/miseEnPageDessin'
 import { displayedByDefault, type CahierFigureSpec } from '@/cahier/figure/types'
 import { figurePourPrereglage } from '@/cahier/figure/prereglages'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
@@ -197,14 +200,28 @@ async function cliquerOption(wrapper: ReturnType<typeof monterDialog>, controle:
   await wrapper.find(`[data-presentation-controle="${controle}"] [data-presentation-option="${option}"]`).trigger('click')
 }
 
+describe('État Dessin du module miseEnPageDessin (#1609)', () => {
+  it('retombe sur les défauts partagés des marques', () => {
+    const defautsBarres = barresVides()
+    const defautsCourbe = courbeVide()
+    expect(etatDessin(null)).toEqual({
+      orientation: defautsBarres.orientation,
+      largeurBarres: FIGURE_BAR_WIDTH_DEFAUT,
+      nomSourceBarres: defautsBarres.nameSource,
+      nomSourceCourbe: defautsCourbe.nameSource,
+      percentScale: defautsBarres.percentScale,
+    })
+  })
+})
+
 describe('Dialogue Présentation — dimension Mise en page (#1609)', () => {
   it('la bande porte les dimensions Textes, Mise en page et Dessin avec leurs résumés vivants', () => {
     const w = monterDialog({ figureNode: figureNode(specBarres()) })
     expect(w.find('[data-onglet="textes"]').text()).toContain('Textes')
     expect(w.find('[data-onglet="mise-en-page"]').text()).toContain('Mise en page')
-    expect(w.find('[data-onglet="mise-en-page"]').text()).toContain('100 % · Normale')
+    expect(w.find('[data-onglet="mise-en-page"]').text()).toContain('100 % · Normale · Gauche')
     expect(w.find('[data-onglet="dessin"]').text()).toContain('Dessin')
-    expect(w.find('[data-onglet="dessin"]').text()).toContain('Moyennes · Indicateur')
+    expect(w.find('[data-onglet="dessin"]').text()).toContain('Colonnes · Moyennes · Indicateur')
     expect(w.find('[data-onglet="textes"]').classes()).toContain('choix-donnees__enc--actif')
     expect(w.find('[data-onglet="mise-en-page"]').classes()).not.toContain('choix-donnees__enc--actif')
 
@@ -212,7 +229,7 @@ describe('Dialogue Présentation — dimension Mise en page (#1609)', () => {
     const defauts = monterDialog({
       figureNode: { type: 'figure', attrs: { spec: specBarres(), id: 'fig-1' }, content: [] },
     })
-    expect(defauts.find('[data-onglet="mise-en-page"]').text()).toContain('100 % · Normale')
+    expect(defauts.find('[data-onglet="mise-en-page"]').text()).toContain('100 % · Normale · Gauche')
   })
 
   it('Mise en page : Largeur, Hauteur et Alignement — résumés, détail et émission des attributs', async () => {
@@ -247,7 +264,7 @@ describe('Dialogue Présentation — dimension Mise en page (#1609)', () => {
     await w.setProps({
       figureNode: figureNode(specBarres(), { width: 'half', height: 'tall', align: 'right' }),
     })
-    expect(w.find('[data-onglet="mise-en-page"]').text()).toContain('1/2 · Haute')
+    expect(w.find('[data-onglet="mise-en-page"]').text()).toContain('1/2 · Haute · Droite')
     expect(resumesLignes(w)).toEqual(['1/2', 'Haute', 'Droite'])
     expect(w.find('[data-presentation-controle="mise-alignement"] [data-presentation-option="right"]').attributes('aria-pressed')).toBe('true')
   })
@@ -273,7 +290,7 @@ describe('Dialogue Présentation — dimension Dessin (#1609)', () => {
     const w = monterDialog({ figureNode: figureNode(specBarres()) })
     await choisirDimension(w, 'dessin')
     expect(w.find('[data-onglet="dessin"]').classes()).toContain('choix-donnees__enc--actif')
-    expect(w.find('[data-onglet="dessin"]').text()).toContain('Moyennes · Indicateur')
+    expect(w.find('[data-onglet="dessin"]').text()).toContain('Colonnes · Moyennes · Indicateur')
     expect(nomsLignes(w)).toEqual(['Orientation', 'Largeur des barres', 'Nom source', 'Échelle 0–100 %'])
     expect(resumesLignes(w)).toEqual(['Colonnes', 'Moyennes', 'Indicateur', 'Désactivée'])
     // Les étiquettes inclinées ne sont pas du Dessin (elles vivent dans Axes, #1611).
@@ -307,7 +324,7 @@ describe('Dialogue Présentation — dimension Dessin (#1609)', () => {
         orientation: 'lignes', barWidth: 'large', nameSource: 'territoire', percentScale: true,
       })),
     })
-    expect(w.find('[data-onglet="dessin"]').text()).toContain('Larges · Territoire')
+    expect(w.find('[data-onglet="dessin"]').text()).toContain('Lignes · Larges · Territoire · Échelle 100 %')
     expect(resumesLignes(w)).toEqual(['Lignes', 'Larges', 'Territoire', 'Activée'])
     expect(echelle().attributes('aria-pressed')).toBe('true')
   })
@@ -497,7 +514,7 @@ describe('Présentation — Mise en page et Dessin appliqués en direct et annul
     await cliquerOption(wrapper as any, 'mise-largeur', 'half')
     await settle()
     expect(figureNodeCourant().attrs.width).toBe('half')
-    expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('1/2 · Normale')
+    expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('1/2 · Normale · Gauche')
     expect(wrapper.find('[data-presentation-apercu] [data-cahier-figure]').attributes('data-largeur')).toBe('half')
 
     await choisirLigne(wrapper as any, 'mise-hauteur')
@@ -508,7 +525,7 @@ describe('Présentation — Mise en page et Dessin appliqués en direct et annul
     await settle()
     expect(figureNodeCourant().attrs.height).toBe('tall')
     expect(figureNodeCourant().attrs.align).toBe('center')
-    expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('1/2 · Haute')
+    expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('1/2 · Haute · Centrée')
 
     // Un pas d'annulation par geste.
     ed.commands.undo()
@@ -548,7 +565,7 @@ describe('Présentation — Mise en page et Dessin appliqués en direct et annul
     await settle()
     expect((figureNodeCourant().attrs.spec as CahierFigureSpec).bars!.percentScale).toBe(true)
     expect(wrapper.find('[data-presentation-apercu] .cahier-figure__barres').attributes('data-echelle-pourcent')).toBe('')
-    expect(wrapper.find('[data-onglet="dessin"]').text()).toContain('Fines · Territoire')
+    expect(wrapper.find('[data-onglet="dessin"]').text()).toContain('Lignes · Fines · Territoire · Échelle 100 %')
 
     ed.commands.undo()
     await settle()

@@ -144,7 +144,7 @@ describe('Atelier — Mise en page et Dessin appliqués en direct depuis le dial
     await wrapper.find('[data-figure-presentation]').trigger('click')
     await settle(wrapper)
     expect(wrapper.find('dialog.atelier-dialog-figure').exists()).toBe(true)
-    expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('100 % · Normale')
+    expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('100 % · Normale · Gauche')
 
     const figureCourante = () => {
       let trouve: any = null
@@ -160,28 +160,29 @@ describe('Atelier — Mise en page et Dessin appliqués en direct depuis le dial
     await wrapper.find('[data-presentation-controle="mise-largeur"] [data-presentation-option="half"]').trigger('click')
     await settle(wrapper)
     expect(figureCourante().attrs.width).toBe('half')
-    expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('1/2 · Normale')
+    expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('1/2 · Normale · Gauche')
     expect(wrapper.find('[data-presentation-apercu] [data-cahier-figure]').attributes('data-largeur')).toBe('half')
 
     // Dessin : orientation, largeur des barres, nom source et échelle 0–100 % (unité « % »).
     await wrapper.find('[data-onglet="dessin"]').trigger('click')
-    expect(wrapper.find('[data-onglet="dessin"]').text()).toContain('Moyennes · Indicateur')
+    expect(wrapper.find('[data-onglet="dessin"]').text()).toContain('Colonnes · Moyennes · Indicateur')
     await wrapper.find('[data-presentation-controle="dessin-orientation"] [data-presentation-option="lignes"]').trigger('click')
     await settle(wrapper)
     expect((figureCourante().attrs.spec as CahierFigureSpec).bars!.orientation).toBe('lignes')
-    expect(wrapper.find('[data-onglet="dessin"]').text()).toContain('Moyennes · Indicateur')
+    expect(wrapper.find('[data-onglet="dessin"]').text()).toContain('Lignes · Moyennes · Indicateur')
 
     await wrapper.find('[data-presentation-ligne="dessin-nom-source"]').trigger('click')
     await wrapper.find('[data-presentation-controle="dessin-nom-source"] [data-presentation-option="territoire"]').trigger('click')
     await settle(wrapper)
     expect((figureCourante().attrs.spec as CahierFigureSpec).bars!.nameSource).toBe('territoire')
-    expect(wrapper.find('[data-onglet="dessin"]').text()).toContain('Moyennes · Territoire')
+    expect(wrapper.find('[data-onglet="dessin"]').text()).toContain('Lignes · Moyennes · Territoire')
 
     await wrapper.find('[data-presentation-ligne="dessin-echelle-pourcent"]').trigger('click')
     await wrapper.find('[data-presentation-controle="dessin-echelle-pourcent"] [data-presentation-option="echelle-pourcent"]').trigger('click')
     await settle(wrapper)
     expect((figureCourante().attrs.spec as CahierFigureSpec).bars!.percentScale).toBe(true)
     expect(wrapper.find('[data-presentation-apercu] .cahier-barres').attributes('data-echelle-pourcent')).toBe('')
+    expect(wrapper.find('[data-onglet="dessin"]').text()).toContain('Échelle 100 %')
 
     // Chaque geste est un pas d'historique.
     ed.commands.undo()

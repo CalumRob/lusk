@@ -33,7 +33,7 @@ import { deployerBarres, regionDeLaReference, resoudreTerritoire, totaliserCompt
 import { prefixeCommun, resoudreNoms, sansPrefixe } from '../core/noms'
 import { trierParValeur } from '../core/tri'
 import type { FigureBarGroupModel, FigureBarLegendEntry, FigureBarModel, FigureBarSegmentModel, FigureBarTerritory, FigureBarsSpec } from './types'
-import { groupesDesBarres, idBarre, idGroupe, sortSousBarresDe, sousBarres } from './types'
+import { FIGURE_BAR_WIDTH_DEFAUT, groupesDesBarres, idBarre, idGroupe, sortSousBarresDe, sousBarres } from './types'
 import type { FigureBarSort } from './types'
 
 export { regionDeLaReference, resoudreTerritoire }
@@ -601,7 +601,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       sortSousBarres,
       percentScale: barsSpec.percentScale,
       inclineLabels: barsSpec.inclineLabels ?? false,
-      barWidth: barsSpec.barWidth ?? 'moyenne',
+      barWidth: barsSpec.barWidth ?? FIGURE_BAR_WIDTH_DEFAUT,
       repere: repereResoluBarres,
       nameSource: barsSpec.nameSource,
       colourSource: modeCouleurSource,
