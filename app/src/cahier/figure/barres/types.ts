@@ -33,6 +33,7 @@ export type FigureBarSort = FigureSort
 /** La largeur des barres dans leur créneau (#1369) : fine, moyenne (défaut), large. */
 export const FIGURE_BAR_WIDTHS = ['fine', 'moyenne', 'large'] as const
 export type FigureBarWidth = (typeof FIGURE_BAR_WIDTHS)[number]
+export const FIGURE_BAR_WIDTH_DEFAUT: FigureBarWidth = 'moyenne'
 
 /** Ce qui donne aux barres leur nom et leur couleur (essai #1369). */
 export const FIGURE_BAR_NAME_SOURCES = ['cellule', 'territoire'] as const

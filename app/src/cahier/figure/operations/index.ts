@@ -335,7 +335,7 @@ export function definirFiltreFigure(
 
 /**
  * Réinitialise la PRÉSENTATION d'une Figure (#1608) : seuls les réglages des
- * dimensions Textes / Axes / Mise en page / Couleurs / Dessin reviennent à
+ * dimensions Textes / Axes / Mise en page / Couleurs / Style reviennent à
  * leurs défauts. Les données (encodages, Cellules, filtres, tris, structure
  * des parts), les textes écrits (`spec.texts`, noms de catégories/barres/
  * groupes), les repères, `percentScale` et les références restent intacts.

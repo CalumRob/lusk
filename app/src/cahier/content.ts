@@ -309,7 +309,6 @@ export function figureReferenceIndisponiblePourNiveauxText(niveaux: readonly str
   return `Sans objet pour ces territoires : attribut des ${liste.join(', des ')}.`
 }
 export const FIGURE_BARRES_ECHELLE_POURCENT_LABEL = 'Échelle 0–100 %'
-export const FIGURE_BARRES_NOM_SOURCE_LABEL = 'Nom des barres'
 export const FIGURE_BARRES_SOURCE_CELLULE_LABEL = 'Indicateur'
 export const FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL = 'Territoire'
 export const FIGURE_COULEUR_PAR_TERRITOIRE_LABEL = 'Par territoire'
@@ -520,7 +519,6 @@ export const FIGURE_COURBE_LIBELLE_SERIE_LABEL = 'Nom de la série'
 export const FIGURE_COURBE_HINT_TEXT = 'Sélectionnez une série du dessin pour régler son indicateur.'
 export const FIGURE_SECTION_COURBE_LABEL = 'Courbes'
 const FIGURE_COURBE_AXE_LABEL = 'Axe des courbes'
-export const FIGURE_COURBE_NOM_SOURCE_LABEL = 'Nom des séries'
 /** La coordonnée que la courbe suit, dite par son intitulé lecteur. */
 export function figureCourbeAxeLabel(libelle: string): string {
   return `${FIGURE_COURBE_AXE_LABEL} : ${libelle}`
@@ -794,7 +792,6 @@ export const FIGURE_SECTION_DONNEES_LABEL = 'Données'
 export const FIGURE_CHARGEMENT_COURT_TEXT = 'Chargement…'
 export const FIGURE_INDICATEURS_LABEL = 'Indicateurs'
 export const FIGURE_DETAIL_FALLBACK_LABEL = 'Détail'
-export const FIGURE_SECTION_MISE_EN_PAGE_LABEL = 'Mise en page'
 export const FIGURE_SECTION_COULEURS_LABEL = 'Couleurs'
 
 /* --------------------------------------------- Échelles de couleur (#1336) */
@@ -929,6 +926,73 @@ export const FIGURE_PRESENTATION_DIALOG_LABEL = 'Présentation de la figure'
 export const FIGURE_PRESENTATION_TYPE_LABEL = 'Type'
 export const FIGURE_PRESENTATION_DIMENSIONS_LABEL = 'Dimensions de la présentation'
 export const FIGURE_DIMENSION_TEXTES_LABEL = 'Textes'
+export const FIGURE_DIMENSION_MISE_EN_PAGE_LABEL = 'Mise en page'
+export const FIGURE_DIMENSION_STYLE_LABEL = 'Style'
+
+/* --- Dimension Mise en page (#1609) : largeur, hauteur, alignement --- */
+export const FIGURE_MISE_EN_PAGE_LARGEUR_LABEL = 'Largeur'
+export const FIGURE_MISE_EN_PAGE_HAUTEUR_LABEL = 'Hauteur'
+export const FIGURE_MISE_EN_PAGE_ALIGNEMENT_LABEL = 'Alignement'
+export const FIGURE_MISE_EN_PAGE_LARGEUR_LABELS: Readonly<Record<string, string>> = {
+  full: '100 %',
+  'two-thirds': '2/3',
+  half: '1/2',
+  third: '1/3',
+}
+export const FIGURE_MISE_EN_PAGE_LARGEUR_TITRES: Readonly<Record<string, string>> = {
+  full: 'Pleine largeur',
+  'two-thirds': 'Deux tiers',
+  half: 'Moitié',
+  third: 'Tiers',
+}
+export const FIGURE_MISE_EN_PAGE_HAUTEUR_LABELS: Readonly<Record<string, string>> = {
+  compact: 'Compacte',
+  normal: 'Normale',
+  tall: 'Haute',
+}
+export const FIGURE_MISE_EN_PAGE_HAUTEUR_ACTIONS: Readonly<Record<string, string>> = {
+  compact: 'Hauteur compacte',
+  normal: 'Hauteur normale',
+  tall: 'Hauteur haute',
+}
+export const FIGURE_MISE_EN_PAGE_ALIGNEMENT_LABELS: Readonly<Record<string, string>> = {
+  left: 'Gauche',
+  center: 'Centrée',
+  right: 'Droite',
+}
+export const FIGURE_MISE_EN_PAGE_ALIGNEMENT_ACTIONS: Readonly<Record<string, string>> = {
+  left: 'Aligner la figure à gauche',
+  center: 'Centrer la figure',
+  right: 'Aligner la figure à droite',
+}
+
+/* --- Dimension Style (#1609) : les réglages propres à la marque --- */
+export const FIGURE_STYLE_NOM_SOURCE_LABEL = 'Nom source'
+export const FIGURE_STYLE_ORIENTATION_LABELS: Readonly<Record<string, string>> = {
+  colonnes: FIGURE_BARRES_COLONNES_LABEL,
+  lignes: FIGURE_BARRES_LIGNES_LABEL,
+}
+export const FIGURE_STYLE_LARGEUR_LABELS: Readonly<Record<string, string>> = {
+  fine: FIGURE_BARRES_LARGEUR_FINE_LABEL,
+  moyenne: FIGURE_BARRES_LARGEUR_MOYENNE_LABEL,
+  large: FIGURE_BARRES_LARGEUR_LARGE_LABEL,
+}
+export const FIGURE_STYLE_SOURCE_LABELS: Readonly<Record<string, string>> = {
+  cellule: FIGURE_BARRES_SOURCE_CELLULE_LABEL,
+  territoire: FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL,
+}
+export const FIGURE_STYLE_ECHELLE_ACTIVEE_LABEL = 'Activée'
+export const FIGURE_STYLE_ECHELLE_DESACTIVEE_LABEL = 'Désactivée'
+export const FIGURE_STYLE_ECHELLE_RESUME_LABEL = 'Échelle 100 %'
+export const FIGURE_STYLE_AUCUN_REGLAGE_LABEL = 'Aucun réglage'
+
+export function figurePresentationResumeMiseEnPage(largeur: string, hauteur: string, alignement: string): string {
+  return `${largeur} · ${hauteur} · ${alignement}`
+}
+export function figurePresentationResumeStyle(parties: readonly (string | null | undefined)[]): string {
+  const presentes = parties.filter((partie): partie is string => Boolean(partie))
+  return presentes.length ? presentes.join(' · ') : FIGURE_STYLE_AUCUN_REGLAGE_LABEL
+}
 export const FIGURE_PRESENTATION_AFFICHE_LABEL = 'Affiché'
 export const FIGURE_PRESENTATION_MASQUE_LABEL = 'Masqué'
 export const FIGURE_PRESENTATION_AFFICHER_ACTION_LABEL = 'Afficher'

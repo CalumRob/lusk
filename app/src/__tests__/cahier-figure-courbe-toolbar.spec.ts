@@ -90,18 +90,14 @@ describe('EditorToolbar — Figure Courbe (#1471)', () => {
     expect(w.emitted('editFigure')).toHaveLength(1)
   })
 
-  it('nom et couleur des séries basculent par un seul changement de la part Courbe', async () => {
+  it('la section Courbes a quitté la boîte à outils ; ses réglages vivent dans le Dessin (#1609)', async () => {
     const w = monter(specCourbe())
     await ouvrirSection(w, 'Courbes')
-    expect(w.find('[data-section-courbe]').exists()).toBe(true)
-    expect(w.find('[data-section-courbe] .ed-btn--section').text()).toContain('Courbes')
-    expect(w.find('[data-section-courbe]').text()).toContain('Nom des séries')
-    // #1539: sélecteur de source couleur retiré (Couleur = onglet du dialogue).
-    expect(w.find('[data-section-courbe] [data-couleur-source="territoire"]').exists()).toBe(false)
-    await w.find('[data-section-courbe] [data-nom-source="territoire"]').trigger('click')
-    expect(w.emitted('setFigureCourbe')!.at(-1)![0]).toEqual({ nameSource: 'territoire' })
-    await w.find('[data-section-courbe] [data-etiquettes-inclinees]').trigger('click')
-    expect(w.emitted('setFigureCourbe')!.at(-1)![0]).toEqual({ inclineLabels: true })
+    expect(w.find('[data-section-courbe]').exists()).toBe(false)
+    expect(w.findAll('button.ed-btn--section').some((b) => b.text().includes('Courbes'))).toBe(false)
+    expect(w.find('[data-nom-source]').exists()).toBe(false)
+    expect(w.find('[data-etiquettes-inclinees]').exists()).toBe(false)
+    expect(w.text()).not.toContain('Nom des séries')
   })
 
   it('la section « Afficher » a quitté la boîte ; « Présentation » ouvre le dialogue (#1608)', async () => {

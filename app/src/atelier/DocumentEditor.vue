@@ -1316,7 +1316,6 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @set-font-family="(v) => toolbarActions.setFontFamily(v)"
         @set-line-height="(v) => toolbarActions.setLineHeight(v)"
         @set-text-align="(v) => toolbarActions.setTextAlign(v)"
-        @set-figure-attr="(name: string, value: unknown) => toolbarActions.setFigureAttr(name, value)"
         @set-figure-mark-color="(v: string | null) => toolbarActions.setFigureMarkColor(v)"
         @set-figure-category-color="(key: string, v: string | null) => toolbarActions.setFigureCategoryColor(key, v)"
         @set-figure-colours="(v: ChangementCouleurs) => toolbarActions.setFigureColours(v)"

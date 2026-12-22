@@ -4,8 +4,8 @@ import {
   ALargeSmall,
   AlignCenter, AlignJustify, AlignLeft, AlignRight,
   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
-  Baseline, Bold, ChartBar, ChartColumn, ChartLine, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Copy, Database, Highlighter, Image as ImageIcon,
-  Italic, LayoutGrid, LetterText, List, ListOrdered, Minus, PaintBucket, Palette, PanelBottom, PanelLeft, PanelRight, PanelTop, Plus,
+  Baseline, Bold, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Copy, Database, Highlighter, Image as ImageIcon,
+  Italic, LetterText, List, ListOrdered, Minus, PaintBucket, Palette, PanelBottom, PanelLeft, PanelRight, PanelTop, Plus,
   Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
 import type { Editor } from '@tiptap/core'
@@ -13,10 +13,9 @@ import type { CahierFigureSpec, FigureEncoding } from '@/cahier/figure/types'
 import { FIGURE_ENCODINGS } from '@/cahier/figure/types'
 import { celluleLabel, celluleTexte, celluleUnit } from '@/atelier/celluleLabels'
 import { attributReference } from '@/cahier/figure/referencesCouleur'
-import { type ChangementBarres } from '@/cahier/figure/barres/brouillon'
+import { uniteVerrouillee, type ChangementBarres } from '@/cahier/figure/barres/brouillon'
 import { type ChangementCourbe, uniteCourbeVerrouillee } from '@/cahier/figure/courbe/brouillon'
 import type { ChangementCouleurs } from '@/cahier/figure/operations'
-import { sousBarres } from '@/cahier/figure/barres/types'
 import { verbaliserFiltre } from '@/cahier/figure/core/filtre'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
@@ -36,17 +35,10 @@ import {
   FIGURE_ENCODING_COURT_LABELS, FIGURE_MILIEU_LABEL, FIGURE_MILIEU_ETENDUE_LABEL, FIGURE_MILIEU_VALEUR_LABEL, FIGURE_MILIEU_ZERO_LABEL,
   FIGURE_REGLAGES_AVANCES_LABEL, FIGURE_RETIRER_VARIABLE_LABEL,
   FIGURE_SECTION_COULEURS_LABEL, FIGURE_SECTION_FILTRE_LABEL, FIGURE_FILTRE_AUCUN_LABEL,
-  FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_MISE_EN_PAGE_LABEL, FIGURE_VALEUR_SEUIL_LABEL,
+  FIGURE_SECTION_DONNEES_LABEL, FIGURE_VALEUR_SEUIL_LABEL,
   FIGURE_PRESENTATION_LABEL,
   FIGURE_INSERER_LABEL, FIGURE_MODIFIER_FIGURE_LABEL,
-  FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
-  FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_NOM_SOURCE_LABEL,
-  FIGURE_BARRES_ORIENTATION_LABEL, FIGURE_BARRES_REPERE_LABEL, FIGURE_REPERE_AXE_X_LABEL, FIGURE_REPERE_AXE_Y_LABEL, FIGURE_SECTION_BARRES_LABEL,
-  FIGURE_BARRES_SOURCE_CELLULE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL,
-  FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL,
-  FIGURE_BARRES_LARGEUR_LABEL, FIGURE_BARRES_LARGEUR_FINE_LABEL, FIGURE_BARRES_LARGEUR_MOYENNE_LABEL, FIGURE_BARRES_LARGEUR_LARGE_LABEL,
-  FIGURE_SECTION_COURBE_LABEL,
-  FIGURE_COURBE_NOM_SOURCE_LABEL,
+  FIGURE_BARRES_REPERE_LABEL, FIGURE_REPERE_AXE_X_LABEL, FIGURE_REPERE_AXE_Y_LABEL,
 } from '@/cahier/content'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import {
@@ -60,7 +52,7 @@ import EchelleCouleurBar from '@/cahier/figure/EchelleCouleurBar.vue'
 import PanneauAncre from './PanneauAncre.vue'
 import PresetsCouleur from './PresetsCouleur.vue'
 import {
-  ALIGNEMENT_FIGURE_DEFAUT, HAUTEUR_FIGURE_DEFAUT, INTERLIGNES, LARGEUR_FIGURE_DEFAUT, PADDINGS_CELLULE,
+  INTERLIGNES, PADDINGS_CELLULE,
 } from '@/cahier/document'
 import { POLICES_DECLAREES } from '@/cahier/fonts'
 
@@ -112,7 +104,6 @@ const emit = defineEmits<{
   setFontFamily: [family: string | null]
   setLineHeight: [lineHeight: string | null]
   setTextAlign: [align: string]
-  setFigureAttr: [name: string, value: unknown]
   setFigureMarkColor: [color: string | null]
   setFigureCategoryColor: [key: string, color: string | null]
   setFigureColours: [change: ChangementCouleurs]
@@ -198,16 +189,10 @@ const estFigureAnneau = computed(() => figureSpec.value?.mark === 'arc' && (figu
 const estFigureToile = computed(() => estFigureBarres.value || estFigureCourbe.value || estFigureAnneau.value)
 /** Les toiles qui portent un bloc repère : Barres et Courbe (l'Anneau n'en porte pas). */
 const estFigureToileAvecRepere = computed(() => estFigureBarres.value || estFigureCourbe.value)
-/** L'unité de la première barre : le verrou de la toile et l'échelle 0–100 %. */
-const uniteBarres = computed(() => {
-  const premier = barsSpec.value ? sousBarres(barsSpec.value)[0]?.barre.segments[0] : undefined
-  if (!premier) return null
-  const ressource = (props.figureDiscovery ?? []).find((r) => r.resource_id === premier.cell.resource)
-  return celluleUnit(ressource, premier.cell)
-})
+/** L'unité de la première barre : le verrou de la toile (même loi que la découverte). */
+const uniteBarres = computed(() => uniteVerrouillee(barsSpec.value, props.figureDiscovery ?? []))
 /** L'unité verrouillée de la Courbe : celle de sa première série — le helper unique (#1471). */
 const uniteCourbe = computed(() => uniteCourbeVerrouillee(courbeSpec.value, props.figureDiscovery ?? []))
-const echellePourcentDisponible = computed(() => estFigureBarres.value && uniteBarres.value?.trim() === '%')
 /** L'axe de mesure des Barres (#1369 r15) : colonnes → y, lignes → x. La Courbe : y toujours (#1471). */
 const axeMesureBarres = computed(() => (estFigureCourbe.value
   ? 'y'
@@ -271,7 +256,6 @@ function basculerRepere(axe: 'x' | 'y'): void {
 }
 
 function changerBarres(change: ChangementBarres): void { emit('setFigureBars', change) }
-function changerCourbe(change: ChangementCourbe): void { emit('setFigureCourbe', change) }
 
 /** Un bouton de figure, un sens par état (#1578) : insérer sans figure, modifier la figure sélectionnée. */
 const libelleBoutonFigure = computed(() => (props.isFigure ? FIGURE_MODIFIER_FIGURE_LABEL : FIGURE_INSERER_LABEL))
@@ -650,92 +634,6 @@ const encodingLabel = (enc: FigureEncoding): string => {
                   @mousedown.prevent
                   @click="emit('removeFigureFilter')"
                 >{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
-              </div>
-            </div>
-          </div>
-
-          <div v-if="estFigureBarres" class="ed-figure-section-wrap" data-section-barres>
-            <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="sectionOuverte('barres')" @mousedown.prevent @click="basculerSection('barres')">
-              <ChartColumn :size="14" />
-              <span class="ed-section-name">{{ FIGURE_SECTION_BARRES_LABEL }}</span>
-              <component :is="sectionOuverte('barres') ? ChevronDown : ChevronRight" class="ed-section-chevron" :size="14" aria-hidden="true" />
-            </button>
-            <div v-if="sectionOuverte('barres')" class="ed-figure-section ed-figure-section--colonne" role="group" :aria-label="FIGURE_SECTION_BARRES_LABEL">
-              <div class="ed-field">
-                <span class="ed-panel__label">{{ FIGURE_BARRES_ORIENTATION_LABEL }}</span>
-                <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_ORIENTATION_LABEL">
-                  <button type="button" class="ed-btn" data-orientation-barres="colonnes" :aria-pressed="barsSpec?.orientation === 'colonnes'" :aria-label="FIGURE_BARRES_COLONNES_LABEL" :title="FIGURE_BARRES_COLONNES_LABEL" @mousedown.prevent @click="changerBarres({ orientation: 'colonnes' })"><ChartColumn :size="16" aria-hidden="true" /></button>
-                  <button type="button" class="ed-btn" data-orientation-barres="lignes" :aria-pressed="barsSpec?.orientation === 'lignes'" :aria-label="FIGURE_BARRES_LIGNES_LABEL" :title="FIGURE_BARRES_LIGNES_LABEL" @mousedown.prevent @click="changerBarres({ orientation: 'lignes' })"><ChartBar :size="16" aria-hidden="true" /></button>
-                </div>
-              </div>
-
-              <button v-if="echellePourcentDisponible" type="button" class="ed-btn ed-btn--text" data-echelle-pourcent :aria-pressed="barsSpec?.percentScale ?? false" @mousedown.prevent @click="changerBarres({ percentScale: !barsSpec?.percentScale })">{{ FIGURE_BARRES_ECHELLE_POURCENT_LABEL }}</button>
-
-              <button v-if="barsSpec?.orientation === 'colonnes'" type="button" class="ed-btn ed-btn--text" data-etiquettes-inclinees :aria-pressed="barsSpec?.inclineLabels ?? false" @mousedown.prevent @click="changerBarres({ inclineLabels: !barsSpec?.inclineLabels })">{{ FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL }}</button>
-
-              <div class="ed-field">
-                <span class="ed-panel__label">{{ FIGURE_BARRES_LARGEUR_LABEL }}</span>
-                <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_LARGEUR_LABEL">
-                  <button type="button" class="ed-btn ed-btn--text" data-largeur-barre="fine" :aria-pressed="(barsSpec?.barWidth ?? 'moyenne') === 'fine'" @mousedown.prevent @click="changerBarres({ barWidth: 'fine' })">{{ FIGURE_BARRES_LARGEUR_FINE_LABEL }}</button>
-                  <button type="button" class="ed-btn ed-btn--text" data-largeur-barre="moyenne" :aria-pressed="(barsSpec?.barWidth ?? 'moyenne') === 'moyenne'" @mousedown.prevent @click="changerBarres({ barWidth: 'moyenne' })">{{ FIGURE_BARRES_LARGEUR_MOYENNE_LABEL }}</button>
-                  <button type="button" class="ed-btn ed-btn--text" data-largeur-barre="large" :aria-pressed="(barsSpec?.barWidth ?? 'moyenne') === 'large'" @mousedown.prevent @click="changerBarres({ barWidth: 'large' })">{{ FIGURE_BARRES_LARGEUR_LARGE_LABEL }}</button>
-                </div>
-              </div>
-
-              <div class="ed-field">
-                <span class="ed-panel__label">{{ FIGURE_BARRES_NOM_SOURCE_LABEL }}</span>
-                <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_NOM_SOURCE_LABEL">
-                  <button type="button" class="ed-btn ed-btn--text" data-nom-source="cellule" :aria-pressed="barsSpec?.nameSource === 'cellule'" @mousedown.prevent @click="changerBarres({ nameSource: 'cellule' })">{{ FIGURE_BARRES_SOURCE_CELLULE_LABEL }}</button>
-                  <button type="button" class="ed-btn ed-btn--text" data-nom-source="territoire" :aria-pressed="barsSpec?.nameSource === 'territoire'" @mousedown.prevent @click="changerBarres({ nameSource: 'territoire' })">{{ FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL }}</button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div v-if="estFigureCourbe" class="ed-figure-section-wrap" data-section-courbe>
-            <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="sectionOuverte('courbe')" @mousedown.prevent @click="basculerSection('courbe')">
-              <ChartLine :size="14" />
-              <span class="ed-section-name">{{ FIGURE_SECTION_COURBE_LABEL }}</span>
-              <component :is="sectionOuverte('courbe') ? ChevronDown : ChevronRight" class="ed-section-chevron" :size="14" aria-hidden="true" />
-            </button>
-            <div v-if="sectionOuverte('courbe')" class="ed-figure-section ed-figure-section--colonne" role="group" :aria-label="FIGURE_SECTION_COURBE_LABEL">
-              <div class="ed-field">
-                <span class="ed-panel__label">{{ FIGURE_COURBE_NOM_SOURCE_LABEL }}</span>
-                <div class="ed-segmented" role="group" :aria-label="FIGURE_COURBE_NOM_SOURCE_LABEL">
-                  <button type="button" class="ed-btn ed-btn--text" data-nom-source="cellule" :aria-pressed="courbeSpec?.nameSource === 'cellule'" @mousedown.prevent @click="changerCourbe({ nameSource: 'cellule' })">{{ FIGURE_BARRES_SOURCE_CELLULE_LABEL }}</button>
-                  <button type="button" class="ed-btn ed-btn--text" data-nom-source="territoire" :aria-pressed="courbeSpec?.nameSource === 'territoire'" @mousedown.prevent @click="changerCourbe({ nameSource: 'territoire' })">{{ FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL }}</button>
-                </div>
-              </div>
-
-              <button type="button" class="ed-btn ed-btn--text" data-etiquettes-inclinees :aria-pressed="courbeSpec?.inclineLabels ?? false" @mousedown.prevent @click="changerCourbe({ inclineLabels: !courbeSpec?.inclineLabels })">{{ FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL }}</button>
-            </div>
-          </div>
-
-          <div class="ed-figure-section-wrap">
-            <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="sectionOuverte('mise-en-page')" @mousedown.prevent @click="basculerSection('mise-en-page')">
-              <LayoutGrid :size="14" />
-              <span class="ed-section-name">{{ FIGURE_SECTION_MISE_EN_PAGE_LABEL }}</span>
-              <component :is="sectionOuverte('mise-en-page') ? ChevronDown : ChevronRight" class="ed-section-chevron" :size="14" aria-hidden="true" />
-            </button>
-            <div v-if="sectionOuverte('mise-en-page')" class="ed-figure-section" role="group" :aria-label="FIGURE_SECTION_MISE_EN_PAGE_LABEL">
-              <div class="ed-group" aria-label="Largeur">
-                <span class="ed-panel__label">Largeur</span>
-                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureAttrs?.width ?? LARGEUR_FIGURE_DEFAUT) === LARGEUR_FIGURE_DEFAUT" title="Pleine largeur" aria-label="Pleine largeur" @mousedown.prevent @click="emit('setFigureAttr','width','full')">100%</button>
-                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.width === 'two-thirds'" title="Deux tiers" aria-label="Deux tiers" @mousedown.prevent @click="emit('setFigureAttr','width','two-thirds')">2/3</button>
-                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.width === 'half'" title="Moitié" aria-label="Moitié" @mousedown.prevent @click="emit('setFigureAttr','width','half')">1/2</button>
-                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.width === 'third'" title="Tiers" aria-label="Tiers" @mousedown.prevent @click="emit('setFigureAttr','width','third')">1/3</button>
-              </div>
-              <div class="ed-group" aria-label="Alignement">
-                <span class="ed-panel__label">Alignement</span>
-                <button type="button" class="ed-btn" :aria-pressed="(figureAttrs?.align ?? ALIGNEMENT_FIGURE_DEFAUT) === ALIGNEMENT_FIGURE_DEFAUT" title="Aligner à gauche" aria-label="Aligner la figure à gauche" @mousedown.prevent @click="emit('setFigureAttr','align','left')"><AlignLeft :size="16" /></button>
-                <button type="button" class="ed-btn" :aria-pressed="figureAttrs?.align === 'center'" title="Centrer" aria-label="Centrer la figure" @mousedown.prevent @click="emit('setFigureAttr','align','center')"><AlignCenter :size="16" /></button>
-                <button type="button" class="ed-btn" :aria-pressed="figureAttrs?.align === 'right'" title="Aligner à droite" aria-label="Aligner la figure à droite" @mousedown.prevent @click="emit('setFigureAttr','align','right')"><AlignRight :size="16" /></button>
-              </div>
-              <div class="ed-group" aria-label="Hauteur">
-                <span class="ed-panel__label">Hauteur</span>
-                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.height === 'compact'" title="Compacte" aria-label="Hauteur compacte" @mousedown.prevent @click="emit('setFigureAttr','height','compact')">Compacte</button>
-                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureAttrs?.height ?? HAUTEUR_FIGURE_DEFAUT) === HAUTEUR_FIGURE_DEFAUT" title="Normale" aria-label="Hauteur normale" @mousedown.prevent @click="emit('setFigureAttr','height','normal')">Normale</button>
-                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.height === 'tall'" title="Haute" aria-label="Hauteur haute" @mousedown.prevent @click="emit('setFigureAttr','height','tall')">Haute</button>
               </div>
             </div>
           </div>
@@ -1146,9 +1044,6 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-field { display: grid; gap: 4px; min-width: 0; }
 .ed-segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }
 .ed-segmented .ed-btn { min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-/* La section Barres : une colonne, chaque champ dans les 210 px de la boîte. */
-.ed-figure-section--colonne { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 8px; }
-.ed-btn--bloc { justify-content: flex-start; width: 100%; box-sizing: border-box; }
 .ed-repere { display: grid; gap: 8px; min-width: 0; padding-inline-start: 0; }
 .ed-segmented--three { grid-auto-columns: auto; }
 .ed-segmented--three .ed-btn { padding: 0 2px; font-size: 11px; letter-spacing: -0.01em; }
