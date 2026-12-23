@@ -15,7 +15,8 @@ import BarresCanvas from '@/cahier/figure/barres/BarresCanvas.vue'
 import { creerPanneauBarres } from '@/cahier/figure/barres/PanneauBarres.vue'
 import { barresVides } from '@/cahier/figure/barres/brouillon'
 import { sousBarres } from '@/cahier/figure/barres/types'
-import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
+import { FIGURE_ANNEAU_AJOUT_REFUSE_TEXT } from '@/cahier/content'
+import { figurePourPrereglage, FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { creerSelectionCles, creerValeursDetailMulti, SANS_MODIFS } from '@/cahier/figure/panneaux'
 import type { ChoixRessource, EnvironnementPanneau } from '@/cahier/figure/panneaux'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
@@ -793,6 +794,51 @@ describe('DataChooser — sélection catalogue en attente : Valider, détail, ai
           { resource: 'delta', coordinates: {} },
         ],
       ])
+  })
+
+  it('refus d’un ajout du détail avec ZÉRO tick : le message est rendu, le dialogue reste ouvert', async () => {
+    const specAnneau = figurePourPrereglage('anneau', 'commune')!
+    specAnneau.anneau = {
+      groupes: [{
+        id: 'g1',
+        rings: [
+          { id: 'r1', parts: [{ cell: { resource: 'alpha', coordinates: {} }, territory: { kind: 'cahier' as const } }], tourComplet: { kind: 'somme' as const } },
+          { id: 'r2', parts: [{ cell: { resource: 'beta', coordinates: {} }, territory: { kind: 'cahier' as const } }], tourComplet: { kind: 'somme' as const } },
+        ],
+      }],
+      echelle: 'chacun-le-sien',
+      tri: 'manuel',
+    }
+    const w = monterChoix({
+      spec: specAnneau,
+      prereglages: [FIGURE_PREREGLAGES.find((p) => p.id === 'anneau')!],
+    })
+    await flushPromises()
+
+    // Cible = empiler sur r1, détail Alpha ouvert, puis aucun tick en attente.
+    const empiler = w.findAll('[data-empiler-anneau]')
+    expect(empiler.length, 'boutons Empiler de la toile').toBeGreaterThan(0)
+    await empiler[0]!.trigger('click')
+    await flushPromises()
+    await ligne(w, 'Alpha').find('.choix-donnees__item').trigger('click')
+    await flushPromises()
+    expect(selectionBarre(w).text()).toContain('1 indicateur sélectionné')
+    await selectionBarre(w).find('[data-selection-vider]').trigger('click')
+    await flushPromises()
+    expect(selectionBarre(w).exists()).toBe(false)
+
+    // La cible r1 disparaît : l'ajout du détail sera refusé au Valider.
+    await w.findAll('[data-retirer-anneau]')[0]!.trigger('click')
+    await flushPromises()
+
+    const boutonValider = w.findAll('button').find((b) => b.text().trim() === 'Valider')!
+    await boutonValider.trigger('click')
+    await flushPromises()
+
+    expect(w.emitted('save')).toBeUndefined()
+    const refus = w.find('[data-refus-ajout]')
+    expect(refus.exists(), 'message de refus rendu même sans aucun tick').toBe(true)
+    expect(refus.text()).toBe(FIGURE_ANNEAU_AJOUT_REFUSE_TEXT)
   })
 })
 

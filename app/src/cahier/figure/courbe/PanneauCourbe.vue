@@ -12,6 +12,7 @@ import {
   FIGURE_COURBE_AXE_AIDE_TEXT,
   FIGURE_COURBE_CHOISIR_AXE_LABEL,
   FIGURE_COURBE_MULTI_VALEURS_AIDE_TEXT,
+  FIGURE_COURBE_REMPLACEMENT_REFUSE_TEXT,
   FIGURE_COURBE_REMPLACER_LABEL,
   FIGURE_ENCODING_COURT_LABELS,
   FIGURE_RETIRER_VARIABLE_LABEL,
@@ -61,6 +62,7 @@ export interface ControleurPanneauCourbe extends ControleurPanneau {
 export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneauCourbe {
   const cibleCourbe = ref<CibleCourbe>({ kind: 'nouvelle' })
   const draftAxeCourbe = ref<string | null>(null)
+  const refusAjout = ref<string | null>(null)
   /** Les valeurs retenues par coordonnée du détail (état partagé, #1574/#1578). */
   const valeursDetail = creerValeursDetailMulti({ commettre: () => commettreSerie() })
   const commandesValeurs = creerCommandesValeursDetail(env, valeursDetail)
@@ -119,15 +121,18 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
    * soit leur provenance (détail ou sélection multiple du catalogue) : une
    * nouvelle série par Cellule, dans l'ordre reçu, ou le remplacement de la
    * série ciblée. Une série ne porte qu'une Cellule : plus d'une Cellule pour
-   * un remplacement est une erreur de programmation, jamais une troncature
-   * silencieuse. Vide la sélection, le détail et l'axe désigné.
+   * un remplacement est REFUSÉ avec un message (jamais une erreur levée ni une
+   * troncature) — la sélection en attente peut contenir plusieurs Cellules
+   * quand l'hôte demande son commit en mode remplacement (#1578 suite).
+   * Vide la sélection, le détail et l'axe désigné.
    */
   function ajouterCellules(cells: readonly FigureCell[], axe: string | null): boolean {
     if (!cells.length) return false
     const resDetail = env.selectedResource()
     const cible = cibleCourbe.value
     if (cible.kind === 'cellule' && cells.length > 1) {
-      throw new Error('Une série de Courbe ne remplace qu’une seule Cellule')
+      refusAjout.value = FIGURE_COURBE_REMPLACEMENT_REFUSE_TEXT
+      return false
     }
     if (!axe) return false
     env.appliquerAuBrouillon((spec) => {
@@ -139,6 +144,7 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
       }
       return definirPartieCourbe(spec, nextCourbe)
     })
+    refusAjout.value = null
     draftAxeCourbe.value = null
     cibleCourbe.value = { kind: 'nouvelle' }
     valeursDetail.vider()
@@ -377,6 +383,7 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
 
   function reinitialiser(): void {
     cibleCourbe.value = { kind: 'nouvelle' }
+    refusAjout.value = null
     draftAxeCourbe.value = null
     valeursDetail.vider()
     selection.vider()
@@ -384,6 +391,7 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
 
   function entrerMarque(): void {
     cibleCourbe.value = { kind: 'nouvelle' }
+    refusAjout.value = null
     draftAxeCourbe.value = null
     valeursDetail.vider()
     env.setActiveEncoding(null)
@@ -408,7 +416,9 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
     get cibleCourbe() { return cibleCourbe.value },
     definirCibleCourbe(cible: CibleCourbe): void {
       cibleCourbe.value = cible
+      refusAjout.value = null
     },
+    retourAjoutRefuse(): string | null { return refusAjout.value },
     get uniteCourbe() { return uniteCourbe() },
     get axeLibelle() { return axeLibelle() },
     reinitialiser,

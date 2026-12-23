@@ -450,10 +450,14 @@ const selectionLogique = computed<SelectionMultiplePanneau | null>(() => {
   return controleurActif.value.selectionValidation ?? controleurActif.value.selectionMultiple ?? null
 })
 
-/** Le message de retour d'un ajout refusé par le panneau (ex. groupe d'anneaux plein). */
-const retourAjoutRefuse = computed<string | null>(() => (selectionMultiple.value && selectionMultiple.value.nombre > 0
-  ? (controleurActif.value.retourAjoutRefuse?.() ?? null)
-  : null))
+/**
+ * Le message de retour d'un ajout refusé par le panneau (ex. groupe d'anneaux
+ * plein, remplacement de Courbe multi-Cellules) : rendu dès qu'il existe,
+ * même sans aucun tick en attente et même quand la barre de sélection est
+ * masquée (Couleur, remplacement) — un refus ne doit jamais être muet.
+ */
+const retourAjoutRefuse = computed<string | null>(() =>
+  controleurActif.value.retourAjoutRefuse?.() ?? null)
 
 /**
  * Fenêtre de double-clic (#1578) : cliquer un membre déjà sélectionné d'une
@@ -1471,9 +1475,6 @@ watch(() => props.open, (open) => {
           {{ figureSelectionNombreLabel(selectionMultiple.nombre) }}
           <span v-if="libelleSelectionHorsDefaut" class="choix-donnees__selection-noms">{{ libelleSelectionHorsDefaut }}</span>
         </p>
-        <p v-if="retourAjoutRefuse" class="choix-donnees__selection-refus" role="status" data-refus-ajout>
-          {{ retourAjoutRefuse }}
-        </p>
         <div class="choix-donnees__selection-actions">
           <button
             type="button"
@@ -1489,6 +1490,10 @@ watch(() => props.open, (open) => {
           >{{ selectionMultiple.libelleAjouter() }}</button>
         </div>
       </div>
+
+      <p v-if="retourAjoutRefuse" class="choix-donnees__selection-refus" role="status" data-refus-ajout>
+        {{ retourAjoutRefuse }}
+      </p>
 
       <div ref="listeCatalogue" class="choix-donnees__liste" :aria-label="FIGURE_INDICATEURS_LABEL" @click="surClicAilleursListe">
         <button
