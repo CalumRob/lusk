@@ -37,7 +37,7 @@ import { descripteurCourbe } from './descripteur'
 import {
   appliquerEncodageSansDetails, basculerOngletToile, cellulesCombinees, coordonneesInitiales,
   couleurToileEstDefaut, creerCommandesValeursDetail, creerSelectionMultiple,
-  creerValeursDetailMulti, effacerEncodageToile, sourcesCouleurToile, synchroniserDraftCoordonnee,
+  creerValeursDetailMulti, effacerEncodageToile, retirerChoixSelection, sourcesCouleurToile, synchroniserDraftCoordonnee,
   territoiresDeBinding, verrouUniteEffectif, type ChoixRessource,
   type ControleurPanneau, type EnvironnementPanneau, type OngletDonnee,
   type SelectionMultiplePanneau,
@@ -124,6 +124,7 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
    */
   function ajouterCellules(cells: readonly FigureCell[], axe: string | null): boolean {
     if (!cells.length) return false
+    const resDetail = env.selectedResource()
     const cible = cibleCourbe.value
     if (cible.kind === 'cellule' && cells.length > 1) {
       throw new Error('Une série de Courbe ne remplace qu’une seule Cellule')
@@ -141,7 +142,9 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
     draftAxeCourbe.value = null
     cibleCourbe.value = { kind: 'nouvelle' }
     valeursDetail.vider()
-    selection.vider()
+    // Même loi qu'aux Barres : seule l'entrée de la ressource du détail quitte
+    // la sélection ; les autres ticks restent en attente (#1578 suite).
+    if (resDetail) retirerChoixSelection(selection, resDetail.resource_id)
     env.resetDetail()
     return true
   }

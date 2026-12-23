@@ -39,7 +39,7 @@ import {
   aDesDetails, appliquerEncodageSansDetails, basculerOngletToile, celluleCouranteDe, cellulesCombinees,
   coordonneesInitiales, copieFiltre, couleurToileEstDefaut, creerCommandesValeursDetail,
   creerSelectionMultiple, creerValeursDetailMulti, effacerEncodageToile,
-  erreurExpressionDeFiltre, filtreVide, sourcesCouleurToile, synchroniserDraftCoordonnee,
+  erreurExpressionDeFiltre, filtreVide, retirerChoixSelection, sourcesCouleurToile, synchroniserDraftCoordonnee,
   territoiresDeBinding, verrouUniteEffectif,
   type ChoixRessource, type ControleurPanneau, type EnvironnementPanneau, type OngletDonnee,
   type SelectionMultiplePanneau,
@@ -344,6 +344,7 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
    */
   function ajouterCellules(cells: readonly FigureCell[]): boolean {
     if (!cells.length) return false
+    const resDetail = env.selectedResource()
     const cible = cibleBarre.value
     env.appliquerAuBrouillon((spec) => {
       const bars = spec.bars ?? barresVides()
@@ -357,7 +358,10 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     })
     cibleBarre.value = { kind: 'nouvelle' }
     valeursDetail.vider()
-    selection.vider()
+    // Commit du détail ou du catalogue : seule l'entrée de la ressource du
+    // détail quitte la sélection (les autres ticks restent en attente) ; sur
+    // le chemin catalogue, le modèle vide ensuite toute la sélection (#1578).
+    if (resDetail) retirerChoixSelection(selection, resDetail.resource_id)
     env.resetDetail()
     return true
   }

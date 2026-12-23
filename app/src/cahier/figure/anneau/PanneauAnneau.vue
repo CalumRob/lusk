@@ -36,7 +36,7 @@ import {
   aDesDetails, appliquerEncodageSansDetails, basculerOngletToile, celluleCouranteDe, cellulesCombinees,
   coordonneesInitiales, copieFiltre, couleurToileEstDefaut, creerCommandesValeursDetail,
   creerSelectionMultiple, creerValeursDetailMulti, effacerEncodageToile,
-  erreurExpressionDeFiltre, filtreVide, sourcesCouleurToile, synchroniserDraftCoordonnee,
+  erreurExpressionDeFiltre, filtreVide, retirerChoixSelection, sourcesCouleurToile, synchroniserDraftCoordonnee,
   territoiresDeBinding, verrouUniteEffectif,
   type ChoixRessource, type ControleurPanneau, type EnvironnementPanneau, type OngletDonnee,
   type SelectionMultiplePanneau,
@@ -210,6 +210,7 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
 
   function ajouterCellules(cells: readonly FigureCell[]): boolean {
     if (!cells.length) return false
+    const resDetail = env.selectedResource()
     const cible = cibleAnneau.value
     const parts = cells.map((cell) => partAnneauDe(cell))
     let applique = false
@@ -231,7 +232,9 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     // nouveau groupe libre), jamais bloquée sur l'anneau qui vient de naître.
     cibleAnneau.value = { kind: 'nouvelle' }
     valeursDetail.vider()
-    selection.vider()
+    // Même loi qu'aux Barres : seule l'entrée de la ressource du détail quitte
+    // la sélection ; les autres ticks restent en attente (#1578 suite).
+    if (resDetail) retirerChoixSelection(selection, resDetail.resource_id)
     env.resetDetail()
     return true
   }

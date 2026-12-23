@@ -597,6 +597,22 @@ export function creerSelectionMultiple(regles: ReglesSelectionMultiple): Selecti
 }
 
 /**
+ * Retire le choix d'une ressource de la sélection multiple du catalogue, sans
+ * toucher aux autres choix en attente : le commit du DÉTAIL d'une ressource
+ * (Entrée sur une valeur, « Ajouter » du détail) ne doit vider que sa propre
+ * entrée — ses Cellules viennent d'entrer dans le brouillon — jamais les
+ * ticks encore en attente des autres ressources (#1578 suite). Sur le chemin
+ * catalogue, le modèle vide ensuite toute la sélection comme avant.
+ */
+export function retirerChoixSelection(
+  selection: SelectionMultiplePanneau,
+  resourceId: string,
+): void {
+  const hit = selection.choix.find((choix) => choix.resource.resource_id === resourceId)
+  if (hit) selection.actualiserCellules(hit, [])
+}
+
+/**
  * Le modèle de sélection d'une liste de clés (toile d'une marque faite partie
  * par partie : segments de Barres aujourd'hui, parties d'un Anneau à venir
  * #1575). C'est le même modèle que le catalogue et les valeurs d'une

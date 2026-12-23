@@ -589,6 +589,121 @@ describe('DataChooser — sélection des lignes du catalogue (#1578)', () => {
   })
 })
 
+describe('DataChooser — sélection catalogue en attente : Valider, détail, ailleurs (#1578 suite)', () => {
+  async function tick(w: ReturnType<typeof monterChoix>, label: string) {
+    await ligne(w, label).find('[data-selection-multiple]').trigger('click')
+    await flushPromises()
+  }
+
+  it('Valider commet la sélection catalogue en attente (ticks seuls, figure vide)', async () => {
+    const w = monterChoix()
+    await tick(w, 'Alpha')
+    await tick(w, 'Beta')
+    expect(selectionBarre(w).text()).toContain('2 indicateurs sélectionnés')
+    const spec = await valider(w)
+    const sous = sousBarres(spec.bars!)
+    expect(sous).toHaveLength(1)
+    expect(sous[0]!.barre.segments.map((s) => s.cell.resource)).toEqual(['alpha', 'beta'])
+  })
+
+  it('Valider sur une figure déjà remplie ne perd pas les ticks en attente', async () => {
+    const w = monterChoix()
+    await tick(w, 'Alpha')
+    await selectionBarre(w).find('[data-selection-ajouter]').trigger('click')
+    await flushPromises()
+    expect(selectionBarre(w).exists()).toBe(false)
+
+    await tick(w, 'Beta')
+    await tick(w, 'Gamma')
+    expect(selectionBarre(w).text()).toContain('2 indicateurs sélectionnés')
+    const spec = await valider(w)
+    const sous = sousBarres(spec.bars!)
+    expect(sous.map((s) => s.barre.segments.map((segment) => segment.cell.resource)))
+      .toEqual([['alpha'], ['beta', 'gamma']])
+  })
+
+  it('Valider commet le détail en attente ET les autres ticks, chacun dans son ajout', async () => {
+    const w = monterChoix()
+    await ligne(w, 'Accès aux équipements').find('.choix-donnees__item').trigger('click')
+    await flushPromises()
+    await tick(w, 'Beta')
+    const cinq = w.findAll('.choix-donnees__valeur').find((b) => b.text() === '5 min')!
+    await cinq.trigger('click')
+    await flushPromises()
+    expect(selectionBarre(w).text()).toContain('2 indicateurs sélectionnés')
+
+    const spec = await valider(w)
+    // Le détail (Accès à 5 min) entre par son commit, Beta par la sélection
+    // catalogue : deux barres, aucun des deux ensembles perdu ni doublé.
+    expect(sousBarres(spec.bars!).map((s) => s.barre.segments.map((segment) => segment.cell)))
+      .toEqual([
+        [{ resource: 'acces', coordinates: { horizon: '5' } }],
+        [{ resource: 'beta', coordinates: {} }],
+      ])
+  })
+
+  it('le commit du détail ne vide que son propre choix : les autres ticks restent en attente', async () => {
+    const w = monterChoix()
+    await ligne(w, 'Accès aux équipements').find('.choix-donnees__item').trigger('click')
+    await flushPromises()
+    await tick(w, 'Beta')
+    expect(selectionBarre(w).text()).toContain('2 indicateurs sélectionnés')
+
+    const dix = w.findAll('.choix-donnees__valeur').find((b) => b.text() === '10 min')!
+    await dix.trigger('click')
+    await flushPromises()
+    await dix.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    // Le détail (Accès à 10 min) est commis ; Beta reste sélectionné, prêt pour « Ajouter ».
+    expect(selectionBarre(w).text()).toContain('1 indicateur sélectionné')
+    expect(ligne(w, 'Beta').find('[data-selection-multiple]').attributes('aria-pressed')).toBe('true')
+    expect(ligne(w, 'Accès aux équipements').find('[data-selection-multiple]').attributes('aria-pressed')).toBe('false')
+
+    await selectionBarre(w).find('[data-selection-ajouter]').trigger('click')
+    await flushPromises()
+    const spec = await valider(w)
+    expect(sousBarres(spec.bars!).map((s) => s.barre.segments.map((segment) => segment.cell)))
+      .toEqual([
+        [{ resource: 'acces', coordinates: { horizon: '10' } }],
+        [{ resource: 'beta', coordinates: {} }],
+      ])
+  })
+
+  it('clic ailleurs sur le padding d’une ligne du catalogue (le <li>, pas la liste) vide la sélection', async () => {
+    const w = monterChoix()
+    await ligne(w, 'Alpha').find('.choix-donnees__item').trigger('click')
+    await flushPromises()
+    await ligne(w, 'Beta').find('.choix-donnees__item').trigger('click', { ctrlKey: true })
+    await flushPromises()
+    expect(selectionBarre(w).text()).toContain('2 indicateurs sélectionnés')
+
+    await ligne(w, 'Gamma').trigger('click')
+    await flushPromises()
+    expect(selectionBarre(w).exists()).toBe(false)
+    expect(ligne(w, 'Alpha').find('[data-selection-multiple]').attributes('aria-pressed')).toBe('false')
+  })
+
+  it('clic ailleurs sur le padding d’une ligne de valeurs (le <li>) vide la sélection des valeurs', async () => {
+    const w = monterChoix()
+    await ligne(w, 'Accès aux équipements').find('.choix-donnees__item').trigger('click')
+    await flushPromises()
+    const valeur = (texte: string) => w.findAll('.choix-donnees__valeur').find((b) => b.text() === texte)!
+    await valeur('5 min').trigger('click')
+    await valeur('10 min').trigger('click', { ctrlKey: true })
+    await flushPromises()
+    expect(valeur('5 min').attributes('aria-pressed')).toBe('true')
+    expect(valeur('10 min').attributes('aria-pressed')).toBe('true')
+
+    const liVingt = w.findAll('.choix-donnees__ligne-valeur')
+      .find((row) => row.find('.choix-donnees__valeur').text() === '20 min')!
+    await liVingt.trigger('click')
+    await flushPromises()
+    expect(w.findAll('.choix-donnees__valeur').filter((b) => b.attributes('aria-pressed') === 'true'))
+      .toHaveLength(0)
+  })
+
+})
+
 describe('DataChooser — sélection des valeurs d’une coordonnée (#1578)', () => {
   async function ouvrirDetail(w: ReturnType<typeof monterChoix>) {
     await ligne(w, 'Accès aux équipements').find('.choix-donnees__item').trigger('click')
