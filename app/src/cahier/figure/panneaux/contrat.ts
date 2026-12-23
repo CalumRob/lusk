@@ -71,6 +71,12 @@ export interface SelectionMultiplePanneau {
   voisin(hit: ChoixRessource, direction: 'ArrowUp' | 'ArrowDown', ordre: readonly ChoixRessource[]): ChoixRessource | null
   /** Remplace les Cellules retenues d'un choix déjà sélectionné (détail édité, #1578). */
   actualiserCellules(hit: ChoixRessource, cellules: readonly FigureCell[]): void
+  /**
+   * Retire ce choix de la sélection (ex. ses Cellules viennent d'entrer dans le
+   * brouillon par le commit du détail), sans toucher aux autres choix en
+   * attente ni au brouillon. Sans effet s'il n'y est pas (#1578 suite).
+   */
+  retirerChoix(hit: ChoixRessource): void
   /** Touche clavier de la liste : Espace bascule, Maj+Haut/Bas étend, Entrée commet. */
   touche(
     hit: ChoixRessource | null,
@@ -149,6 +155,13 @@ export interface ControleurPanneau {
   readonly couleurEstDefaut?: boolean
   /** La sélection multiple du catalogue, si la marque prend plusieurs Cellules à la fois (#1574). */
   readonly selectionMultiple?: SelectionMultiplePanneau
+  /**
+   * La sélection catalogue à commettre au Valider, même quand l'hôte la masque
+   * (mode remplacement d'une Courbe) : les ticks en attente survivent aux
+   * changements de cible (#1574 C2) et Valider doit les commettre plutôt que
+   * les perdre. Défaut quand absent : `selectionMultiple`.
+   */
+  readonly selectionValidation?: SelectionMultiplePanneau
 
   reinitialiser?(): void
   reinitialiserDetail?(): void
@@ -162,7 +175,12 @@ export interface ControleurPanneau {
 
   choisirRessource(hit: ChoixRessource): void
   confirmer(): 'valider' | 'handled'
-  commettreAvantValider(): void
+  /**
+   * Commet l'ajout en attente du détail avant Valider. True si rien n'était en
+   * attente ou si l'ajout a été appliqué ; false si un ajout tenté a été
+   * refusé (le dialogue reste ouvert, le refus est porté par le panneau).
+   */
+  commettreAvantValider(): boolean
   selectionPendanteComplete?(): boolean
   estCompletPourValider(spec: CahierFigureSpec): boolean
   raisonIndisponible?(resource: FigureDiscoveryResource): string | null

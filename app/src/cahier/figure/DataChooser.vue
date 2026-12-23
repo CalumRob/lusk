@@ -439,10 +439,25 @@ const selectionMultiple = computed<SelectionMultiplePanneau | null>(() => {
   return controleurActif.value.selectionMultiple ?? null
 })
 
-/** Le message de retour d'un ajout refusé par le panneau (ex. groupe d'anneaux plein). */
-const retourAjoutRefuse = computed<string | null>(() => (selectionMultiple.value && selectionMultiple.value.nombre > 0
-  ? (controleurActif.value.retourAjoutRefuse?.() ?? null)
-  : null))
+/**
+ * La sélection catalogue pour la LOGIQUE de validation, indépendamment de son
+ * affichage : l'onglet Couleur ou le mode remplacement d'une Courbe masquent
+ * la barre et les ticks, mais les ticks en attente survivent (#1574 C2) et
+ * Valider doit les commettre — jamais les perdre en silence (#1578 suite).
+ */
+const selectionLogique = computed<SelectionMultiplePanneau | null>(() => {
+  if (props.mode === 'variable') return null
+  return controleurActif.value.selectionValidation ?? controleurActif.value.selectionMultiple ?? null
+})
+
+/**
+ * Le message de retour d'un ajout refusé par le panneau (ex. groupe d'anneaux
+ * plein, remplacement de Courbe multi-Cellules) : rendu dès qu'il existe,
+ * même sans aucun tick en attente et même quand la barre de sélection est
+ * masquée (Couleur, remplacement) — un refus ne doit jamais être muet.
+ */
+const retourAjoutRefuse = computed<string | null>(() =>
+  controleurActif.value.retourAjoutRefuse?.() ?? null)
 
 /**
  * Fenêtre de double-clic (#1578) : cliquer un membre déjà sélectionné d'une
@@ -632,6 +647,20 @@ function surClicAilleurs(): void {
   annulerClicDiffere()
   selectionMultiple.value?.clicAilleurs()
   controleurActif.value.clicValeursAilleurs?.()
+}
+/**
+ * « Clic ailleurs » DANS une liste (#1578 suite) : tout clic qui ne vient pas
+ * d'un bouton de la liste (ligne, tick) vide la sélection — y compris le
+ * padding d'un `<li>` ou d'un titre de groupe, que `@click.self` manquait
+ * (la cible n'est alors ni la liste ni le `<ul>`).
+ */
+function surClicAilleursListe(event: MouseEvent): void {
+  if ((event.target as Element | null)?.closest?.('button')) return
+  surClicAilleurs()
+}
+function surClicAilleursValeursListe(coordName: string, event: MouseEvent): void {
+  if ((event.target as Element | null)?.closest?.('button')) return
+  surClicAilleursValeurs(coordName)
 }
 function surClicAilleursValeurs(coordName: string): void {
   annulerClicDiffere()
@@ -932,6 +961,14 @@ function effectiveCell(enc: FigureEncoding): FigureColourSource | null | undefin
 const missingRequired = computed<FigureEncoding[]>(() =>
   requiredEncodings.value.filter((e) => !celluleValide(effectiveCell(e))))
 
+/**
+ * Une sélection catalogue en attente (ticks, sans « Ajouter ») compte comme
+ * un choix complet pour Valider : Valider la commet avant de sauver, comme
+ * le détail en attente (#1578 suite — sinon les ticks étaient perdus dès que
+ * la figure avait déjà des éléments et que Valider s'activait).
+ */
+const selectionCataloguePendante = computed(() => (selectionLogique.value?.nombre ?? 0) > 0)
+
 /** Couleur : une ressource est choisie mais ses coordonnées ne sont pas toutes fixées. */
 const selectionCouleurIncomplet = computed(() => {
   if (activeEncoding.value !== 'colour' || !selectedResource.value) return false
@@ -943,7 +980,7 @@ const canValidate = computed(() => {
   if (erreurFiltreBrouillon.value || !expressionDansLaBorne) return false
   if (selectionCouleurIncomplet.value) return false
   if (props.mode === 'variable') return celluleValide(effectiveCell('colour'))
-  return controleurActif.value.estCompletPourValider(specBrouillonActif())
+  return controleurActif.value.estCompletPourValider(specBrouillonActif()) || selectionCataloguePendante.value
 })
 
 const validationReason = computed(() => {
@@ -956,7 +993,7 @@ const validationReason = computed(() => {
   const desc = descripteurMarqueOptionnel(marqueActive.value)
   const raisonVide = desc?.raisonVide(draft) ?? null
   if (raisonVide) {
-    if (!(controleurActif.value.selectionPendanteComplete?.() ?? false)) return raisonVide
+    if (!(controleurActif.value.selectionPendanteComplete?.() ?? false) && !selectionCataloguePendante.value) return raisonVide
   }
   const m = missingRequired.value[0]
   if (m) return figureManqueLabel(m)
@@ -983,7 +1020,16 @@ function validate(): void {
   // Le buffer de filtre est de l'UI : commit unique dans le brouillon au moment de Valider.
   if (erreurExpressionFiltre()) return
   if (selectionCouleurIncomplet.value) return
-  controleurActif.value.commettreAvantValider()
+  // L'ordre des deux commits en attente compte (#1578 suite) : le détail
+  // d'abord — son commit ne retire de la sélection catalogue que sa propre
+  // entrée (les ticks des autres ressources restent en attente) — puis la
+  // sélection catalogue elle-même, pour que les deux ensembles entrent dans
+  // le brouillon. Un ajout catalogue refusé (ex. groupe d'anneaux plein)
+  // garde le dialogue ouvert avec son message, rien n'est perdu en silence.
+  annulerClicDiffere()
+  if (!controleurActif.value.commettreAvantValider()) return
+  const selection = selectionLogique.value
+  if (selection && selection.nombre > 0 && !selection.ajouter()) return
   commettreBufferFiltreDansBrouillon()
   const draft = brouillons.value[marqueActive.value]
   if (!controleurActif.value.estCompletPourValider(draft)) return
@@ -1429,9 +1475,6 @@ watch(() => props.open, (open) => {
           {{ figureSelectionNombreLabel(selectionMultiple.nombre) }}
           <span v-if="libelleSelectionHorsDefaut" class="choix-donnees__selection-noms">{{ libelleSelectionHorsDefaut }}</span>
         </p>
-        <p v-if="retourAjoutRefuse" class="choix-donnees__selection-refus" role="status" data-refus-ajout>
-          {{ retourAjoutRefuse }}
-        </p>
         <div class="choix-donnees__selection-actions">
           <button
             type="button"
@@ -1448,7 +1491,11 @@ watch(() => props.open, (open) => {
         </div>
       </div>
 
-      <div ref="listeCatalogue" class="choix-donnees__liste" :aria-label="FIGURE_INDICATEURS_LABEL" @click.self="surClicAilleurs">
+      <p v-if="retourAjoutRefuse" class="choix-donnees__selection-refus" role="status" data-refus-ajout>
+        {{ retourAjoutRefuse }}
+      </p>
+
+      <div ref="listeCatalogue" class="choix-donnees__liste" :aria-label="FIGURE_INDICATEURS_LABEL" @click="surClicAilleursListe">
         <button
           v-if="activeEncoding && !isRequired(activeEncoding) && encodagesActifs[activeEncoding] && !(activeEncoding === 'colour' && couleurEstDefautMarque)"
           type="button"
@@ -1459,7 +1506,7 @@ watch(() => props.open, (open) => {
         </button>
         <div v-for="group in groupesAffiches" :key="group.id" class="choix-donnees__groupe">
           <p class="choix-donnees__theme">{{ group.label }}</p>
-          <ul class="choix-donnees__items" @click.self="surClicAilleurs">
+          <ul class="choix-donnees__items">
             <li v-for="ligne in group.items" :key="ligne.hit.resource.resource_id" class="choix-donnees__ligne">
               <button
                 type="button"
@@ -1533,7 +1580,7 @@ watch(() => props.open, (open) => {
                 autocomplete="off"
                 :placeholder="celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL"
               />
-              <ul class="choix-donnees__valeurs" @click.self="surClicAilleursValeurs(coord.name)">
+              <ul class="choix-donnees__valeurs" @click="surClicAilleursValeursListe(coord.name, $event)">
                 <li v-for="v in detailValues(coord.name)" :key="v.value" class="choix-donnees__ligne-valeur">
                   <button
                     type="button"

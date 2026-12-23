@@ -583,13 +583,15 @@ export function creerSelectionMultiple(regles: ReglesSelectionMultiple): Selecti
     actualiserCellules(hit, nouvelles) {
       const existant = modele.retenus.find((choix) => choix.hit.resource.resource_id === hit.resource.resource_id)
       if (!existant) return
+      if (!nouvelles.length) { modele.retirer(hit); return }
       const cellulesClonees = nouvelles.map((cellule) => ({
         resource: cellule.resource,
         coordinates: { ...cellule.coordinates },
       }))
-      modele.remplacer(hit, cellulesClonees.length
-        ? [{ hit: existant.hit, cellules: cellulesClonees }]
-        : [])
+      modele.remplacer(hit, [{ hit: existant.hit, cellules: cellulesClonees }])
+    },
+    retirerChoix(hit) {
+      modele.retirer(hit)
     },
     libelleAjouter: () => regles.libelle(cellules().length),
     ajouter: commettre,

@@ -93,6 +93,12 @@ export interface ModeleSelectionListe<C, R> {
   commettre(): boolean
   /** Remplace la valeur retenue d'un élément déjà sélectionné (sans déplacer son rang). */
   remplacer(item: C, valeurs: readonly R[]): void
+  /**
+   * Retire cet élément de la sélection, sans toucher aux autres (leur ordre et
+   * leurs valeurs retenues sont conservés). Sans effet s'il n'y est pas.
+   * Si c'était l'ancre, l'ancre retombe à null.
+   */
+  retirer(item: C): void
   /** Fixe la sélection par programme (ex. valeur initiale d'une coordonnée). */
   definir(valeurs: readonly R[]): void
   /** Vide la sélection sans commettre. */
@@ -250,6 +256,12 @@ export function creerModeleSelection<C, R>(
     selection.value = [...avant, ...valeurs, ...apres]
     if (!valeurs.length && ancre.value === cle) ancre.value = null
   }
+  function retirer(item: C): void {
+    const cle = cleDe(item)
+    if (!estSelectionneCle(cle)) return
+    selection.value = selection.value.filter((entree) => cleRetenue(entree) !== cle)
+    if (ancre.value === cle) ancre.value = null
+  }
   function definir(valeurs: readonly R[]): void {
     selection.value = [...valeurs]
     ancre.value = null
@@ -278,6 +290,7 @@ export function creerModeleSelection<C, R>(
     touche,
     commettre,
     remplacer,
+    retirer,
     definir,
     vider,
     synchroniser,

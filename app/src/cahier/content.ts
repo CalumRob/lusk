@@ -515,6 +515,7 @@ export function figureBarresAjouterDansGroupeSegmentsLabel(nombre: number): stri
 export const FIGURE_POINTS_LABEL = 'Points'
 export const FIGURE_COURBE_CHANGER_CELLULE_LABEL = 'Changer l’indicateur'
 export const FIGURE_COURBE_REMPLACER_LABEL = 'Remplacer l’indicateur'
+export const FIGURE_COURBE_REMPLACEMENT_REFUSE_TEXT = 'Remplacer une série ne prend qu’un seul indicateur : retirez-en de la sélection ou revenez à « Ajouter une série ».'
 export const FIGURE_COURBE_MONTER_LABEL = 'Monter la série'
 export const FIGURE_COURBE_DESCENDRE_LABEL = 'Descendre la série'
 export const FIGURE_COURBE_LIBELLE_SERIE_LABEL = 'Nom de la série'

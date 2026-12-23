@@ -210,6 +210,7 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
 
   function ajouterCellules(cells: readonly FigureCell[]): boolean {
     if (!cells.length) return false
+    const resDetail = env.selectedResource()
     const cible = cibleAnneau.value
     const parts = cells.map((cell) => partAnneauDe(cell))
     let applique = false
@@ -231,7 +232,9 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     // nouveau groupe libre), jamais bloquée sur l'anneau qui vient de naître.
     cibleAnneau.value = { kind: 'nouvelle' }
     valeursDetail.vider()
-    selection.vider()
+    // Même loi qu'aux Barres : seule l'entrée de la ressource du détail quitte
+    // la sélection ; les autres ticks restent en attente (#1578 suite).
+    if (resDetail) selection.retirerChoix({ resource: resDetail })
     env.resetDetail()
     return true
   }
@@ -379,13 +382,14 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     if (env.isPhone()) env.setMobileStep('details')
   }
 
-  function commettreAvantValider(): void {
+  function commettreAvantValider(): boolean {
     if (env.activeEncoding() !== 'colour') {
       const res = env.selectedResource()
-      if (res && coordonneesCompletes(res)) commettrePart()
-    } else {
-      env.applyCurrentToEncoding()
+      if (res && coordonneesCompletes(res)) return commettrePart()
+      return true
     }
+    env.applyCurrentToEncoding()
+    return true
   }
 
   function selectionPendanteComplete(): boolean {

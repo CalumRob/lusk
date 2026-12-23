@@ -344,6 +344,7 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
    */
   function ajouterCellules(cells: readonly FigureCell[]): boolean {
     if (!cells.length) return false
+    const resDetail = env.selectedResource()
     const cible = cibleBarre.value
     env.appliquerAuBrouillon((spec) => {
       const bars = spec.bars ?? barresVides()
@@ -357,7 +358,10 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     })
     cibleBarre.value = { kind: 'nouvelle' }
     valeursDetail.vider()
-    selection.vider()
+    // Commit du détail ou du catalogue : seule l'entrée de la ressource du
+    // détail quitte la sélection (les autres ticks restent en attente) ; sur
+    // le chemin catalogue, le modèle vide ensuite toute la sélection (#1578).
+    if (resDetail) selection.retirerChoix({ resource: resDetail })
     env.resetDetail()
     return true
   }
@@ -508,13 +512,14 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     if (env.isPhone()) env.setMobileStep('details')
   }
 
-  function commettreAvantValider(): void {
+  function commettreAvantValider(): boolean {
     if (env.activeEncoding() !== 'colour') {
       const res = env.selectedResource()
-      if (res && coordonneesBarresCompletes(res)) commettreSegment()
-    } else {
-      env.applyCurrentToEncoding()
+      if (res && coordonneesBarresCompletes(res)) return commettreSegment()
+      return true
     }
+    env.applyCurrentToEncoding()
+    return true
   }
 
   function selectionPendanteComplete(): boolean {

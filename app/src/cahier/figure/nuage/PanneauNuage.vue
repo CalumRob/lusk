@@ -68,8 +68,11 @@ export function creerPanneauNuage(env: EnvironnementPanneau): ControleurPanneau 
     return 'valider'
   }
 
-  function commettreAvantValider(): void {
+  function commettreAvantValider(): boolean {
+    // Aucun refus possible ici : un encodage incomplet laisse le brouillon tel
+    // quel et le garde-fou d'exhaustivité de Valider décide (#1578 suite).
     env.applyCurrentToEncoding()
+    return true
   }
 
   function estCompletPourValider(spec: CahierFigureSpec): boolean {

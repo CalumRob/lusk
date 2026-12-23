@@ -12,7 +12,7 @@ import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
-import { FIGURE_COURBE_AXE_AIDE_TEXT, FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT } from '@/cahier/content'
+import { FIGURE_COURBE_AXE_AIDE_TEXT, FIGURE_COURBE_REMPLACEMENT_REFUSE_TEXT, FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT } from '@/cahier/content'
 import DataChooser from '@/cahier/figure/DataChooser.vue'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { creerPanneauBarres } from '@/cahier/figure/barres/PanneauBarres.vue'
@@ -364,7 +364,7 @@ describe('Courbe : ajout multiple partagé (#1574)', () => {
     ])
   })
 
-  it('le remplacement d’une série refuse plus d’une Cellule au lieu de tronquer', () => {
+  it('le remplacement d’une série refuse plus d’une Cellule, sans lever ni tronquer (#1578 suite)', () => {
     const spec = specVide('line')
     spec.courbe!.axe = 'horizon'
     spec.courbe!.series = [{ id: 's1', cell: { resource: 'acces', coordinates: {} }, territory: { kind: 'cahier' } }]
@@ -376,11 +376,20 @@ describe('Courbe : ajout multiple partagé (#1574)', () => {
     selection.basculer(hit('acces_velo'))
     selection.basculer(hit('acces_mode'))
     controleur.definirCibleCourbe({ kind: 'cellule', serieId: 's1' })
-    expect(() => selection.ajouter()).toThrow(/ne remplace qu’une seule Cellule/)
+
+    expect(selection.ajouter()).toBe(false)
+    expect(controleur.retourAjoutRefuse?.()).toBe(FIGURE_COURBE_REMPLACEMENT_REFUSE_TEXT)
     expect(compteur.appels).toBe(0)
     expect(etat.spec.courbe?.series).toHaveLength(1)
     expect(etat.spec.courbe?.series[0]?.cell.resource).toBe('acces')
     expect(selection.nombre).toBe(2)
+
+    // Revenir à « nouvelle » débloque l'ajout des deux Cellules, rien n'a été perdu.
+    controleur.definirCibleCourbe({ kind: 'nouvelle' })
+    expect(controleur.retourAjoutRefuse?.()).toBeNull()
+    expect(selection.ajouter()).toBe(true)
+    expect(etat.spec.courbe?.series.map((s) => s.cell.resource))
+      .toEqual(['acces', 'acces_velo', 'acces_mode'])
   })
 })
 
@@ -717,6 +726,78 @@ describe('C2 : une sélection en attente n’est jamais vidée par une action é
     expect(selection.nombre).toBe(2)
     controleur.entrerMarque(FIGURE_PREREGLAGES.find((p) => p.id === 'courbe')!)
     expect(selection.nombre).toBe(2)
+  })
+
+  it('retirerChoix : entrée absente sans effet, ordre des autres ticks conservé', () => {
+    const etat = { spec: specVide('bar') }
+    const env = envSimule(etat, { appels: 0 })
+    const controleur = creerPanneauBarres(env)
+    const selection = controleur.selectionMultiple!
+    selection.basculer(hit('alpha'))
+    selection.basculer(hit('beta'))
+    selection.basculer(hit('gamma'))
+    selection.basculer(hit('delta'))
+
+    selection.retirerChoix(hit('epsilon'))
+    expect(selection.cellules.map((c) => c.resource)).toEqual(['alpha', 'beta', 'gamma', 'delta'])
+
+    selection.retirerChoix(hit('beta'))
+    expect(selection.cellules.map((c) => c.resource)).toEqual(['alpha', 'gamma', 'delta'])
+    expect(selection.nombre).toBe(3)
+  })
+
+  it('mode remplacement Courbe (sélection masquée) : Valider commet quand même les ticks en attente', async () => {
+    const w = monter('courbe')
+    await basculer(w, 'Accès aux équipements')
+    await ajouterSelection(w)
+
+    // Un tick en attente, puis entrée en mode remplacement d'une série :
+    // la sélection multiple est masquée par l'hôte, pas vidée (#1574 C2).
+    await basculer(w, 'Accès à vélo')
+    expect(w.find('[data-selection-multiple-barre]').text()).toContain('1 indicateur sélectionné')
+    const changer = w.find('[data-changer-cellule]')
+    expect(changer.exists(), 'bouton Changer l’indicateur').toBe(true)
+    await changer.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-selection-multiple-barre]').exists()).toBe(false)
+
+    // Valider commet le tick en attente dans la cible active (le remplacement).
+    const spec = await valider(w)
+    expect(spec.courbe?.series.map((s) => s.cell)).toEqual([
+      { resource: 'acces_velo', coordinates: {} },
+    ])
+  })
+
+  it('mode remplacement Courbe avec DEUX ticks en attente : Valider refuse lisiblement, sans lever ni perdre', async () => {
+    const w = monter('courbe')
+    await basculer(w, 'Accès aux équipements')
+    await ajouterSelection(w)
+
+    await basculer(w, 'Accès à vélo')
+    await basculer(w, 'Accès par mode')
+    expect(w.find('[data-selection-multiple-barre]').text()).toContain('2 indicateurs sélectionnés')
+    await w.find('[data-changer-cellule]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-selection-multiple-barre]').exists()).toBe(false)
+
+    const boutonValider = w.findAll('button').find((b) => b.text().trim() === 'Valider')!
+    await boutonValider.trigger('click')
+    await flushPromises()
+
+    // Aucun sauvetage, aucun lever : le dialogue reste ouvert avec le refus affiché.
+    expect(w.emitted('save')).toBeUndefined()
+    const refus = w.find('[data-refus-ajout]')
+    expect(refus.exists(), 'message de refus visible').toBe(true)
+    expect(refus.text()).toBe(FIGURE_COURBE_REMPLACEMENT_REFUSE_TEXT)
+
+    // Compléter le remplacement par le détail (un seul indicateur) puis Valider :
+    // le remplacement s'applique, la cible repasse à « nouvelle » et l'autre
+    // tick en attente entre comme série neuve — rien n'a été perdu.
+    await ligne(w, 'Accès à vélo').find('.choix-donnees__item').trigger('click')
+    await flushPromises()
+    const spec = await valider(w)
+    expect(spec.courbe?.series.map((s) => s.cell.resource))
+      .toEqual(['acces_velo', 'acces_mode'])
   })
 })
 
