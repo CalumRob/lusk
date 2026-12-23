@@ -439,6 +439,17 @@ const selectionMultiple = computed<SelectionMultiplePanneau | null>(() => {
   return controleurActif.value.selectionMultiple ?? null
 })
 
+/**
+ * La sélection catalogue pour la LOGIQUE de validation, indépendamment de son
+ * affichage : l'onglet Couleur ou le mode remplacement d'une Courbe masquent
+ * la barre et les ticks, mais les ticks en attente survivent (#1574 C2) et
+ * Valider doit les commettre — jamais les perdre en silence (#1578 suite).
+ */
+const selectionLogique = computed<SelectionMultiplePanneau | null>(() => {
+  if (props.mode === 'variable') return null
+  return controleurActif.value.selectionValidation ?? controleurActif.value.selectionMultiple ?? null
+})
+
 /** Le message de retour d'un ajout refusé par le panneau (ex. groupe d'anneaux plein). */
 const retourAjoutRefuse = computed<string | null>(() => (selectionMultiple.value && selectionMultiple.value.nombre > 0
   ? (controleurActif.value.retourAjoutRefuse?.() ?? null)
@@ -952,7 +963,7 @@ const missingRequired = computed<FigureEncoding[]>(() =>
  * le détail en attente (#1578 suite — sinon les ticks étaient perdus dès que
  * la figure avait déjà des éléments et que Valider s'activait).
  */
-const selectionCataloguePendante = computed(() => (selectionMultiple.value?.nombre ?? 0) > 0)
+const selectionCataloguePendante = computed(() => (selectionLogique.value?.nombre ?? 0) > 0)
 
 /** Couleur : une ressource est choisie mais ses coordonnées ne sont pas toutes fixées. */
 const selectionCouleurIncomplet = computed(() => {
@@ -1012,8 +1023,8 @@ function validate(): void {
   // le brouillon. Un ajout catalogue refusé (ex. groupe d'anneaux plein)
   // garde le dialogue ouvert avec son message, rien n'est perdu en silence.
   annulerClicDiffere()
-  controleurActif.value.commettreAvantValider()
-  const selection = selectionMultiple.value
+  if (!controleurActif.value.commettreAvantValider()) return
+  const selection = selectionLogique.value
   if (selection && selection.nombre > 0 && !selection.ajouter()) return
   commettreBufferFiltreDansBrouillon()
   const draft = brouillons.value[marqueActive.value]

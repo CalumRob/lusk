@@ -718,6 +718,46 @@ describe('C2 : une sélection en attente n’est jamais vidée par une action é
     controleur.entrerMarque(FIGURE_PREREGLAGES.find((p) => p.id === 'courbe')!)
     expect(selection.nombre).toBe(2)
   })
+
+  it('retirerChoix : entrée absente sans effet, ordre des autres ticks conservé', () => {
+    const etat = { spec: specVide('bar') }
+    const env = envSimule(etat, { appels: 0 })
+    const controleur = creerPanneauBarres(env)
+    const selection = controleur.selectionMultiple!
+    selection.basculer(hit('alpha'))
+    selection.basculer(hit('beta'))
+    selection.basculer(hit('gamma'))
+    selection.basculer(hit('delta'))
+
+    selection.retirerChoix(hit('epsilon'))
+    expect(selection.cellules.map((c) => c.resource)).toEqual(['alpha', 'beta', 'gamma', 'delta'])
+
+    selection.retirerChoix(hit('beta'))
+    expect(selection.cellules.map((c) => c.resource)).toEqual(['alpha', 'gamma', 'delta'])
+    expect(selection.nombre).toBe(3)
+  })
+
+  it('mode remplacement Courbe (sélection masquée) : Valider commet quand même les ticks en attente', async () => {
+    const w = monter('courbe')
+    await basculer(w, 'Accès aux équipements')
+    await ajouterSelection(w)
+
+    // Un tick en attente, puis entrée en mode remplacement d'une série :
+    // la sélection multiple est masquée par l'hôte, pas vidée (#1574 C2).
+    await basculer(w, 'Accès à vélo')
+    expect(w.find('[data-selection-multiple-barre]').text()).toContain('1 indicateur sélectionné')
+    const changer = w.find('[data-changer-cellule]')
+    expect(changer.exists(), 'bouton Changer l’indicateur').toBe(true)
+    await changer.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-selection-multiple-barre]').exists()).toBe(false)
+
+    // Valider commet le tick en attente dans la cible active (le remplacement).
+    const spec = await valider(w)
+    expect(spec.courbe?.series.map((s) => s.cell)).toEqual([
+      { resource: 'acces_velo', coordinates: {} },
+    ])
+  })
 })
 
 describe('C4 : l’identité de sélection est la Cellule, jamais la recherche (#1574)', () => {

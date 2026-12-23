@@ -39,7 +39,7 @@ import {
   aDesDetails, appliquerEncodageSansDetails, basculerOngletToile, celluleCouranteDe, cellulesCombinees,
   coordonneesInitiales, copieFiltre, couleurToileEstDefaut, creerCommandesValeursDetail,
   creerSelectionMultiple, creerValeursDetailMulti, effacerEncodageToile,
-  erreurExpressionDeFiltre, filtreVide, retirerChoixSelection, sourcesCouleurToile, synchroniserDraftCoordonnee,
+  erreurExpressionDeFiltre, filtreVide, sourcesCouleurToile, synchroniserDraftCoordonnee,
   territoiresDeBinding, verrouUniteEffectif,
   type ChoixRessource, type ControleurPanneau, type EnvironnementPanneau, type OngletDonnee,
   type SelectionMultiplePanneau,
@@ -361,7 +361,7 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     // Commit du détail ou du catalogue : seule l'entrée de la ressource du
     // détail quitte la sélection (les autres ticks restent en attente) ; sur
     // le chemin catalogue, le modèle vide ensuite toute la sélection (#1578).
-    if (resDetail) retirerChoixSelection(selection, resDetail.resource_id)
+    if (resDetail) selection.retirerChoix({ resource: resDetail })
     env.resetDetail()
     return true
   }
@@ -512,13 +512,14 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     if (env.isPhone()) env.setMobileStep('details')
   }
 
-  function commettreAvantValider(): void {
+  function commettreAvantValider(): boolean {
     if (env.activeEncoding() !== 'colour') {
       const res = env.selectedResource()
-      if (res && coordonneesBarresCompletes(res)) commettreSegment()
-    } else {
-      env.applyCurrentToEncoding()
+      if (res && coordonneesBarresCompletes(res)) return commettreSegment()
+      return true
     }
+    env.applyCurrentToEncoding()
+    return true
   }
 
   function selectionPendanteComplete(): boolean {

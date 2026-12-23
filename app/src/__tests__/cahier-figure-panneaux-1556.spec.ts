@@ -615,3 +615,78 @@ describe('DataChooser est un hôte, pas un panneau (#1556)', () => {
     }
   })
 })
+
+describe('Panneaux — commit du détail et sélection en attente (#1578 suite)', () => {
+  it('Anneau : un ajout du détail refusé (groupe plein) rend false à commettreAvantValider, rien n’est perdu', () => {
+    const spec = figurePourPrereglage('anneau', 'commune')!
+    spec.anneau = {
+      groupes: [{
+        id: 'g1',
+        rings: [1, 2, 3].map((n) => ({
+          id: `r${n}`,
+          parts: [{ cell: { resource: 'autre_unite', coordinates: {} }, territory: { kind: 'cahier' as const } }],
+          tourComplet: { kind: 'somme' as const },
+        })),
+      }],
+      echelle: 'chacun-le-sien',
+      tri: 'manuel',
+    }
+    const { env } = creerHote(spec)
+    const controleur = creerPanneauAnneau(env)
+    controleur.choisirRessource({ resource: ressource('autre_unite') })
+    controleur.definirCibleAnneau({ kind: 'groupe', groupeId: 'g1' })
+
+    expect(controleur.commettreAvantValider()).toBe(false)
+    expect(controleur.retourAjoutRefuse()).toBe(FIGURE_ANNEAU_GROUPE_PLEIN_TEXT)
+    expect(env.selectedResource()?.resource_id).toBe('autre_unite')
+    expect(spec.anneau!.groupes[0]!.rings).toHaveLength(3)
+  })
+
+  it('Anneau : le commit du détail conserve les autres ticks en attente', () => {
+    const spec = figurePourPrereglage('anneau', 'commune')!
+    const { env, etat } = creerHote(spec)
+    const controleur = creerPanneauAnneau(env)
+    const selection = controleur.selectionMultiple!
+    selection.basculer({ resource: ressource('acces') })
+    selection.basculer({ resource: ressource('autre_unite') })
+    expect(selection.cellules.map((c) => c.resource)).toEqual(['acces', 'autre_unite'])
+
+    controleur.choisirRessource({ resource: ressource('acces') })
+    expect(controleur.commettreAvantValider()).toBe(true)
+    expect(etat.spec.anneau!.groupes).toHaveLength(1)
+    expect(etat.spec.anneau!.groupes[0]!.rings[0]!.parts.map((p) => p.cell))
+      .toEqual([{ resource: 'acces', coordinates: { horizon: '15' } }])
+
+    expect(selection.nombre).toBe(1)
+    expect(selection.cellules.map((c) => c.resource)).toEqual(['autre_unite'])
+    expect(selection.ajouter()).toBe(true)
+    expect(etat.spec.anneau!.groupes).toHaveLength(2)
+    expect(etat.spec.anneau!.groupes[1]!.rings[0]!.parts.map((p) => p.cell))
+      .toEqual([{ resource: 'autre_unite', coordinates: {} }])
+  })
+
+  it('Courbe : le commit du détail conserve les autres ticks en attente', () => {
+    const spec = figurePourPrereglage('courbe', 'commune')!
+    const { env, etat } = creerHote(spec)
+    const controleur = creerPanneauCourbe(env)
+    const selection = controleur.selectionMultiple!
+    selection.basculer({ resource: ressource('acces') })
+    selection.basculer({ resource: ressource('acces_velo') })
+    expect(selection.cellules.map((c) => c.resource)).toEqual(['acces', 'acces_velo'])
+
+    controleur.choisirRessource({ resource: ressource('acces') })
+    controleur.choisirAxe?.('horizon')
+    expect(controleur.commettreAvantValider()).toBe(true)
+    expect(etat.spec.courbe!.series.map((s) => s.cell))
+      .toEqual([{ resource: 'acces', coordinates: {} }])
+
+    expect(selection.nombre).toBe(1)
+    expect(selection.cellules.map((c) => c.resource)).toEqual(['acces_velo'])
+    expect(selection.ajouter()).toBe(true)
+    expect(etat.spec.courbe!.series.map((s) => s.cell))
+      .toEqual([
+        { resource: 'acces', coordinates: {} },
+        { resource: 'acces_velo', coordinates: {} },
+      ])
+  })
+})

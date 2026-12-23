@@ -16,7 +16,7 @@ import { creerPanneauBarres } from '@/cahier/figure/barres/PanneauBarres.vue'
 import { barresVides } from '@/cahier/figure/barres/brouillon'
 import { sousBarres } from '@/cahier/figure/barres/types'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
-import { creerValeursDetailMulti, SANS_MODIFS } from '@/cahier/figure/panneaux'
+import { creerSelectionCles, creerValeursDetailMulti, SANS_MODIFS } from '@/cahier/figure/panneaux'
 import type { ChoixRessource, EnvironnementPanneau } from '@/cahier/figure/panneaux'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
@@ -254,6 +254,23 @@ describe('Modèle de sélection partagé — catalogue (#1578)', () => {
     expect(selection.cellules.map((c) => c.resource)).toEqual(['alpha', 'beta', 'gamma'])
     expect(selection.touche(hit('gamma'), 'ArrowUp', ordreCatalogue(), { shift: true })).toBe(true)
     expect(selection.cellules.map((c) => c.resource)).toEqual(['alpha', 'beta'])
+  })
+
+  it('retirer (modèle) : entrée absente sans effet, ordre des autres conservé', () => {
+    const modele = creerSelectionCles(() => null)
+    modele.basculer('a')
+    modele.basculer('b')
+    modele.basculer('c')
+    expect(modele.cles).toEqual(['a', 'b', 'c'])
+    modele.retirer('absent')
+    expect(modele.cles).toEqual(['a', 'b', 'c'])
+    modele.basculer('d')
+    modele.retirer('b')
+    expect(modele.cles).toEqual(['a', 'c', 'd'])
+    expect(modele.ancre).toBe('d')
+    modele.retirer('d')
+    expect(modele.cles).toEqual(['a', 'c'])
+    expect(modele.ancre).toBeNull()
   })
 
   it('tactile : la bascule (tick) ajoute puis retire de la sélection', () => {
@@ -702,6 +719,81 @@ describe('DataChooser — sélection catalogue en attente : Valider, détail, ai
       .toHaveLength(0)
   })
 
+  it('sélection masquée par l’onglet Couleur : Valider commet quand même les ticks en attente', async () => {
+    const w = monterChoix()
+    await tick(w, 'Alpha')
+    await tick(w, 'Beta')
+    expect(selectionBarre(w).text()).toContain('2 indicateurs sélectionnés')
+
+    const ongletCouleur = w.findAll('button').find((b) => b.text().includes('Couleur'))
+    expect(ongletCouleur, 'onglet Couleur').toBeTruthy()
+    await ongletCouleur!.trigger('click')
+    await flushPromises()
+    // La barre de sélection est masquée en Couleur ; les ticks restent en attente côté panneau.
+    expect(selectionBarre(w).exists()).toBe(false)
+
+    const spec = await valider(w)
+    expect(sousBarres(spec.bars!).map((s) => s.barre.segments.map((segment) => segment.cell.resource)))
+      .toEqual([['alpha', 'beta']])
+  })
+
+  it('clic sur un titre de groupe du catalogue vide la sélection', async () => {
+    const w = monterChoix()
+    await tick(w, 'Alpha')
+    await tick(w, 'Beta')
+    expect(selectionBarre(w).text()).toContain('2 indicateurs sélectionnés')
+
+    await w.find('.choix-donnees__theme').trigger('click')
+    await flushPromises()
+    expect(selectionBarre(w).exists()).toBe(false)
+  })
+
+  it('clic sur la recherche ne vide pas la sélection (elle est hors de la liste)', async () => {
+    const w = monterChoix()
+    await tick(w, 'Alpha')
+    await tick(w, 'Beta')
+    expect(selectionBarre(w).text()).toContain('2 indicateurs sélectionnés')
+
+    await w.find('.choix-donnees__recherche input').trigger('click')
+    await flushPromises()
+    expect(selectionBarre(w).text()).toContain('2 indicateurs sélectionnés')
+    expect(ligne(w, 'Alpha').find('[data-selection-multiple]').attributes('aria-pressed')).toBe('true')
+  })
+
+  it('commit du détail : l’ordre de PLUSIEURS autres ticks en attente est conservé', async () => {
+    const w = monterChoix()
+    await ligne(w, 'Accès aux équipements').find('.choix-donnees__item').trigger('click')
+    await flushPromises()
+    await tick(w, 'Beta')
+    await tick(w, 'Gamma')
+    await tick(w, 'Delta')
+    expect(selectionBarre(w).text()).toContain('4 indicateurs sélectionnés')
+
+    const cinq = w.findAll('.choix-donnees__valeur').find((b) => b.text() === '5 min')!
+    await cinq.trigger('click')
+    await flushPromises()
+    await cinq.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+
+    expect(selectionBarre(w).text()).toContain('3 indicateurs sélectionnés')
+    const titre = selectionBarre(w).attributes('title') ?? ''
+    expect(titre.indexOf('Beta')).toBeGreaterThanOrEqual(0)
+    expect(titre.indexOf('Beta')).toBeLessThan(titre.indexOf('Gamma'))
+    expect(titre.indexOf('Gamma')).toBeLessThan(titre.indexOf('Delta'))
+
+    await selectionBarre(w).find('[data-selection-ajouter]').trigger('click')
+    await flushPromises()
+    const spec = await valider(w)
+    expect(sousBarres(spec.bars!).map((s) => s.barre.segments.map((segment) => segment.cell)))
+      .toEqual([
+        [{ resource: 'acces', coordinates: { horizon: '5' } }],
+        [
+          { resource: 'beta', coordinates: {} },
+          { resource: 'gamma', coordinates: {} },
+          { resource: 'delta', coordinates: {} },
+        ],
+      ])
+  })
 })
 
 describe('DataChooser — sélection des valeurs d’une coordonnée (#1578)', () => {

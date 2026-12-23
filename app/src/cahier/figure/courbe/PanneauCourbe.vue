@@ -37,7 +37,7 @@ import { descripteurCourbe } from './descripteur'
 import {
   appliquerEncodageSansDetails, basculerOngletToile, cellulesCombinees, coordonneesInitiales,
   couleurToileEstDefaut, creerCommandesValeursDetail, creerSelectionMultiple,
-  creerValeursDetailMulti, effacerEncodageToile, retirerChoixSelection, sourcesCouleurToile, synchroniserDraftCoordonnee,
+  creerValeursDetailMulti, effacerEncodageToile, sourcesCouleurToile, synchroniserDraftCoordonnee,
   territoiresDeBinding, verrouUniteEffectif, type ChoixRessource,
   type ControleurPanneau, type EnvironnementPanneau, type OngletDonnee,
   type SelectionMultiplePanneau,
@@ -144,7 +144,7 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
     valeursDetail.vider()
     // Même loi qu'aux Barres : seule l'entrée de la ressource du détail quitte
     // la sélection ; les autres ticks restent en attente (#1578 suite).
-    if (resDetail) retirerChoixSelection(selection, resDetail.resource_id)
+    if (resDetail) selection.retirerChoix({ resource: resDetail })
     env.resetDetail()
     return true
   }
@@ -356,12 +356,13 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
     return libelleAjout(cellulesSeriesEnCours().length)
   }
 
-  function commettreAvantValider(): void {
+  function commettreAvantValider(): boolean {
     if (env.activeEncoding() !== 'colour') {
-      if (env.selectedResource() && coordonneesSerieCompletes()) commettreSerie()
-    } else {
-      env.applyCurrentToEncoding()
+      if (env.selectedResource() && coordonneesSerieCompletes()) return commettreSerie()
+      return true
     }
+    env.applyCurrentToEncoding()
+    return true
   }
 
   function selectionPendanteComplete(): boolean {
@@ -402,6 +403,8 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
     get selectionMultiple() {
       return cibleCourbe.value.kind === 'cellule' ? undefined : selection
     },
+    // Même masquée en mode remplacement, la sélection se commet au Valider.
+    get selectionValidation() { return selection },
     get cibleCourbe() { return cibleCourbe.value },
     definirCibleCourbe(cible: CibleCourbe): void {
       cibleCourbe.value = cible

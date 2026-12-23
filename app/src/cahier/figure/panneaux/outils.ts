@@ -583,33 +583,19 @@ export function creerSelectionMultiple(regles: ReglesSelectionMultiple): Selecti
     actualiserCellules(hit, nouvelles) {
       const existant = modele.retenus.find((choix) => choix.hit.resource.resource_id === hit.resource.resource_id)
       if (!existant) return
+      if (!nouvelles.length) { modele.retirer(hit); return }
       const cellulesClonees = nouvelles.map((cellule) => ({
         resource: cellule.resource,
         coordinates: { ...cellule.coordinates },
       }))
-      modele.remplacer(hit, cellulesClonees.length
-        ? [{ hit: existant.hit, cellules: cellulesClonees }]
-        : [])
+      modele.remplacer(hit, [{ hit: existant.hit, cellules: cellulesClonees }])
+    },
+    retirerChoix(hit) {
+      modele.retirer(hit)
     },
     libelleAjouter: () => regles.libelle(cellules().length),
     ajouter: commettre,
   }
-}
-
-/**
- * Retire le choix d'une ressource de la sélection multiple du catalogue, sans
- * toucher aux autres choix en attente : le commit du DÉTAIL d'une ressource
- * (Entrée sur une valeur, « Ajouter » du détail) ne doit vider que sa propre
- * entrée — ses Cellules viennent d'entrer dans le brouillon — jamais les
- * ticks encore en attente des autres ressources (#1578 suite). Sur le chemin
- * catalogue, le modèle vide ensuite toute la sélection comme avant.
- */
-export function retirerChoixSelection(
-  selection: SelectionMultiplePanneau,
-  resourceId: string,
-): void {
-  const hit = selection.choix.find((choix) => choix.resource.resource_id === resourceId)
-  if (hit) selection.actualiserCellules(hit, [])
 }
 
 /**

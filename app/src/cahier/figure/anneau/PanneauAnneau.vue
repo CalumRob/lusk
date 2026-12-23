@@ -36,7 +36,7 @@ import {
   aDesDetails, appliquerEncodageSansDetails, basculerOngletToile, celluleCouranteDe, cellulesCombinees,
   coordonneesInitiales, copieFiltre, couleurToileEstDefaut, creerCommandesValeursDetail,
   creerSelectionMultiple, creerValeursDetailMulti, effacerEncodageToile,
-  erreurExpressionDeFiltre, filtreVide, retirerChoixSelection, sourcesCouleurToile, synchroniserDraftCoordonnee,
+  erreurExpressionDeFiltre, filtreVide, sourcesCouleurToile, synchroniserDraftCoordonnee,
   territoiresDeBinding, verrouUniteEffectif,
   type ChoixRessource, type ControleurPanneau, type EnvironnementPanneau, type OngletDonnee,
   type SelectionMultiplePanneau,
@@ -234,7 +234,7 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     valeursDetail.vider()
     // Même loi qu'aux Barres : seule l'entrée de la ressource du détail quitte
     // la sélection ; les autres ticks restent en attente (#1578 suite).
-    if (resDetail) retirerChoixSelection(selection, resDetail.resource_id)
+    if (resDetail) selection.retirerChoix({ resource: resDetail })
     env.resetDetail()
     return true
   }
@@ -382,13 +382,14 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     if (env.isPhone()) env.setMobileStep('details')
   }
 
-  function commettreAvantValider(): void {
+  function commettreAvantValider(): boolean {
     if (env.activeEncoding() !== 'colour') {
       const res = env.selectedResource()
-      if (res && coordonneesCompletes(res)) commettrePart()
-    } else {
-      env.applyCurrentToEncoding()
+      if (res && coordonneesCompletes(res)) return commettrePart()
+      return true
     }
+    env.applyCurrentToEncoding()
+    return true
   }
 
   function selectionPendanteComplete(): boolean {
