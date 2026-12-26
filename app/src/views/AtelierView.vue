@@ -18,7 +18,7 @@ import EnTeteEditorial from '@/components/EnTeteEditorial.vue'
 import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
 import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
-import CahierPageHeader from '@/cahier/CahierPageHeader.vue'
+import PresentationPage from '@/cahier/PresentationPage.vue'
 import BoutonTerritoire from '@/cahier/BoutonTerritoire.vue'
 
 import { catalogue as chargerCatalogueV2, etatSession, reference as chargerReferenceV2 } from '@/donnees'
@@ -42,7 +42,6 @@ import ChoixVariableRepere from '@/atelier/ChoixVariableRepere.vue'
 import type { Territoire } from '@/payload/types'
 import {
   CAHIER_TERRITOIRE_A_CHOISIR_TEXT,
-  CAHIER_TERRITOIRE_AUCUN_TEXT,
   CAHIER_TERRITOIRE_CONTROLE_LABEL,
 } from '@/cahier/content'
 
@@ -78,7 +77,6 @@ import SommaireTelephone from '@/atelier/SommaireTelephone.vue'
 import PaginationPages from '@/atelier/PaginationPages.vue'
 import IconButton from '@/atelier/IconButton.vue'
 import EditableText from '@/atelier/EditableText.vue'
-import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
 
 const DocumentEditor = defineAsyncComponent(() => import('@/atelier/DocumentEditor.vue'))
@@ -810,40 +808,42 @@ onBeforeRouteLeave(async () => { await flush() })
 
           <div class="cahier-main">
             <div class="cahier-pages">
-              <section v-if="!sourcesAffichees" :key="pageCourante.id" :id="pageCourante.id" :data-page="pageCourante.id" class="atelier-page editorial-sheet" :aria-labelledby="`page-titre-${pageCourante.id}`">
-                <CahierPageHeader
-                  :index="indexPageCourante"
-                  :total-pages="pages.length"
-                  :title-id="`page-titre-${pageCourante.id}`"
-                  :show-comparison="false"
-                  :territory-name="territoire?.nom ?? null"
-                  indexed
-                >
-                  <template #titre>
-                    <EditableText :id="`page-titre-${pageCourante.id}`" class="atelier-page-titre editorial-page-title" tag="h2" :label="'Titre de la page'" :model-value="pageCourante.title" @commit="titrerPage(pageCourante.id, $event)" />
-                  </template>
-                  <template #territoire>
-                    <BoutonTerritoire
-                      v-if="mode === 'modifier'"
-                      :nom="territoire?.nom ?? null"
-                      :libelle-vide="CAHIER_TERRITOIRE_A_CHOISIR_TEXT"
-                      :label-accessible="territoire ? `${CAHIER_TERRITOIRE_CONTROLE_LABEL} : ${territoire.nom}` : CAHIER_TERRITOIRE_A_CHOISIR_TEXT"
-                      :territoires="reference ?? []"
-                      :actif="territoire?.territoire ?? null"
-                      @ouvrir="ouvrirTerritoireDialog"
-                      @choisir="choisirTerritoire"
-                      @retirer="effacerTerritoire"
-                    />
-                    <span v-else class="page-heading-territory">{{ territoire?.nom ?? CAHIER_TERRITOIRE_AUCUN_TEXT }}</span>
-                  </template>
-                </CahierPageHeader>
-                <div class="atelier-page__actions">
-                  <IconButton :icon="Trash2" :label="retirerPageLabel(pageCourante.title || DEFAULT_PAGE_TITLE)" :disabled="pages.length === 1" @click="demanderSuppressionPage(pageCourante)" />
-                </div>
-
-                <div class="atelier-page-body" :class="`atelier-page-body--${mode}`">
+              <PresentationPage
+                v-if="!sourcesAffichees"
+                :key="pageCourante.id"
+                :page="pageCourante"
+                :index="indexPageCourante"
+                :total-pages="pages.length"
+                :reference="reference ?? []"
+                :cohorts="cohorts"
+                :discovery="discovery ?? []"
+                :loading="lecturesEnChargement"
+                :erreur="erreurLectures"
+                :territoire="territoire"
+                :mode="mode"
+              >
+                <template #titre>
+                  <EditableText :id="`page-titre-${pageCourante.id}`" class="atelier-page-titre editorial-page-title" tag="h2" :label="'Titre de la page'" :model-value="pageCourante.title" @commit="titrerPage(pageCourante.id, $event)" />
+                </template>
+                <template v-if="mode === 'modifier'" #territoire>
+                  <BoutonTerritoire
+                    :nom="territoire?.nom ?? null"
+                    :libelle-vide="CAHIER_TERRITOIRE_A_CHOISIR_TEXT"
+                    :label-accessible="territoire ? `${CAHIER_TERRITOIRE_CONTROLE_LABEL} : ${territoire.nom}` : CAHIER_TERRITOIRE_A_CHOISIR_TEXT"
+                    :territoires="reference ?? []"
+                    :actif="territoire?.territoire ?? null"
+                    @ouvrir="ouvrirTerritoireDialog"
+                    @choisir="choisirTerritoire"
+                    @retirer="effacerTerritoire"
+                  />
+                </template>
+                <template #actions>
+                  <div class="atelier-page__actions">
+                    <IconButton :icon="Trash2" :label="retirerPageLabel(pageCourante.title || DEFAULT_PAGE_TITLE)" :disabled="pages.length === 1" @click="demanderSuppressionPage(pageCourante)" />
+                  </div>
+                </template>
+                <template v-if="mode === 'modifier'" #corps>
                   <DocumentEditor
-                    v-if="mode === 'modifier'"
                     ref="editorRef"
                     :model-value="pageCourante.document"
                     :editable="true"
@@ -853,22 +853,11 @@ onBeforeRouteLeave(async () => { await flush() })
                     @choisir-variable-repere-request="(axe: FigureRepereAxis) => ouvrirChoixVariableRepere(axe)"
                     @presentation-request="ouvrirPresentation"
                   />
-                  <DocumentRenderer
-                    v-else
-                    :document="pageCourante.document"
-                    :reference="reference ?? []"
-                    :cohorts="cohorts"
-                    :discovery="discovery ?? []"
-                    :loading="lecturesEnChargement"
-                    :erreur="erreurLectures"
-                    :territoire="territoire"
-                  />
-                </div>
-
-
-
-                <PaginationPages :precedente="entreePrecedente" :suivante="entreeSuivante" @selectionner="choisirPage" />
-              </section>
+                </template>
+                <template #pagination>
+                  <PaginationPages :precedente="entreePrecedente" :suivante="entreeSuivante" @selectionner="choisirPage" />
+                </template>
+              </PresentationPage>
 
               <section v-else :id="CAHIER_SOURCES_ENTRY_ID" class="atelier-page atelier-sources editorial-sheet" aria-labelledby="atelier-sources-titre">
                 <header class="page-heading editorial-rule">

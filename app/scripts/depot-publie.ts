@@ -170,7 +170,8 @@ export async function enregistrerDansDepot(
     statut: 200,
     corps: {
       identite,
-      chemin: `app/src/contenu/cahiers/${identite}.json`,
+      // Le chemin réellement écrit (le dépôt peut être injecté ailleurs).
+      chemin: path.resolve(repertoire, `${identite}.json`),
       modele: modulePublication.estModele(cahier),
     },
   }

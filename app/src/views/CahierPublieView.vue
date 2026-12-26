@@ -19,8 +19,7 @@ import EnTeteEditorial from '@/components/EnTeteEditorial.vue'
 import LigneSource from '@/components/LigneSource.vue'
 import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
 import { ACCUEIL_LABEL } from '@/components/enTeteContent'
-import CahierPageHeader from '@/cahier/CahierPageHeader.vue'
-import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
+import PresentationPage from '@/cahier/PresentationPage.vue'
 import { planifierLecturesPage } from '@/atelier/acquisition'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
 import { acquireCelluleRefs } from '@/cellules'
@@ -166,31 +165,18 @@ onUnmounted(() => { detruit = true; generation += 1 })
       </template>
     </EnTeteEditorial>
 
-    <div class="cahier-publie-corps">
-      <p v-if="erreur" class="cahier-publie-etat" role="alert">{{ erreur }}</p>
-      <p v-else-if="!cahier" class="cahier-publie-etat" role="status">{{ CAHIER_PUBLIE_CHARGEMENT_TEXT }}</p>
-      <template v-else>
-        <section
-          v-for="(page, index) in cahier.pages"
-          :key="page.id"
-          :id="page.id"
-          class="editorial-sheet cahier-publie-page"
-          :aria-labelledby="`page-titre-${page.id}`"
-        >
-          <CahierPageHeader
+    <p v-if="erreur" class="cahier-publie-etat" role="alert">{{ erreur }}</p>
+    <p v-else-if="!cahier" class="cahier-publie-etat" role="status">{{ CAHIER_PUBLIE_CHARGEMENT_TEXT }}</p>
+    <div v-else class="atelier-wrap">
+      <div class="cahier-reader cahier-reader--seule">
+        <div class="cahier-main">
+          <div class="cahier-pages">
+          <PresentationPage
+            v-for="(page, index) in cahier.pages"
+            :key="page.id"
+            :page="page"
             :index="index + 1"
             :total-pages="cahier.pages.length"
-            :title-id="`page-titre-${page.id}`"
-            :show-comparison="false"
-            :territory-name="territoire?.nom ?? null"
-            indexed
-          >
-            <template #titre>
-              <span :id="`page-titre-${page.id}`" class="cahier-publie-page-titre">{{ page.title }}</span>
-            </template>
-          </CahierPageHeader>
-          <DocumentRenderer
-            :document="page.document"
             :reference="reference ?? []"
             :cohorts="cohorts"
             :discovery="discovery ?? []"
@@ -199,28 +185,28 @@ onUnmounted(() => { detruit = true; generation += 1 })
             :territoire="territoire"
             liens-publies
           />
-        </section>
 
-        <section v-if="montreSources" class="editorial-sheet cahier-publie-page" aria-labelledby="cahier-publie-sources-titre">
-          <header class="page-heading editorial-rule">
-            <h2 id="cahier-publie-sources-titre" class="editorial-page-title">{{ SOURCES_LABEL }}</h2>
-          </header>
-          <ul v-if="sourcesCahier.length > 0" class="cahier-publie-sources">
-            <li v-for="(source, index) in sourcesCahier" :key="`${source.sourceId}-${source.vintageId ?? ''}-${source.version ?? ''}-${index}`">
-              <LigneSource :source="source" />
-            </li>
-          </ul>
-        </section>
-      </template>
+          <section v-if="montreSources" class="atelier-page atelier-sources editorial-sheet" aria-labelledby="cahier-publie-sources-titre">
+            <header class="page-heading editorial-rule">
+              <h2 id="cahier-publie-sources-titre" class="atelier-page-titre editorial-page-title">{{ SOURCES_LABEL }}</h2>
+            </header>
+            <ul v-if="sourcesCahier.length > 0" class="atelier-sources__liste">
+              <li v-for="(source, index) in sourcesCahier" :key="`${source.sourceId}-${source.vintageId ?? ''}-${source.version ?? ''}-${index}`">
+                <LigneSource :source="source" />
+              </li>
+            </ul>
+          </section>
+          </div>
+        </div>
+      </div>
     </div>
   </article>
 </template>
 
 <style scoped>
-.cahier-publie-corps { max-width: 880px; margin: 0 auto; padding: 0 var(--space-4, 16px) var(--space-6, 24px); }
+/* Le reader partage, sans colonne sommaire : la feuille occupe la colonne
+   principale, comme dans l'Atelier Aperçu (le sommaire est du chrome). */
+.cahier-reader--seule { grid-template-columns: minmax(0, 1fr); }
 .cahier-publie-titre { margin: 0; }
-.cahier-publie-etat { padding: var(--space-4, 16px) 0; }
-.cahier-publie-page { margin-top: var(--space-5, 20px); }
-.cahier-publie-page-titre { display: inline-block; }
-.cahier-publie-sources { list-style: none; margin: 0; padding: 0; }
+.cahier-publie-etat { max-width: 1640px; margin: 0 auto; padding: var(--space-8) var(--grid-margin-mobile); }
 </style>

@@ -201,6 +201,7 @@ describe('depot-publie — enregistrement en développement (#1279)', () => {
     expect(resultat.statut).toBe(200)
     const identite = await publication.identiteContenu(cahier)
     expect(resultat.corps).toMatchObject({ identite, modele: false })
+    expect(resultat.corps.chemin).toBe(path.resolve(depot, `${identite}.json`))
     const chemin = path.join(depot, `${identite}.json`)
     expect(existsSync(chemin)).toBe(true)
     const relu = JSON.parse(readFileSync(chemin, 'utf8')) as Cahier
