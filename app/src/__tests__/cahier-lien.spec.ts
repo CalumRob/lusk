@@ -41,8 +41,10 @@ describe('lien ordinaire — schéma (#1279)', () => {
 
   it('refuse un attribut de lien hors href, et un lien sans attrs', () => {
     expect(documentInvalidPath(docAvecLien('https://www.example.fr', { target: '_blank' }))).toContain('attrs')
-    const sansAttrs = docAvecLien('https://www.example.fr')
-    delete (sansAttrs.content![0]!.content![0]!.marks![0] as Record<string, unknown>).attrs
+    const sansAttrs = docAvecLien('https://www.example.fr') as unknown as {
+      content: Array<{ content: Array<{ marks: Array<Record<string, unknown>> }> }>
+    }
+    delete sansAttrs.content[0]!.content[0]!.marks[0]!.attrs
     expect(documentInvalidPath(sansAttrs)).toContain('attrs')
   })
 })

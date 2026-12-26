@@ -95,7 +95,7 @@ describe('cahier publié — page du dépôt (#1279)', () => {
   })
 
   it('une identité mal formée est illisible sans aucun fetch du fichier', async () => {
-    const fetchFn = vi.fn(async () => new Response('', { status: 404 }))
+    const fetchFn = vi.fn(async (_url: unknown) => new Response('', { status: 404 }))
     vi.stubGlobal('fetch', fetchFn)
     const { wrapper } = await monter('pas-une-identite')
     await attendreQue(() => wrapper.text().includes(PUBLIE_ILLISIBLE_TEXT))

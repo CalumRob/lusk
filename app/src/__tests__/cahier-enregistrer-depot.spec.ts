@@ -24,7 +24,7 @@ const cahierFixture = (): Cahier => {
 
 describe('enregistrement dans le dépôt — client (#1279)', () => {
   it('poste le Cahier en JSON sur le point d’entrée du dev server, et seulement lui', async () => {
-    const fetchFn = vi.fn(async () => new Response(
+    const fetchFn = vi.fn(async (_url: string, _init?: RequestInit) => new Response(
       JSON.stringify({ identite: 'a'.repeat(64), chemin: 'app/src/contenu/cahiers/x.json', modele: true }),
       { status: 200, headers: { 'content-type': 'application/json' } },
     ))
@@ -39,7 +39,7 @@ describe('enregistrement dans le dépôt — client (#1279)', () => {
   })
 
   it('remonte le détail du refus du serveur', async () => {
-    const fetchFn = vi.fn(async () => new Response(
+    const fetchFn = vi.fn(async (_url: string, _init?: RequestInit) => new Response(
       JSON.stringify({ erreur: 'pages[0].document.content[1].type', raison: 'invalide' }),
       { status: 422 },
     ))

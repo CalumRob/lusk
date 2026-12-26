@@ -21,7 +21,6 @@ import type { Connect } from 'vite'
 
 export const POINT_ENTREE_DEPOT = '/__lusk/depot/cahiers'
 const TAILLE_MAX_CORPS = 2_000_000
-const MOTIF_IDENTITE = /^[0-9a-f]{64}$/
 const MOTIF_FICHIER_DEPOT = /^([0-9a-f]{64})\.json$/
 
 export interface FichierDepot {
