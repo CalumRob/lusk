@@ -946,4 +946,16 @@ onBeforeRouteLeave(async () => { await flush() })
 .atelier-format__groupe { display: flex; flex-wrap: nowrap; gap: 8px; flex: 0 0 auto; }
 .atelier-mode-switch { display: flex; flex-wrap: nowrap; gap: 8px; margin-left: auto; flex: 0 0 auto; }
 .atelier-format__choix { white-space: nowrap; }
+/* #1626 : les règles scopées ci-dessus battent les paliers téléphone des
+   feuilles partagées (`cahierShell.css`, `atelierPage.css`) — classe +
+   attribut `data-v-*`, et ordre du fichier. Le repli téléphone du palier
+   partagé doit donc être répété ici, après ces règles : spine masqué sous
+   760 px (le repli `.mobile-index` est alors le seul Sommaire visible),
+   rangée Format alignée au départ et commutateur de mode sans marge à
+   gauche, comme le palier partagé le demande. */
+@media (max-width: 760px) {
+  .atelier-spine { display: none; }
+  .atelier-format { align-items: flex-start; }
+  .atelier-mode-switch { margin-left: 0; }
+}
 </style>

@@ -140,6 +140,6 @@ describe('atelier — un seul Sommaire visible par largeur (#1626)', () => {
       ?? declaration(regleCss(atelierScopedCss, '\\.atelier-mode-switch'), 'margin-left')
     expect(margeScopée).toBe('0')
     // L'étiquette visible reste celle du contenu partagé, jamais un littéral.
-    expect(atolierViewSource).toContain('{{ FORMAT_LABEL }}')
+    expect(atelierViewSource).toContain('{{ FORMAT_LABEL }}')
   })
 })
