@@ -87,6 +87,36 @@ describe('atelier — copie en référence d’un Cahier publié (#1279)', () =>
     wrapper.unmount()
   })
 
+  it('une autre espèce d’édition (le titre du Cahier) matérialise aussi la copie', async () => {
+    const publie = cahierPublie()
+    const identite = await identiteContenu(publie)
+    vi.stubGlobal('fetch', async (url: unknown) => {
+      if (String(url).includes(`/cahiers/${identite}.json`)) {
+        return new Response(JSON.stringify(publie), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      return new Response('', { status: 404 })
+    })
+    const reference = copieReferencePublie(publie, identite, { nouvelId: () => 'c-copie' })
+    const fragment = await encodeCahierFragment(reference)
+    const { wrapper, router } = await monter(`/atelier${fragment}`)
+    await attendreQue(() => wrapper.text().includes('Texte du fichier publié.'))
+
+    const boutonTitre = wrapper.get('.atelier-cahier-titre button')
+    await boutonTitre.trigger('click')
+    await flushPromises(); await wrapper.vm.$nextTick()
+    const champ = wrapper.get('.atelier-cahier-titre input')
+    await champ.setValue('Titre édité')
+    await champ.trigger('blur')
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 700))
+    await flushPromises()
+    const relu = await decodeCahierFragment(router.currentRoute.value.hash)
+    expect(relu.cahier.reference).toBeUndefined()
+    expect(relu.cahier.title).toBe('Titre édité')
+    expect(relu.cahier.pages.length).toBeGreaterThan(0)
+    wrapper.unmount()
+  })
+
   it('le bouton d’enregistrement dans le dépôt est présent en développement', async () => {
     const { wrapper } = await monter('/atelier')
     await attendreQue(() => wrapper.text().includes(ENREGISTRER_DEPOT_LABEL))

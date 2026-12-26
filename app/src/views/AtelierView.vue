@@ -156,6 +156,20 @@ function materialiserSiReference(): void {
   cahier.value = materiel
 }
 
+/**
+ * L'unique porte de modification du Cahier courant (#1279, revue ronde 1) :
+ * une copie en référence se matérialise avant toute édition, puis seulement
+ * le mutateur s'applique — au Cahier concret. Tout mutateur de contenu
+ * passe par ici ; l'oublier n'est plus possible par construction. Seuls les
+ * chemins de vie (restauration, adoption, nouveau cahier, suppression du
+ * fichier de l'appareil) affectent `cahier` hors de cette porte.
+ */
+function modifierCahier(mutateur: (cahier: Cahier) => Cahier): Cahier {
+  materialiserSiReference()
+  cahier.value = mutateur(cahier.value)
+  return cahier.value
+}
+
 function premierePageAffichee(): string {
   return cahierAffiche.value.pages[0]?.id ?? ''
 }
@@ -184,45 +198,45 @@ async function adopterCahierOuReference(charge: Cahier): Promise<boolean> {
 }
 
 function choisirMode(nouveau: 'apercu' | 'modifier'): void {
-  if (nouveau === 'modifier') materialiserSiReference()
+  if (nouveau === 'modifier') modifierCahier((c) => c)
   mode.value = nouveau
 }
 
 /** Le Cahier concret à écrire dans le dépôt : la copie est d'abord matérialisée. */
 function preparerEnregistrementDepot(): Cahier {
-  materialiserSiReference()
-  return cahier.value
+  return modifierCahier((c) => c)
 }
 
-function titrerCahier(titre: string) { materialiserSiReference(); cahier.value = { ...cahier.value, title: titre || DEFAULT_CAHIER_TITLE } }
-function titrerPage(id: string, titre: string) { materialiserSiReference(); cahier.value = { ...cahier.value, pages: cahier.value.pages.map((p) => p.id === id ? { ...p, title: titre || DEFAULT_PAGE_TITLE } : p) } }
+function titrerCahier(titre: string) { modifierCahier((c) => ({ ...c, title: titre || DEFAULT_CAHIER_TITLE })) }
+function titrerPage(id: string, titre: string) { modifierCahier((c) => ({ ...c, pages: c.pages.map((p) => p.id === id ? { ...p, title: titre || DEFAULT_PAGE_TITLE } : p) })) }
 
 function ajouterPage() {
-  materialiserSiReference()
   const page = emptyPage()
-  const idx = Math.max(0, pages.value.findIndex((p) => p.id === pageSelectionnee.value))
-  const next = [...pages.value]
-  next.splice(idx + 1, 0, page)
-  cahier.value = { ...cahier.value, pages: next }
+  modifierCahier((c) => {
+    const idx = Math.max(0, c.pages.findIndex((p) => p.id === pageSelectionnee.value))
+    const next = [...c.pages]
+    next.splice(idx + 1, 0, page)
+    return { ...c, pages: next }
+  })
   choisirPage(page.id)
 }
 
 function deplacerPage(pageId: string, delta: -1 | 1) {
-  materialiserSiReference()
-  const index = pages.value.findIndex((p) => p.id === pageId)
-  if (index < 0) return
-  const next = deplacerElementParDelta(pages.value, index, delta)
-  if (next === pages.value) return
-  cahier.value = { ...cahier.value, pages: [...next] }
+  modifierCahier((c) => {
+    const index = c.pages.findIndex((p) => p.id === pageId)
+    if (index < 0) return c
+    const next = deplacerElementParDelta(c.pages, index, delta)
+    return next === c.pages ? c : { ...c, pages: [...next] }
+  })
 }
 function deplacerVers(sourceId: string, cibleId: string) {
-  materialiserSiReference()
-  const source = pages.value.findIndex((p) => p.id === sourceId)
-  const cible = pages.value.findIndex((p) => p.id === cibleId)
-  if (source < 0 || cible < 0) return
-  const next = deplacerSurElement(pages.value, source, cible)
-  if (next === pages.value) return
-  cahier.value = { ...cahier.value, pages: [...next] }
+  modifierCahier((c) => {
+    const source = c.pages.findIndex((p) => p.id === sourceId)
+    const cible = c.pages.findIndex((p) => p.id === cibleId)
+    if (source < 0 || cible < 0) return c
+    const next = deplacerSurElement(c.pages, source, cible)
+    return next === c.pages ? c : { ...c, pages: [...next] }
+  })
 }
 
 function demanderSuppressionPage(page: CahierPage) { suppression.value = { kind: 'page', pageId: page.id, titre: page.title || DEFAULT_PAGE_TITLE } }
@@ -239,13 +253,16 @@ const detailSuppression = computed(() => {
 function confirmerSuppression() {
   if (!suppression.value) return
   if (suppression.value.kind === 'page') {
-    materialiserSiReference()
     const id = suppression.value.pageId
     if (pages.value.length <= 1) { suppression.value = null; return }
-    const idx = pages.value.findIndex((p) => p.id === id)
-    const next = pages.value.filter((p) => p.id !== id)
-    cahier.value = { ...cahier.value, pages: next }
-    if (pageSelectionnee.value === id) pageSelectionnee.value = next[Math.max(0, idx - 1)]!.id
+    let selectionSuivante: string | null = null
+    modifierCahier((c) => {
+      const idx = c.pages.findIndex((p) => p.id === id)
+      const next = c.pages.filter((p) => p.id !== id)
+      selectionSuivante = next[Math.max(0, idx - 1)]!.id
+      return { ...c, pages: next }
+    })
+    if (pageSelectionnee.value === id && selectionSuivante) pageSelectionnee.value = selectionSuivante
   } else {
     store.remove(suppression.value.id)
     rafraichirMesCahiers()
@@ -255,10 +272,8 @@ function confirmerSuppression() {
 }
 
 function surDocumentChange(doc: any) {
-  materialiserSiReference()
-  const page = pageCourante.value
-  if (!page) return
-  cahier.value = { ...cahier.value, pages: cahier.value.pages.map((p) => p.id === page.id ? { ...p, document: doc } : p) }
+  const pageId = pageCourante.value.id
+  modifierCahier((c) => ({ ...c, pages: c.pages.map((p) => p.id === pageId ? { ...p, document: doc } : p) }))
 }
 
 /* ----------------------------------------------------------- figure data */
@@ -281,15 +296,13 @@ const territoire = computed<Territoire | null>(() => {
   return { territoire: t.id, type: t.type, nom: t.nom ?? t.id, departement: null, epci: null }
 })
 function choisirTerritoire(t: Territoire) {
-  materialiserSiReference()
-  cahier.value = { ...cahier.value, territoire: { type: t.type, id: t.territoire, nom: t.nom }, comparaison: { etat: 'defaut' } }
+  modifierCahier((c) => ({ ...c, territoire: { type: t.type, id: t.territoire, nom: t.nom }, comparaison: { etat: 'defaut' } }))
 }
 function ouvrirTerritoireDialog() {
   void chargerLaReference()
 }
 function effacerTerritoire() {
-  materialiserSiReference()
-  cahier.value = { ...cahier.value, territoire: null, comparaison: { etat: 'defaut' } }
+  modifierCahier((c) => ({ ...c, territoire: null, comparaison: { etat: 'defaut' } }))
 }
 
 // Aucun groupe de comparaison de Page dans l'Atelier (#1465) : chaque Figure
