@@ -1,0 +1,266 @@
+// @vitest-environment node
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { gunzipSync } from 'node:zlib'
+
+import { spawn, type ChildProcess } from 'node:child_process'
+import { createServer as creerServeurTcp } from 'node:net'
+import { fileURLToPath } from 'node:url'
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { build, resolveConfig } from 'vite'
+
+import {
+  enregistrerDansDepot,
+  lireFichiersDepot,
+  manifesteDepot,
+  publierDepotEnBuild,
+  type ModulePublicationDepot,
+} from '../../scripts/depot-publie'
+import * as publication from '../cahier/publication'
+import { CAHIER_SCHEMA_VERSION, parseCahier, type Cahier } from '../cahier/cahier'
+
+const dirs: string[] = []
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+function repertoireTemporaire(nom = 'depot-'): string {
+  const parent = path.join(os.tmpdir(), 'lusk-depot-test')
+  mkdirSync(parent, { recursive: true })
+  const root = mkdtempSync(path.join(parent, nom))
+  dirs.push(root)
+  return root
+}
+
+const IDENTITE = 'b'.repeat(64)
+
+function cahierFixture(): Cahier {
+  const resultat = parseCahier({
+    schemaVersion: CAHIER_SCHEMA_VERSION,
+    id: 'c-fixture',
+    title: 'Habitat',
+    pages: [{
+      id: 'p1',
+      title: 'Page',
+      document: {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Contenu répété pour la compression. '.repeat(40) }] }],
+      },
+    }],
+    territoire: { type: 'commune', id: '35238', nom: 'Rennes' },
+  })
+  if (!resultat.ok) throw new Error('fixture invalide')
+  return resultat.cahier
+}
+
+async function buildAvecDepot(root: string, depot: string, outDir = 'out'): Promise<string> {
+  writeFileSync(path.join(root, 'index.html'), '<!doctype html><html><script type="module" src="/entry.js"></script></html>')
+  writeFileSync(path.join(root, 'entry.js'), 'document.body.textContent = "built"')
+  const sortieCible = path.resolve(root, outDir)
+  await build({
+    configFile: false,
+    root,
+    publicDir: false,
+    logLevel: 'silent',
+    plugins: [publierDepotEnBuild(depot)],
+    build: { outDir, emptyOutDir: false },
+  })
+  return sortieCible
+}
+
+describe('depot-publie — émission au build (#1279)', () => {
+  it('émet chaque fichier sous son identité, sa copie compressée et le manifeste', async () => {
+    const root = repertoireTemporaire()
+    const depot = path.join(root, 'publies')
+    mkdirSync(depot, { recursive: true })
+    const source = `${JSON.stringify(cahierFixture(), null, 2)}\n`
+    writeFileSync(path.join(depot, `${IDENTITE}.json`), source)
+    const sortie = await buildAvecDepot(root, depot)
+
+    expect(readFileSync(path.join(sortie, 'cahiers', `${IDENTITE}.json`), 'utf8')).toBe(source)
+    const compresse = readFileSync(path.join(sortie, 'cahiers', `${IDENTITE}.json.gz`))
+    expect(compresse.byteLength).toBeLessThan(Buffer.byteLength(source))
+    expect(gunzipSync(compresse).toString('utf8')).toBe(source)
+    expect(JSON.parse(readFileSync(path.join(sortie, 'cahiers', 'index.json'), 'utf8'))).toEqual([
+      { identite: IDENTITE, titre: 'Habitat', modele: false },
+    ])
+  })
+
+  it('un répertoire absent publie un manifeste vide, sans échouer', async () => {
+    const root = repertoireTemporaire()
+    const sortie = await buildAvecDepot(root, path.join(root, 'absent'))
+    expect(JSON.parse(readFileSync(path.join(sortie, 'cahiers', 'index.json'), 'utf8'))).toEqual([])
+    expect(readdirSync(path.join(sortie, 'cahiers'))).toEqual(['index.json'])
+  })
+
+  it('refuse bruyamment un fichier mal nommé ou un JSON illisible', async () => {
+    const root = repertoireTemporaire()
+    const depot = path.join(root, 'publies')
+    mkdirSync(depot, { recursive: true })
+    writeFileSync(path.join(depot, 'habitat.json'), '{}')
+    await expect(buildAvecDepot(root, depot)).rejects.toThrow(/mal nommé/)
+
+    const root2 = repertoireTemporaire()
+    const depot2 = path.join(root2, 'publies')
+    mkdirSync(depot2, { recursive: true })
+    writeFileSync(path.join(depot2, `${IDENTITE}.json`), '{pas du json')
+    await expect(buildAvecDepot(root2, depot2)).rejects.toThrow(/illisible/)
+  })
+
+  it('lit le dépôt trié par identité et compose le manifeste', () => {
+    const depot = repertoireTemporaire()
+    const autre = 'a'.repeat(64)
+    writeFileSync(path.join(depot, `${IDENTITE}.json`), JSON.stringify({ title: 'B', territoire: null }))
+    writeFileSync(path.join(depot, `${autre}.json`), JSON.stringify({ title: 'A' }))
+    writeFileSync(path.join(depot, 'README.md'), 'ignoré')
+    const fichiers = lireFichiersDepot(depot)
+    expect(fichiers.map((fichier) => fichier.identite)).toEqual([autre, IDENTITE])
+    expect(JSON.parse(manifesteDepot(fichiers))).toEqual([
+      { identite: autre, titre: 'A', modele: true },
+      { identite: IDENTITE, titre: 'B', modele: true },
+    ])
+  })
+
+  it('Vite réserve le plugin d’écriture au serve et l’émission au build', async () => {
+    const configFile = path.resolve('vite.config.ts')
+    for (const command of ['serve', 'build'] as const) {
+      const config = await resolveConfig({ configFile }, command)
+      const noms = config.plugins.map((plugin) => plugin.name)
+      expect(noms.includes('depot-publie-dev'), command).toBe(command === 'serve')
+      expect(noms.includes('depot-publie-build'), command).toBe(command === 'build')
+    }
+  })
+})
+
+describe('depot-publie — enregistrement en développement (#1279)', () => {
+  const modulePublication = publication as unknown as ModulePublicationDepot
+
+  it('écrit le JSON lisible sous l’identité calculée du contenu', async () => {
+    const depot = path.join(repertoireTemporaire(), 'cahiers')
+    const cahier = cahierFixture()
+    const resultat = await enregistrerDansDepot(depot, modulePublication, JSON.parse(JSON.stringify(cahier)))
+    expect(resultat.statut).toBe(200)
+    const identite = await publication.identiteContenu(cahier)
+    expect(resultat.corps).toMatchObject({ identite, modele: false })
+    const chemin = path.join(depot, `${identite}.json`)
+    expect(existsSync(chemin)).toBe(true)
+    const relu = JSON.parse(readFileSync(chemin, 'utf8')) as Cahier
+    expect(await publication.identiteContenu(relu)).toBe(identite)
+    expect(readFileSync(chemin, 'utf8')).toContain('\n  "schemaVersion"')
+  })
+
+  it('réenregistrer le même contenu garde la même identité, sans doublon', async () => {
+    const depot = path.join(repertoireTemporaire(), 'cahiers')
+    const cahier = cahierFixture()
+    const premier = await enregistrerDansDepot(depot, modulePublication, cahier)
+    const second = await enregistrerDansDepot(depot, modulePublication, cahier)
+    expect(second.corps.identite).toBe(premier.corps.identite)
+    expect(readdirSync(depot)).toEqual([`${premier.corps.identite}.json`])
+  })
+
+  it('refuse une Formule dans un Modèle et un Cahier invalide, sans rien écrire', async () => {
+    const depot = path.join(repertoireTemporaire(), 'cahiers')
+    const modeleFormule = {
+      schemaVersion: CAHIER_SCHEMA_VERSION,
+      id: 'c1', title: 'M', territoire: null,
+      pages: [{
+        id: 'p1', title: 'P',
+        document: {
+          type: 'doc',
+          content: [{
+            type: 'figure',
+            attrs: {
+              spec: {
+                prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+                encodings: { x: { formula: { expression: 'A / B' } } }, display: {}, texts: {},
+              },
+            },
+          }],
+        },
+      }],
+    }
+    const refuse = await enregistrerDansDepot(depot, modulePublication, modeleFormule)
+    expect(refuse.statut).toBe(422)
+    expect(refuse.corps.raison).toBe('formule-modele')
+    const invalide = await enregistrerDansDepot(depot, modulePublication, { schemaVersion: 99 })
+    expect(invalide.statut).toBe(422)
+    expect(existsSync(depot)).toBe(false)
+  })
+
+  it('le dev server seul expose l’enregistrement et la lecture des fichiers', async () => {
+    // Le vrai CLI `vite`, comme `npm run dev` : l’enregistrement écrit dans
+    // le vrai dépôt, le test retire son fichier en sortant. Le setup global
+    // remplace fetch par un 404 : on le retire pour parler au vrai serveur.
+    vi.unstubAllGlobals()
+    const racineApp = fileURLToPath(new URL('../../', import.meta.url))
+    const depotReel = path.join(racineApp, 'src', 'contenu', 'cahiers')
+    const cahier = cahierFixture()
+    const identiteAttendue = await publication.identiteContenu(cahier)
+    const fichierFixture = path.join(depotReel, `${identiteAttendue}.json`)
+
+    const port = await new Promise<number>((resolve, reject) => {
+      const sonde = creerServeurTcp()
+      sonde.listen(0, '127.0.0.1', () => {
+        const adresse = sonde.address() as { port: number }
+        sonde.close(() => resolve(adresse.port))
+      })
+      sonde.on('error', reject)
+    })
+    const base = `http://127.0.0.1:${port}`
+    const processus: ChildProcess = spawn(
+      process.execPath,
+      [path.join(racineApp, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(port), '--strictPort', '--host', '127.0.0.1'],
+      { cwd: racineApp, stdio: ['ignore', 'pipe', 'pipe'] },
+    )
+    let sortieProcessus = ''
+    processus.stdout?.on('data', (morceau: Buffer) => { sortieProcessus += morceau.toString() })
+    processus.stderr?.on('data', (morceau: Buffer) => { sortieProcessus += morceau.toString() })
+    processus.on('error', (erreur) => { sortieProcessus += `\nerreur de lancement : ${erreur.message}` })
+    try {
+      const limite = Date.now() + 20_000
+      for (;;) {
+        if (processus.exitCode !== null) throw new Error(`le dev server s’est arrêté (${processus.exitCode}) : ${sortieProcessus}`)
+        try {
+          const sondeReponse = await fetch(`${base}/cahiers/index.json`)
+          if (sondeReponse.ok) break
+        } catch { /* le serveur démarre */ }
+        if (Date.now() > limite) throw new Error(`le dev server ne répond pas (racine ${racineApp}, port ${port}) : ${sortieProcessus}`)
+        await new Promise((resolve) => setTimeout(resolve, 250))
+      }
+
+      const post = await fetch(`${base}/__lusk/depot/cahiers`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(cahier),
+      })
+      expect(post.status).toBe(200)
+      const corps = await post.json() as { identite: string; modele: boolean }
+      expect(corps.identite).toBe(identiteAttendue)
+      expect(corps.modele).toBe(false)
+      expect(existsSync(fichierFixture)).toBe(true)
+
+      const lu = await fetch(`${base}/cahiers/${corps.identite}.json`)
+      expect(lu.status).toBe(200)
+      expect(await lu.json()).toEqual(JSON.parse(JSON.stringify(cahier)))
+
+      const manifeste = await fetch(`${base}/cahiers/index.json`)
+      const liste = await manifeste.json() as Array<{ identite: string }>
+      expect(liste.some((entree) => entree.identite === corps.identite)).toBe(true)
+
+      const refuse = await fetch(`${base}/__lusk/depot/cahiers`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ schemaVersion: 99 }),
+      })
+      expect(refuse.status).toBe(422)
+
+      const absent = await fetch(`${base}/cahiers/${'c'.repeat(64)}.json`)
+      expect(absent.status).toBe(404)
+    } finally {
+      processus.kill()
+      rmSync(fichierFixture, { force: true })
+    }
+  }, 60_000)
+})

@@ -8,6 +8,7 @@ import type { Connect, Plugin } from 'vite'
 import type { ServerResponse } from 'node:http'
 import { copierMapLibreWorkerEnBuild } from './scripts/copy-maplibre-worker-build'
 import { copierPayloadEnBuild } from './scripts/copy-payload-build'
+import { publierDepotEnBuild, servirDepotEnDev } from './scripts/depot-publie'
 
 // App (dev / build / preview) config only. Vitest lives in vitest.config.ts.
 // Deploy note (docs/self-hosting.md): nginx serves dist/ at the site root
@@ -25,6 +26,9 @@ const racineApp = path.resolve(fileURLToPath(new URL('.', import.meta.url)))
 const racineDepot = path.resolve(racineApp, '..')
 const racineDependances = path.resolve(racineApp, 'node_modules')
 const racinePayload = path.resolve(racineApp, '../public/data')
+// Le dépôt des Cahiers publiés (#1279) : JSON lisibles de la couche contenu,
+// écrits par le dev server seul, validés au build et servis compressés.
+const racineDepotPublie = path.resolve(racineApp, 'src/contenu/cahiers')
 
 async function servirPayloadMiddleware(
   req: Connect.IncomingMessage,
@@ -70,8 +74,10 @@ export default defineConfig({
   plugins: [
     vue(),
     servirPayloadEnDev(),
+    servirDepotEnDev(racineDepotPublie),
     copierMapLibreWorkerEnBuild(),
     copierPayloadEnBuild(racinePayload),
+    publierDepotEnBuild(racineDepotPublie),
   ],
   // MapLibre 6 resolves its module worker relative to import.meta.url. Keep the
   // package at its own URL: prebundling it into .vite/deps leaves that worker

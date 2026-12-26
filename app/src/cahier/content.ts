@@ -30,6 +30,25 @@ export const LIEN_COPIE_LABEL = 'Lien copié'
 export const MES_CAHIERS_LABEL = 'Mes cahiers'
 export const MES_CAHIERS_VIDE_TEXT = 'Aucun cahier sur cet appareil pour l’instant.'
 
+/* -------------------------------------------- Publication dans le dépôt (#1279) */
+
+/** La commande du propriétaire, sur le serveur de développement seulement. */
+export const ENREGISTRER_DEPOT_LABEL = 'Enregistrer dans le dépôt'
+export function depotEnregistreText(identite: string): string {
+  return `Enregistré dans le dépôt (identité ${identite.slice(0, 12)}…).`
+}
+export function depotEchecText(detail: string): string {
+  return `Enregistrement dans le dépôt impossible : ${detail}`
+}
+
+/** L'ouverture d'un Cahier publié dans l'Atelier, depuis sa page publiée. */
+export const OUVRIR_DANS_ATELIER_LABEL = 'Ouvrir dans l’Atelier'
+
+/** Les échecs de lecture d'un fichier publié, selon leur raison. */
+export const PUBLIE_INTROUVABLE_TEXT = 'Ce cahier publié est introuvable.'
+export const PUBLIE_ILLISIBLE_TEXT = 'Ce cahier publié est illisible.'
+export const PUBLIE_IDENTITE_TEXT = 'Le contenu de ce cahier ne correspond pas à son identité.'
+
 /** Les libellés d'édition du Cahier et de ses Pages. */
 
 /** Les commandes du sommaire, seul gestionnaire des Pages. */
