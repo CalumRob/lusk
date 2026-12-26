@@ -135,6 +135,30 @@ const LegendTitleMark = Mark.create({
   renderHTML() { return ['span', { class: 'cahier-figure-legend-title', 'data-figure-legend-title': '' }, 0] },
 })
 
+/**
+ * Le lien ordinaire (#1279) : présent dans le schéma pour traverser
+ * l'édition d'une copie publiée sans être perdu, sans aucun moyen de le
+ * créer depuis la boîte à outils — le collage externe le retire avant
+ * parsing (`pasteSanitize`) et le rendu de lecteur ne l'affiche jamais.
+ * Seul `href` est stocké ; la cible et la relation relèvent du rendu publié.
+ */
+const LinkMark = Mark.create({
+  name: 'link',
+  addAttributes() {
+    return {
+      href: {
+        default: null,
+        parseHTML: (el: HTMLElement) => el.getAttribute('href'),
+        renderHTML: (attrs: Record<string, unknown>) => attrs.href ? { href: String(attrs.href) } : {},
+      },
+    }
+  },
+  parseHTML() {
+    return [{ tag: 'a', getAttrs: (el: HTMLElement) => { const href = el.getAttribute('href'); return href ? { href } : false } }]
+  },
+  renderHTML({ HTMLAttributes }) { return ['a', mergeAttributes(HTMLAttributes), 0] },
+})
+
 const TextStyleCommands = Extension.create({
   name: 'cahierTextStyleCommands',
   addCommands() {
@@ -561,6 +585,7 @@ export function extensionsCahier(): Extensions {
     TextStyleMark,
     HighlightMark,
     LegendTitleMark,
+    LinkMark,
     TextStyleCommands,
     TextAlignExt,
     FigureTextAutoExt,
