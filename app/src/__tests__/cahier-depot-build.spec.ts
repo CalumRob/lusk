@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { gunzipSync } from 'node:zlib'
 
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createServer as creerServeurTcp } from 'node:net'
 import { fileURLToPath } from 'node:url'
 
@@ -163,6 +163,22 @@ describe('depot-publie — émission au build (#1279)', () => {
       { identite: IDENTITE, titre: 'B', modele: true },
     ])
   })
+
+  it('un vite build nu (config réelle) refuse un fichier invalide du dépôt', () => {
+    // La porte est dans l'émetteur : aucun pas vitest préalable ne masque un
+    // fichier que le plugin laisserait passer. Échec en buildStart, avant
+    // le bundling — rapide.
+    const racine = racineApp()
+    const depot = path.join(repertoireTemporaire(), 'publies')
+    mkdirSync(depot, { recursive: true })
+    writeFileSync(path.join(depot, `${'f'.repeat(64)}.json`), JSON.stringify({ schemaVersion: 99, id: 'c', title: 'T', pages: [] }))
+    const resultat = spawnSync(process.execPath, [
+      path.join(racine, 'node_modules', 'vite', 'bin', 'vite.js'),
+      'build', '--outDir', path.join(repertoireTemporaire(), 'out-cli'), '--emptyOutDir',
+    ], { cwd: racine, encoding: 'utf8', env: { ...process.env, LUSK_DEPOT_DIR: depot, NODE_ENV: 'production' } })
+    expect(resultat.status).not.toBe(0)
+    expect(`${resultat.stdout}${resultat.stderr}`).toMatch(/invalide/)
+  }, 60_000)
 
   it('Vite réserve le plugin d’écriture au serve et l’émission au build', async () => {
     const configFile = path.resolve('vite.config.ts')
