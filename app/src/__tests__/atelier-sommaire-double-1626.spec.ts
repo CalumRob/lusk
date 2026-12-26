@@ -3,19 +3,26 @@
  * le repli `.mobile-index` ET le spine de bureau `.cahier-spine`.
  *
  * Cause : les deux compositions sont toujours montées (le pattern partagé
- * avec le Cahier de production) et la feuille partagée `cahierShell.css`
- * les départage par largeur — spine masqué, repli montré sous 760 px.
- * Mais le style scopé d'`AtelierView` déclare `.atelier-spine { display:
- * flex }` : la spécificité d'un sélecteur scopé (classe + attribut
- * `data-v-*`) bat la règle globale du palier téléphone, si bien que le
- * spine restait visible à côté du repli. Même mécanisme pour l'étiquette
- * « Format » : le scopé centrait la rangée et poussait le commutateur de
- * mode à droite, battant le palier téléphone de `atelierPage.css`.
+ * avec le Cahier de production) et les feuilles partagées les départagent
+ * par largeur — `cahierShell.css` masque le spine et montre le repli sous
+ * 760 px, `atelierPage.css` aligne la rangée Format au départ sous ce
+ * palier. Mais le style scopé d'`AtelierView` déclarait en base
+ * `.atelier-spine { display: flex }`, `.atelier-format { align-items:
+ * center }` et `.atelier-mode-switch { margin-left: auto }` : un sélecteur
+ * scopé (classe + attribut `data-v-*`) bat ces règles globales, palier
+ * téléphone compris, et les rendait inopérantes dans l'Atelier seul.
+ *
+ * Correctif sans seconde source de vérité : ces trois déclarations
+ * scopées sont confinées au palier bureau (`min-width: 761px`, complément
+ * exact du palier téléphone partagé) ou supprimées quand la feuille
+ * partagée donne déjà le résultat de bureau (l'alignement centré de la
+ * rangée Format). La mise en page téléphone ne se définit que dans les
+ * feuilles partagées ; `AtelierView` n'ajoute rien pour le téléphone.
  *
  * L'environnement de test ne calcule pas les media queries : ce test
- * monte l'Atelier (une seule copie de chaque composition) et calcule la
- * règle `display` gagnante à chaque largeur à partir des feuilles qui la
- * portent réellement — exactement une composition visible par largeur.
+ * monte l'Atelier (une seule copie de chaque composition) et vérifie
+ * l'invariant qui protége le palier partagé — aucune des trois
+ * déclarations scopées hors d'un bloc bureau uniquement.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -23,7 +30,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { SOMMAIRE_LABEL } from '@/cahier/content'
+import { FORMAT_LABEL, SOMMAIRE_LABEL } from '@/cahier/content'
 import { routes } from '@/router'
 import AtelierView from '@/views/AtelierView.vue'
 
@@ -45,57 +52,51 @@ function declaration(regle: string | null, property: string): string | null {
   return match?.[1]?.trim() ?? null
 }
 
-/** Contenu joint de tous les blocs `@media` dont la requête contient `requete`. */
-function blocsMedia(css: string, requete: string): string {
-  const blocks: string[] = []
+interface SegmentMedia { requete: string; corps: string }
+
+/** Sépare une feuille entre la base (hors tout `@media`) et ses blocs media. */
+function decouperMedias(css: string): { base: string; medias: SegmentMedia[] } {
+  const medias: SegmentMedia[] = []
+  const spans: Array<[number, number]> = []
   for (const match of css.matchAll(/@media\b([^{]*)\{/g)) {
-    if (!(match[1] ?? '').includes(requete)) continue
-    const open = (match.index ?? 0) + match[0].length - 1
+    const start = match.index ?? -1
+    if (start < 0) continue
+    const open = start + match[0].length - 1
     let depth = 0
     for (let index = open; index < css.length; index += 1) {
       if (css[index] === '{') depth += 1
       if (css[index] === '}' && --depth === 0) {
-        blocks.push(css.slice(open + 1, index))
+        medias.push({ requete: (match[1] ?? '').trim(), corps: css.slice(open + 1, index) })
+        spans.push([start, index + 1])
         break
       }
     }
   }
-  return blocks.join('\n')
+  let base = ''
+  let cursor = 0
+  for (const [start, end] of spans) {
+    base += css.slice(cursor, start)
+    cursor = end
+  }
+  base += css.slice(cursor)
+  return { base, medias }
+}
+
+/** Contenu joint des blocs `@media` dont la requête contient `requete`. */
+function blocsMedia(css: string, requete: string): string {
+  return decouperMedias(css).medias
+    .filter((media) => media.requete.includes(requete))
+    .map((media) => media.corps)
+    .join('\n')
 }
 
 const PHONE = 'max-width: 760px'
-
-/**
- * `display` gagnant pour un élément de l'Atelier à une largeur donnée :
- * un `[data-v-*]` scopé bat la feuille globale partagée à classe égale,
- * et dans la feuille scopée la règle la plus tardive (le palier
- * téléphone, quand il existe) l'emporte sur la règle de base. Sans règle
- * scopée portant un `display`, c'est la feuille partagée qui décide.
- * Le spine porte les deux classes `cahier-spine atelier-spine` : ses
- * sélecteurs scopés comme partagés sont donc essayés tour à tour.
- */
-function displayDans(css: string, selectors: readonly string[]): string | null {
-  for (const selector of selectors) {
-    const display = declaration(regleCss(css, selector), 'display')
-    if (display !== null) return display
-  }
-  return null
-}
-
-function displayGagnantBureau(selectors: readonly string[], shellSelectors: readonly string[]): string | null {
-  return displayDans(atelierScopedCss, selectors) ?? displayDans(shellCss, shellSelectors)
-}
-
-function displayGagnantTelephone(selectors: readonly string[], shellSelectors: readonly string[]): string | null {
-  return displayDans(blocsMedia(atelierScopedCss, PHONE), selectors)
-    ?? displayDans(atelierScopedCss, selectors)
-    ?? displayDans(blocsMedia(shellCss, PHONE), shellSelectors)
-}
+const BUREAU = 'min-width: 761px'
 
 beforeEach(() => { vi.stubGlobal('ResizeObserver', ResizeObserverMock); window.localStorage.clear() })
 afterEach(() => { vi.unstubAllGlobals(); window.localStorage.clear() })
 
-describe('atelier — un seul Sommaire visible par largeur (#1626)', () => {
+describe('atelier — le palier téléphone du Sommaire et du Format reste maître (#1626)', () => {
   it("monte une fois le repli téléphone et une fois le spine, tous deux étiquetés par SOMMAIRE_LABEL", async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push('/atelier')
@@ -109,37 +110,41 @@ describe('atelier — un seul Sommaire visible par largeur (#1626)', () => {
     expect(spines).toHaveLength(1)
     expect(replis[0]!.find('summary').text()).toBe(SOMMAIRE_LABEL)
     expect(spines[0]!.find('.spine-title').text()).toBe(SOMMAIRE_LABEL)
+    expect(wrapper.find('.atelier-format__label').text()).toBe(FORMAT_LABEL)
     wrapper.unmount()
   })
 
-  it("au téléphone, le spine de bureau est masqué et seul le repli est visible", () => {
-    const spine = displayGagnantTelephone(['\\.atelier-spine', '\\.cahier-spine'], ['\\.cahier-spine'])
-    const repli = displayGagnantTelephone(['\\.mobile-index'], ['\\.mobile-index'])
-    expect(spine).toBe('none')
-    expect(repli).not.toBe('none')
-    expect([spine, repli].filter((display) => display !== 'none')).toHaveLength(1)
+  it("le scopé de l'Atelier ne redéclare le spine, la rangée Format et le commutateur de mode qu'en bureau", () => {
+    const { base, medias } = decouperMedias(atelierScopedCss)
+    const cas = [
+      // Valeur de bureau attendue dans un bloc `min-width: 761px` — sauf
+      // l'alignement Format, supprimé du scopé : la feuille partagée le
+      // donne déjà, centré sur bureau et au départ sous le palier.
+      { selector: '\\.atelier-spine', property: 'display', bureau: 'flex' },
+      { selector: '\\.atelier-format', property: 'align-items', bureau: null },
+      { selector: '\\.atelier-mode-switch', property: 'margin-left', bureau: 'auto' },
+    ] as const
+    for (const { selector, property, bureau } of cas) {
+      expect(declaration(regleCss(base, selector), property)).toBeNull()
+      for (const media of medias) {
+        if (media.requete.includes(BUREAU)) continue
+        expect(declaration(regleCss(media.corps, selector), property)).toBeNull()
+      }
+      if (bureau !== null) {
+        const corpBureau = medias
+          .filter((media) => media.requete.includes(BUREAU))
+          .map((media) => media.corps)
+          .join('\n')
+        expect(declaration(regleCss(corpBureau, selector), property)).toBe(bureau)
+      }
+    }
   })
 
-  it("sur bureau, le repli est masqué et seul le spine est visible (inchangé)", () => {
-    const spine = displayGagnantBureau(['\\.atelier-spine', '\\.cahier-spine'], ['\\.cahier-spine'])
-    const repli = displayGagnantBureau(['\\.mobile-index'], ['\\.mobile-index'])
-    expect(repli).toBe('none')
-    expect(spine).not.toBe('none')
-    expect([spine, repli].filter((display) => display !== 'none')).toHaveLength(1)
-  })
-
-  it("au téléphone, l'étiquette Format et le commutateur de mode sont alignés au départ, comme le palier partagé le demande", () => {
-    const phoneScoped = blocsMedia(atelierScopedCss, PHONE)
-    const alignScopé = declaration(regleCss(phoneScoped, '\\.atelier-format'), 'align-items')
-      ?? declaration(regleCss(atelierScopedCss, '\\.atelier-format'), 'align-items')
-    const alignPartagé = declaration(regleCss(blocsMedia(atelierPageCss, PHONE), '\\.atelier-format'), 'align-items')
-    // Le scopé gagnant alignait au centre (#1626) ; le palier partagé veut le départ.
-    expect(alignScopé ?? alignPartagé).toBe('flex-start')
-
-    const margeScopée = declaration(regleCss(phoneScoped, '\\.atelier-mode-switch'), 'margin-left')
-      ?? declaration(regleCss(atelierScopedCss, '\\.atelier-mode-switch'), 'margin-left')
-    expect(margeScopée).toBe('0')
-    // L'étiquette visible reste celle du contenu partagé, jamais un littéral.
-    expect(atelierViewSource).toContain('{{ FORMAT_LABEL }}')
+  it("les feuilles partagées définissent le palier téléphone (et le centre de bureau de la rangée Format)", () => {
+    const shellPhone = blocsMedia(shellCss, PHONE)
+    expect(declaration(regleCss(shellPhone, '\\.cahier-spine'), 'display')).toBe('none')
+    expect(declaration(regleCss(shellPhone, '\\.mobile-index'), 'display')).toBe('block')
+    expect(declaration(regleCss(blocsMedia(atelierPageCss, PHONE), '\\.atelier-format'), 'align-items')).toBe('flex-start')
+    expect(declaration(regleCss(atelierPageCss, '\\.atelier-format'), 'align-items')).toBe('center')
   })
 })

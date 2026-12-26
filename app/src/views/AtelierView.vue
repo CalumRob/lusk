@@ -902,11 +902,18 @@ onBeforeRouteLeave(async () => { await flush() })
 /* La boîte à outils défile seule (#1369) : la colonne est bornée à la hauteur
    du viewport, le sommaire garde sa place, le slot absorbe le trop-plein —
    la Page et le document ne bougent pas quand la boîte défile. */
-.atelier-spine {
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100dvh - 48px);
-  min-height: 0;
+/* #1626 : la colonne flex du spine est un choix de bureau. La confiner
+   au palier bureau (complémentaire exact du palier téléphone partagé de
+   `cahierShell.css`, qui masque le spine sous 760 px) pour qu'aucune
+   déclaration scopée ne batte le palier téléphone — c'est lui qui définit
+   la mise en page téléphone, ici comme dans le Cahier de production. */
+@media (min-width: 761px) {
+  .atelier-spine {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 48px);
+    min-height: 0;
+  }
 }
 .atelier-spine > :not(.atelier-toolbox-slot) { flex: 0 0 auto; }
 .atelier-spine > .atelier-toolbox-slot {
@@ -942,20 +949,17 @@ onBeforeRouteLeave(async () => { await flush() })
 @media (max-width: 760px) {
   .atelier-dialog-figure { max-width: 100vw; width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: var(--space-3); box-sizing: border-box; }
 }
-.atelier-format { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+/* L'alignement de la rangée Format vient de la feuille partagée
+   `atelierPage.css` (centré sur bureau, au départ sous 760 px) : ne pas le
+   redéclarer ici, un scopé battrait le palier téléphone (#1626). */
+.atelier-format { display: flex; gap: 8px; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .atelier-format__groupe { display: flex; flex-wrap: nowrap; gap: 8px; flex: 0 0 auto; }
-.atelier-mode-switch { display: flex; flex-wrap: nowrap; gap: 8px; margin-left: auto; flex: 0 0 auto; }
+.atelier-mode-switch { display: flex; flex-wrap: nowrap; gap: 8px; flex: 0 0 auto; }
 .atelier-format__choix { white-space: nowrap; }
-/* #1626 : les règles scopées ci-dessus battent les paliers téléphone des
-   feuilles partagées (`cahierShell.css`, `atelierPage.css`) — classe +
-   attribut `data-v-*`, et ordre du fichier. Le repli téléphone du palier
-   partagé doit donc être répété ici, après ces règles : spine masqué sous
-   760 px (le repli `.mobile-index` est alors le seul Sommaire visible),
-   rangée Format alignée au départ et commutateur de mode sans marge à
-   gauche, comme le palier partagé le demande. */
-@media (max-width: 760px) {
-  .atelier-spine { display: none; }
-  .atelier-format { align-items: flex-start; }
-  .atelier-mode-switch { margin-left: 0; }
+/* #1626 : la marge à gauche du commutateur de mode pousse la rangée vers
+   la droite sur bureau seulement — confinée au palier bureau, elle ne
+   peut plus battre l'empilement téléphone de la feuille partagée. */
+@media (min-width: 761px) {
+  .atelier-mode-switch { margin-left: auto; }
 }
 </style>
