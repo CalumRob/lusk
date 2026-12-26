@@ -27,10 +27,10 @@ import { acquireCelluleRefs } from '@/cellules'
 import { catalogue as chargerCatalogueV2, reference as chargerReferenceV2 } from '@/donnees'
 import { cahierFigures, cahierMontreSources, type Cahier } from '@/cahier/cahier'
 import { encodeCahierFragment } from '@/cahier/fragment'
-import { chargerCahierPublie, copieReferencePublie, estIdentiteContenu } from '@/cahier/publication'
+import { chargerCahierPublie, copieReferencePublie, estIdentiteContenu, texteRaisonChargementPublie } from '@/cahier/publication'
 import {
   CAHIER_PUBLIE_CHARGEMENT_TEXT, FIGURE_REFERENCE_INDISPONIBLE_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
-  OUVRIR_DANS_ATELIER_LABEL, PUBLIE_IDENTITE_TEXT, PUBLIE_ILLISIBLE_TEXT, PUBLIE_INTROUVABLE_TEXT, SOURCES_LABEL,
+  OUVRIR_DANS_ATELIER_LABEL, PUBLIE_ILLISIBLE_TEXT, SOURCES_LABEL,
 } from '@/cahier/content'
 import { cahierSources as sourcesDesFigures } from '@/cahier/figure/grammar'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
@@ -80,9 +80,7 @@ async function charger(): Promise<void> {
   }
   const lu = await chargerCahierPublie(props.identite)
   if (!lu.ok) {
-    erreur.value = lu.raison === 'introuvable' ? PUBLIE_INTROUVABLE_TEXT
-      : lu.raison === 'identite' ? PUBLIE_IDENTITE_TEXT
-      : PUBLIE_ILLISIBLE_TEXT
+    erreur.value = texteRaisonChargementPublie(lu.raison)
     return
   }
   cahier.value = lu.cahier

@@ -17,6 +17,7 @@ import { isRecord } from '@/payload/semanticRows'
 import { randomUuid } from '@/uuid'
 
 import { CAHIER_SCHEMA_VERSION, parseCahier, type Cahier, type CahierTerritoire } from './cahier'
+import { PUBLIE_IDENTITE_TEXT, PUBLIE_ILLISIBLE_TEXT, PUBLIE_INTROUVABLE_TEXT } from './content'
 
 /* --------------------------------------------------- identité de contenu */
 
@@ -160,9 +161,18 @@ export interface ReponseCahierPublie {
 
 export type ChargeurCahierPublie = (url: string) => Promise<ReponseCahierPublie>
 
+export type RaisonChargementPublie = 'introuvable' | 'illisible' | 'identite'
+
 export type ResultatChargementPublie =
   | { ok: true; cahier: Cahier }
-  | { ok: false; raison: 'introuvable' | 'illisible' | 'identite' }
+  | { ok: false; raison: RaisonChargementPublie }
+
+/** Le texte lecteur d'une raison de chargement, l'unique correspondance. */
+export function texteRaisonChargementPublie(raison: RaisonChargementPublie): string {
+  return raison === 'introuvable' ? PUBLIE_INTROUVABLE_TEXT
+    : raison === 'identite' ? PUBLIE_IDENTITE_TEXT
+    : PUBLIE_ILLISIBLE_TEXT
+}
 
 /**
  * Relit un fichier publié par son identité et vérifie que son contenu la

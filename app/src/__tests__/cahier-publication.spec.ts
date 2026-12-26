@@ -9,9 +9,11 @@ import {
   estModele,
   identiteContenu,
   materialiserCopie,
+  texteRaisonChargementPublie,
   urlCahierPublie,
   validerCahierPublie,
 } from '../cahier/publication'
+import { PUBLIE_IDENTITE_TEXT, PUBLIE_ILLISIBLE_TEXT, PUBLIE_INTROUVABLE_TEXT } from '../cahier/content'
 
 const docTexte = (texte: string) => ({
   type: 'doc',
@@ -222,5 +224,11 @@ describe('publication — chargement d’un fichier publié (#1279)', () => {
     const autre = JSON.parse(JSON.stringify(publie)) as Record<string, unknown>
     autre.title = 'Pas le même contenu'
     expect(await chargerCahierPublie(identite, fetchDe({ ok: true, corps: autre }))).toEqual({ ok: false, raison: 'identite' })
+  })
+
+  it('chaque raison de chargement a son texte, porté par la couche contenu', () => {
+    expect(texteRaisonChargementPublie('introuvable')).toBe(PUBLIE_INTROUVABLE_TEXT)
+    expect(texteRaisonChargementPublie('illisible')).toBe(PUBLIE_ILLISIBLE_TEXT)
+    expect(texteRaisonChargementPublie('identite')).toBe(PUBLIE_IDENTITE_TEXT)
   })
 })

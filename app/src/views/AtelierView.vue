@@ -65,11 +65,10 @@ import {
   FIGURE_REFERENCE_INDISPONIBLE_TEXT,
   FORMATS, FORMAT_BIENTOT_LABEL, FORMAT_LABEL,
   LIEN_COPIE_LABEL, MES_CAHIERS_LABEL, MES_CAHIERS_VIDE_TEXT, NOUVEAU_CAHIER_LABEL, PARTAGER_LABEL,
-  PUBLIE_IDENTITE_TEXT, PUBLIE_ILLISIBLE_TEXT, PUBLIE_INTROUVABLE_TEXT,
   SOMMAIRE_LABEL, SOURCES_LABEL, SOURCES_VIDE_TEXT, SUPPRIMER_LABEL, ANNULER_LABEL,
   detailSuppressionCahier, retirerPageLabel, supprimerCahierLabel, titreSuppressionCahier, titreSuppressionPage,
 } from '@/cahier/content'
-import { chargerCahierPublie, materialiserCopie } from '@/cahier/publication'
+import { chargerCahierPublie, materialiserCopie, texteRaisonChargementPublie } from '@/cahier/publication'
 import { composantEnregistrerDepot } from '@/cahier/chargerComposantDepot'
 import { cahierFigures, cahierMontreSources, pageFigures } from '@/cahier/cahier'
 import LigneSource from '@/components/LigneSource.vue'
@@ -175,9 +174,7 @@ async function adopterCahierOuReference(charge: Cahier): Promise<boolean> {
   const lu = await chargerCahierPublie(charge.reference.identite)
   if (detruit) return false
   if (!lu.ok) {
-    notice.value = lu.raison === 'introuvable' ? PUBLIE_INTROUVABLE_TEXT
-      : lu.raison === 'identite' ? PUBLIE_IDENTITE_TEXT
-      : PUBLIE_ILLISIBLE_TEXT
+    notice.value = texteRaisonChargementPublie(lu.raison)
     return false
   }
   copieReference.value = { identite: charge.reference.identite, cahier: lu.cahier }
