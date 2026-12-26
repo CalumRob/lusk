@@ -1,0 +1,202 @@
+<script setup lang="ts">
+/**
+ * La page d'un Cahier publié dans le dépôt (#1279) : `/cahiers/<identité>`.
+ *
+ * Le fichier est relu et vérifié contre son identité de contenu avant tout
+ * affichage ; ses Pages se rendent comme un Cahier, liens ordinaires
+ * compris (contexte publié). « Ouvrir dans l'Atelier » ouvre une copie en
+ * référence — l'identité et le territoire, jamais le contenu copié.
+ */
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+
+import '@/fiche/prototype/cahierLayout.css'
+import '@/styles/editorialPage.css'
+import '@/styles/cahierShell.css'
+import { EDITORIAL_PAGE_ROLES } from '@/styles/editorialPageRoles'
+
+import EnTeteEditorial from '@/components/EnTeteEditorial.vue'
+import LigneSource from '@/components/LigneSource.vue'
+import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
+import { ACCUEIL_LABEL } from '@/components/enTeteContent'
+import CahierPageHeader from '@/cahier/CahierPageHeader.vue'
+import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
+import { planifierLecturesPage } from '@/atelier/acquisition'
+import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
+import { acquireCelluleRefs } from '@/cellules'
+import { catalogue as chargerCatalogueV2, reference as chargerReferenceV2 } from '@/donnees'
+import { cahierFigures, cahierMontreSources, type Cahier } from '@/cahier/cahier'
+import { encodeCahierFragment } from '@/cahier/fragment'
+import { chargerCahierPublie, copieReferencePublie, estIdentiteContenu } from '@/cahier/publication'
+import {
+  CAHIER_PUBLIE_CHARGEMENT_TEXT, FIGURE_REFERENCE_INDISPONIBLE_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
+  OUVRIR_DANS_ATELIER_LABEL, PUBLIE_IDENTITE_TEXT, PUBLIE_ILLISIBLE_TEXT, PUBLIE_INTROUVABLE_TEXT, SOURCES_LABEL,
+} from '@/cahier/content'
+import { cahierSources as sourcesDesFigures } from '@/cahier/figure/grammar'
+import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import type { AdmittedCohort } from '@/atelier/types'
+import type { Territoire } from '@/payload/types'
+
+const props = defineProps<{ identite: string }>()
+
+const router = useRouter()
+const cahier = ref<Cahier | null>(null)
+const erreur = ref<string | null>(null)
+const reference = ref<Territoire[] | null>(null)
+const discovery = ref<FigureDiscoveryResource[] | null>(null)
+const cohorts = ref<AdmittedCohort[]>([])
+const lecturesEnChargement = ref(false)
+const erreurLectures = ref<string | null>(null)
+
+const filAriane = computed<FilArianeEntree[]>(() => [
+  { label: ACCUEIL_LABEL, to: '/' },
+  { label: cahier.value?.title ?? CAHIER_PUBLIE_CHARGEMENT_TEXT, current: true },
+])
+
+const territoire = computed<Territoire | null>(() => {
+  const t = cahier.value?.territoire
+  if (!t) return null
+  const trouve = reference.value?.find((r) => r.type === t.type && r.territoire === t.id)
+  if (trouve) return trouve
+  return { territoire: t.id, type: t.type, nom: t.nom ?? t.id, departement: null, epci: null }
+})
+
+const sourcesCahier = computed(() =>
+  cahier.value ? sourcesDesFigures(cahierFigures(cahier.value), cohorts.value as never, (discovery.value ?? []) as never) : [],
+)
+const montreSources = computed(() => (cahier.value ? cahierMontreSources(cahier.value) : false))
+
+async function ouvrirDansAtelier(): Promise<void> {
+  if (!cahier.value) return
+  const copie = copieReferencePublie(cahier.value, props.identite)
+  const hash = await encodeCahierFragment(copie)
+  await router.push({ path: '/atelier', hash })
+}
+
+async function charger(): Promise<void> {
+  if (!estIdentiteContenu(props.identite)) {
+    erreur.value = PUBLIE_ILLISIBLE_TEXT
+    return
+  }
+  const lu = await chargerCahierPublie(props.identite)
+  if (!lu.ok) {
+    erreur.value = lu.raison === 'introuvable' ? PUBLIE_INTROUVABLE_TEXT
+      : lu.raison === 'identite' ? PUBLIE_IDENTITE_TEXT
+      : PUBLIE_ILLISIBLE_TEXT
+    return
+  }
+  cahier.value = lu.cahier
+
+  // Même acquisition que l'Aperçu de l'Atelier : référence, découverte,
+  // puis les Cellules des Pages par le planificateur partagé.
+  try {
+    reference.value = territoiresDepuisReference(await chargerReferenceV2())
+  } catch {
+    erreurLectures.value = FIGURE_REFERENCE_INDISPONIBLE_TEXT
+  }
+  try {
+    discovery.value = decouverteDepuisCatalogue(await chargerCatalogueV2())
+  } catch {
+    erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
+    return
+  }
+  if (!discovery.value || !cahierFigures(lu.cahier).length) return
+  const clesVues = new Set<string>()
+  const refs = lu.cahier.pages.flatMap((page) =>
+    planifierLecturesPage(page, [], lu.cahier.territoire?.type ?? null, discovery.value!).missing,
+  ).filter((refLet) => {
+    const cle = JSON.stringify(refLet)
+    if (clesVues.has(cle)) return false
+    clesVues.add(cle)
+    return true
+  })
+  if (!refs.length) return
+  lecturesEnChargement.value = true
+  try {
+    cohorts.value = await acquireCelluleRefs(refs)
+  } catch {
+    erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
+  } finally {
+    lecturesEnChargement.value = false
+  }
+}
+
+onMounted(() => { void charger() })
+</script>
+
+<template>
+  <article class="editorial-page cahier presentation-editorial cahier--sans-grille" :style="EDITORIAL_PAGE_ROLES">
+    <EnTeteEditorial :fil="filAriane">
+      <template #titre>
+        <h1 class="cahier-publie-titre">{{ cahier?.title ?? CAHIER_PUBLIE_CHARGEMENT_TEXT }}</h1>
+      </template>
+      <template #actions>
+        <button
+          v-if="cahier"
+          type="button"
+          class="entete-lien cahier-publie-ouvrir"
+          @click="ouvrirDansAtelier"
+        >
+          {{ OUVRIR_DANS_ATELIER_LABEL }}
+        </button>
+      </template>
+    </EnTeteEditorial>
+
+    <div class="cahier-publie-corps">
+      <p v-if="erreur" class="cahier-publie-etat" role="alert">{{ erreur }}</p>
+      <p v-else-if="!cahier" class="cahier-publie-etat" role="status">{{ CAHIER_PUBLIE_CHARGEMENT_TEXT }}</p>
+      <template v-else>
+        <section
+          v-for="(page, index) in cahier.pages"
+          :key="page.id"
+          :id="page.id"
+          class="editorial-sheet cahier-publie-page"
+          :aria-labelledby="`page-titre-${page.id}`"
+        >
+          <CahierPageHeader
+            :index="index + 1"
+            :total-pages="cahier.pages.length"
+            :title-id="`page-titre-${page.id}`"
+            :show-comparison="false"
+            :territory-name="territoire?.nom ?? null"
+            indexed
+          >
+            <template #titre>
+              <span :id="`page-titre-${page.id}`" class="cahier-publie-page-titre">{{ page.title }}</span>
+            </template>
+          </CahierPageHeader>
+          <DocumentRenderer
+            :document="page.document"
+            :reference="reference ?? []"
+            :cohorts="cohorts"
+            :discovery="discovery ?? []"
+            :loading="lecturesEnChargement"
+            :erreur="erreurLectures"
+            :territoire="territoire"
+            liens-publies
+          />
+        </section>
+
+        <section v-if="montreSources" class="editorial-sheet cahier-publie-page" aria-labelledby="cahier-publie-sources-titre">
+          <header class="page-heading editorial-rule">
+            <h2 id="cahier-publie-sources-titre" class="editorial-page-title">{{ SOURCES_LABEL }}</h2>
+          </header>
+          <ul v-if="sourcesCahier.length > 0" class="cahier-publie-sources">
+            <li v-for="(source, index) in sourcesCahier" :key="`${source.sourceId}-${source.vintageId ?? ''}-${source.version ?? ''}-${index}`">
+              <LigneSource :source="source" />
+            </li>
+          </ul>
+        </section>
+      </template>
+    </div>
+  </article>
+</template>
+
+<style scoped>
+.cahier-publie-corps { max-width: 880px; margin: 0 auto; padding: 0 var(--space-4, 16px) var(--space-6, 24px); }
+.cahier-publie-titre { margin: 0; }
+.cahier-publie-etat { padding: var(--space-4, 16px) 0; }
+.cahier-publie-page { margin-top: var(--space-5, 20px); }
+.cahier-publie-page-titre { display: inline-block; }
+.cahier-publie-sources { list-style: none; margin: 0; padding: 0; }
+</style>

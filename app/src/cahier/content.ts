@@ -48,6 +48,7 @@ export const OUVRIR_DANS_ATELIER_LABEL = 'Ouvrir dans l’Atelier'
 export const PUBLIE_INTROUVABLE_TEXT = 'Ce cahier publié est introuvable.'
 export const PUBLIE_ILLISIBLE_TEXT = 'Ce cahier publié est illisible.'
 export const PUBLIE_IDENTITE_TEXT = 'Le contenu de ce cahier ne correspond pas à son identité.'
+export const CAHIER_PUBLIE_CHARGEMENT_TEXT = 'Chargement du cahier…'
 
 /** Les libellés d'édition du Cahier et de ses Pages. */
 
