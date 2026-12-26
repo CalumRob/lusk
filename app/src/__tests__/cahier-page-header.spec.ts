@@ -56,9 +56,14 @@ describe('CahierPageHeader — contrôle de comparaison par surface (#1465)', ()
   })
 
   it('le site d’appel Atelier ne passe plus aucun contrôle de comparaison', () => {
+    // La presentation de Page est extraite dans PresentationPage (#1279 ronde 2) :
+    // c'est elle qui monte l'en-tete, toujours sans comparaison pour l'Atelier.
     const atelier = readFileSync(join(process.cwd(), 'src/views/AtelierView.vue'), 'utf8')
-    expect(atelier).toContain(':show-comparison="false"')
-    expect(atelier).not.toContain(':comparison=')
+    expect(atelier).toContain('<PresentationPage')
+    const presentation = readFileSync(join(process.cwd(), 'src/cahier/PresentationPage.vue'), 'utf8')
+    expect(presentation).toContain(':show-comparison="false"')
+    expect(presentation).not.toContain(':comparison=')
+    expect(presentation).not.toContain('controleComparaisonAtelier')
     expect(atelier).not.toContain('controleComparaisonAtelier')
   })
 })
