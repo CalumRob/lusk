@@ -7,7 +7,7 @@
  * compris (contexte publié). « Ouvrir dans l'Atelier » ouvre une copie en
  * référence — l'identité et le territoire, jamais le contenu copié.
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import '@/fiche/prototype/cahierLayout.css'
@@ -73,12 +73,21 @@ async function ouvrirDansAtelier(): Promise<void> {
   await router.push({ path: '/atelier', hash })
 }
 
-async function charger(): Promise<void> {
+/**
+ * Le chargement est gardé comme dans l'Atelier : réponse après démontage ou
+ * après changement d'identité ignorée — seule la génération courante parle.
+ */
+let detruit = false
+let generation = 0
+
+async function charger(gen: number): Promise<void> {
+  const active = () => !detruit && gen === generation
   if (!estIdentiteContenu(props.identite)) {
-    erreur.value = PUBLIE_ILLISIBLE_TEXT
+    if (active()) erreur.value = PUBLIE_ILLISIBLE_TEXT
     return
   }
   const lu = await chargerCahierPublie(props.identite)
+  if (!active()) return
   if (!lu.ok) {
     erreur.value = texteRaisonChargementPublie(lu.raison)
     return
@@ -88,17 +97,20 @@ async function charger(): Promise<void> {
   // Même acquisition que l'Aperçu de l'Atelier : référence, découverte,
   // puis les Cellules des Pages par le planificateur partagé.
   try {
-    reference.value = territoiresDepuisReference(await chargerReferenceV2())
+    const refLue = territoiresDepuisReference(await chargerReferenceV2())
+    if (active()) reference.value = refLue
   } catch {
-    erreurLectures.value = FIGURE_REFERENCE_INDISPONIBLE_TEXT
+    if (active()) erreurLectures.value = FIGURE_REFERENCE_INDISPONIBLE_TEXT
   }
+  if (!active()) return
   try {
-    discovery.value = decouverteDepuisCatalogue(await chargerCatalogueV2())
+    const decouverte = decouverteDepuisCatalogue(await chargerCatalogueV2())
+    if (active()) discovery.value = decouverte
   } catch {
-    erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
+    if (active()) erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
     return
   }
-  if (!discovery.value || !cahierFigures(lu.cahier).length) return
+  if (!active() || !discovery.value || !cahierFigures(lu.cahier).length) return
   const clesVues = new Set<string>()
   const refs = lu.cahier.pages.flatMap((page) =>
     planifierLecturesPage(page, [], lu.cahier.territoire?.type ?? null, discovery.value!).missing,
@@ -111,15 +123,29 @@ async function charger(): Promise<void> {
   if (!refs.length) return
   lecturesEnChargement.value = true
   try {
-    cohorts.value = await acquireCelluleRefs(refs)
+    const cohortsLues = await acquireCelluleRefs(refs)
+    if (active()) cohorts.value = cohortsLues
   } catch {
-    erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
+    if (active()) erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
   } finally {
-    lecturesEnChargement.value = false
+    if (active()) lecturesEnChargement.value = false
   }
 }
 
-onMounted(() => { void charger() })
+watch(() => props.identite, () => {
+  generation += 1
+  cahier.value = null
+  erreur.value = null
+  reference.value = null
+  discovery.value = null
+  cohorts.value = []
+  erreurLectures.value = null
+  lecturesEnChargement.value = false
+  void charger(generation)
+})
+
+onMounted(() => { void charger(generation) })
+onUnmounted(() => { detruit = true; generation += 1 })
 </script>
 
 <template>

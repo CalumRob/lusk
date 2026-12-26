@@ -55,7 +55,72 @@ async function monter(identite: string) {
   return { wrapper, router }
 }
 
+function differe<T>(): { promise: Promise<T>; resolve: (valeur: T) => void } {
+  let resolve!: (valeur: T) => void
+  const promise = new Promise<T>((r) => { resolve = r })
+  return { promise, resolve }
+}
+
+function cahierTitre(title: string): Cahier {
+  const resultat = parseCahier({
+    schemaVersion: CAHIER_SCHEMA_VERSION,
+    id: `c-${title}`,
+    title,
+    pages: [{ id: 'p1', title: 'Page', document: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: `Contenu ${title}` }] }] } }],
+    territoire: null,
+  })
+  if (!resultat.ok) throw new Error('fixture invalide')
+  return resultat.cahier
+}
+
 describe('cahier publié — page du dépôt (#1279)', () => {
+  it('une réponse tardive pour l’identité précédente n’écrase pas la nouvelle', async () => {
+    const cahierA = cahierTitre('Alpha')
+    const cahierB = cahierTitre('Bravo')
+    const identiteA = await identiteContenu(cahierA)
+    const identiteB = await identiteContenu(cahierB)
+    const reponseA = differe<Response>()
+    const reponseB = differe<Response>()
+    vi.stubGlobal('fetch', async (url: unknown) => {
+      const chaine = String(url)
+      if (chaine.includes(`/cahiers/${identiteA}.json`)) return reponseA.promise
+      if (chaine.includes(`/cahiers/${identiteB}.json`)) return reponseB.promise
+      return new Response('', { status: 404 })
+    })
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(`/cahiers/${identiteA}`)
+    await router.isReady()
+    const wrapper = mount(CahierPublieView, { props: { identite: identiteA }, global: { plugins: [router] } })
+    await wrapper.setProps({ identite: identiteB })
+
+    reponseB.resolve(new Response(JSON.stringify(cahierB), { status: 200, headers: { 'content-type': 'application/json' } }))
+    await attendreQue(() => wrapper.text().includes('Bravo'))
+    expect(wrapper.text()).not.toContain('Alpha')
+
+    reponseA.resolve(new Response(JSON.stringify(cahierA), { status: 200, headers: { 'content-type': 'application/json' } }))
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    await flushPromises()
+    expect(wrapper.text()).toContain('Bravo')
+    expect(wrapper.text()).not.toContain('Alpha')
+    wrapper.unmount()
+  })
+
+  it('une réponse après démontage ne s’applique pas et ne lève pas', async () => {
+    const cahierA = cahierTitre('Alpha')
+    const identiteA = await identiteContenu(cahierA)
+    const reponseA = differe<Response>()
+    vi.stubGlobal('fetch', async (url: unknown) => {
+      if (String(url).includes(`/cahiers/${identiteA}.json`)) return reponseA.promise
+      return new Response('', { status: 404 })
+    })
+    const { wrapper } = await monter(identiteA)
+    wrapper.unmount()
+    reponseA.resolve(new Response(JSON.stringify(cahierA), { status: 200, headers: { 'content-type': 'application/json' } }))
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(wrapper.text()).not.toContain('Alpha')
+  })
   it('rend le fichier vérifié, ses liens, et ouvre une copie en référence dans l’Atelier', async () => {
     const publie = cahierPublie()
     const identite = await identiteContenu(publie)
