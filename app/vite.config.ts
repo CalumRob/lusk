@@ -28,7 +28,11 @@ const racineDependances = path.resolve(racineApp, 'node_modules')
 const racinePayload = path.resolve(racineApp, '../public/data')
 // Le dépôt des Cahiers publiés (#1279) : JSON lisibles de la couche contenu,
 // écrits par le dev server seul, validés au build et servis compressés.
-const racineDepotPublie = path.resolve(racineApp, 'src/contenu/cahiers')
+// LUSK_DEPOT_DIR ne sert qu'au harnais de test (dépôt temporaire, jamais
+// l'arbre source) ; non définie en exploitation, le dépôt réel s'applique.
+const racineDepotPublie = process.env.LUSK_DEPOT_DIR
+  ? path.resolve(process.env.LUSK_DEPOT_DIR)
+  : path.resolve(racineApp, 'src/contenu/cahiers')
 
 async function servirPayloadMiddleware(
   req: Connect.IncomingMessage,
@@ -77,7 +81,7 @@ export default defineConfig({
     servirDepotEnDev(racineDepotPublie),
     copierMapLibreWorkerEnBuild(),
     copierPayloadEnBuild(racinePayload),
-    publierDepotEnBuild(racineDepotPublie),
+    publierDepotEnBuild(racineDepotPublie, racineApp),
   ],
   // MapLibre 6 resolves its module worker relative to import.meta.url. Keep the
   // package at its own URL: prebundling it into .vite/deps leaves that worker

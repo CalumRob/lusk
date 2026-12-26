@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { gzipSync } from 'node:zlib'
 import path from 'node:path'
 
+import { createServer } from 'vite'
 import type { Plugin, ViteDevServer } from 'vite'
 import type { ServerResponse } from 'node:http'
 import type { Connect } from 'vite'
@@ -11,12 +12,13 @@ import type { Connect } from 'vite'
  * lisibles dans la couche contenu de l'app (`src/contenu/cahiers/`), nommés
  * par leur identité de contenu, servis compressés au build.
  *
- * Ce module ne connaît que le système de fichiers. La validation de schéma
- * (ADR-0052) vit dans `src/cahier/publication.ts` : au build, elle est la
- * porte `cahier-depot-validation.spec.ts` que `npm run build` exécute avant
- * Vite (le bundling de la config ne résout pas l'alias `@/` des modules de
- * l'app) ; en développement, le serveur charge le même module par
- * `ssrLoadModule` pour valider avant d'écrire.
+ * La validation de schéma (ADR-0052) vit dans `src/cahier/publication.ts`,
+ * dans le graphe de l'app (alias `@/`) que le bundling de la config Vite ne
+ * sait pas résoudre. Le plugin de build charge donc ce module par un court
+ * serveur SSR (`ssrLoadModule`) dans `buildStart` et refuse le build sur le
+ * premier fichier invalide — la porte est dans l'émetteur, un `vite build`
+ * nu ne publie jamais un fichier non validé. En développement, le même
+ * module est chargé sur le serveur vivant, avant chaque écriture.
  */
 
 export const POINT_ENTREE_DEPOT = '/__lusk/depot/cahiers'
@@ -75,14 +77,52 @@ export function manifesteDepot(fichiers: readonly FichierDepot[]): string {
 /* ------------------------------------------------------------ côté build */
 
 /**
+ * Charge la loi de publication de l'app (`src/cahier/publication.ts`) par un
+ * court serveur SSR éphémère : le bundling de la config ne résout pas les
+ * imports `@/` du graphe de l'app, mais un serveur Vite, lui, les transforme.
+ * Le serveur est fermé dès le module chargé ; les fonctions sont pures.
+ */
+export async function chargerModulePublication(racineApp: string): Promise<ModulePublicationDepot> {
+  const serveur = await createServer({
+    configFile: false,
+    root: racineApp,
+    logLevel: 'silent',
+    resolve: { alias: { '@': path.join(racineApp, 'src') } },
+    server: { middlewareMode: true },
+  })
+  try {
+    return await serveur.ssrLoadModule('/src/cahier/publication.ts') as unknown as ModulePublicationDepot
+  } finally {
+    await serveur.close()
+  }
+}
+
+/**
  * Émet chaque fichier du dépôt sous `/cahiers/<identité>.json`, sa copie
  * compressée `.gz` pour le service, et le manifeste `/cahiers/index.json`.
- * La validation de schéma est la porte du build (voir l'en-tête).
+ * `buildStart` valide chaque fichier avec la loi du Cahier publié (schéma
+ * ADR-0052, pas de Formule en Modèle, identité = contenu) et refuse le
+ * build sur le premier invalide — la porte est dans l'émetteur.
  */
-export function publierDepotEnBuild(repertoire: string): Plugin {
+export function publierDepotEnBuild(repertoire: string, racineApp: string): Plugin {
   return {
     name: 'depot-publie-build',
     apply: 'build',
+    async buildStart() {
+      const fichiers = lireFichiersDepot(repertoire)
+      if (fichiers.length === 0) return
+      const modulePublication = await chargerModulePublication(racineApp)
+      for (const fichier of fichiers) {
+        const validation = modulePublication.validerCahierPublie(JSON.parse(fichier.source) as unknown)
+        if (!validation.ok) {
+          throw erreurDepot(`fichier invalide « ${fichier.identite}.json » (${validation.raison}) : ${validation.detail}`)
+        }
+        const identiteCalculee = await modulePublication.identiteContenu(validation.cahier as never)
+        if (identiteCalculee !== fichier.identite) {
+          throw erreurDepot(`identité mensongère pour « ${fichier.identite}.json » : le contenu calcule ${identiteCalculee}`)
+        }
+      }
+    },
     generateBundle() {
       const fichiers = lireFichiersDepot(repertoire)
       for (const fichier of fichiers) {

@@ -10,10 +10,11 @@ import { estIdentiteContenu, identiteContenu, validerCahierPublie } from '../cah
 const repertoire = fileURLToPath(new URL('../contenu/cahiers/', import.meta.url))
 
 /**
- * La porte de validation du dépôt (#1279), exécutée par `npm run build`
- * avant Vite : chaque fichier publié doit passer la loi du Cahier
- * (`validerCahierPublie`, schéma ADR-0052) et porter l'identité que son
- * contenu calcule. Un seul invalide fait échouer le build, par son nom.
+ * L'intégrité du dépôt réel dans la suite par défaut (#1279) : chaque
+ * fichier publié doit passer la loi du Cahier (`validerCahierPublie`,
+ * schéma ADR-0052) et porter l'identité que son contenu calcule. La même
+ * loi refuse le build dans l'émetteur (`depot-publie-build`) ; ce test la
+ * fait échouer dès `npm test`, par le nom du fichier fautif.
  */
 describe('dépôt des Cahiers publiés — porte de validation', () => {
   it('chaque fichier .json du dépôt est nommé par une identité et la porte', async () => {

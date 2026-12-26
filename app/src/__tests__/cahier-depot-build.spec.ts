@@ -56,6 +56,10 @@ function cahierFixture(): Cahier {
   return resultat.cahier
 }
 
+function racineApp(): string {
+  return fileURLToPath(new URL('../../', import.meta.url))
+}
+
 async function buildAvecDepot(root: string, depot: string, outDir = 'out'): Promise<string> {
   writeFileSync(path.join(root, 'index.html'), '<!doctype html><html><script type="module" src="/entry.js"></script></html>')
   writeFileSync(path.join(root, 'entry.js'), 'document.body.textContent = "built"')
@@ -65,7 +69,7 @@ async function buildAvecDepot(root: string, depot: string, outDir = 'out'): Prom
     root,
     publicDir: false,
     logLevel: 'silent',
-    plugins: [publierDepotEnBuild(depot)],
+    plugins: [publierDepotEnBuild(depot, racineApp())],
     build: { outDir, emptyOutDir: false },
   })
   return sortieCible
@@ -76,16 +80,17 @@ describe('depot-publie — émission au build (#1279)', () => {
     const root = repertoireTemporaire()
     const depot = path.join(root, 'publies')
     mkdirSync(depot, { recursive: true })
+    const identiteReelle = await publication.identiteContenu(cahierFixture())
     const source = `${JSON.stringify(cahierFixture(), null, 2)}\n`
-    writeFileSync(path.join(depot, `${IDENTITE}.json`), source)
+    writeFileSync(path.join(depot, `${identiteReelle}.json`), source)
     const sortie = await buildAvecDepot(root, depot)
 
-    expect(readFileSync(path.join(sortie, 'cahiers', `${IDENTITE}.json`), 'utf8')).toBe(source)
-    const compresse = readFileSync(path.join(sortie, 'cahiers', `${IDENTITE}.json.gz`))
+    expect(readFileSync(path.join(sortie, 'cahiers', `${identiteReelle}.json`), 'utf8')).toBe(source)
+    const compresse = readFileSync(path.join(sortie, 'cahiers', `${identiteReelle}.json.gz`))
     expect(compresse.byteLength).toBeLessThan(Buffer.byteLength(source))
     expect(gunzipSync(compresse).toString('utf8')).toBe(source)
     expect(JSON.parse(readFileSync(path.join(sortie, 'cahiers', 'index.json'), 'utf8'))).toEqual([
-      { identite: IDENTITE, titre: 'Habitat', modele: false },
+      { identite: identiteReelle, titre: 'Habitat', modele: false },
     ])
   })
 
@@ -108,6 +113,41 @@ describe('depot-publie — émission au build (#1279)', () => {
     mkdirSync(depot2, { recursive: true })
     writeFileSync(path.join(depot2, `${IDENTITE}.json`), '{pas du json')
     await expect(buildAvecDepot(root2, depot2)).rejects.toThrow(/illisible/)
+  })
+
+  it('le build lui-même refuse un schéma invalide, une Formule en Modèle et une identité mensongère', async () => {
+    const cas = async (nomFichier: string, contenu: unknown, motif: RegExp) => {
+      const root = repertoireTemporaire()
+      const depot = path.join(root, 'publies')
+      mkdirSync(depot, { recursive: true })
+      writeFileSync(path.join(depot, nomFichier), JSON.stringify(contenu))
+      await expect(buildAvecDepot(root, depot)).rejects.toThrow(motif)
+    }
+    const cahier = cahierFixture()
+    // Schéma invalide (version inconnue).
+    await cas(`${'c'.repeat(64)}.json`, { ...cahier, schemaVersion: 99 }, /invalide.*schemaVersion/)
+    // Formule dans un Modèle (territoire ouvert).
+    await cas(`${'d'.repeat(64)}.json`, {
+      schemaVersion: CAHIER_SCHEMA_VERSION,
+      id: 'c-modele', title: 'Modèle', territoire: null,
+      pages: [{
+        id: 'p1', title: 'P',
+        document: {
+          type: 'doc',
+          content: [{
+            type: 'figure',
+            attrs: {
+              spec: {
+                prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+                encodings: { x: { formula: { expression: 'A / B' } } }, display: {}, texts: {},
+              },
+            },
+          }],
+        },
+      }],
+    }, /formule-modele/)
+    // Cahier valide sous un nom qui n'est pas son identité.
+    await cas(`${'e'.repeat(64)}.json`, cahier, /identité mensongère/)
   })
 
   it('lit le dépôt trié par identité et compose le manifeste', () => {
@@ -207,15 +247,16 @@ describe('depot-publie — enregistrement en développement (#1279)', () => {
   })
 
   it('le dev server seul expose l’enregistrement et la lecture des fichiers', async () => {
-    // Le vrai CLI `vite`, comme `npm run dev` : l’enregistrement écrit dans
-    // le vrai dépôt, le test retire son fichier en sortant. Le setup global
+    // Le vrai CLI `vite`, comme `npm run dev`, mais le dépôt est injecté par
+    // LUSK_DEPOT_DIR vers un répertoire temporaire : un run interrompu ne
+    // laisse jamais de fichier dans l'arbre source. Le setup global
     // remplace fetch par un 404 : on le retire pour parler au vrai serveur.
     vi.unstubAllGlobals()
     const racineApp = fileURLToPath(new URL('../../', import.meta.url))
-    const depotReel = path.join(racineApp, 'src', 'contenu', 'cahiers')
+    const depotTemporaire = path.join(repertoireTemporaire(), 'cahiers')
     const cahier = cahierFixture()
     const identiteAttendue = await publication.identiteContenu(cahier)
-    const fichierFixture = path.join(depotReel, `${identiteAttendue}.json`)
+    const fichierFixture = path.join(depotTemporaire, `${identiteAttendue}.json`)
 
     const port = await new Promise<number>((resolve, reject) => {
       const sonde = creerServeurTcp()
@@ -229,7 +270,7 @@ describe('depot-publie — enregistrement en développement (#1279)', () => {
     const processus: ChildProcess = spawn(
       process.execPath,
       [path.join(racineApp, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(port), '--strictPort', '--host', '127.0.0.1'],
-      { cwd: racineApp, stdio: ['ignore', 'pipe', 'pipe'] },
+      { cwd: racineApp, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, LUSK_DEPOT_DIR: depotTemporaire } },
     )
     let sortieProcessus = ''
     processus.stdout?.on('data', (morceau: Buffer) => { sortieProcessus += morceau.toString() })
