@@ -152,6 +152,22 @@ describe('depot-publie — enregistrement en développement (#1279)', () => {
     expect(readFileSync(chemin, 'utf8')).toContain('\n  "schemaVersion"')
   })
 
+  it('éditer un fichier publié garde la version précédente joignable par son identité', async () => {
+    const depot = path.join(repertoireTemporaire(), 'cahiers')
+    const premiereVersion = cahierFixture()
+    const premiere = await enregistrerDansDepot(depot, modulePublication, premiereVersion)
+    const versionEditee = parseCahier({ ...premiereVersion, title: 'Habitat, version éditée' })
+    if (!versionEditee.ok) throw new Error('fixture éditée invalide')
+    const second = await enregistrerDansDepot(depot, modulePublication, versionEditee.cahier)
+    expect(second.corps.identite).not.toBe(premiere.corps.identite)
+    expect(readdirSync(depot).sort()).toEqual([
+      `${premiere.corps.identite}.json`,
+      `${second.corps.identite}.json`,
+    ].sort())
+    const ancienneVersion = JSON.parse(readFileSync(path.join(depot, `${premiere.corps.identite}.json`), 'utf8')) as Cahier
+    expect(await publication.identiteContenu(ancienneVersion)).toBe(premiere.corps.identite)
+  })
+
   it('réenregistrer le même contenu garde la même identité, sans doublon', async () => {
     const depot = path.join(repertoireTemporaire(), 'cahiers')
     const cahier = cahierFixture()
