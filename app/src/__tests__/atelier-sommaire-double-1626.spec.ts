@@ -23,7 +23,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { FORMAT_LABEL, SOMMAIRE_LABEL } from '@/cahier/content'
+import { SOMMAIRE_LABEL } from '@/cahier/content'
 import { routes } from '@/router'
 import AtelierView from '@/views/AtelierView.vue'
 
