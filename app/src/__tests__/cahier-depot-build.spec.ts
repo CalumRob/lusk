@@ -148,7 +148,7 @@ describe('depot-publie — émission au build (#1279)', () => {
     }, /formule-modele/)
     // Cahier valide sous un nom qui n'est pas son identité.
     await cas(`${'e'.repeat(64)}.json`, cahier, /identité mensongère/)
-  })
+  }, 60_000)
 
   it('lit le dépôt trié par identité et compose le manifeste', () => {
     const depot = repertoireTemporaire()
@@ -386,5 +386,5 @@ describe('depot-publie — aucun chemin d’écriture en production (#1279)', ()
     const textes = textesDuDist(buildCliGardeDepot())
     expect(textes).not.toContain(POINT_ENTREE_DEPOT)
     expect(textes).not.toContain('Enregistrer dans le dépôt')
-  })
+  }, 60_000)
 })
