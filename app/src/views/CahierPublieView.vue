@@ -21,7 +21,6 @@ import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
 import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import PresentationPage from '@/cahier/PresentationPage.vue'
 import { planifierLecturesCritiques } from '@/atelier/acquisition'
-import { cellKey } from '@/atelier/state'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
 import { acquireCelluleRefs } from '@/cellules'
 import { catalogue as chargerCatalogueV2, reference as chargerReferenceV2 } from '@/donnees'
@@ -29,7 +28,7 @@ import { cahierFigures, cahierMontreSources, pageFigures, type Cahier } from '@/
 import { encodeCahierFragment } from '@/cahier/fragment'
 import { chargerCahierPublie, copieReferencePublie, estIdentiteContenu, texteRaisonChargementPublie } from '@/cahier/publication'
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
-import { useReglesPages } from '@/cahier/regles/useReglesPages'
+import { useLecturesEnVol, useReglesPages } from '@/cahier/regles/useReglesPages'
 import {
   CAHIER_PUBLIE_CHARGEMENT_TEXT, FIGURE_REFERENCE_INDISPONIBLE_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
   OUVRIR_DANS_ATELIER_LABEL, PUBLIE_ILLISIBLE_TEXT, REGLE_AUCUNE_PAGE_TEXT, SOURCES_LABEL,
@@ -47,8 +46,8 @@ const erreur = ref<string | null>(null)
 const reference = ref<Territoire[] | null>(null)
 const discovery = ref<FigureDiscoveryResource[] | null>(null)
 const cohorts = ref<AdmittedCohort[]>([])
-/** Les clés (Cellule|niveau) des lectures encore en vol : en attente ≠ absente (revue r3). */
-const clesLecturesEnVol = ref<ReadonlySet<string>>(new Set())
+/** Le suivi des lectures en vol : en attente ≠ absente (revue r3/r4, même helper que l'Atelier). */
+const lecturesEnVol = useLecturesEnVol()
 const lecturesEnChargement = ref(false)
 const erreurLectures = ref<string | null>(null)
 
@@ -82,7 +81,7 @@ const reglesPages = useReglesPages({
     discovery: discovery.value ?? [],
     territoire: territoire.value,
   }),
-  lecturesEnVol: () => clesLecturesEnVol.value,
+  lecturesEnVol: () => lecturesEnVol.cles.value,
 })
 const pagesVisibles = reglesPages.pagesVisibles
 const sourcesCahier = computed(() =>
@@ -142,8 +141,7 @@ async function charger(gen: number): Promise<void> {
   )
   if (!refs.length) return
   lecturesEnChargement.value = true
-  // Même format de clé que l'index des cohortes (`cellKey|niveau`).
-  clesLecturesEnVol.value = new Set(refs.map((r) => `${cellKey(r.cell)}|${r.level}`))
+  const jetonVol = lecturesEnVol.debuter(refs)
   try {
     const cohortsLues = await acquireCelluleRefs(refs)
     if (active()) cohorts.value = cohortsLues
@@ -155,7 +153,7 @@ async function charger(gen: number): Promise<void> {
   } finally {
     if (active()) {
       lecturesEnChargement.value = false
-      clesLecturesEnVol.value = new Set()
+      lecturesEnVol.terminer(jetonVol)
     }
   }
 }
@@ -167,7 +165,7 @@ watch(() => props.identite, () => {
   reference.value = null
   discovery.value = null
   cohorts.value = []
-  clesLecturesEnVol.value = new Set()
+  lecturesEnVol.reinitialiser()
   erreurLectures.value = null
   lecturesEnChargement.value = false
   void charger(generation)
