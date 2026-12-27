@@ -39,6 +39,8 @@ export type FiltreCondition =
   | { kind: 'dans'; valeurs: string[] }
   | { kind: 'au-moins'; valeur: number }
   | { kind: 'au-plus'; valeur: number }
+  /** Strictement inférieur (#1630) : la borne Valeur « < » d'une Règle (ADR-0059 décision 2). */
+  | { kind: 'au-dessous'; valeur: number }
   | { kind: 'entre'; minimum: number; maximum: number }
 
 export interface PredicatKleeneBase {
@@ -117,6 +119,7 @@ export function conditionTriFiltre(condition: FiltreCondition, observe: unknown)
   switch (condition.kind) {
     case 'au-moins': return observe >= condition.valeur ? 'oui' : 'non'
     case 'au-plus': return observe <= condition.valeur ? 'oui' : 'non'
+    case 'au-dessous': return observe < condition.valeur ? 'oui' : 'non'
     case 'entre': return observe >= condition.minimum && observe <= condition.maximum ? 'oui' : 'non'
   }
 }
