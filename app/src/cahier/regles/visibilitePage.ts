@@ -1,10 +1,9 @@
-import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { ExpressionKleene } from '@/comparaison/loi'
 import type { Territoire } from '@/payload/types'
 
 import type { CahierPage } from '../cahier'
-import { indexCohorts } from '../figure/core/cohortes'
+import { cleIndexCohorte, indexCohorts } from '../figure/core/cohortes'
 import type { FigureDiscoveryResource } from '../figure/discovery'
 import { evaluerRegle, resoudreRegle, type FeuilleExpressionRegle, type ResultatRegle } from './evaluer'
 import {
@@ -70,7 +69,7 @@ export function evaluerReglesPages(
  * Sans ensemble de lectures en vol fourni, repli prudent historique : une
  * Cellule pas encore acquise vaut attente (les surfaces réelles passent
  * toujours leur ensemble en vol). Les clés de cet ensemble sont au format
- * de l'index des cohortes (`cellKey|niveau`, `@/atelier/state`).
+ * de l'index des cohortes, produits par `cleIndexCohorte` — jamais à la main.
  */
 export function pageRegleEnAttente(
   page: CahierPage,
@@ -79,7 +78,7 @@ export function pageRegleEnAttente(
 ): boolean {
   if (!page.regle) return false
   const necessaires = cellulesLuesConditions(page.regle.conditions)
-    .map(({ cell, level }) => `${cellKey(cell)}|${level}`)
+    .map(({ cell, level }) => cleIndexCohorte(cell, level))
   if (!necessaires.length) return false
   if (clesEnVol) return necessaires.some((cle) => clesEnVol.has(cle) && !ctx.cohorts.has(cle))
   return necessaires.some((cle) => !ctx.cohorts.has(cle))

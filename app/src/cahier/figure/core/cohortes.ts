@@ -17,6 +17,21 @@ import {
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import { cellulesFiltre, lecturesFiltre, niveauxMembresFiltre, type FiltreSpecData } from './filtreNotions'
 
+/**
+ * La clé d'index d'une cohorte : le format des clés de l'index
+ * (`AdmittedCohort.key`, `indexCohorts`), `cellKey(cellule)|niveau`.
+ * DISTINCTE de `cohortKey()` du planificateur (`atelier/figureReadPlan.ts`,
+ * délimitée par NUL) : l'une indexe les cohortes acquises, l'autre
+ * déduplique les plans de lecture — jamais mélangées ; toute conversion
+ * entre les deux mondes passe par cette fonction, en un seul endroit.
+ */
+export function cleIndexCohorte(
+  cell: { resource: string; coordinates: Record<string, string> },
+  level: string,
+): string {
+  return `${cellKey(cell)}|${level}`
+}
+
 interface CoucheFiltreLecture {
   filtre: FiltreSpecData | undefined
   cellulesRecalcul: Array<{ cell: FigureCell; niveauCible: FigureLevel }>
@@ -30,14 +45,14 @@ export function ajouteLecturesFiltre(
 ): void {
   for (const couche of couches) {
     for (const lecture of lecturesFiltre(couche.filtre)) {
-      const key = `${cellKey(lecture.cell)}|${lecture.level}`
+      const key = cleIndexCohorte(lecture.cell, lecture.level)
       if (seen.has(key)) continue
       seen.add(key)
       reads.push({ cell: lecture.cell, level: lecture.level })
     }
     for (const { cell, niveauCible } of couche.cellulesRecalcul) {
       for (const niveau of niveauxMembresFiltre(couche.filtre, niveauCible)) {
-        const key = `${cellKey(cell)}|${niveau}`
+        const key = cleIndexCohorte(cell, niveau)
         if (seen.has(key)) continue
         seen.add(key)
         reads.push({ cell, level: niveau })
@@ -82,7 +97,7 @@ export function resolveCohortValue(
   territoryId: string,
   cohorts: CohortIndexMap,
 ): Resolution {
-  const cohort = cohorts.get(`${cellKey(cell)}|${level}`)
+  const cohort = cohorts.get(cleIndexCohorte(cell, level))
   if (!cohort) return { value: null, reason: FIGURE_REASON_NOT_ACQUIRED }
   if (cohort.availability.status === 'publication_unavailable') {
     return { value: null, reason: FIGURE_REASON_PUBLICATION }
@@ -134,7 +149,7 @@ export function sourcesOfReads(
   const seen = new Set<string>()
   const sources: CohortSource[] = []
   for (const read of reads) {
-    const cohort = cohorts.get(`${cellKey(read.cell)}|${read.level}`)
+    const cohort = cohorts.get(cleIndexCohorte(read.cell, read.level))
     if (!cohort || cohort.availability.status !== 'available') continue
     for (const value of cohort.values) {
       for (const source of value.sources) {
@@ -157,7 +172,7 @@ export function sourcesOfCells(
   const seen = new Set<string>()
   const sources: CohortSource[] = []
   for (const cell of cells) {
-    const cohort = cohorts.get(`${cellKey(cell)}|${level}`)
+    const cohort = cohorts.get(cleIndexCohorte(cell, level))
     if (!cohort || cohort.availability.status !== 'available') continue
     for (const value of cohort.values) {
       for (const source of value.sources) {
