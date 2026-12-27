@@ -652,7 +652,7 @@ export function figureTerritoirePileRepliqueeLabel(libelleBarre: string, nombreB
 }
 /** Résumé honnête d'un générateur développé : membres et absences, jamais un agrégat inventé (#1488). */
 export function figureTerritoireDeveloppeResumeLabel(nombre: number, niveau: FigureLevel, sansValeur = 0): string {
-  const nom = nombre === 1 ? FIGURE_FILTRE_NIVEAU_SINGULIER[niveau] : figureFiltreNomPluriel(niveau)
+  const nom = nombre === 1 ? NIVEAU_SINGULIER_LABELS[niveau] : figureFiltreNomPluriel(niveau)
   const base = `${FORMAT_COMPTE_FILTRE.format(nombre)} ${nom}`
   return sansValeur > 0 ? `${base} · ${FORMAT_COMPTE_FILTRE.format(sansValeur)} sans valeur` : base
 }
@@ -735,7 +735,7 @@ export function figureFiltreEffetMembresBarresLabel(niveauMesure: FigureLevel): 
 /** Effet membres au Nuage (#1089 revue nits) : chaque ligne est recalculée sur ses membres validants. */
 export function figureFiltreEffetRecalculLabel(niveauLignes: FigureLevel, niveauMesure: FigureLevel): string {
   const accord = niveauMesure === 'commune' || niveauMesure === 'region' ? 'retenues' : 'retenus'
-  return `Elle recalcule chaque ${FIGURE_FILTRE_NIVEAU_SINGULIER[niveauLignes]} sur ses ${figureFiltreNomPluriel(niveauMesure)} ${accord}.`
+  return `Elle recalcule chaque ${NIVEAU_SINGULIER_LABELS[niveauLignes]} sur ses ${figureFiltreNomPluriel(niveauMesure)} ${accord}.`
 }
 /** Effet inclusion au niveau propre (#1089 revue nits). */
 export function figureFiltreEffetInclusionMemeNiveauLabel(niveauLignes: FigureLevel): string {
@@ -752,9 +752,15 @@ export const FIGURE_FILTRE_ABSENT_SENTENCE = 'Valeur non calculable : les compos
 /** Repli honnête quand aucun libellé lecteur ne se résout (#1089 revue item 6) : jamais un code. */
 export const FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL = 'variable indisponible'
 
-const FIGURE_FILTRE_NIVEAU_SINGULIER = {
+/**
+ * Le libellé singulier d'un niveau — carte PARTAGÉE du compte du Filtre et de
+ * la verbalisation d'une Condition Niveau (revue #1635 : un seul nom par
+ * niveau, jamais une seconde carte). Minuscules de phrase (« 1 commune
+ * retenue ») ; l'acronyme EPCI reste en capitales.
+ */
+export const NIVEAU_SINGULIER_LABELS: Record<FigureLevel, string> = {
   commune: 'commune', epci: 'EPCI', departement: 'département', region: 'région',
-} as const
+}
 
 /* ------------------------------------------------------------ Règles (#1630) */
 
@@ -762,16 +768,11 @@ const FIGURE_FILTRE_NIVEAU_SINGULIER = {
 export const REGLE_CONDITION_NIVEAU_LABEL = 'Niveau'
 export const REGLE_CONDITION_ATTRIBUT_LABEL = 'Attribut'
 export const REGLE_CONDITION_VALEUR_LABEL = 'Valeur'
-
-/** Le libellé singulier capitalisé d'un niveau, pour verbaliser une Condition Niveau. */
-export const REGLE_NIVEAU_LABELS: Record<FigureLevel, string> = {
-  commune: 'Commune', epci: 'EPCI', departement: 'Département', region: 'Région',
-}
 const FORMAT_COMPTE_FILTRE = new Intl.NumberFormat('fr-FR')
 
 /** Le nom du niveau accordé au compte : pluriel existant, singulier quand le compte vaut 1. */
 function figureFiltreNomNiveau(retenues: number, niveau: FigureLevel): string {
-  return retenues > 1 ? figureFiltreNomPluriel(niveau) : FIGURE_FILTRE_NIVEAU_SINGULIER[niveau]
+  return retenues > 1 ? figureFiltreNomPluriel(niveau) : NIVEAU_SINGULIER_LABELS[niveau]
 }
 
 /** « 737 communes retenues sur 1 202 » : le niveau pluriel existant, l'accord du niveau. */

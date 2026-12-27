@@ -3,8 +3,8 @@ import type { FiltreCondition, ValeurTriFiltre } from '@/comparaison/loi'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 
 import {
+  NIVEAU_SINGULIER_LABELS,
   REGLE_CONDITION_ATTRIBUT_LABEL, REGLE_CONDITION_NIVEAU_LABEL, REGLE_CONDITION_VALEUR_LABEL,
-  REGLE_NIVEAU_LABELS,
 } from '../content'
 import type { FigureCell, FigureLevel } from '../figure/types'
 import type {
@@ -74,10 +74,16 @@ const entreeNiveau: EntreeRegistreCondition<ConditionNiveau> = {
   evaluer: (condition, territoire) =>
     (Array.isArray(condition.niveaux) && condition.niveaux.includes(territoire.type) ? 'oui' : 'non'),
   cellulesLues: () => [],
-  verbaliser: (condition) => (Array.isArray(condition.niveaux) ? condition.niveaux : [])
-    .filter(estNiveauTerritorial)
-    .map((niveau) => REGLE_NIVEAU_LABELS[niveau])
-    .join(' ou '),
+  verbaliser: (condition) => {
+    // La carte partagée des niveaux singuliers (`content.ts`), jamais une
+    // seconde : seul le début du fragment est capitalisé (« Commune ou
+    // EPCI »), l'acronyme reste intact.
+    const texte = (Array.isArray(condition.niveaux) ? condition.niveaux : [])
+      .filter(estNiveauTerritorial)
+      .map((niveau) => NIVEAU_SINGULIER_LABELS[niveau])
+      .join(' ou ')
+    return texte ? texte.charAt(0).toLocaleUpperCase('fr-FR') + texte.slice(1) : texte
+  },
 }
 
 /**
