@@ -16,7 +16,8 @@ import { indexCohorts } from '../cahier/figure/core/cohortes'
 import {
   REGISTRE_CONDITIONS, cellulesLuesCondition, evaluerCondition, validerCondition, verbaliserCondition,
 } from '../cahier/regles/registreConditions'
-import type { ConditionRegleStockee, ConditionValeur } from '../cahier/regles/types'
+import { evaluerConditions, evaluerRegle } from '../cahier/regles/evaluer'
+import type { ConditionRegleStockee, ConditionValeur, RegleSpecData } from '../cahier/regles/types'
 
 describe('règles — seuil strict du noyau partagé (« au-dessous », ADR-0059 décision 2)', () => {
   it('au-dessous : strictement inférieur = Oui, égal au seuil = Non, supérieur = Non, absent = Inconnu', () => {
@@ -278,6 +279,106 @@ describe('règles — Condition Valeur', () => {
   it('Cellules lues : la Cellule au niveau mesuré, une seule fois', () => {
     expect(cellulesLuesCondition({ kind: 'valeur', cellule: population, niveauMesure: 'epci', condition: { kind: 'au-moins', valeur: 1 } }))
       .toEqual([{ cell: population, level: 'epci' }])
+  })
+})
+
+/* ------------------------------------------------------------ Règle */
+
+const regleDe = (expression: string, auto = false): RegleSpecData => ({
+  conditions: {
+    A: { condition: { kind: 'niveau', niveaux: ['commune'] } },
+    B: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
+    C: { condition: { kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: ['7'] } },
+  },
+  expression,
+  auto,
+})
+// Tris calculés à la main : A = niveau commune, B = population ≥ 20 000 (commune),
+// C = classe de densité 7 (commune).
+//   22001 : A oui, B non (5 000), C oui (7)
+//   22002 : A oui, B oui (30 000), C non (1)
+//   29002 : A oui, B inconnu (valeur absente), C inconnu (classe non résolue)
+//   dép. 22 : A non, B inconnu (mesure plus fine), C inconnu
+
+describe('règles — évaluation d’une Règle', () => {
+  it('valeur de chaque Condition lettrée, calculées à la main', () => {
+    expect(evaluerConditions(regleDe('A').conditions, communeA, ctx)).toEqual({ A: 'oui', B: 'non', C: 'oui' })
+    expect(evaluerConditions(regleDe('A').conditions, communeB, ctx)).toEqual({ A: 'oui', B: 'oui', C: 'non' })
+    expect(evaluerConditions(regleDe('A').conditions, communeD, ctx)).toEqual({ A: 'oui', B: 'inconnu', C: 'inconnu' })
+    expect(evaluerConditions(regleDe('A').conditions, departement22, ctx)).toEqual({ A: 'non', B: 'inconnu', C: 'inconnu' })
+  })
+
+  it('une lettre seule : Oui correspond, Non ne correspond pas', () => {
+    const regle = regleDe('A ET B ET C')
+    expect(evaluerRegle(regle, communeB, ctx)).toMatchObject({ kind: 'evaluee', valeur: 'non', correspond: false })
+    const une = evaluerRegle({ ...regle, expression: 'B ET C', conditions: { B: regle.conditions.B!, C: regle.conditions.C! } }, communeB, ctx)
+    expect(une).toMatchObject({ kind: 'evaluee', valeur: 'non', correspond: false })
+    const seule = evaluerRegle({ conditions: { A: regle.conditions.A! }, expression: 'A', auto: false }, communeA, ctx)
+    expect(seule).toMatchObject({ kind: 'evaluee', valeur: 'oui', correspond: true })
+  })
+
+  it('Kleene : A OU B sur 29002 (oui ∨ inconnu) = Oui — seul cas qui correspond malgré un Inconnu', () => {
+    const regle = regleDe('A OU B')
+    const deux = { conditions: { A: regle.conditions.A!, B: regle.conditions.B! }, expression: 'A OU B', auto: false }
+    expect(evaluerRegle(deux, communeD, ctx)).toMatchObject({ valeur: 'oui', correspond: true })
+    expect(evaluerRegle(deux, communeA, ctx)).toMatchObject({ valeur: 'oui', correspond: true })
+  })
+
+  it('Kleene : A ET B sur 29002 (oui ∧ inconnu) = Inconnu, jamais Oui', () => {
+    const regle = regleDe('A ET B')
+    const deux = { conditions: { A: regle.conditions.A!, B: regle.conditions.B! }, expression: 'A ET B', auto: false }
+    expect(evaluerRegle(deux, communeD, ctx)).toMatchObject({ valeur: 'inconnu', correspond: false })
+  })
+
+  it('Kleene : NON Inconnu = Inconnu ; NON (Non ∧ Oui) = Oui', () => {
+    const regle = regleDe('NON B')
+    const seuleB = { conditions: { B: regle.conditions.B! }, expression: 'NON B', auto: false }
+    expect(evaluerRegle(seuleB, communeD, ctx)).toMatchObject({ valeur: 'inconnu', correspond: false })
+    const bc = { conditions: { B: regle.conditions.B!, C: regle.conditions.C! }, expression: 'NON (B ET C)', auto: false }
+    // 22001 : B non ∧ C oui = non ; NON non = oui.
+    expect(evaluerRegle(bc, communeA, ctx)).toMatchObject({ valeur: 'oui', correspond: true })
+    // 29002 : inconnu ∧ inconnu = inconnu ; NON inconnu = inconnu.
+    expect(evaluerRegle(bc, communeD, ctx)).toMatchObject({ valeur: 'inconnu', correspond: false })
+  })
+
+  it('précédence NON > ET > OU : « A OU B ET C » sur 22002 vaut Oui (A seul suffit)', () => {
+    // 22002 : A oui, B oui, C non. Précedence correcte : oui ∨ (oui ∧ non) = oui.
+    // (Ou associerait à gauche : (oui ∨ oui) ∧ non = non.)
+    expect(evaluerRegle(regleDe('A OU B ET C'), communeB, ctx)).toMatchObject({ valeur: 'oui', correspond: true })
+  })
+
+  it('expression invalide : valeur Inconnu (jamais Oui), erreur nommée, Conditions quand même lues', () => {
+    const resultat = evaluerRegle(regleDe('A ET'), communeA, ctx)
+    expect(resultat.kind).toBe('evaluee')
+    if (resultat.kind !== 'evaluee') return
+    expect(resultat.valeur).toBe('inconnu')
+    expect(resultat.correspond).toBe(false)
+    expect(resultat.erreurExpression).toBeTruthy()
+    expect(resultat.conditions).toEqual({ A: 'oui', B: 'non', C: 'oui' })
+  })
+
+  it('condition définie mais inutilisée dans l’expression : refus du parseur partagé, Inconnu', () => {
+    // Même loi que le Filtre : une Condition lettrée ne dort pas dans l’expression.
+    const resultat = evaluerRegle(regleDe('A'), communeA, ctx)
+    expect(resultat).toMatchObject({ kind: 'evaluee', valeur: 'inconnu', correspond: false })
+  })
+
+  it('mode auto : l’expression suit « A ET B ET C » et ignore le texte stocké', () => {
+    const regle = { ...regleDe('B'), auto: true }
+    expect(evaluerRegle(regle, communeB, ctx)).toMatchObject({ valeur: 'non', correspond: false }) // A oui ∧ B oui ∧ C non
+    const deux = { conditions: { A: regle.conditions.A!, B: regle.conditions.B! }, expression: 'B', auto: true }
+    expect(evaluerRegle(deux, communeB, ctx)).toMatchObject({ valeur: 'oui', correspond: true })
+    expect(evaluerRegle(deux, communeA, ctx)).toMatchObject({ valeur: 'non', correspond: false })
+  })
+
+  it('aucune Condition : Inconnu qui ne correspond jamais, aucune erreur d’expression', () => {
+    const resultat = evaluerRegle({ conditions: {}, expression: '', auto: true }, communeA, ctx)
+    expect(resultat).toEqual({ kind: 'evaluee', valeur: 'inconnu', correspond: false, conditions: {}, erreurExpression: null })
+  })
+
+  it('sans territoire : résultat distinct « sans-territoire », jamais Inconnu, rien n’est évalué', () => {
+    expect(evaluerRegle(regleDe('A'), null, ctx)).toEqual({ kind: 'sans-territoire' })
+    expect(evaluerRegle(regleDe('A'), undefined, ctx)).toEqual({ kind: 'sans-territoire' })
   })
 })
 
