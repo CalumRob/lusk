@@ -6,15 +6,21 @@
  * d'expression partagé, évaluateur de Kleene de `comparaison/loi`). Cas
  * calculés à la main pour chaque kind et chaque cas Inconnu.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { describe, expect, it } from 'vitest'
 
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
-import { conditionTriFiltre } from '../cahier/figure/core/filtreNotions'
+import {
+  conditionTriFiltre, indexDe, resoudrePredicatSurTerritoire, type FiltrePredicat,
+} from '../cahier/figure/core/filtreNotions'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
 import {
-  REGISTRE_CONDITIONS, cellulesLuesCondition, evaluerCondition, validerCondition, verbaliserCondition,
+  REGISTRE_CONDITIONS, cellulesLuesCondition, cellulesLuesConditions, descripteurCondition,
+  evaluerCondition, validerCondition, verbaliserCondition,
 } from '../cahier/regles/registreConditions'
 import { evaluerChoix, evaluerConditions, evaluerRegle } from '../cahier/regles/evaluer'
 import type { BrancheChoixSpec, ChoixSpecData, ConditionRegleStockee, ConditionValeur, RegleSpecData } from '../cahier/regles/types'
@@ -462,6 +468,119 @@ describe('règles — évaluation d’un Choix', () => {
     expect(evaluerChoix(choixDe([]), undefined, ctx)).toEqual({
       kind: 'sans-territoire', brancheIndex: null, indexSinon: null, conditions: {},
     })
+  })
+})
+
+/* ------------------------------------------- noyau partagé avec le Filtre */
+
+describe('règles — un seul noyau avec le Filtre de population', () => {
+  it('même résolution de prédicat : la Valeur sur ancêtre égale le prédicat du Filtre lu sur l’ancêtre', () => {
+    const condition: ConditionRegleStockee = {
+      kind: 'valeur', cellule: population, niveauMesure: 'epci', condition: { kind: 'au-moins', valeur: 30_000 },
+    }
+    const predicat: FiltrePredicat = {
+      kind: 'predicat',
+      source: { kind: 'cellule', cellule: population, niveau: 'epci' },
+      condition: { kind: 'au-moins', valeur: 30_000 },
+    }
+    const parId = indexDe(reference).parTypeId
+    // Commune A jugée sur son EPCI X (35 000) ; commune C sur son EPCI Y (25 000).
+    expect(evaluerCondition(condition, communeA, ctx))
+      .toBe(resoudrePredicatSurTerritoire(predicat, epciX, ctx, parId, new Map()))
+    expect(evaluerCondition(condition, communeA, ctx)).toBe('oui')
+    expect(evaluerCondition(condition, communeC, ctx))
+      .toBe(resoudrePredicatSurTerritoire(predicat, sur('200000002'), ctx, parId, new Map()))
+    expect(evaluerCondition(condition, communeC, ctx)).toBe('non')
+  })
+
+  it('même résolution pour l’Attribut mesuré sur un ancêtre', () => {
+    const condition: ConditionRegleStockee = {
+      kind: 'attribut', attribut: 'departement', niveauMesure: 'epci', valeurs: ['22'],
+    }
+    const predicat: FiltrePredicat = {
+      kind: 'predicat',
+      source: { kind: 'reference', attribut: 'departement', niveau: 'epci' },
+      condition: { kind: 'dans', valeurs: ['22'] },
+    }
+    const parId = indexDe(reference).parTypeId
+    expect(evaluerCondition(condition, communeA, ctx))
+      .toBe(resoudrePredicatSurTerritoire(predicat, epciX, ctx, parId, new Map()))
+    expect(evaluerCondition(condition, communeA, ctx)).toBe('oui')
+  })
+
+  it('Cellules lues d’une Règle : union sans doublon, par lettre, niveau mesuré conservé', () => {
+    const conditions = {
+      A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } as ConditionRegleStockee },
+      B: { condition: { kind: 'niveau', niveaux: ['commune'] } as ConditionRegleStockee },
+      C: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'epci', condition: { kind: 'au-dessous', valeur: 1 } } as ConditionRegleStockee },
+      D: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'entre', minimum: 0, maximum: 1 } } as ConditionRegleStockee },
+    }
+    expect(cellulesLuesConditions(conditions)).toEqual([
+      { cell: population, level: 'commune' },
+      { cell: population, level: 'epci' },
+    ])
+  })
+})
+
+/* ------------------------------------------------- registre = seul dispatch */
+
+describe('règles — le registre est le seul endroit qui regarde les kinds', () => {
+  // Un registre factice remplace la loi Niveau : si l’évaluation, la
+  // validation, les Cellules lues ou la verbalisation passaient par un
+  // aiguillage écrit ailleurs, ces assertions échoueraient.
+  const registreFactice = {
+    ...REGISTRE_CONDITIONS,
+    niveau: {
+      ...REGISTRE_CONDITIONS.niveau,
+      evaluer: () => 'oui' as const,
+      valider: () => [] as string[],
+      cellulesLues: () => [{ cell: population, level: 'commune' as const }],
+      verbaliser: () => 'Niveau factice',
+    },
+  }
+  const regionSeule: ConditionRegleStockee = { kind: 'niveau', niveaux: ['region'] }
+
+  it('évaluateur, validateur, Cellules lues et verbalisation passent tous par l’entrée du registre', () => {
+    expect(evaluerCondition(regionSeule, communeA, ctx, registreFactice)).toBe('oui') // le vrai registre dirait « non »
+    expect(validerCondition({ kind: 'niveau', niveaux: [] }, registreFactice)).toEqual([]) // le vrai registre refuse
+    expect(cellulesLuesCondition(regionSeule, registreFactice)).toEqual([{ cell: population, level: 'commune' }])
+    expect(verbaliserCondition(regionSeule, ctx, registreFactice)).toBe('Niveau factice')
+  })
+
+  it('l’évaluation d’une Règle entière suit le registre injecté', () => {
+    const regle: RegleSpecData = {
+      conditions: { A: { condition: regionSeule } }, expression: 'A', auto: false,
+    }
+    expect(evaluerRegle(regle, communeA, ctx, registreFactice)).toMatchObject({ correspond: true })
+    expect(evaluerRegle(regle, communeA, ctx)).toMatchObject({ correspond: false })
+  })
+
+  it('kind absent du registre : Inconnu / erreur nommée / rien — jamais Oui', () => {
+    const futurKind = { kind: 'futur-kind', niveaux: ['commune'] } as never
+    expect(evaluerCondition(futurKind, communeA, ctx)).toBe('inconnu')
+    expect(validerCondition(futurKind)).toHaveLength(1)
+    expect(validerCondition(futurKind)[0]).toContain('futur-kind')
+    expect(cellulesLuesCondition(futurKind)).toEqual([])
+    expect(verbaliserCondition(futurKind, ctx)).toBe('')
+    const sansNiveau = { ...REGISTRE_CONDITIONS, niveau: undefined as never }
+    expect(descripteurCondition('niveau', sansNiveau)).toBeUndefined()
+    expect(evaluerCondition(regionSeule, communeA, ctx, sansNiveau)).toBe('inconnu')
+  })
+
+  it('le code d’évaluation ne contient aucun aiguillage par kind (scan du module d’évaluation)', () => {
+    const evaluer = readFileSync(join(process.cwd(), 'src/cahier/regles/evaluer.ts'), 'utf8')
+    // Aucun discriminant de kind, aucun littéral de kind : le seul regard sur
+    // les kinds est `evaluerCondition`, qui passe par le registre.
+    expect(evaluer).not.toMatch(/kind\s*===\s*'(niveau|attribut|valeur)'/)
+    expect(evaluer).not.toMatch(/case\s+'(niveau|attribut|valeur)'/)
+    expect(evaluer).not.toMatch(/'(niveau|attribut|valeur)'\s*:/)
+    expect(evaluer).toContain('evaluerCondition(')
+    expect(evaluer).toContain('parserExpressionLettres')
+    // Et le registre est bien l’endroit qui déclare les trois kinds.
+    const registre = readFileSync(join(process.cwd(), 'src/cahier/regles/registreConditions.ts'), 'utf8')
+    for (const kind of ['niveau', 'attribut', 'valeur']) {
+      expect(registre).toContain(`kind: '${kind}'`)
+    }
   })
 })
 
