@@ -16,8 +16,8 @@ import { indexCohorts } from '../cahier/figure/core/cohortes'
 import {
   REGISTRE_CONDITIONS, cellulesLuesCondition, evaluerCondition, validerCondition, verbaliserCondition,
 } from '../cahier/regles/registreConditions'
-import { evaluerConditions, evaluerRegle } from '../cahier/regles/evaluer'
-import type { ConditionRegleStockee, ConditionValeur, RegleSpecData } from '../cahier/regles/types'
+import { evaluerChoix, evaluerConditions, evaluerRegle } from '../cahier/regles/evaluer'
+import type { BrancheChoixSpec, ChoixSpecData, ConditionRegleStockee, ConditionValeur, RegleSpecData } from '../cahier/regles/types'
 
 describe('règles — seuil strict du noyau partagé (« au-dessous », ADR-0059 décision 2)', () => {
   it('au-dessous : strictement inférieur = Oui, égal au seuil = Non, supérieur = Non, absent = Inconnu', () => {
@@ -379,6 +379,89 @@ describe('règles — évaluation d’une Règle', () => {
   it('sans territoire : résultat distinct « sans-territoire », jamais Inconnu, rien n’est évalué', () => {
     expect(evaluerRegle(regleDe('A'), null, ctx)).toEqual({ kind: 'sans-territoire' })
     expect(evaluerRegle(regleDe('A'), undefined, ctx)).toEqual({ kind: 'sans-territoire' })
+  })
+})
+
+/* ------------------------------------------------------------ Choix */
+
+const choixDe = (branches: BrancheChoixSpec[]): ChoixSpecData => ({
+  conditions: regleDe('A').conditions,
+  branches,
+})
+// Branches types : rurales = A ET C, grosses = B, puis « Sinon ».
+//   22001 : A oui, B non, C oui → branche 0
+//   22002 : A oui, B oui, C non → branche 0 Non, branche 1 Oui
+//   29002 : A oui, B inconnu, C inconnu → aucune branche Oui → Sinon
+//   dép. 22 : A non, B inconnu, C inconnu → Sinon
+
+describe('règles — évaluation d’un Choix', () => {
+  const choix = choixDe([
+    { nom: 'Communes rurales', expression: 'A ET C' },
+    { expression: 'B' },
+    { nom: 'Sinon' },
+  ])
+
+  it('premier Oui dans l’ordre des Branches gagne', () => {
+    expect(evaluerChoix(choix, communeA, ctx)).toMatchObject({ kind: 'evaluee', brancheIndex: 0, indexSinon: 2 })
+    expect(evaluerChoix(choix, communeB, ctx)).toMatchObject({ kind: 'evaluee', brancheIndex: 1, indexSinon: 2 })
+  })
+
+  it('deux Branches Oui : la première gagne, la seconde n’est pas la branche montrée', () => {
+    const deux = choixDe([{ expression: 'A' }, { expression: 'A ET C' }, {}])
+    const resultat = evaluerChoix(deux, communeA, ctx)
+    expect(resultat).toMatchObject({ kind: 'evaluee', brancheIndex: 0 })
+    if (resultat.kind === 'evaluee') expect(resultat.branches).toEqual(['oui', 'oui'])
+  })
+
+  it('Non comme Inconnu ne gagne jamais une Branche : repli sur « Sinon »', () => {
+    expect(evaluerChoix(choix, communeD, ctx)).toMatchObject({ kind: 'evaluee', brancheIndex: 2 })
+    expect(evaluerChoix(choix, departement22, ctx)).toMatchObject({ kind: 'evaluee', brancheIndex: 2 })
+    const resultat = evaluerChoix(choix, communeD, ctx)
+    if (resultat.kind === 'evaluee') {
+      expect(resultat.branches).toEqual(['inconnu', 'inconnu'])
+      expect(resultat.conditions).toEqual({ A: 'oui', B: 'inconnu', C: 'inconnu' })
+    }
+  })
+
+  it('une Branche peut combiner un sous-ensemble des Conditions partagées', () => {
+    // « A ET C » n’utilise pas B, défini sur le Choix : aucune erreur d’expression.
+    const resultat = evaluerChoix(choix, communeA, ctx)
+    if (resultat.kind === 'evaluee') expect(resultat.erreursExpressions).toEqual({})
+  })
+
+  it('« Sinon » est le repli, jamais une expression évaluée', () => {
+    const renomme = choixDe([{ expression: 'B' }, { nom: 'Sinon renommé', expression: 'A' }])
+    // 22001 : B = Non ; l’expression « A » (Oui) de la dernière Branche ne compte pas.
+    const resultat = evaluerChoix(renomme, communeA, ctx)
+    expect(resultat).toMatchObject({ kind: 'evaluee', brancheIndex: 1, indexSinon: 1 })
+    if (resultat.kind === 'evaluee') expect(resultat.branches).toEqual(['non'])
+  })
+
+  it('Branche à expression illisible : Inconnu, erreur nommée, le Choix continue', () => {
+    const casse = choixDe([{ expression: 'A ET' }, { expression: 'B' }, {}])
+    const resultat = evaluerChoix(casse, communeB, ctx)
+    expect(resultat).toMatchObject({ kind: 'evaluee', brancheIndex: 1 })
+    if (resultat.kind === 'evaluee') {
+      expect(resultat.branches).toEqual(['inconnu', 'oui'])
+      expect(resultat.erreursExpressions[0]).toBeTruthy()
+    }
+  })
+
+  it('Choix réduit au seul « Sinon » : toujours cette Branche', () => {
+    expect(evaluerChoix(choixDe([{}]), communeA, ctx)).toMatchObject({ kind: 'evaluee', brancheIndex: 0, indexSinon: 0 })
+  })
+
+  it('aucune Branche (forme refusée par le validateur du document) : aucun index, jamais Oui inventé', () => {
+    expect(evaluerChoix(choixDe([]), communeA, ctx)).toMatchObject({ kind: 'evaluee', brancheIndex: null, indexSinon: null })
+  })
+
+  it('sans territoire : résultat distinct, « Sinon » désignée mais rien d’évalué', () => {
+    expect(evaluerChoix(choix, null, ctx)).toEqual({
+      kind: 'sans-territoire', brancheIndex: 2, indexSinon: 2, conditions: {},
+    })
+    expect(evaluerChoix(choixDe([]), undefined, ctx)).toEqual({
+      kind: 'sans-territoire', brancheIndex: null, indexSinon: null, conditions: {},
+    })
   })
 })
 
