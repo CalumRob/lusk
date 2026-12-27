@@ -755,6 +755,18 @@ export const FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL = 'variable indisponible'
 const FIGURE_FILTRE_NIVEAU_SINGULIER = {
   commune: 'commune', epci: 'EPCI', departement: 'département', region: 'région',
 } as const
+
+/* ------------------------------------------------------------ Règles (#1630) */
+
+/** Les libellés des kinds de Conditions d'une Règle (ADR-0059 décisions 1–2). */
+export const REGLE_CONDITION_NIVEAU_LABEL = 'Niveau'
+export const REGLE_CONDITION_ATTRIBUT_LABEL = 'Attribut'
+export const REGLE_CONDITION_VALEUR_LABEL = 'Valeur'
+
+/** Le libellé singulier capitalisé d'un niveau, pour verbaliser une Condition Niveau. */
+export const REGLE_NIVEAU_LABELS: Record<FigureLevel, string> = {
+  commune: 'Commune', epci: 'EPCI', departement: 'Département', region: 'Région',
+}
 const FORMAT_COMPTE_FILTRE = new Intl.NumberFormat('fr-FR')
 
 /** Le nom du niveau accordé au compte : pluriel existant, singulier quand le compte vaut 1. */

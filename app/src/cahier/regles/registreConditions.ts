@@ -1,0 +1,284 @@
+import { cellKey } from '@/atelier/state'
+import type { FiltreCondition, ValeurTriFiltre } from '@/comparaison/loi'
+import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
+
+import {
+  REGLE_CONDITION_ATTRIBUT_LABEL, REGLE_CONDITION_NIVEAU_LABEL, REGLE_CONDITION_VALEUR_LABEL,
+  REGLE_NIVEAU_LABELS,
+} from '../content'
+import type { FigureCell, FigureLevel } from '../figure/types'
+import type {
+  ConditionAttribut, ConditionKind, ConditionNiveau, ConditionRegleEntree, ConditionRegleStockee,
+  ConditionValeur,
+} from './types'
+
+import type { ContexteVerbalisationFiltre } from '../figure/core/filtreNotions'
+import {
+  contrepartieAuNiveau, indexDe, libelleConditionFiltre, resoudrePredicatSurTerritoire,
+  type ContexteFiltre, type FiltrePredicat,
+} from '../figure/core/filtreNotions'
+import { attributReference } from '../figure/referencesCouleur'
+
+export type { ContexteFiltre, ContexteVerbalisationFiltre }
+export type { ValeurTriFiltre }
+
+/**
+ * Le registre des Conditions d'une Règle (#1630, ADR-0059 décision 2) : un
+ * kind = une entrée (forme stockée, validateur, évaluateur, Cellules lues,
+ * verbalisation ; slot `editeur` réservé aux panneaux de #1631/#1632).
+ * Ajouter un kind = ajouter une entrée ici et sa forme dans `types.ts` —
+ * l'évaluation d'une Règle et d'un Choix ne regardent jamais les kinds.
+ */
+export interface EntreeRegistreCondition<C extends ConditionRegleStockee = ConditionRegleStockee> {
+  kind: ConditionKind
+  /** Libellé du kind pour l'auteur (« Niveau », « Attribut », « Valeur »). */
+  libelleKind: string
+  /** Slot éditeur, réservé (#1631/#1632) : aucun éditeur aujourd'hui. */
+  editeur?: unknown
+  /** Erreurs de forme de la Condition stockée ; liste vide = valide. */
+  valider: (condition: C) => string[]
+  /** Oui / Non / Inconnu de la Condition sur ce territoire — jamais un quatrième état. */
+  evaluer: (condition: C, territoire: Territoire, ctx: ContexteFiltre) => ValeurTriFiltre
+  /** Les Cellules publiées lues par la Condition, avec leur niveau mesuré. */
+  cellulesLues: (condition: C) => Array<{ cell: FigureCell; level: FigureLevel }>
+  /** La verbalisation de la Condition pour l'auteur. */
+  verbaliser: (condition: C, ctx: ContexteVerbalisationFiltre) => string
+}
+
+export type RegistreConditions = {
+  [K in ConditionKind]: EntreeRegistreCondition<Extract<ConditionRegleStockee, { kind: K }>>
+}
+
+const estNiveauTerritorial = (valeur: unknown): valeur is FigureLevel =>
+  typeof valeur === 'string' && (TYPES_TERRITOIRE as readonly string[]).includes(valeur)
+
+function validerNiveaux(niveaux: FigureLevel[]): string[] {
+  const erreurs: string[] = []
+  if (!Array.isArray(niveaux) || niveaux.length === 0) {
+    erreurs.push('Une Condition Niveau nomme au moins un niveau.')
+  }
+  if (Array.isArray(niveaux)) {
+    for (const niveau of niveaux) {
+      if (!estNiveauTerritorial(niveau)) erreurs.push(`Niveau inconnu : « ${String(niveau)} ».`)
+    }
+    if (new Set(niveaux).size !== niveaux.length) erreurs.push('Niveau répété dans la Condition.')
+  }
+  return erreurs
+}
+
+const entreeNiveau: EntreeRegistreCondition<ConditionNiveau> = {
+  kind: 'niveau',
+  libelleKind: REGLE_CONDITION_NIVEAU_LABEL,
+  editeur: undefined,
+  valider: (condition) => validerNiveaux(condition.niveaux),
+  evaluer: (condition, territoire) =>
+    (Array.isArray(condition.niveaux) && condition.niveaux.includes(territoire.type) ? 'oui' : 'non'),
+  cellulesLues: () => [],
+  verbaliser: (condition) => (Array.isArray(condition.niveaux) ? condition.niveaux : [])
+    .filter(estNiveauTerritorial)
+    .map((niveau) => REGLE_NIVEAU_LABELS[niveau])
+    .join(' ou '),
+}
+
+/**
+ * Le territoire effectivement mesuré : lui-même ou son ancêtre unique au
+ * niveau demandé — la MÊME résolution que le Filtre (`contrepartieAuNiveau`).
+ * Null = pas d'ancêtre à ce niveau : la Condition est Inconnu, jamais neutre
+ * (une Règle ne connaît pas l'état neutre du Filtre, ADR-0059 décision 4).
+ */
+function territoireMesure(
+  territoire: Territoire,
+  niveauMesure: FigureLevel,
+  ctx: ContexteFiltre,
+): Territoire | null {
+  return contrepartieAuNiveau(territoire, niveauMesure, ctx.reference)
+}
+
+function predicatAttribut(condition: ConditionAttribut): FiltrePredicat {
+  return {
+    kind: 'predicat',
+    source: { kind: 'reference', attribut: condition.attribut, niveau: condition.niveauMesure },
+    condition: { kind: 'dans', valeurs: condition.valeurs },
+  }
+}
+
+function validerAttribut(condition: ConditionAttribut): string[] {
+  const erreurs: string[] = []
+  if (typeof condition.attribut !== 'string' || !condition.attribut) {
+    erreurs.push('Une Condition Attribut nomme un attribut de la référence territoriale.')
+  } else if (!attributReference(condition.attribut)) {
+    erreurs.push(`Attribut inconnu : « ${condition.attribut} ».`)
+  }
+  if (!estNiveauTerritorial(condition.niveauMesure)) {
+    erreurs.push(`Niveau mesuré inconnu : « ${String(condition.niveauMesure)} ».`)
+  }
+  if (!Array.isArray(condition.valeurs) || condition.valeurs.length === 0
+    || condition.valeurs.some((v) => typeof v !== 'string' || !v)) {
+    erreurs.push('Une Condition Attribut nomme au moins une valeur possible.')
+  }
+  return erreurs
+}
+
+const entreeAttribut: EntreeRegistreCondition<ConditionAttribut> = {
+  kind: 'attribut',
+  libelleKind: REGLE_CONDITION_ATTRIBUT_LABEL,
+  editeur: undefined,
+  valider: validerAttribut,
+  evaluer: (condition, territoire, ctx) => {
+    if (!Array.isArray(condition.valeurs)) return 'inconnu'
+    const mesure = territoireMesure(territoire, condition.niveauMesure, ctx)
+    if (!mesure) return 'inconnu'
+    // Même résolution de prédicat sur un territoire que le Filtre de population.
+    return resoudrePredicatSurTerritoire(
+      predicatAttribut(condition), mesure, ctx, indexDe(ctx.reference).parTypeId, new Map(),
+    )
+  },
+  cellulesLues: () => [],
+  verbaliser: (condition, ctx) => {
+    const predicat = predicatAttribut(condition)
+    return libelleConditionFiltre({ source: predicat.source, condition: predicat.condition }, ctx)
+  },
+}
+
+function predicatValeur(condition: ConditionValeur): FiltrePredicat {
+  return {
+    kind: 'predicat',
+    source: { kind: 'cellule', cellule: condition.cellule, niveau: condition.niveauMesure },
+    condition: condition.condition,
+  }
+}
+
+const OPERATEURS_VALEUR = ['au-moins', 'au-dessous', 'entre'] as const
+
+function validerValeur(condition: ConditionValeur): string[] {
+  const erreurs: string[] = []
+  const cellule = condition.cellule as { resource?: unknown; coordinates?: unknown } | undefined
+  if (!cellule || typeof cellule.resource !== 'string' || !cellule.resource) {
+    erreurs.push('Une Condition Valeur nomme une Cellule publiée (ressource).')
+  }
+  if (!cellule || typeof cellule.coordinates !== 'object' || cellule.coordinates === null
+    || Array.isArray(cellule.coordinates)
+    || Object.values(cellule.coordinates as Record<string, unknown>).some((v) => typeof v !== 'string')) {
+    erreurs.push('Les coordonnées de la Cellule d’une Condition Valeur sont toutes textuelles.')
+  }
+  if (!estNiveauTerritorial(condition.niveauMesure)) {
+    erreurs.push(`Niveau mesuré inconnu : « ${String(condition.niveauMesure)} ».`)
+  }
+  const seuil = condition.condition as FiltreCondition | undefined
+  if (!seuil || !(OPERATEURS_VALEUR as readonly string[]).includes(seuil.kind)) {
+    erreurs.push('Une Condition Valeur compare par ≥, < ou entre.')
+  } else if (seuil.kind === 'entre') {
+    if (!Number.isFinite(seuil.minimum) || !Number.isFinite(seuil.maximum)) {
+      erreurs.push('Les bornes d’une Condition Valeur « entre » sont des nombres finis.')
+    } else if (seuil.minimum > seuil.maximum) {
+      erreurs.push('La borne basse d’une Condition Valeur « entre » ne dépasse pas la borne haute.')
+    }
+  } else if (seuil.kind === 'au-moins' || seuil.kind === 'au-dessous') {
+    if (!Number.isFinite(seuil.valeur)) {
+      erreurs.push('Le seuil d’une Condition Valeur est un nombre fini.')
+    }
+  }
+  return erreurs
+}
+
+const entreeValeur: EntreeRegistreCondition<ConditionValeur> = {
+  kind: 'valeur',
+  libelleKind: REGLE_CONDITION_VALEUR_LABEL,
+  editeur: undefined,
+  valider: validerValeur,
+  evaluer: (condition, territoire, ctx) => {
+    const mesure = territoireMesure(territoire, condition.niveauMesure, ctx)
+    if (!mesure) return 'inconnu'
+    // Même résolution de prédicat sur un territoire que le Filtre de population :
+    // Cellule absente ou sans valeur = Inconnu, seuil de `comparaison/loi`.
+    return resoudrePredicatSurTerritoire(
+      predicatValeur(condition), mesure, ctx, indexDe(ctx.reference).parTypeId, new Map(),
+    )
+  },
+  cellulesLues: (condition) => [{ cell: condition.cellule, level: condition.niveauMesure }],
+  verbaliser: (condition, ctx) => {
+    const predicat = predicatValeur(condition)
+    return libelleConditionFiltre({ source: predicat.source, condition: predicat.condition }, ctx)
+  },
+}
+
+export const REGISTRE_CONDITIONS: RegistreConditions = {
+  niveau: entreeNiveau,
+  attribut: entreeAttribut,
+  valeur: entreeValeur,
+}
+
+/* ------------------------------------------------------------ dispatch */
+
+function entreePour(
+  condition: ConditionRegleStockee,
+  registre: RegistreConditions,
+): EntreeRegistreCondition | undefined {
+  // Le SEUL endroit où un kind est regardé : tout le reste passe par le registre.
+  return registre[condition.kind as ConditionKind] as EntreeRegistreCondition | undefined
+}
+
+/** L'entrée du registre pour un kind, ou undefined si le kind n'y est pas déclaré. */
+export function descripteurCondition(
+  kind: string,
+  registre: RegistreConditions = REGISTRE_CONDITIONS,
+): EntreeRegistreCondition | undefined {
+  return registre[kind as ConditionKind] as EntreeRegistreCondition | undefined
+}
+
+/** Oui / Non / Inconnu d'une Condition stockée sur un territoire ; kind inconnu = Inconnu, jamais Oui. */
+export function evaluerCondition(
+  condition: ConditionRegleStockee,
+  territoire: Territoire,
+  ctx: ContexteFiltre,
+  registre: RegistreConditions = REGISTRE_CONDITIONS,
+): ValeurTriFiltre {
+  const entree = entreePour(condition, registre)
+  return entree ? entree.evaluer(condition, territoire, ctx) : 'inconnu'
+}
+
+/** Les erreurs de forme d'une Condition stockée ; kind inconnu = une erreur nommée. */
+export function validerCondition(
+  condition: ConditionRegleStockee,
+  registre: RegistreConditions = REGISTRE_CONDITIONS,
+): string[] {
+  const entree = entreePour(condition, registre)
+  return entree ? entree.valider(condition) : [`Kind de Condition inconnu : « ${String(condition.kind)} ».`]
+}
+
+/** Les Cellules lues par une Condition stockée ; kind inconnu = aucune. */
+export function cellulesLuesCondition(
+  condition: ConditionRegleStockee,
+  registre: RegistreConditions = REGISTRE_CONDITIONS,
+): Array<{ cell: FigureCell; level: FigureLevel }> {
+  const entree = entreePour(condition, registre)
+  return entree ? entree.cellulesLues(condition) : []
+}
+
+/** La verbalisation d'une Condition stockée ; kind inconnu = texte vide. */
+export function verbaliserCondition(
+  condition: ConditionRegleStockee,
+  ctx: ContexteVerbalisationFiltre,
+  registre: RegistreConditions = REGISTRE_CONDITIONS,
+): string {
+  const entree = entreePour(condition, registre)
+  return entree ? entree.verbaliser(condition, ctx) : ''
+}
+
+/** Les Cellules lues par les Conditions d'une Règle, sans doublon, par lettre. */
+export function cellulesLuesConditions(
+  conditions: Record<string, ConditionRegleEntree>,
+  registre: RegistreConditions = REGISTRE_CONDITIONS,
+): Array<{ cell: FigureCell; level: FigureLevel }> {
+  const seen = new Set<string>()
+  const out: Array<{ cell: FigureCell; level: FigureLevel }> = []
+  for (const lettre of Object.keys(conditions).sort()) {
+    for (const lecture of cellulesLuesCondition(conditions[lettre]!.condition, registre)) {
+      const key = `${cellKey(lecture.cell)}|${lecture.level}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push(lecture)
+    }
+  }
+  return out
+}
