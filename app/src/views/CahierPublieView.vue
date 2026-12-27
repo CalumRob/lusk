@@ -20,7 +20,8 @@ import LigneSource from '@/components/LigneSource.vue'
 import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
 import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import PresentationPage from '@/cahier/PresentationPage.vue'
-import { planifierLecturesPage } from '@/atelier/acquisition'
+import { planifierLecturesCritiques } from '@/atelier/acquisition'
+import { cellKey } from '@/atelier/state'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
 import { acquireCelluleRefs } from '@/cellules'
 import { catalogue as chargerCatalogueV2, reference as chargerReferenceV2 } from '@/donnees'
@@ -46,6 +47,8 @@ const erreur = ref<string | null>(null)
 const reference = ref<Territoire[] | null>(null)
 const discovery = ref<FigureDiscoveryResource[] | null>(null)
 const cohorts = ref<AdmittedCohort[]>([])
+/** Les clés (Cellule|niveau) des lectures encore en vol : en attente ≠ absente (revue r3). */
+const clesLecturesEnVol = ref<ReadonlySet<string>>(new Set())
 const lecturesEnChargement = ref(false)
 const erreurLectures = ref<string | null>(null)
 
@@ -79,6 +82,7 @@ const reglesPages = useReglesPages({
     discovery: discovery.value ?? [],
     territoire: territoire.value,
   }),
+  lecturesEnVol: () => clesLecturesEnVol.value,
 })
 const pagesVisibles = reglesPages.pagesVisibles
 const sourcesCahier = computed(() =>
@@ -131,24 +135,28 @@ async function charger(gen: number): Promise<void> {
     return
   }
   if (!active() || !discovery.value || (!cahierFigures(lu.cahier).length && !lu.cahier.pages.some((p) => p.regle))) return
-  const clesVues = new Set<string>()
-  const refs = lu.cahier.pages.flatMap((page) =>
-    planifierLecturesPage(page, [], lu.cahier.territoire?.type ?? null, discovery.value!).missing,
-  ).filter((refLet) => {
-    const cle = JSON.stringify(refLet)
-    if (clesVues.has(cle)) return false
-    clesVues.add(cle)
-    return true
-  })
+  // Le même plan critique que l'Atelier (revue r3) : toutes les Pages sont
+  // critiques ici, Figures et Conditions comprises, dédupliqué une fois.
+  const { missing: refs } = planifierLecturesCritiques(
+    lu.cahier.pages, null, [], lu.cahier.territoire?.type ?? null, discovery.value!,
+  )
   if (!refs.length) return
   lecturesEnChargement.value = true
+  // Même format de clé que l'index des cohortes (`cellKey|niveau`).
+  clesLecturesEnVol.value = new Set(refs.map((r) => `${cellKey(r.cell)}|${r.level}`))
   try {
     const cohortsLues = await acquireCelluleRefs(refs)
     if (active()) cohorts.value = cohortsLues
   } catch {
+    // Échec réglé : plus rien en vol, les Pages sont évaluées (Inconnu ⇒
+    // absentes) et le message d'erreur existant est conservé — jamais de
+    // Page visible par défaut sur une lecture en échec.
     if (active()) erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
   } finally {
-    if (active()) lecturesEnChargement.value = false
+    if (active()) {
+      lecturesEnChargement.value = false
+      clesLecturesEnVol.value = new Set()
+    }
   }
 }
 
@@ -159,6 +167,7 @@ watch(() => props.identite, () => {
   reference.value = null
   discovery.value = null
   cohorts.value = []
+  clesLecturesEnVol.value = new Set()
   erreurLectures.value = null
   lecturesEnChargement.value = false
   void charger(generation)
