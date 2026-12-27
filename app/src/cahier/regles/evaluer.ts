@@ -14,12 +14,12 @@ import type { ChoixSpecData, ConditionRegleEntree, RegleSpecData } from './types
 export type { ContexteFiltre, ValeurTriFiltre }
 
 /**
- * L'évaluation d'une Règle (#1630, ADR-0059 décisions 1–4) : Conditions
- * lettrées résolues par le registre, expression parsée par le parseur
- * partagé du Filtre de population (`parserExpressionLettres`), combinée par
- * le seul évaluateur de Kleene (`comparaison/loi`). Seul un Oui définitif
- * correspond — Inconnu ne correspond jamais. Sans territoire, rien n'est
- * évalué : le résultat est distinct, jamais Inconnu.
+ * L'évaluation d'une Règle et d'un Choix (#1630, ADR-0059 décisions 1–5) :
+ * Conditions lettrées résolues par le registre, expressions parsées par le
+ * parseur partagé du Filtre de population (`parserExpressionLettres`),
+ * combinées par le seul évaluateur de Kleene (`comparaison/loi`). Seul un
+ * Oui définitif correspond — Inconnu ne correspond jamais. Sans territoire,
+ * rien n'est évalué : le résultat est distinct, jamais Inconnu.
  */
 
 /** La feuille d'une expression de Règle : une lettre, résolue par le registre. */

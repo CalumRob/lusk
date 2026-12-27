@@ -160,7 +160,7 @@ export type ResultatParserLettres<T> =
  * `feuille` donne le nœud de chaque lettre : le Filtre y met son prédicat,
  * la Règle sa lettre — un seul parseur, jamais un second.
  */
-export function parserExpressionLettres<F extends { libre?: boolean }, P extends PredicatKleeneBase>(
+export function parserExpressionLettres<F, P extends PredicatKleeneBase>(
   texte: string,
   conditions: Record<string, F>,
   feuille: (lettre: string, entree: F) => P,
@@ -206,8 +206,11 @@ export function parserExpressionLettres<F extends { libre?: boolean }, P extends
 
     const nie = (expr: ExpressionKleene<P>): ExpressionKleene<P> => {
       const copie = { ...expr }
-      if (copie.neg) delete copie.neg
-      else copie.neg = true
+      // `neg` est en lecture seule dans le type générique du noyau : la copie
+      // de travail l’expose en mutable, sans changer le nœud rendu.
+      const mutable = copie as { neg?: boolean }
+      if (mutable.neg) delete mutable.neg
+      else mutable.neg = true
       return copie
     }
 
@@ -274,7 +277,7 @@ export function parserExpressionLettres<F extends { libre?: boolean }, P extends
       erreurParseur('Opérateur manquant entre deux conditions.', reste.position)
     }
     const inutilisees = Object.keys(conditions)
-      .filter((lettre) => !conditions[lettre]!.libre)
+      .filter((lettre) => !(conditions[lettre] as { libre?: boolean } | undefined)?.libre)
       .map((lettre) => lettre.toUpperCase())
       .filter((lettre) => !utilisees.has(lettre))
       .sort()
