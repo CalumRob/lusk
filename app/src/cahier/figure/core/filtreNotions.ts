@@ -21,7 +21,7 @@ import { cellKey } from '@/atelier/state'
 import {
   combinerValeurs, conditionTriFiltre, evaluerFiltre as evaluerFiltreKleene,
   evaluerFiltreNeutre as evaluerFiltreNeutreKleene, moyennePoolee,
-  type ExpressionKleene, type FiltreCondition, type ValeurFiltreCible, type ValeurTriFiltre,
+  type ExpressionKleene, type FiltreCondition, type FiltreConditionElargie, type PredicatKleeneBase, type ValeurFiltreCible, type ValeurTriFiltre,
 } from '@/comparaison/loi'
 import { developperMembresNiveau } from '@/fiche/comparisonContext'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
@@ -38,7 +38,7 @@ import { resolveCohortValue, type CohortIndexMap } from './cohortes'
 import type { FigureModel } from './types'
 
 export { conditionTriFiltre }
-export type { FiltreCondition, ValeurFiltreCible, ValeurTriFiltre }
+export type { FiltreCondition, FiltreConditionElargie, ValeurFiltreCible, ValeurTriFiltre }
 
 /** L'enveloppe typée du noyau Kleene partagé (`comparaison/loi.ts`) pour l'arbre du Cahier. */
 export function evaluerFiltre(
@@ -71,6 +71,15 @@ export interface FiltrePredicat {
   /** Condition numérique fraîche, sans borne encore posée : inerte (neutre), jamais verbalisée. */
   libre?: boolean
 }
+
+/**
+ * Le prédicat TRANSITOIRE élargi du noyau partagé (#1630, revue #1635) :
+ * même source, condition en forme élargie (`FiltreConditionElargie` — le
+ * strict « au-dessous » d'une Condition Valeur de Règle). Le prédicat
+ * stocké du Filtre (`FiltrePredicat`) reste exact ; un `FiltrePredicat` est
+ * toujours assignable ici, jamais l'inverse.
+ */
+export type FiltrePredicatElargi = Omit<FiltrePredicat, 'condition'> & { condition: FiltreConditionElargie }
 
 export interface FiltreGroupe {
   kind: 'groupe'
@@ -137,17 +146,36 @@ function erreurParseur(message: string, position: number): never {
   throw new InterruptionParseur({ message, position })
 }
 
+export interface OptionsParserExpressionLettres {
+  /**
+   * Vrai (défaut, loi du Filtre) : toute lettre définie non libre doit être
+   * utilisée. Faux pour une Règle et une Branche de Choix (#1630, décision
+   * propriétaire revue #1635), qui combinent librement un sous-ensemble de
+   * leurs Conditions.
+   */
+  exigerToutesLesLettres?: boolean
+}
+
+export type ResultatParserLettres<T> =
+  | { ok: true; arbre: T }
+  | { ok: false; erreur: ErreurExpressionFiltre }
+
 /**
- * Le parseur d'expression du filtre (#1089 revue) : lettres de conditions,
- * parenthèses, et les opérateurs ET/AND, OU/OR, NON/NOT indifféremment en
- * français ou en anglais, toute casse. Précedence NON > ET > OU. Chaque
- * refus est positionné dans le texte tapé : parenthèse en trop ou manquante,
- * lettre inconnue, condition inutilisée, expression vide, opérateur final.
+ * Le parseur d'expression à lettres (#1089 revue), généralisé par #1630 en
+ * noyau partagé : lettres de conditions, parenthèses, et les opérateurs
+ * ET/AND, OU/OR, NON/NOT indifféremment en français ou en anglais, toute
+ * casse. Précedence NON > ET > OU. Chaque refus est positionné dans le texte
+ * tapé : parenthèse en trop ou manquante, lettre inconnue, condition
+ * inutilisée (sauf option), expression vide, opérateur final. La fabrique
+ * `feuille` donne le nœud de chaque lettre : le Filtre y met son prédicat,
+ * la Règle sa lettre — un seul parseur, jamais un second.
  */
-export function parserExpressionFiltre(
+export function parserExpressionLettres<F, P extends PredicatKleeneBase>(
   texte: string,
-  conditions: Record<string, FiltreConditionEntree>,
-): ResultatParserFiltre {
+  conditions: Record<string, F>,
+  feuille: (lettre: string, entree: F) => P,
+  options: OptionsParserExpressionLettres = {},
+): ResultatParserLettres<ExpressionKleene<P>> {
   if (!texte.trim()) {
     return { ok: false, erreur: { message: 'Expression vide : écrivez au moins une lettre de condition.', position: 0 } }
   }
@@ -186,14 +214,17 @@ export function parserExpressionFiltre(
     }
     const retrecir = (): void => { profondeur -= 1 }
 
-    const nie = (expr: FiltreExpression): FiltreExpression => {
+    const nie = (expr: ExpressionKleene<P>): ExpressionKleene<P> => {
       const copie = { ...expr }
-      if (copie.neg) delete copie.neg
-      else copie.neg = true
+      // `neg` est en lecture seule dans le type générique du noyau : la copie
+      // de travail l’expose en mutable, sans changer le nœud rendu.
+      const mutable = copie as { neg?: boolean }
+      if (mutable.neg) delete mutable.neg
+      else mutable.neg = true
       return copie
     }
 
-    function parseOu(positionFin: number): FiltreExpression {
+    function parseOu(positionFin: number): ExpressionKleene<P> {
       const enfants = [parseEt(positionFin)]
       while (actuel()?.type === 'ou') {
         const operateur = jetons[index++]!
@@ -201,7 +232,7 @@ export function parserExpressionFiltre(
       }
       return enfants.length === 1 ? enfants[0]! : { kind: 'groupe', operateur: 'ou', enfants }
     }
-    function parseEt(positionFin: number): FiltreExpression {
+    function parseEt(positionFin: number): ExpressionKleene<P> {
       const enfants = [parseNon(positionFin)]
       while (actuel()?.type === 'et') {
         const operateur = jetons[index++]!
@@ -209,7 +240,7 @@ export function parserExpressionFiltre(
       }
       return enfants.length === 1 ? enfants[0]! : { kind: 'groupe', operateur: 'et', enfants }
     }
-    function parseNon(positionFin: number): FiltreExpression {
+    function parseNon(positionFin: number): ExpressionKleene<P> {
       const jeton = actuel()
       if (jeton?.type === 'non') {
         index += 1
@@ -220,7 +251,7 @@ export function parserExpressionFiltre(
       }
       return parsePrimaire(positionFin)
     }
-    function parsePrimaire(positionFin: number): FiltreExpression {
+    function parsePrimaire(positionFin: number): ExpressionKleene<P> {
       const jeton = actuel()
       if (!jeton) erreurParseur('Expression incomplète : un opérateur attend une condition derrière lui.', positionFin)
       if (jeton.type === 'paren-ouvrante') {
@@ -244,10 +275,7 @@ export function parserExpressionFiltre(
         if (!entree) erreurParseur(`Condition ${lettre} inconnue : elle n’est pas dans la liste des conditions.`, jeton.position)
         utilisees.add(lettre)
         index += 1
-        return {
-          kind: 'predicat', source: entree.source, condition: entree.condition,
-          ...(entree.libre ? { libre: true } : {}),
-        }
+        return feuille(lettre, entree)
       }
       return erreurParseur('Un opérateur ne peut pas commencer une condition.', jeton.position)
     }
@@ -259,11 +287,11 @@ export function parserExpressionFiltre(
       erreurParseur('Opérateur manquant entre deux conditions.', reste.position)
     }
     const inutilisees = Object.keys(conditions)
-      .filter((lettre) => !conditions[lettre]!.libre)
+      .filter((lettre) => !(conditions[lettre] as { libre?: boolean } | undefined)?.libre)
       .map((lettre) => lettre.toUpperCase())
       .filter((lettre) => !utilisees.has(lettre))
       .sort()
-    if (inutilisees.length) {
+    if ((options.exigerToutesLesLettres ?? true) && inutilisees.length) {
       // La lettre manquante se pointe en fin du texte tapé (#1089 revue nits) :
       // c'est là qu'elle s'ajoute — jamais une position 0 arbitraire.
       erreurParseur(`Condition${inutilisees.length > 1 ? 's' : ''} inutilisée${inutilisees.length > 1 ? 's' : ''} dans l’expression : ${inutilisees.join(', ')}.`, texte.length)
@@ -273,6 +301,26 @@ export function parserExpressionFiltre(
     if (e instanceof InterruptionParseur) return { ok: false, erreur: e.erreur }
     throw e
   }
+}
+
+/**
+ * Le parseur du Filtre de population : le noyau partagé ci-dessus avec la
+ * feuille « prédicat » du Filtre. Comportement et refus inchangés (#1630 :
+ * extraction du noyau, jamais une seconde grammaire).
+ */
+export function parserExpressionFiltre(
+  texte: string,
+  conditions: Record<string, FiltreConditionEntree>,
+): ResultatParserFiltre {
+  const resolu = parserExpressionLettres(texte, conditions, (_lettre, entree) => ({
+    kind: 'predicat' as const,
+    source: entree.source,
+    condition: entree.condition,
+    ...(entree.libre ? { libre: true } : {}),
+  }))
+  return resolu.ok
+    ? { ok: true, arbre: resolu.arbre as unknown as FiltreExpression }
+    : resolu
 }
 
 /**
@@ -541,7 +589,7 @@ export function descendantsAuNiveau(cible: Territoire, niveau: FigureLevel, refe
 }
 
 export function resoudrePredicatSurTerritoire(
-  predicat: FiltrePredicat,
+  predicat: FiltrePredicatElargi,
   territoire: Territoire,
   ctx: ContexteFiltre,
   parId: ReadonlyMap<string, Territoire>,
@@ -746,7 +794,7 @@ export interface ContexteVerbalisationFiltre {
 const FORMAT_NOMBRE = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
 function nombreTexte(valeur: number): string { return FORMAT_NOMBRE.format(valeur) }
 
-function libellePredicatFiltre(predicat: FiltrePredicat, ctx: ContexteVerbalisationFiltre): string {
+function libellePredicatFiltre(predicat: FiltrePredicatElargi, ctx: ContexteVerbalisationFiltre): string {
   const { source, condition } = predicat
   if (source.kind === 'reference') {
     const attribut = attributReference(source.attribut)
@@ -780,6 +828,7 @@ function libellePredicatFiltre(predicat: FiltrePredicat, ctx: ContexteVerbalisat
   switch (condition.kind) {
     case 'au-moins': return `${minuscule(nom)} ≥ ${nombreTexte(condition.valeur)}${suffixe}`
     case 'au-plus': return `${minuscule(nom)} ≤ ${nombreTexte(condition.valeur)}${suffixe}`
+    case 'au-dessous': return `${minuscule(nom)} < ${nombreTexte(condition.valeur)}${suffixe}`
     case 'entre': return `${minuscule(nom)} entre ${nombreTexte(condition.minimum)} et ${nombreTexte(condition.maximum)}${suffixe}`
     case 'dans': return `${minuscule(nom)} : ${FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL}`
   }
@@ -807,7 +856,7 @@ function verbaliserNoeud(expr: FiltreExpression, imbrique: boolean, ctx: Context
 
 /** La ligne pleine d'une condition pour l'auteur : son libellé, sans lettre. */
 export function libelleConditionFiltre(
-  entree: FiltreConditionEntree,
+  entree: { source: FiltreSource; condition: FiltreConditionElargie; libre?: boolean },
   ctx: ContexteVerbalisationFiltre,
 ): string {
   return libellePredicatFiltre(
