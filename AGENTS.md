@@ -94,6 +94,8 @@ dispatches and reviews) does what the worker could not:
    `heavy-test-lock.*` stays for the slow, budget and volume runners.
 3. **Two-axis review** (Standards + Spec, `code-review` skill) on every PR; the owner's standing rule is
    no two implementations of the same operation — check new code against existing writers/readers.
+   When a review requires fixes, the fixes are re-reviewed on both axes; merge only when every review
+   is clean (owner, 2026-12-27).
 4. **Concurrent PRs** touching the same shared structures (`pipeline/inst/extdata/v2-schema.sql`): merge one, make the other rebase.
 5. Edit GitHub issue bodies through UTF-8 files (`--body-file`) written by a UTF-8-safe tool; piping
    `gh` output through Windows PowerShell 5 corrupts accents and dashes.
