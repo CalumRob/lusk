@@ -35,6 +35,16 @@ export interface CahierTerritoire {
   nom?: string
 }
 
+/**
+ * La forme de référence d'une copie ouverte depuis le dépôt (#1279) :
+ * l'identité de contenu du fichier publié, jamais son contenu copié.
+ * Un Cahier en référence n'a pas de Pages ; la première édition le
+ * matérialise (voir `publication.ts`).
+ */
+export interface ReferencePubliee {
+  identite: string
+}
+
 export interface Cahier {
   schemaVersion: typeof CAHIER_SCHEMA_VERSION
   id: string
@@ -44,6 +54,8 @@ export interface Cahier {
   territoire?: CahierTerritoire | null
   /** La sélection de comparaison (état URL), portée par l'en-tête. */
   comparaison?: SelectionComparaison
+  /** La référence au fichier publié dont ce Cahier est la copie (#1279). */
+  reference?: ReferencePubliee
 }
 
 type CahierRejection = 'unknown-version' | 'invalid'
@@ -105,10 +117,22 @@ export function parseCahier(valeur: unknown): CahierValidation {
   if (valeur.schemaVersion !== CAHIER_SCHEMA_VERSION) {
     return { ok: false, rejection: 'unknown-version', detail: 'schemaVersion' }
   }
-  if (!hasOnlyKeys(valeur, ['schemaVersion', 'id', 'title', 'pages', 'territoire', 'comparaison'])) return invalid('cahier')
+  if (!hasOnlyKeys(valeur, ['schemaVersion', 'id', 'title', 'pages', 'territoire', 'comparaison', 'reference'])) return invalid('cahier')
   if (!isId(valeur.id)) return invalid('id')
   if (typeof valeur.title !== 'string') return invalid('title')
-  if (!Array.isArray(valeur.pages) || valeur.pages.length === 0) return invalid('pages')
+  if (!Array.isArray(valeur.pages)) return invalid('pages')
+  // La référence au dépôt (#1279) : identité non vide, forme fermée. Sans
+  // Pages, seul un Cahier en référence est lisible ; avec des Pages, la
+  // référence n'a pas de sens (le contenu est déjà là).
+  let reference: ReferencePubliee | undefined
+  if ('reference' in valeur && valeur.reference !== undefined) {
+    const r = valeur.reference
+    if (!isRecord(r) || !hasOnlyKeys(r, ['identite'])) return invalid('reference')
+    if (!isId(r.identite)) return invalid('reference.identite')
+    reference = { identite: r.identite }
+  }
+  if (valeur.pages.length === 0 && !reference) return invalid('pages')
+  if (valeur.pages.length > 0 && reference) return invalid('reference')
 
   const pageIds = new Set<string>()
   const pages: CahierPage[] = []
@@ -125,6 +149,7 @@ export function parseCahier(valeur: unknown): CahierValidation {
     pages.push({ id: rawPage.id, title: rawPage.title, document: migratedDoc as CahierDocument })
   }
   const cahier: Cahier = { schemaVersion: CAHIER_SCHEMA_VERSION, id: valeur.id, title: valeur.title, pages }
+  if (reference) cahier.reference = reference
   if ('territoire' in valeur && valeur.territoire !== undefined && valeur.territoire !== null) {
     const t = valeur.territoire
     if (!isRecord(t) || !hasOnlyKeys(t, ['type', 'id', 'nom'])) return invalid('territoire')

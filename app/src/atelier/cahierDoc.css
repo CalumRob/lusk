@@ -10,6 +10,9 @@
   word-break: break-word;
 }
 .cahier-doc > * + * { margin-top: var(--space-3, 12px); }
+/* Lien ordinaire (#1279) : seuls les fichiers publiés le rendent ; dans
+   l'éditeur il est souligné comme le texte publié, sans navigation. */
+.cahier-doc a { text-decoration: underline; text-underline-offset: 0.15em; }
 .cahier-doc p,
 .cahier-doc h2,
 .cahier-doc h3,

@@ -96,7 +96,7 @@ export function contenuTexteFigureInitialJson(
 }
 const ATTRS_NOM_GROUPE_FIGURE = ['groupeId', 'auto'] as const
 export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure', 'image', ...NOMS_NOEUDS_TEXTE_FIGURE, NOM_NOEUD_ENTREE_LEGENDE, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE] as const
-export const NOMS_MARQUES = ['bold', 'italic', 'underline', 'textStyle', 'highlight', 'figureLegendTitle'] as const
+export const NOMS_MARQUES = ['bold', 'italic', 'underline', 'textStyle', 'highlight', 'figureLegendTitle', 'link'] as const
 export const NIVEAUX_TITRE = [2, 3] as const
 export const PADDINGS_CELLULE = ['none', 'small', 'normal'] as const
 type PaddingCellule = (typeof PADDINGS_CELLULE)[number]
@@ -497,6 +497,19 @@ export function figureSpecInvalidPath(value: unknown): string | null {
 
 function invalid(path: string): string { return path }
 
+/**
+ * Un href de lien ordinaire (#1279) : interne absolu, ancre, http(s) ou
+ * mailto — jamais de schéma exécutable, jamais de relatif ambigu. Le rendu
+ * décide ensuite si le contexte a le droit de le montrer.
+ */
+const isLinkHref = (value: unknown): boolean => {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 2048) return false
+  if (/[\s\u0000-\u001F\u007F]/.test(value)) return false
+  if (value.startsWith('/')) return !value.startsWith('//')
+  if (value.startsWith('#')) return value.length > 1
+  return /^(https?|mailto):/i.test(value)
+}
+
 function validateMarks(value: unknown, path: string): string | null {
   if (value === undefined) return null
   if (!Array.isArray(value)) return invalid(`${path}.marks`)
@@ -520,6 +533,12 @@ function validateMarks(value: unknown, path: string): string | null {
         if (!isRecord(mark.attrs) || !hasOnlyKeys(mark.attrs, ['color'])) return invalid(`${path}.marks[${i}].attrs`)
         if (mark.attrs.color !== undefined && mark.attrs.color !== null && typeof mark.attrs.color !== 'string') return invalid(`${path}.marks[${i}].attrs.color`)
       }
+      continue
+    }
+    if (mark.type === 'link') {
+      if (!hasOnlyKeys(mark, ['type', 'attrs'])) return invalid(`${path}.marks[${i}]`)
+      if (!isRecord(mark.attrs) || !hasOnlyKeys(mark.attrs, ['href'])) return invalid(`${path}.marks[${i}].attrs`)
+      if (!isLinkHref(mark.attrs.href)) return invalid(`${path}.marks[${i}].attrs.href`)
       continue
     }
     if (!hasOnlyKeys(mark, ['type'])) return invalid(`${path}.marks[${i}]`)

@@ -25,9 +25,9 @@ describe('Schema document ferme (ADR-0052)', () => {
     expect(documentInvalidPath(doc)).not.toBeNull()
   })
 
-  it('refuse un lien mark', () => {
+  it('admet un lien mark au schéma ; seul un rendu publié l’affiche (#1279)', () => {
     const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'link', attrs: { href: 'https://example.com' } }] }] }] }
-    expect(documentInvalidPath(doc)).not.toBeNull()
+    expect(documentInvalidPath(doc)).toBeNull()
   })
 
   it('accepte un document valide', () => {
