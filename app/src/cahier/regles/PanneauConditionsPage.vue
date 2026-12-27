@@ -153,7 +153,10 @@ function fixerCellule(lettre: string, cellule: FigureCell): void {
 
 function fixerCondition(lettre: string, patch: Partial<ConditionRegleStockee>): void {
   const condition = brouillon.value.conditions[lettre]!.condition as unknown as Record<string, unknown>
-  remplacerCondition(lettre, { ...condition, ...patch } as unknown as ConditionRegleStockee)
+  // Changer le niveau mesuré invalide les valeurs d'attribut déjà choisies
+  // (catégories d'un autre niveau) : on les repart de zéro, jamais mélangées.
+  const resetValeurs = 'niveauMesure' in patch && 'valeurs' in condition
+  remplacerCondition(lettre, { ...condition, ...patch, ...(resetValeurs ? { valeurs: [] } : {}) } as unknown as ConditionRegleStockee)
 }
 
 function ajouterCondition(): void {
