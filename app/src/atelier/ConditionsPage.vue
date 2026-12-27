@@ -1,0 +1,44 @@
+<script setup lang="ts">
+/**
+ * L'entrée « Conditions de la Page… » de la boîte à outils (#1631, revue
+ * #1636) : UNE seule composition des props et du handler, montée aux deux
+ * emplacements de la boîte (slot bureau dans l'Atelier, slot relayé dans la
+ * barre téléphone de l'éditeur). Le contexte vient des `provide` de la vue
+ * Atelier (`cahierFigureContext`, `cahierTerritoire`, `reglePageCourante`,
+ * `appliquerReglePage`) — aucun prop à répéter aux deux sites. Le panneau
+ * lui-même reste derrière le chargeur dev-only : ce wrapper ne fait que le
+ * rendre quand `composantConditionsPage` existe, sinon rien (production).
+ */
+import { inject, type Ref } from 'vue'
+
+import { composantConditionsPage } from '@/cahier/chargerComposantConditionsPage'
+import type { CahierPage } from '@/cahier/cahier'
+import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import type { RegleSpecData } from '@/cahier/regles/types'
+import type { AdmittedCohort } from '@/atelier/types'
+import type { Territoire } from '@/payload/types'
+
+interface ContexteFigureAtelier {
+  reference: Ref<readonly Territoire[] | null>
+  cohorts: Ref<readonly AdmittedCohort[]>
+  discovery: Ref<readonly FigureDiscoveryResource[] | null>
+}
+
+const page = inject<Ref<CahierPage> | null>('reglePageCourante', null)
+const territoire = inject<Ref<Territoire | null> | null>('cahierTerritoire', null)
+const contexte = inject<ContexteFigureAtelier | null>('cahierFigureContext', null)
+const appliquer = inject<((regle: RegleSpecData | undefined) => void) | null>('appliquerReglePage', null)
+</script>
+
+<template>
+  <component
+    :is="composantConditionsPage"
+    v-if="composantConditionsPage && page"
+    :regle="page.regle ?? null"
+    :territoire="territoire?.value ?? null"
+    :reference="contexte?.reference.value ?? []"
+    :cohorts="contexte?.cohorts.value ?? []"
+    :discovery="contexte?.discovery.value ?? []"
+    @appliquer="(regle: RegleSpecData | undefined) => appliquer?.(regle)"
+  />
+</template>

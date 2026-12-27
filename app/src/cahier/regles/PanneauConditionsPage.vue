@@ -14,7 +14,7 @@
  * 2026-12-05) : ici, sur le bouton du panneau ; rien n'est dessiné sur le
  * contenu de la Page.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, useId } from 'vue'
 
 import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
@@ -22,19 +22,23 @@ import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 import type { AdmittedCohort } from '@/atelier/types'
 import {
   ANNULER_LABEL,
+  FIGURE_CHOISIR_LABEL,
   NIVEAU_SINGULIER_LABELS,
   REGLE_APPLIQUER_LABEL,
   REGLE_AUCUNE_CONDITION_TEXT,
+  REGLE_CONDITION_ATTRIBUT_LABEL,
   REGLE_CONDITION_AJOUTER_LABEL,
   REGLE_CONDITION_KIND_LABEL,
   REGLE_CONDITION_NOM_LABEL,
   REGLE_CONDITION_RETIRER_LABEL,
   REGLE_CONDITIONS_PAGE_LABEL,
+  REGLE_CONDITIONS_PAGE_TITRE_LABEL,
   REGLE_ERREURS_TITRE_LABEL,
   REGLE_EXPRESSION_AIDE_TEXT,
   REGLE_EXPRESSION_AUTO_LABEL,
   REGLE_EXPRESSION_LABEL,
   REGLE_INCONNU_LABEL,
+  REGLE_INDICATEUR_LABEL,
   REGLE_NIVEAU_MESURE_LABEL,
   REGLE_NON_LABEL,
   REGLE_OUI_LABEL,
@@ -44,12 +48,12 @@ import {
   REGLE_SEUIL_AU_DESSOUS_LABEL,
   REGLE_SEUIL_AU_MOINS_LABEL,
   REGLE_SEUIL_ENTRE_LABEL,
+  REGLE_SEUIL_LABEL,
   REGLE_SEUIL_MAXIMUM_LABEL,
   REGLE_SEUIL_MINIMUM_LABEL,
   REGLE_SEUIL_VALEUR_LABEL,
   regleConditionInutiliseeLabel,
 } from '../content'
-import { indexCohorts } from '../figure/core/cohortes'
 import type { FigureDiscoveryResource } from '../figure/discovery'
 import { ATTRIBUTS_REFERENCE, attributReference, attributsDisponibles, categoriesReference } from '../figure/referencesCouleur'
 import type { FigureCell, FigureLevel } from '../figure/types'
@@ -59,7 +63,7 @@ import {
   type ChampEditeurCondition,
 } from './registreConditions'
 import { CONDITION_KINDS, type ConditionRegleStockee, type RegleSpecData } from './types'
-import { lettresInutiliseesRegle } from './visibilitePage'
+import { contexteEvaluationRegles, lettresInutiliseesRegle } from './visibilitePage'
 
 const props = withDefaults(defineProps<{
   regle?: RegleSpecData | null
@@ -83,12 +87,15 @@ function ouvrir(): void {
 }
 function fermer(): void { ouvert.value = false }
 
-const ctxFiltre = computed(() => ({
+const ctxFiltre = computed(() => contexteEvaluationRegles({
   reference: props.reference,
-  cohorts: indexCohorts(props.cohorts),
+  cohorts: props.cohorts,
   discovery: props.discovery,
-  territoireFocal: props.territoire ?? undefined,
+  territoire: props.territoire,
 }))
+
+/** Des identifiants uniques par instance montée (le panneau peut exister deux fois : bureau + téléphone). */
+const uid = useId().replace(/[^A-Za-z0-9_-]/g, '')
 
 const lettres = computed(() => Object.keys(brouillon.value.conditions).sort())
 
@@ -287,8 +294,8 @@ const OPERATEURS_SEUIL = [
       v-if="ouvert"
       class="regle-panneau__dialogue"
       :open="ouvert"
-      :title="REGLE_CONDITIONS_PAGE_LABEL"
-      labelled-by="regle-panneau-titre"
+      :title="REGLE_CONDITIONS_PAGE_TITRE_LABEL"
+      :labelled-by="`${uid}-regle-panneau-titre`"
       @close="fermer"
     >
       <div class="regle-panneau__corps">
@@ -301,10 +308,10 @@ const OPERATEURS_SEUIL = [
           :key="lettre"
           class="regle-panneau__condition"
           :data-condition-lettre="lettre"
-          aria-labelledby="`regle-condition-${lettre}`"
+          :aria-labelledby="`${uid}-regle-condition-${lettre}`"
         >
           <header class="regle-panneau__condition-entete">
-            <span :id="`regle-condition-${lettre}`" class="regle-panneau__lettre">{{ lettre }}</span>
+            <span :id="`${uid}-regle-condition-${lettre}`" class="regle-panneau__lettre">{{ lettre }}</span>
             <span class="regle-panneau__kind">{{ libelleKind(lettre) }}</span>
             <span class="regle-panneau__valeur">{{ libelleValeur(lettre) }}</span>
             <button type="button" class="regle-panneau__retirer" @click="retirerCondition(lettre)">
@@ -350,7 +357,7 @@ const OPERATEURS_SEUIL = [
             </label>
 
             <label v-else-if="champ.type === 'attribut'" class="regle-panneau__ligne">
-              <span>Attribut</span>
+              <span>{{ REGLE_CONDITION_ATTRIBUT_LABEL }}</span>
               <select
                 :value="(brouillon.conditions[lettre]?.condition as { attribut?: string }).attribut ?? ''"
                 @change="fixerCondition(lettre, { attribut: ($event.target as HTMLSelectElement).value, valeurs: [] } as never)"
@@ -378,12 +385,12 @@ const OPERATEURS_SEUIL = [
 
             <div v-else-if="champ.type === 'cellule'" class="regle-panneau__cellule">
               <label class="regle-panneau__ligne">
-                <span>Indicateur</span>
+                <span>{{ REGLE_INDICATEUR_LABEL }}</span>
                 <select
                   :value="(brouillon.conditions[lettre]?.condition as { cellule?: FigureCell }).cellule?.resource ?? ''"
                   @change="fixerCellule(lettre, celluleDeDefaut(($event.target as HTMLSelectElement).value))"
                 >
-                  <option value="" disabled>Choisir…</option>
+                  <option value="" disabled>{{ FIGURE_CHOISIR_LABEL }}</option>
                   <option v-for="ressource in discovery" :key="ressource.resource_id" :value="ressource.resource_id">
                     {{ ressource.label }}
                   </option>
@@ -408,7 +415,7 @@ const OPERATEURS_SEUIL = [
 
             <div v-else-if="champ.type === 'seuil'" class="regle-panneau__seuil">
               <label class="regle-panneau__ligne">
-                <span>Seuil</span>
+                <span>{{ REGLE_SEUIL_LABEL }}</span>
                 <select
                   :value="(brouillon.conditions[lettre]?.condition as { condition?: { kind: string } }).condition?.kind ?? 'au-moins'"
                   @change="fixerCondition(lettre, { condition: ($event.target as HTMLSelectElement).value === 'entre' ? { kind: 'entre', minimum: 0, maximum: 0 } : { kind: ($event.target as HTMLSelectElement).value, valeur: 0 } } as never)"

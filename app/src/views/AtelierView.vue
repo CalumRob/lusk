@@ -23,7 +23,7 @@ import BoutonTerritoire from '@/cahier/BoutonTerritoire.vue'
 
 import { catalogue as chargerCatalogueV2, etatSession, reference as chargerReferenceV2 } from '@/donnees'
 import { acquireCelluleRefs, prefetchCelluleRefs } from '@/cellules'
-import { planifierLecturesPage } from '@/atelier/acquisition'
+import { lecturesReglePage, planifierLecturesPage } from '@/atelier/acquisition'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
 import { MISE_A_JOUR_REQUISE_TEXT } from '@/contenu/etatSession'
 
@@ -66,13 +66,13 @@ import {
   LIEN_COPIE_LABEL, MES_CAHIERS_LABEL, MES_CAHIERS_VIDE_TEXT, NOUVEAU_CAHIER_LABEL, PARTAGER_LABEL,
   REGLE_AUCUNE_PAGE_TEXT,
   SOMMAIRE_LABEL, SOURCES_LABEL, SOURCES_VIDE_TEXT, SUPPRIMER_LABEL, ANNULER_LABEL,
-  detailSuppressionCahier, reglePageVerbaliseeLabel, retirerPageLabel, supprimerCahierLabel, titreSuppressionCahier, titreSuppressionPage,
+  detailSuppressionCahier, retirerPageLabel, supprimerCahierLabel, titreSuppressionCahier, titreSuppressionPage,
 } from '@/cahier/content'
 import { chargerCahierPublie, materialiserCopie, texteRaisonChargementPublie } from '@/cahier/publication'
-import { composantConditionsPage } from '@/cahier/chargerComposantConditionsPage'
 import { composantEnregistrerDepot } from '@/cahier/chargerComposantDepot'
-import { indexCohorts } from '@/cahier/figure/core/cohortes'
-import { evaluerReglesPages, pageMasqueeParRegle, verbaliserRegle } from '@/cahier/regles/visibilitePage'
+import ConditionsPage from '@/atelier/ConditionsPage.vue'
+import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
+import { useReglesPages } from '@/cahier/regles/useReglesPages'
 import type { RegleSpecData } from '@/cahier/regles/types'
 import { cahierFigures, cahierMontreSources, pageFigures } from '@/cahier/cahier'
 import LigneSource from '@/components/LigneSource.vue'
@@ -129,25 +129,25 @@ const sourcesAffichees = computed(() => pageSelectionnee.value === CAHIER_SOURCE
 const figuresDuCahier = computed(() => cahierFigures(cahierAffiche.value))
 
 /**
- * Règles de Page (#1631) : UNE évaluation (`evaluerReglesPages` →
- * `evaluerRegle` #1630) pour le sommaire, la pagination et l'Aperçu. En
- * « Modifier » les Pages masquées restent listées, marquées et estompées ;
+ * Règles de Page (#1631) : l'état de visibilité vit dans `useReglesPages`
+ * (UNE évaluation `evaluerRegle` #1630, attente de lecture comprise) ; cette
+ * vue ne fait que le consommer pour le sommaire, la pagination et l'Aperçu.
+ * En « Modifier » les Pages masquées restent listées, marquées et estompées ;
  * en Aperçu elles disparaissent du sommaire (donc de la pagination, qui lit
  * le sommaire). Sans territoire : rien n'est masqué.
  */
-const contexteRegles = computed(() => ({
-  reference: reference.value ?? [],
-  cohorts: indexCohorts(cohorts.value),
-  discovery: discovery.value ?? [],
-  territoireFocal: territoire.value ?? undefined,
-}))
-const pagesMasquees = computed<ReadonlySet<string>>(() => {
-  const resultats = evaluerReglesPages(pages.value, territoire.value, contexteRegles.value)
-  return new Set(pages.value.filter((p) => pageMasqueeParRegle(p, resultats.get(p.id))).map((p) => p.id))
+const reglesPages = useReglesPages({
+  pages: () => pages.value,
+  territoire: () => territoire.value,
+  contexte: () => contexteEvaluationRegles({
+    reference: reference.value ?? [],
+    cohorts: cohorts.value,
+    discovery: discovery.value ?? [],
+    territoire: territoire.value,
+  }),
 })
-const pagesPourApercu = computed(() => (mode.value === 'apercu'
-  ? pages.value.filter((p) => !pagesMasquees.value.has(p.id))
-  : pages.value))
+const pagesMasquees = reglesPages.pagesMasquees
+const pagesPourApercu = computed(() => (mode.value === 'apercu' ? reglesPages.pagesVisibles.value : pages.value))
 const montreSources = computed(() => cahierMontreSources({ ...cahierAffiche.value, pages: pagesPourApercu.value }))
 
 const entreesSommaire = computed<EntreeSommaireBrute[]>(() => {
@@ -171,13 +171,7 @@ const indexPageAffichee = computed(() => (mode.value === 'apercu'
   ? Math.max(1, pagesPourApercu.value.findIndex((p) => p.id === pageAffichee.value.id) + 1)
   : indexPageCourante.value))
 const totalPagesAffichees = computed(() => (mode.value === 'apercu' ? pagesPourApercu.value.length : pages.value.length))
-const regleTextePageAffichee = computed(() => {
-  if (mode.value !== 'modifier') return null
-  const page = pageAffichee.value
-  if (!page.regle) return null
-  const texte = verbaliserRegle(page.regle, { discovery: discovery.value ?? [], reference: reference.value ?? [] })
-  return texte ? reglePageVerbaliseeLabel(texte) : null
-})
+const regleTextePageAffichee = computed(() => (mode.value === 'modifier' ? reglesPages.regleTexte(pageAffichee.value) : null))
 
 function appliquerReglePage(regle: RegleSpecData | undefined): void {
   const pageId = pageCourante.value.id
@@ -193,6 +187,9 @@ function appliquerReglePage(regle: RegleSpecData | undefined): void {
   }))
   void assurerDonneesFigures()
 }
+/** Le contexte du wrapper « Conditions de la Page » (`ConditionsPage.vue`, revue #1636). */
+provide('reglePageCourante', pageCourante)
+provide('appliquerReglePage', appliquerReglePage)
 const sommaire = computed(() => construireSommaire(entreesSommaire.value, pageSelectionnee.value))
 const entreePrecedente = computed(() => sommaire.value.precedente)
 const entreeSuivante = computed(() => sommaire.value.suivante)
@@ -507,12 +504,47 @@ function pageFiguresDuCahier(pageId: string): CahierFigureSpec[] {
   return page ? (pageFigures(page) as CahierFigureSpec[]) : []
 }
 
+/**
+ * Les Cellules des Conditions de TOUTES les Pages, d'emblée (revue #1636) :
+ * sans elles, une Page à Condition Valeur serait jugée Inconnu — donc retirée
+ * puis réaffichée quand la lecture arrive, numéros du sommaire à l'appui. La
+ * projection (`pageRegleEnAttente`) ne masque jamais une Page en attente ;
+ * ce chargement rend l'attente limitée au chargement initial. Lectures
+ * petites par construction (valeurs du territoire ou d'un ancêtre), une
+ * seule en vol par signature.
+ */
+let promesseConditionsPages: { signature: string; promesse: Promise<void> } | null = null
+async function chargerConditionsToutesPages(): Promise<void> {
+  if (detruit) return
+  const vues = new Set(cohorts.value.map((c) => cohortKey(c.cell, c.level)))
+  const vuesLectures = new Set<string>()
+  const manquantes = pages.value.flatMap((page) => lecturesReglePage(page)).filter((lecture) => {
+    const cle = cohortKey(lecture.cell, lecture.level)
+    if (vues.has(cle) || vuesLectures.has(cle)) return false
+    vuesLectures.add(cle)
+    return true
+  })
+  if (!manquantes.length) return
+  const signature = JSON.stringify(manquantes)
+  if (promesseConditionsPages?.signature === signature) return promesseConditionsPages.promesse
+  const promesse = (async () => {
+    try {
+      const lues = await acquireCelluleRefs(manquantes)
+      if (!detruit) fusionnerCohorts(lues)
+    } catch { /* un échec laisse la Page en attente lue (Inconnu), jamais masquée à tort */ }
+  })()
+  promesseConditionsPages = { signature, promesse }
+  await promesse
+}
+
 async function assurerDonneesFigures(): Promise<void> {
   if (detruit) return
   if (!figuresDuCahier.value.length && !pages.value.some((p) => p.regle)) { await lireFigures(); return }
   if (!reference.value) await chargerLaReference()
   if (detruit) return
   if (!discovery.value) await chargerCatalogue()
+  if (detruit) return
+  await chargerConditionsToutesPages()
   if (detruit) return
   await lireFigures()
 
@@ -868,16 +900,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 @choisir-variable-repere="(axe: FigureRepereAxis) => ouvrirChoixVariableRepere(axe)"
               >
                 <template #conditions-page>
-                  <component
-                    :is="composantConditionsPage"
-                    v-if="composantConditionsPage"
-                    :regle="pageCourante.regle ?? null"
-                    :territoire="territoire"
-                    :reference="reference ?? []"
-                    :cohorts="cohorts"
-                    :discovery="discovery ?? []"
-                    @appliquer="appliquerReglePage"
-                  />
+                  <ConditionsPage />
                 </template>
               </EditorToolbar>
             </div>
@@ -933,16 +956,7 @@ onBeforeRouteLeave(async () => { await flush() })
                     @presentation-request="ouvrirPresentation"
                   >
                     <template #conditions-page>
-                      <component
-                        :is="composantConditionsPage"
-                        v-if="composantConditionsPage"
-                        :regle="pageCourante.regle ?? null"
-                        :territoire="territoire"
-                        :reference="reference ?? []"
-                        :cohorts="cohorts"
-                        :discovery="discovery ?? []"
-                        @appliquer="appliquerReglePage"
-                      />
+                      <ConditionsPage />
                     </template>
                   </DocumentEditor>
                 </template>

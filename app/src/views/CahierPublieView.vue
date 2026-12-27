@@ -27,8 +27,8 @@ import { catalogue as chargerCatalogueV2, reference as chargerReferenceV2 } from
 import { cahierFigures, cahierMontreSources, pageFigures, type Cahier } from '@/cahier/cahier'
 import { encodeCahierFragment } from '@/cahier/fragment'
 import { chargerCahierPublie, copieReferencePublie, estIdentiteContenu, texteRaisonChargementPublie } from '@/cahier/publication'
-import { indexCohorts } from '@/cahier/figure/core/cohortes'
-import { pagesPourFormat } from '@/cahier/regles/visibilitePage'
+import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
+import { useReglesPages } from '@/cahier/regles/useReglesPages'
 import {
   CAHIER_PUBLIE_CHARGEMENT_TEXT, FIGURE_REFERENCE_INDISPONIBLE_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
   OUVRIR_DANS_ATELIER_LABEL, PUBLIE_ILLISIBLE_TEXT, REGLE_AUCUNE_PAGE_TEXT, SOURCES_LABEL,
@@ -63,20 +63,24 @@ const territoire = computed<Territoire | null>(() => {
 })
 
 /**
- * Règles de Page (#1631) : le Cahier publié est un Format — `pagesPourFormat`
- * (la même projection que le sommaire et l'Aperçu de l'Atelier) retire les
- * Pages dont la Règle n'est pas Oui sur le territoire du Cahier publié. Le
- * plan de lecture ci-dessous charge d'abord les Cellules des Conditions de
- * toutes les Pages : sans elles, une Condition Valeur serait jugée Inconnu.
+ * Règles de Page (#1631) : le Cahier publié est un Format — la même
+ * projection que le sommaire et l'Aperçu de l'Atelier (`useReglesPages`)
+ * retire les Pages dont la Règle n'est pas Oui sur le territoire du Cahier
+ * publié. Le plan de lecture ci-dessous charge d'abord les Cellules des
+ * Conditions de toutes les Pages : sans elles, une Condition Valeur serait
+ * jugée Inconnu — et la projection ne masque jamais une Page en attente.
  */
-const pagesVisibles = computed(() => (cahier.value
-  ? pagesPourFormat(cahier.value.pages, territoire.value, {
-      reference: reference.value ?? [],
-      cohorts: indexCohorts(cohorts.value),
-      discovery: discovery.value ?? [],
-      territoireFocal: territoire.value ?? undefined,
-    })
-  : []))
+const reglesPages = useReglesPages({
+  pages: () => cahier.value?.pages ?? [],
+  territoire: () => territoire.value,
+  contexte: () => contexteEvaluationRegles({
+    reference: reference.value ?? [],
+    cohorts: cohorts.value,
+    discovery: discovery.value ?? [],
+    territoire: territoire.value,
+  }),
+})
+const pagesVisibles = reglesPages.pagesVisibles
 const sourcesCahier = computed(() =>
   cahier.value ? sourcesDesFigures(pagesVisibles.value.flatMap(pageFigures), cohorts.value as never, (discovery.value ?? []) as never) : [],
 )
