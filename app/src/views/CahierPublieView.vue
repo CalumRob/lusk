@@ -24,12 +24,14 @@ import { planifierLecturesPage } from '@/atelier/acquisition'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
 import { acquireCelluleRefs } from '@/cellules'
 import { catalogue as chargerCatalogueV2, reference as chargerReferenceV2 } from '@/donnees'
-import { cahierFigures, cahierMontreSources, type Cahier } from '@/cahier/cahier'
+import { cahierFigures, cahierMontreSources, pageFigures, type Cahier } from '@/cahier/cahier'
 import { encodeCahierFragment } from '@/cahier/fragment'
 import { chargerCahierPublie, copieReferencePublie, estIdentiteContenu, texteRaisonChargementPublie } from '@/cahier/publication'
+import { indexCohorts } from '@/cahier/figure/core/cohortes'
+import { pagesPourFormat } from '@/cahier/regles/visibilitePage'
 import {
   CAHIER_PUBLIE_CHARGEMENT_TEXT, FIGURE_REFERENCE_INDISPONIBLE_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
-  OUVRIR_DANS_ATELIER_LABEL, PUBLIE_ILLISIBLE_TEXT, SOURCES_LABEL,
+  OUVRIR_DANS_ATELIER_LABEL, PUBLIE_ILLISIBLE_TEXT, REGLE_AUCUNE_PAGE_TEXT, SOURCES_LABEL,
 } from '@/cahier/content'
 import { cahierSources as sourcesDesFigures } from '@/cahier/figure/grammar'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
@@ -60,10 +62,25 @@ const territoire = computed<Territoire | null>(() => {
   return { territoire: t.id, type: t.type, nom: t.nom ?? t.id, departement: null, epci: null }
 })
 
+/**
+ * Règles de Page (#1631) : le Cahier publié est un Format — `pagesPourFormat`
+ * (la même projection que le sommaire et l'Aperçu de l'Atelier) retire les
+ * Pages dont la Règle n'est pas Oui sur le territoire du Cahier publié. Le
+ * plan de lecture ci-dessous charge d'abord les Cellules des Conditions de
+ * toutes les Pages : sans elles, une Condition Valeur serait jugée Inconnu.
+ */
+const pagesVisibles = computed(() => (cahier.value
+  ? pagesPourFormat(cahier.value.pages, territoire.value, {
+      reference: reference.value ?? [],
+      cohorts: indexCohorts(cohorts.value),
+      discovery: discovery.value ?? [],
+      territoireFocal: territoire.value ?? undefined,
+    })
+  : []))
 const sourcesCahier = computed(() =>
-  cahier.value ? sourcesDesFigures(cahierFigures(cahier.value), cohorts.value as never, (discovery.value ?? []) as never) : [],
+  cahier.value ? sourcesDesFigures(pagesVisibles.value.flatMap(pageFigures), cohorts.value as never, (discovery.value ?? []) as never) : [],
 )
-const montreSources = computed(() => (cahier.value ? cahierMontreSources(cahier.value) : false))
+const montreSources = computed(() => (cahier.value ? cahierMontreSources({ ...cahier.value, pages: pagesVisibles.value }) : false))
 
 async function ouvrirDansAtelier(): Promise<void> {
   if (!cahier.value) return
@@ -109,7 +126,7 @@ async function charger(gen: number): Promise<void> {
     if (active()) erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
     return
   }
-  if (!active() || !discovery.value || !cahierFigures(lu.cahier).length) return
+  if (!active() || !discovery.value || (!cahierFigures(lu.cahier).length && !lu.cahier.pages.some((p) => p.regle))) return
   const clesVues = new Set<string>()
   const refs = lu.cahier.pages.flatMap((page) =>
     planifierLecturesPage(page, [], lu.cahier.territoire?.type ?? null, discovery.value!).missing,
@@ -171,12 +188,13 @@ onUnmounted(() => { detruit = true; generation += 1 })
       <div class="cahier-reader cahier-reader--seule">
         <div class="cahier-main">
           <div class="cahier-pages">
+          <p v-if="pagesVisibles.length === 0" class="cahier-publie-etat">{{ REGLE_AUCUNE_PAGE_TEXT }}</p>
           <PresentationPage
-            v-for="(page, index) in cahier.pages"
+            v-for="(page, index) in pagesVisibles"
             :key="page.id"
             :page="page"
             :index="index + 1"
-            :total-pages="cahier.pages.length"
+            :total-pages="pagesVisibles.length"
             :reference="reference ?? []"
             :cohorts="cohorts"
             :discovery="discovery ?? []"

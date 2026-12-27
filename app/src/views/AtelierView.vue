@@ -64,11 +64,16 @@ import {
   FIGURE_REFERENCE_INDISPONIBLE_TEXT,
   FORMATS, FORMAT_BIENTOT_LABEL, FORMAT_LABEL,
   LIEN_COPIE_LABEL, MES_CAHIERS_LABEL, MES_CAHIERS_VIDE_TEXT, NOUVEAU_CAHIER_LABEL, PARTAGER_LABEL,
+  REGLE_AUCUNE_PAGE_TEXT,
   SOMMAIRE_LABEL, SOURCES_LABEL, SOURCES_VIDE_TEXT, SUPPRIMER_LABEL, ANNULER_LABEL,
-  detailSuppressionCahier, retirerPageLabel, supprimerCahierLabel, titreSuppressionCahier, titreSuppressionPage,
+  detailSuppressionCahier, reglePageVerbaliseeLabel, retirerPageLabel, supprimerCahierLabel, titreSuppressionCahier, titreSuppressionPage,
 } from '@/cahier/content'
 import { chargerCahierPublie, materialiserCopie, texteRaisonChargementPublie } from '@/cahier/publication'
+import { composantConditionsPage } from '@/cahier/chargerComposantConditionsPage'
 import { composantEnregistrerDepot } from '@/cahier/chargerComposantDepot'
+import { indexCohorts } from '@/cahier/figure/core/cohortes'
+import { evaluerReglesPages, pageMasqueeParRegle, verbaliserRegle } from '@/cahier/regles/visibilitePage'
+import type { RegleSpecData } from '@/cahier/regles/types'
 import { cahierFigures, cahierMontreSources, pageFigures } from '@/cahier/cahier'
 import LigneSource from '@/components/LigneSource.vue'
 
@@ -122,13 +127,72 @@ const pages = computed(() => cahierAffiche.value.pages)
 const pageCourante = computed(() => pages.value.find((p) => p.id === pageSelectionnee.value) ?? pages.value[0]!)
 const sourcesAffichees = computed(() => pageSelectionnee.value === CAHIER_SOURCES_ENTRY_ID)
 const figuresDuCahier = computed(() => cahierFigures(cahierAffiche.value))
-const montreSources = computed(() => cahierMontreSources(cahierAffiche.value))
+
+/**
+ * Règles de Page (#1631) : UNE évaluation (`evaluerReglesPages` →
+ * `evaluerRegle` #1630) pour le sommaire, la pagination et l'Aperçu. En
+ * « Modifier » les Pages masquées restent listées, marquées et estompées ;
+ * en Aperçu elles disparaissent du sommaire (donc de la pagination, qui lit
+ * le sommaire). Sans territoire : rien n'est masqué.
+ */
+const contexteRegles = computed(() => ({
+  reference: reference.value ?? [],
+  cohorts: indexCohorts(cohorts.value),
+  discovery: discovery.value ?? [],
+  territoireFocal: territoire.value ?? undefined,
+}))
+const pagesMasquees = computed<ReadonlySet<string>>(() => {
+  const resultats = evaluerReglesPages(pages.value, territoire.value, contexteRegles.value)
+  return new Set(pages.value.filter((p) => pageMasqueeParRegle(p, resultats.get(p.id))).map((p) => p.id))
+})
+const pagesPourApercu = computed(() => (mode.value === 'apercu'
+  ? pages.value.filter((p) => !pagesMasquees.value.has(p.id))
+  : pages.value))
+const montreSources = computed(() => cahierMontreSources({ ...cahierAffiche.value, pages: pagesPourApercu.value }))
 
 const entreesSommaire = computed<EntreeSommaireBrute[]>(() => {
-  const base: EntreeSommaireBrute[] = pages.value.map((p, i) => ({ id: p.id, label: p.title || DEFAULT_PAGE_TITLE, numero: i + 1, page: true }))
+  const base: EntreeSommaireBrute[] = pagesPourApercu.value.map((p, i) => ({
+    id: p.id,
+    label: p.title || DEFAULT_PAGE_TITLE,
+    numero: i + 1,
+    page: true,
+    regleNonSatisfaite: mode.value === 'modifier' && pagesMasquees.value.has(p.id),
+  }))
   if (montreSources.value) base.push({ id: CAHIER_SOURCES_ENTRY_ID, label: SOURCES_LABEL, numero: null, page: false })
   return base
 })
+
+/** La Page rendue : en Aperçu, la sélection masquée retombe sur la première Page du Format. */
+const pageAffichee = computed(() => {
+  if (mode.value === 'modifier') return pageCourante.value
+  return pagesPourApercu.value.find((p) => p.id === pageSelectionnee.value) ?? pagesPourApercu.value[0] ?? pageCourante.value
+})
+const indexPageAffichee = computed(() => (mode.value === 'apercu'
+  ? Math.max(1, pagesPourApercu.value.findIndex((p) => p.id === pageAffichee.value.id) + 1)
+  : indexPageCourante.value))
+const totalPagesAffichees = computed(() => (mode.value === 'apercu' ? pagesPourApercu.value.length : pages.value.length))
+const regleTextePageAffichee = computed(() => {
+  if (mode.value !== 'modifier') return null
+  const page = pageAffichee.value
+  if (!page.regle) return null
+  const texte = verbaliserRegle(page.regle, { discovery: discovery.value ?? [], reference: reference.value ?? [] })
+  return texte ? reglePageVerbaliseeLabel(texte) : null
+})
+
+function appliquerReglePage(regle: RegleSpecData | undefined): void {
+  const pageId = pageCourante.value.id
+  modifierCahier((c) => ({
+    ...c,
+    pages: c.pages.map((p) => {
+      if (p.id !== pageId) return p
+      if (regle) return { ...p, regle }
+      const copie = { ...p }
+      delete copie.regle
+      return copie
+    }),
+  }))
+  void assurerDonneesFigures()
+}
 const sommaire = computed(() => construireSommaire(entreesSommaire.value, pageSelectionnee.value))
 const entreePrecedente = computed(() => sommaire.value.precedente)
 const entreeSuivante = computed(() => sommaire.value.suivante)
@@ -373,7 +437,7 @@ function prefetcherAutresPages(pageVisibleId: string): void {
 }
 
 async function lireFigures(): Promise<void> {
-  if (!figuresDuCahier.value.length) {
+  if (!figuresDuCahier.value.length && !pages.value.some((p) => p.regle)) {
     controleurFigures?.abort()
     controleurFigures = null
     signatureFigureEnCours = ''
@@ -389,7 +453,7 @@ async function lireFigures(): Promise<void> {
   if (!page) return
   // Le niveau fait partie de l'identité de lecture : changer de territoire relit les Cellules à son niveau.
   const niveau = territoireNiveau.value
-  const signature = JSON.stringify([page.id, pageFiguresDuCahier(page.id), niveau])
+  const signature = JSON.stringify([page.id, pageFiguresDuCahier(page.id), page.regle ?? null, niveau])
   if (signature === signatureFigureEnCours) return
   // Ne lit que les Cellules manquantes de la page visible (#1327, #1544).
   const { missing } = planifierLecturesPage(page, cohorts.value, niveau, discovery.value)
@@ -445,7 +509,7 @@ function pageFiguresDuCahier(pageId: string): CahierFigureSpec[] {
 
 async function assurerDonneesFigures(): Promise<void> {
   if (detruit) return
-  if (!figuresDuCahier.value.length) { await lireFigures(); return }
+  if (!figuresDuCahier.value.length && !pages.value.some((p) => p.regle)) { await lireFigures(); return }
   if (!reference.value) await chargerLaReference()
   if (detruit) return
   if (!discovery.value) await chargerCatalogue()
@@ -454,7 +518,7 @@ async function assurerDonneesFigures(): Promise<void> {
 
 }
 
-const signatureFigures = computed(() => JSON.stringify(figuresDuCahier.value))
+const signatureFigures = computed(() => JSON.stringify([figuresDuCahier.value, pages.value.map((p) => p.regle ?? null)]))
 watch([signatureFigures, pageSelectionnee, territoireNiveau, () => territoire.value?.territoire], () => { void assurerDonneesFigures() })
 
 const sourcesCahier = computed(() => sourcesDesFigures(figuresDuCahier.value, cohorts.value as any, (discovery.value ?? []) as any))
@@ -802,18 +866,31 @@ onBeforeRouteLeave(async () => { await flush() })
                 @set-figure-courbe="(change: ChangementCourbe) => editorRef!.toolbarActions.setFigureCourbe(change)"
                 @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => editorRef!.toolbarActions.setFigureRepere(axe, repere)"
                 @choisir-variable-repere="(axe: FigureRepereAxis) => ouvrirChoixVariableRepere(axe)"
-              />
+              >
+                <template #conditions-page>
+                  <component
+                    :is="composantConditionsPage"
+                    v-if="composantConditionsPage"
+                    :regle="pageCourante.regle ?? null"
+                    :territoire="territoire"
+                    :reference="reference ?? []"
+                    :cohorts="cohorts"
+                    :discovery="discovery ?? []"
+                    @appliquer="appliquerReglePage"
+                  />
+                </template>
+              </EditorToolbar>
             </div>
           </aside>
 
           <div class="cahier-main">
             <div class="cahier-pages">
               <PresentationPage
-                v-if="!sourcesAffichees"
-                :key="pageCourante.id"
-                :page="pageCourante"
-                :index="indexPageCourante"
-                :total-pages="pages.length"
+                v-if="!sourcesAffichees && !(mode === 'apercu' && pagesPourApercu.length === 0)"
+                :key="pageAffichee.id"
+                :page="pageAffichee"
+                :index="indexPageAffichee"
+                :total-pages="totalPagesAffichees"
                 :reference="reference ?? []"
                 :cohorts="cohorts"
                 :discovery="discovery ?? []"
@@ -821,9 +898,11 @@ onBeforeRouteLeave(async () => { await flush() })
                 :erreur="erreurLectures"
                 :territoire="territoire"
                 :mode="mode"
+                :regle-texte="regleTextePageAffichee"
+                :estompee="mode === 'modifier' && pagesMasquees.has(pageAffichee.id)"
               >
                 <template #titre>
-                  <EditableText :id="`page-titre-${pageCourante.id}`" class="atelier-page-titre editorial-page-title" tag="h2" :label="'Titre de la page'" :model-value="pageCourante.title" @commit="titrerPage(pageCourante.id, $event)" />
+                  <EditableText :id="`page-titre-${pageAffichee.id}`" class="atelier-page-titre editorial-page-title" tag="h2" :label="'Titre de la page'" :model-value="pageAffichee.title" @commit="titrerPage(pageAffichee.id, $event)" />
                 </template>
                 <template v-if="mode === 'modifier'" #territoire>
                   <BoutonTerritoire
@@ -839,7 +918,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 </template>
                 <template #actions>
                   <div class="atelier-page__actions">
-                    <IconButton :icon="Trash2" :label="retirerPageLabel(pageCourante.title || DEFAULT_PAGE_TITLE)" :disabled="pages.length === 1" @click="demanderSuppressionPage(pageCourante)" />
+                    <IconButton :icon="Trash2" :label="retirerPageLabel(pageAffichee.title || DEFAULT_PAGE_TITLE)" :disabled="pages.length === 1" @click="demanderSuppressionPage(pageAffichee)" />
                   </div>
                 </template>
                 <template v-if="mode === 'modifier'" #corps>
@@ -852,12 +931,30 @@ onBeforeRouteLeave(async () => { await flush() })
                     @edit-figure-request="(enc: any) => ouvrirEditeurFigure(enc)"
                     @choisir-variable-repere-request="(axe: FigureRepereAxis) => ouvrirChoixVariableRepere(axe)"
                     @presentation-request="ouvrirPresentation"
-                  />
+                  >
+                    <template #conditions-page>
+                      <component
+                        :is="composantConditionsPage"
+                        v-if="composantConditionsPage"
+                        :regle="pageCourante.regle ?? null"
+                        :territoire="territoire"
+                        :reference="reference ?? []"
+                        :cohorts="cohorts"
+                        :discovery="discovery ?? []"
+                        @appliquer="appliquerReglePage"
+                      />
+                    </template>
+                  </DocumentEditor>
                 </template>
                 <template #pagination>
                   <PaginationPages :precedente="entreePrecedente" :suivante="entreeSuivante" @selectionner="choisirPage" />
                 </template>
               </PresentationPage>
+
+              <section v-else-if="mode === 'apercu' && pagesPourApercu.length === 0" class="atelier-page editorial-sheet">
+                <p class="atelier-page__regle-vide">{{ REGLE_AUCUNE_PAGE_TEXT }}</p>
+                <PaginationPages :precedente="entreePrecedente" :suivante="entreeSuivante" @selectionner="choisirPage" />
+              </section>
 
               <section v-else :id="CAHIER_SOURCES_ENTRY_ID" class="atelier-page atelier-sources editorial-sheet" aria-labelledby="atelier-sources-titre">
                 <header class="page-heading editorial-rule">
@@ -1011,6 +1108,7 @@ onBeforeRouteLeave(async () => { await flush() })
   .atelier-toolbox-slot--desktop { display: none; }
 }
 .atelier-page-body { min-width: 0; }
+.atelier-page__regle-vide { margin: 0; color: var(--editorial-muted, var(--muted, #666)); }
 /* La modale du choix de données porte la toile, le panneau Territoire(s) et
    l'éditeur de filtre côte à côte : elle prend la largeur bureau disponible
    (#1489 ronde 2) ; sous 760px elle reste pleine largeur (palier plus bas). */
