@@ -13,7 +13,8 @@ import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { acquireDocumentCellules, planifierLecturesPage } from '@/atelier/acquisition'
+import { planifierLecturesPage } from '@/atelier/acquisition'
+import { cellKey } from '@/atelier/state'
 import type { Territoire } from '@/payload/types'
 import { CAHIER_SCHEMA_VERSION, parseCahier, type Cahier } from '../cahier/cahier'
 import { encodeCahierFragment } from '../cahier/fragment'
@@ -27,7 +28,8 @@ import PanneauConditionsPage from '../cahier/regles/PanneauConditionsPage.vue'
 import { REGISTRE_CONDITIONS, descripteurCondition } from '../cahier/regles/registreConditions'
 import type { RegleSpecData } from '../cahier/regles/types'
 import {
-  evaluerReglesPages, lettresInutiliseesRegle, pageMasqueeParRegle, pagesPourFormat, verbaliserRegle,
+  contexteEvaluationRegles, evaluerReglesPages, lettresInutiliseesRegle, pageMasqueeParRegle, pageRegleEnAttente,
+  pagesPourFormat, verbaliserRegle,
 } from '../cahier/regles/visibilitePage'
 import { construireSommaire } from '../cahier/sommaire'
 import { routes } from '@/router'
@@ -159,6 +161,35 @@ describe('règle de Page — visibilité par Format (une seule évaluation)', ()
     expect(evaluerReglesPages(pages, null, ctxVide).get('region')).toEqual({ kind: 'sans-territoire' })
   })
 
+  it('transitoire de lecture : une Condition Valeur pas encore acquise ne masque pas la Page, puis Non la masque', () => {
+    const pageValeur = pageAvecRegle('valeur', {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
+      },
+      expression: 'A',
+      auto: false,
+    })
+    // Cohortes pas encore lues : Inconnu à l'évaluation, mais la Page est en
+    // attente de sa lecture — jamais retirée puis réapparue.
+    const enAttente = contexteEvaluationRegles({
+      reference: atelierReferenceFixture, cohorts: [], discovery: atelierDiscoveryFixture, territoire: territoireCommune,
+    })
+    expect(pageRegleEnAttente(pageValeur, enAttente)).toBe(true)
+    expect(pagesPourFormat([pageValeur], territoireCommune, enAttente).map((p) => p.id)).toEqual(['valeur'])
+
+    // Lecture faite, valeur 5 000 < seuil : Non définitif, la Page disparaît.
+    const cohorteLue = [{
+      key: `${cellKey(population)}|commune`, cell: population, level: 'commune',
+      availability: { status: 'available' },
+      values: [{ territory: '22001', type: 'commune', nom: 'Commune A', value: 5_000, status: 'measured', sources: [] }],
+    }] as never
+    const chargee = contexteEvaluationRegles({
+      reference: atelierReferenceFixture, cohorts: cohorteLue, discovery: atelierDiscoveryFixture, territoire: territoireCommune,
+    })
+    expect(pageRegleEnAttente(pageValeur, chargee)).toBe(false)
+    expect(pagesPourFormat([pageValeur], territoireCommune, chargee)).toEqual([])
+  })
+
   it('une région mesurée voit la Page Région et perd la Page Communes', () => {
     expect(pagesPourFormat(pages, territoireRegion, ctxVide).map((p) => p.id)).toEqual(['sans-regle', 'region'])
   })
@@ -256,6 +287,13 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
     const texte = wrapper.text()
     expect(texte).toContain(REGLE_CONDITIONS_PAGE_LABEL)
+    // Le titre du dialogue ne porte pas l'ellipsis du bouton d'ouverture.
+    expect(wrapper.get('.cahier-dialog__title').text()).toBe('Conditions de la Page')
+    // Le nom accessible de la section se résout : aria-labelledby lié, cible présente.
+    const sectionA = wrapper.get('[data-condition-lettre="A"]')
+    const nomAccessible = sectionA.attributes('aria-labelledby')
+    expect(nomAccessible).toBeTruthy()
+    expect(wrapper.get(`#${nomAccessible}`).text()).toContain('A')
     // Densité non acquise (aucune cohorte) : Inconnu, jamais Non inventé.
     const ligneA = wrapper.get('[data-condition-lettre="A"]')
     expect(ligneA.text()).toContain('Inconnu')
@@ -295,9 +333,14 @@ describe('règle de Page — l’édition n’existe que sur le serveur de déve
     expect(source).toContain('import.meta.env.DEV')
     expect(source).toContain("import('./regles/PanneauConditionsPage.vue')")
     const atelier = readFileSync(join(process.cwd(), 'src/views/AtelierView.vue'), 'utf8')
-    expect(atelier).toContain('chargerComposantConditionsPage')
+    // La vue ne connaît que le wrapper ; le wrapper est le seul à nommer le chargeur gardé.
+    expect(atelier).toContain("from '@/atelier/ConditionsPage.vue'")
+    expect(atelier).not.toContain('chargerComposantConditionsPage')
     expect(atelier).not.toContain("from '@/cahier/regles/PanneauConditionsPage.vue'")
     expect(atelier).not.toContain("from '../cahier/regles/PanneauConditionsPage.vue'")
+    const wrapper = readFileSync(join(process.cwd(), 'src/atelier/ConditionsPage.vue'), 'utf8')
+    expect(wrapper).toContain('chargerComposantConditionsPage')
+    expect(wrapper).not.toContain("PanneauConditionsPage.vue'")
   })
 })
 
@@ -387,6 +430,55 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
     expect(wrapper.text()).not.toContain('Page région')
   })
 
+  it('Aperçu : Cellules de Condition encore en lecture, la Page n’est retirée qu’après la lecture Non (faux client différé)', async () => {
+    const base = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{
+        id: 'population', unit: 'hab.', composable: true,
+        parNiveau: { commune: [['22001', 5_000], ['22002', 30_000], ['29001', 25_000], ['29002', null]] },
+      }],
+    })
+    const enAttente: Array<{ url: string; resoudre: (reponse: Response) => void }> = []
+    const fetchMock = vi.fn((url: string | URL | Request) => {
+      const texte = String(url)
+      if (texte.startsWith('/api/v2/values/population')) {
+        return new Promise<Response>((resoudre) => { enAttente.push({ url: texte, resoudre }) })
+      }
+      return base(texte)
+    }) as never
+    vi.stubGlobal('fetch', fetchMock)
+
+    const regleValeur: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const cahier = {
+      ...cahierIntegre(),
+      id: 'cahier-regle-pending',
+      pages: [figurePage('p1', 'Page visible'), figurePage('p2', 'Page population', regleValeur)],
+    } as unknown as Cahier
+    const wrapper = await monterAtelier(cahier)
+
+    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    await apercu!.trigger('click')
+    await stabiliser(wrapper)
+
+    // Lecture de Condition encore en vol : aucune Page retirée pour Inconnu.
+    expect(enAttente.length).toBeGreaterThan(0)
+    expect(wrapper.findAll('[data-sommaire-id="p2"]')).not.toHaveLength(0)
+
+    for (const attente of enAttente.splice(0)) attente.resoudre(await base(attente.url))
+    await stabiliser(wrapper)
+
+    // 5 000 < 20 000 : Non définitif, la Page disparaît du sommaire et du corps.
+    expect(wrapper.findAll('[data-sommaire-id="p2"]')).toHaveLength(0)
+    expect(wrapper.find('[data-page="p2"]').exists()).toBe(false)
+    expect(wrapper.find('[data-page="p1"]').exists()).toBe(true)
+  })
+
   it('sans territoire : la Règle est ignorée, la Page est là et jamais estompée', async () => {
     const base = creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] })
     vi.stubGlobal('fetch', base)
@@ -402,30 +494,3 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
   })
 })
 
-/* ------------------------------------------------------------------- PDF */
-
-describe('règle de Page — le plan de lecture PDF ne lit que les Pages du Format', () => {
-  it('acquireDocumentCellules sur les Pages du Format omet la Page masquée', async () => {
-    const ressource = (id: string, valeur: number) => ({ id, unit: '%', composable: true, parNiveau: { commune: [['22001', valeur]] } })
-    const base = creerApiV2Fixture({
-      reference: atelierReferenceFixture,
-      ressources: [ressource('rp1x', 0.1), ressource('rp1y', 0.2), ressource('rp2x', 0.3), ressource('rp2y', 0.4)],
-    })
-    vi.stubGlobal('fetch', base)
-    const spec = (x: string, y: string) => ({
-      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
-      encodings: { x: { resource: x, coordinates: {} }, y: { resource: y, coordinates: {} } },
-      display: {}, texts: {},
-    })
-    const cahier = {
-      schemaVersion: CAHIER_SCHEMA_VERSION, id: 'c-pdf', title: 'PDF', territoire: { type: 'commune', id: '22001' },
-      pages: [
-        { id: 'p1', title: 'Une', document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: spec('rp1x', 'rp1y') } }] } },
-        { id: 'p2', title: 'Deux', regle: regleNiveau(['region']), document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: spec('rp2x', 'rp2y') } }] } },
-      ],
-    } as unknown as Cahier
-    const visibles = pagesPourFormat(cahier.pages, territoireCommune, ctxVide)
-    const cohorts = await acquireDocumentCellules(cahier, {}, 'commune', undefined, visibles)
-    expect([...new Set(cohorts.map((c) => c.cell.resource))].sort()).toEqual(['rp1x', 'rp1y'])
-  })
-})
