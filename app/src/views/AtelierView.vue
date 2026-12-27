@@ -23,11 +23,12 @@ import BoutonTerritoire from '@/cahier/BoutonTerritoire.vue'
 
 import { catalogue as chargerCatalogueV2, etatSession, reference as chargerReferenceV2 } from '@/donnees'
 import { acquireCelluleRefs, prefetchCelluleRefs } from '@/cellules'
-import { lecturesReglePage, planifierLecturesPage } from '@/atelier/acquisition'
+import { lecturesReglePage, planifierLecturesCritiques, planifierLecturesPage } from '@/atelier/acquisition'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
 import { MISE_A_JOUR_REQUISE_TEXT } from '@/contenu/etatSession'
 
 import { cohortKey } from '@/atelier/figureReadPlan'
+import { cellKey } from '@/atelier/state'
 import { cahierSources as sourcesDesFigures } from '@/cahier/figure/grammar'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
@@ -145,6 +146,7 @@ const reglesPages = useReglesPages({
     discovery: discovery.value ?? [],
     territoire: territoire.value,
   }),
+  lecturesEnVol: () => clesLecturesEnVol.value,
 })
 const pagesMasquees = reglesPages.pagesMasquees
 const pagesPourApercu = computed(() => (mode.value === 'apercu' ? reglesPages.pagesVisibles.value : pages.value))
@@ -375,6 +377,12 @@ const discovery = ref<FigureDiscoveryResource[] | null>(null)
 const catalogueChargement = ref(false)
 const catalogueErreur = ref<string | null>(null)
 const cohorts = ref<AdmittedCohort[]>([])
+/**
+ * Les clés (Cellule|niveau) des lectures critiques encore en vol (revue
+ * round 3) : une Page dont la Règle lit une de ces Cellules est « en attente »
+ * et jamais masquée ; lecture terminée — même en échec — elle est évaluée.
+ */
+const clesLecturesEnVol = ref<ReadonlySet<string>>(new Set())
 const lecturesEnChargement = ref(false)
 const erreurLectures = ref<string | null>(null)
 let controleurFigures: AbortController | null = null
@@ -441,6 +449,7 @@ async function lireFigures(): Promise<void> {
     signatureFigurePrete = ''
     sequenceFigures += 1
     cohorts.value = []
+    clesLecturesEnVol.value = new Set()
     erreurLectures.value = null
     lecturesEnChargement.value = false
     return
@@ -449,11 +458,16 @@ async function lireFigures(): Promise<void> {
   const page = pageCourante.value
   if (!page) return
   // Le niveau fait partie de l'identité de lecture : changer de territoire relit les Cellules à son niveau.
+  // La signature couvre aussi les lectures des Règles de toutes les Pages :
+  // elles partent en critique avec la page visible (un seul plan, revue r3).
   const niveau = territoireNiveau.value
-  const signature = JSON.stringify([page.id, pageFiguresDuCahier(page.id), page.regle ?? null, niveau])
+  const lecturesRegles = pages.value.flatMap((p) => lecturesReglePage(p))
+  const signature = JSON.stringify([page.id, pageFiguresDuCahier(page.id), lecturesRegles, niveau])
   if (signature === signatureFigureEnCours) return
-  // Ne lit que les Cellules manquantes de la page visible (#1327, #1544).
-  const { missing } = planifierLecturesPage(page, cohorts.value, niveau, discovery.value)
+  // Un seul plan critique : Figures de la page visible + Conditions de toutes
+  // les Pages (#1327, #1544, #1631 revue r3) — l'échec n'y marque rien comme
+  // fait, la tentative suivante replanifie les mêmes manques.
+  const { missing } = planifierLecturesCritiques(pages.value, page.id, cohorts.value, niveau, discovery.value)
   if (signature === signatureFigurePrete && missing.length === 0 && !erreurLectures.value) {
     void prefetcherAutresPages(page.id)
     return
@@ -464,6 +478,7 @@ async function lireFigures(): Promise<void> {
     sequenceFigures += 1
     signatureFigureEnCours = ''
     signatureFigurePrete = signature
+    clesLecturesEnVol.value = new Set()
     erreurLectures.value = null
     lecturesEnChargement.value = false
     void prefetcherAutresPages(page.id)
@@ -475,6 +490,9 @@ async function lireFigures(): Promise<void> {
   const sequence = ++sequenceFigures
   signatureFigureEnCours = signature
   signatureFigurePrete = ''
+  // Même format de clé que l'index des cohortes (`cellKey|niveau`) : c'est
+  // celui que `pageRegleEnAttente` compare — jamais le format du planificateur.
+  clesLecturesEnVol.value = new Set(missing.map((r) => `${cellKey(r.cell)}|${r.level}`))
   lecturesEnChargement.value = true
   erreurLectures.value = null
   try {
@@ -495,7 +513,12 @@ async function lireFigures(): Promise<void> {
     // keep existing cohorts on partial failure
     erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
   } finally {
-    if (!detruit && sequence === sequenceFigures) lecturesEnChargement.value = false
+    if (!detruit && sequence === sequenceFigures) {
+      lecturesEnChargement.value = false
+      // Lecture terminée — réussie ou en échec : plus rien en attente, les
+      // Pages sont évaluées sur les données (ou leur absence) désormais là.
+      clesLecturesEnVol.value = new Set()
+    }
   }
 }
 
@@ -504,47 +527,12 @@ function pageFiguresDuCahier(pageId: string): CahierFigureSpec[] {
   return page ? (pageFigures(page) as CahierFigureSpec[]) : []
 }
 
-/**
- * Les Cellules des Conditions de TOUTES les Pages, d'emblée (revue #1636) :
- * sans elles, une Page à Condition Valeur serait jugée Inconnu — donc retirée
- * puis réaffichée quand la lecture arrive, numéros du sommaire à l'appui. La
- * projection (`pageRegleEnAttente`) ne masque jamais une Page en attente ;
- * ce chargement rend l'attente limitée au chargement initial. Lectures
- * petites par construction (valeurs du territoire ou d'un ancêtre), une
- * seule en vol par signature.
- */
-let promesseConditionsPages: { signature: string; promesse: Promise<void> } | null = null
-async function chargerConditionsToutesPages(): Promise<void> {
-  if (detruit) return
-  const vues = new Set(cohorts.value.map((c) => cohortKey(c.cell, c.level)))
-  const vuesLectures = new Set<string>()
-  const manquantes = pages.value.flatMap((page) => lecturesReglePage(page)).filter((lecture) => {
-    const cle = cohortKey(lecture.cell, lecture.level)
-    if (vues.has(cle) || vuesLectures.has(cle)) return false
-    vuesLectures.add(cle)
-    return true
-  })
-  if (!manquantes.length) return
-  const signature = JSON.stringify(manquantes)
-  if (promesseConditionsPages?.signature === signature) return promesseConditionsPages.promesse
-  const promesse = (async () => {
-    try {
-      const lues = await acquireCelluleRefs(manquantes)
-      if (!detruit) fusionnerCohorts(lues)
-    } catch { /* un échec laisse la Page en attente lue (Inconnu), jamais masquée à tort */ }
-  })()
-  promesseConditionsPages = { signature, promesse }
-  await promesse
-}
-
 async function assurerDonneesFigures(): Promise<void> {
   if (detruit) return
   if (!figuresDuCahier.value.length && !pages.value.some((p) => p.regle)) { await lireFigures(); return }
   if (!reference.value) await chargerLaReference()
   if (detruit) return
   if (!discovery.value) await chargerCatalogue()
-  if (detruit) return
-  await chargerConditionsToutesPages()
   if (detruit) return
   await lireFigures()
 

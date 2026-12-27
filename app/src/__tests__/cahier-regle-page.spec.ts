@@ -13,7 +13,7 @@ import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { planifierLecturesPage } from '@/atelier/acquisition'
+import { planifierLecturesCritiques, planifierLecturesPage } from '@/atelier/acquisition'
 import { cellKey } from '@/atelier/state'
 import type { Territoire } from '@/payload/types'
 import { CAHIER_SCHEMA_VERSION, parseCahier, type Cahier } from '../cahier/cahier'
@@ -32,8 +32,11 @@ import {
   pagesPourFormat, verbaliserRegle,
 } from '../cahier/regles/visibilitePage'
 import { construireSommaire } from '../cahier/sommaire'
+import { identiteContenu } from '../cahier/publication'
 import { routes } from '@/router'
 import AtelierView from '@/views/AtelierView.vue'
+import CahierPublieView from '@/views/CahierPublieView.vue'
+import PresentationPage from '@/cahier/PresentationPage.vue'
 import { atelierDiscoveryFixture, atelierReferenceFixture } from './helpers/atelierFixtures'
 import { creerApiV2Fixture } from './helpers/v2ApiFixture'
 
@@ -169,13 +172,21 @@ describe('règle de Page — visibilité par Format (une seule évaluation)', ()
       expression: 'A',
       auto: false,
     })
-    // Cohortes pas encore lues : Inconnu à l'évaluation, mais la Page est en
-    // attente de sa lecture — jamais retirée puis réapparue.
+    // Lecture EN VOL (décision revue round 3) : Inconnu à l'évaluation, mais
+    // la Page est en attente de sa lecture — jamais retirée puis réapparue.
     const enAttente = contexteEvaluationRegles({
       reference: atelierReferenceFixture, cohorts: [], discovery: atelierDiscoveryFixture, territoire: territoireCommune,
     })
-    expect(pageRegleEnAttente(pageValeur, enAttente)).toBe(true)
-    expect(pagesPourFormat([pageValeur], territoireCommune, enAttente).map((p) => p.id)).toEqual(['valeur'])
+    const clePopulation = `${cellKey(population)}|commune`
+    const enVol = new Set([clePopulation])
+    expect(pageRegleEnAttente(pageValeur, enAttente, enVol)).toBe(true)
+    expect(pagesPourFormat([pageValeur], territoireCommune, enAttente, enVol).map((p) => p.id)).toEqual(['valeur'])
+
+    // Lecture terminée SANS donnée (échec ou rien de lu) : plus rien en vol,
+    // la Page est évaluée — Inconnu ne correspond jamais, elle disparaît.
+    const termineeSansDonnee = new Set<string>()
+    expect(pageRegleEnAttente(pageValeur, enAttente, termineeSansDonnee)).toBe(false)
+    expect(pagesPourFormat([pageValeur], territoireCommune, enAttente, termineeSansDonnee)).toEqual([])
 
     // Lecture faite, valeur 5 000 < seuil : Non définitif, la Page disparaît.
     const cohorteLue = [{
@@ -259,6 +270,26 @@ describe('règle de Page — les Cellules des Conditions entrent dans le plan de
     })
     const plan = planifierLecturesPage(page, [], 'commune', [])
     expect(plan.missing).toEqual([{ cell: population, level: 'epci' }])
+  })
+
+  it('planifierLecturesCritiques : Figures de la Page critique + Conditions de toutes les Pages, dédupliqué une fois', () => {
+    const pageCritique = pageAvecRegle('critique', {
+      conditions: { A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } } },
+      expression: 'A', auto: false,
+    })
+    const pageAutre = pageAvecRegle('autre', {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } },
+        B: { condition: { kind: 'valeur', cellule: { resource: 'densite', coordinates: { annee: '2022' } }, niveauMesure: 'epci', condition: { kind: 'au-moins', valeur: 1 } } },
+      },
+      expression: 'A OU B', auto: false,
+    })
+    const plan = planifierLecturesCritiques([pageCritique, pageAutre], 'critique', [], 'commune', [])
+    // population|commune une seule fois (critique + autre partagent la lecture), densite|epci de l'autre Page.
+    expect(plan.missing).toEqual([
+      { cell: population, level: 'commune' },
+      { cell: { resource: 'densite', coordinates: { annee: '2022' } }, level: 'epci' },
+    ])
   })
 })
 
@@ -506,6 +537,67 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
     expect(wrapper.find('[data-page="p1"]').exists()).toBe(true)
   })
 
+  it('Aperçu : lecture de Condition en échec — Page évaluée et absente après règlement, reprise à la tentative suivante (faux client)', async () => {
+    let refuser = true
+    let appelsPopulation = 0
+    const base = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{
+        id: 'population', unit: 'hab.', composable: true,
+        parNiveau: { commune: [['22001', 30_000], ['22002', 30_000]] },
+      }],
+    })
+    const fetchMock = vi.fn(async (url: string | URL | Request) => {
+      const texte = String(url)
+      if (texte.startsWith('/api/v2/values/population')) {
+        appelsPopulation += 1
+        if (refuser) return new Response(JSON.stringify({ detail: { message: 'boom lecture' } }), { status: 500 })
+      }
+      return base(texte)
+    }) as never
+    vi.stubGlobal('fetch', fetchMock)
+
+    const regleValeur: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const cahier = {
+      ...cahierIntegre(),
+      id: 'cahier-regle-echec',
+      pages: [figurePage('p1', 'Page visible'), figurePage('p2', 'Page population', regleValeur)],
+    } as unknown as Cahier
+    const wrapper = await monterAtelier(cahier)
+
+    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    await apercu!.trigger('click')
+    await stabiliser(wrapper)
+
+    // Échec réglé : plus rien en vol, la Page est évaluée Inconnu → absente,
+    // jamais laissée visible indéfiniment en « attente ».
+    expect(appelsPopulation).toBeGreaterThan(0)
+    expect(wrapper.findAll('[data-sommaire-id="p2"]')).toHaveLength(0)
+    const appelsApresEchec = appelsPopulation
+
+    // Tentative suivante (changement de Page en Modifier) : l'échec n'est pas
+    // enregistré comme fait — la lecture repart et dit Oui (30 000 ≥ 20 000).
+    refuser = false
+    const modifier = wrapper.findAll('button').find((b) => b.text().includes('Modifier'))
+    await modifier!.trigger('click')
+    await stabiliser(wrapper)
+    const versP2 = wrapper.findAll('[data-sommaire-id="p2"] a')
+    await versP2[versP2.length - 1]!.trigger('click')
+    await stabiliser(wrapper)
+    expect(appelsPopulation).toBeGreaterThan(appelsApresEchec)
+
+    const apercu2 = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    await apercu2!.trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.findAll('[data-sommaire-id="p2"]')).not.toHaveLength(0)
+  })
+
   it('sans territoire : la Règle est ignorée, la Page est là et jamais estompée', async () => {
     const base = creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] })
     vi.stubGlobal('fetch', base)
@@ -518,6 +610,74 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
     expect(wrapper.find('[data-page="p2"]').exists()).toBe(true)
     expect(wrapper.find('[data-page="p2"]').classes()).not.toContain('atelier-page--estompee-regle')
     expect(wrapper.find('[data-sommaire-id="p2"]').text()).not.toContain(REGLE_PAGE_MARQUE_SOMMAIRE_LABEL)
+  })
+})
+
+/* ------------------------------------------------------- Cahier publié */
+
+describe('règle de Page — Cahier publié : échec de lecture réglé, Page évaluée', () => {
+  it('lecture de Condition refusée : Page absente après règlement (erreur conservée), présente au chargement suivant réussi', async () => {
+    let refuser = true
+    const regleValeur: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const cahier = {
+      schemaVersion: CAHIER_SCHEMA_VERSION,
+      id: 'cahier-publie-echec',
+      title: 'Cahier publié',
+      territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
+      pages: [figurePage('p1', 'Page visible'), figurePage('p2', 'Page population', regleValeur)],
+    } as unknown as Cahier
+    const identite = await identiteContenu(cahier)
+    const baseApi = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{ id: 'population', unit: 'hab.', composable: true, parNiveau: { commune: [['22001', 30_000]] } }],
+    })
+    vi.stubGlobal('fetch', async (url: unknown) => {
+      const texte = String(url)
+      if (texte.includes(`/cahiers/${identite}.json`)) {
+        return new Response(JSON.stringify(cahier), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      if (texte.startsWith('/api/v2/values/population') && refuser) {
+        return new Response(JSON.stringify({ detail: { message: 'boom lecture' } }), { status: 500 })
+      }
+      return baseApi(texte)
+    })
+
+    async function monterPublie() {
+      const router = createRouter({ history: createMemoryHistory(), routes })
+      await router.push(`/cahiers/${identite}`)
+      await router.isReady()
+      const wrapper = mount(CahierPublieView, { props: { identite }, global: { plugins: [router] } })
+      wrappers.push(wrapper)
+      for (let tour = 0; tour < 40; tour += 1) {
+        await flushPromises()
+        await new Promise((resolve) => setTimeout(resolve, 25))
+        if (wrapper.find('[data-page="p1"]').exists() && !wrapper.find('[data-page="p2"]').exists()) break
+        if (wrapper.find('[data-page="p2"]').exists()) break
+      }
+      await stabiliser(wrapper)
+      return wrapper
+    }
+
+    const premier = await monterPublie()
+    // Échec réglé : la Page à Condition est évaluée Inconnu → absente du
+    // Format publié (jamais visible par défaut), et le message d'erreur
+    // existant est toujours porté à la présentation.
+    expect(premier.find('[data-page="p1"]').exists()).toBe(true)
+    expect(premier.find('[data-page="p2"]').exists()).toBe(false)
+    expect(premier.findComponent(PresentationPage).props('erreur')).toBeTruthy()
+    premier.unmount()
+
+    // Chargement suivant (nouvelle tentative) : la lecture réussit, Oui.
+    refuser = false
+    const second = await monterPublie()
+    expect(second.find('[data-page="p2"]').exists()).toBe(true)
+    second.unmount()
   })
 })
 
