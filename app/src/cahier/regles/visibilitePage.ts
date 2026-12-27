@@ -57,23 +57,37 @@ export function evaluerReglesPages(
 }
 
 /**
- * Vrai quand les Cellules lues par la Règle de la Page ne sont pas encore
- * acquises (revue #1636) : l'évaluation vaudrait Inconnu faute de lecture,
- * jamais un Non — la projection ne traite jamais une Page en attente comme
- * absente (sinon le sommaire/la pagination la retireraient puis la
- * réafficheraient, numéros à l'appui, quand la lecture arrive). Les lectures
- * sont chargées d'emblée pour toutes les Pages (petites : valeurs du
- * territoire ou d'un ancêtre) ; l'attente ne dure que le chargement initial.
+ * Vrai quand une lecture des Conditions de la Page est EN VOL (décision
+ * revue round 3) : l'évaluation vaudrait Inconnu faute de lecture, jamais un
+ * Non — la projection ne traite jamais une Page en attente comme absente
+ * (sinon le sommaire/la pagination la retireraient puis la réafficheraient,
+ * numéros à l'appui, quand la lecture arrive).
+ *
+ * « En attente » = lecture en vol SEULEMENT. Une lecture terminée — réussie
+ * ou en échec, donnée ou non — n'est plus en attente : la Page est évaluée
+ * (Inconnu faute de donnée ⇒ absente, seul Oui la garde), et l'échec repart
+ * à la tentative de chargement suivante (rien n'est enregistré comme fait).
+ * Sans ensemble de lectures en vol fourni, repli prudent historique : une
+ * Cellule pas encore acquise vaut attente (les surfaces réelles passent
+ * toujours leur ensemble en vol). Les clés de cet ensemble sont au format
+ * de l'index des cohortes (`cellKey|niveau`, `@/atelier/state`).
  */
-export function pageRegleEnAttente(page: CahierPage, ctx: ContexteFiltre): boolean {
+export function pageRegleEnAttente(
+  page: CahierPage,
+  ctx: ContexteFiltre,
+  clesEnVol?: ReadonlySet<string>,
+): boolean {
   if (!page.regle) return false
-  return cellulesLuesConditions(page.regle.conditions)
-    .some(({ cell, level }) => !ctx.cohorts.has(`${cellKey(cell)}|${level}`))
+  const necessaires = cellulesLuesConditions(page.regle.conditions)
+    .map(({ cell, level }) => `${cellKey(cell)}|${level}`)
+  if (!necessaires.length) return false
+  if (clesEnVol) return necessaires.some((cle) => clesEnVol.has(cle) && !ctx.cohorts.has(cle))
+  return necessaires.some((cle) => !ctx.cohorts.has(cle))
 }
 
 /**
  * Vrai quand la Page disparaît pour ce territoire : Règle évaluée et non Oui,
- * et lecture des Conditions terminée (voir `pageRegleEnAttente`). Sans
+ * et lecture des Conditions plus en vol (voir `pageRegleEnAttente`). Sans
  * contexte fourni (tests purs sur un résultat déjà calculé), le verdict du
  * résultat fait foi.
  */
@@ -81,8 +95,9 @@ export function pageMasqueeParRegle(
   page: CahierPage,
   resultat: ResultatRegle | undefined,
   ctx?: ContexteFiltre,
+  clesEnVol?: ReadonlySet<string>,
 ): boolean {
-  if (ctx && pageRegleEnAttente(page, ctx)) return false
+  if (ctx && pageRegleEnAttente(page, ctx, clesEnVol)) return false
   return Boolean(page.regle && resultat?.kind === 'evaluee' && !resultat.correspond)
 }
 
@@ -91,11 +106,12 @@ export function pagesMasqueesParRegle(
   pages: readonly CahierPage[],
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
+  clesEnVol?: ReadonlySet<string>,
 ): Set<string> {
   if (!territoire) return new Set()
   const resultats = evaluerReglesPages(pages, territoire, ctx)
   return new Set(
-    pages.filter((page) => pageMasqueeParRegle(page, resultats.get(page.id), ctx)).map((page) => page.id),
+    pages.filter((page) => pageMasqueeParRegle(page, resultats.get(page.id), ctx, clesEnVol)).map((page) => page.id),
   )
 }
 
@@ -104,9 +120,10 @@ export function pagesPourFormat(
   pages: readonly CahierPage[],
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
+  clesEnVol?: ReadonlySet<string>,
 ): CahierPage[] {
   if (!territoire) return [...pages]
-  const masquees = pagesMasqueesParRegle(pages, territoire, ctx)
+  const masquees = pagesMasqueesParRegle(pages, territoire, ctx, clesEnVol)
   return pages.filter((page) => !masquees.has(page.id))
 }
 
