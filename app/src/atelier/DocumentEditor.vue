@@ -1339,7 +1339,11 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @set-figure-courbe="(change: ChangementCourbe) => toolbarActions.setFigureCourbe(change)"
         @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => toolbarActions.setFigureRepere(axe, repere)"
         @choisir-variable-repere="(axe: FigureRepereAxis) => emit('choisir-variable-repere-request', axe)"
-      />
+      >
+        <!-- Relais du slot « Conditions de la Page… » (#1631) : l'hôte Atelier
+             y passe le panneau dev-only ; l'éditeur ne le connaît pas. -->
+        <template #conditions-page><slot name="conditions-page" /></template>
+      </EditorToolbar>
     </div>
   </div>
 </template>

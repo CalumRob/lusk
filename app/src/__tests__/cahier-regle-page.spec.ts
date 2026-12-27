@@ -1,0 +1,431 @@
+/**
+ * Règle de Page (#1631, ADR-0059 décisions 6–8) : `CahierPage.regle` au format
+ * fermé ADR-0052, une seule évaluation (`evaluerRegle` de #1630) consommée par
+ * le sommaire, la pagination, l'Aperçu, le Cahier publié et le plan de lecture
+ * PDF ; en « Modifier » la Page reste visible, estompée et marquée. Sans
+ * territoire : aucune évaluation, toutes les Pages sont là.
+ */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, h } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { acquireDocumentCellules, planifierLecturesPage } from '@/atelier/acquisition'
+import type { Territoire } from '@/payload/types'
+import { CAHIER_SCHEMA_VERSION, parseCahier, type Cahier } from '../cahier/cahier'
+import { encodeCahierFragment } from '../cahier/fragment'
+import { createDeviceCahierStore } from '../cahier/deviceStore'
+import { indexCohorts } from '../cahier/figure/core/cohortes'
+import {
+  REGLE_CONDITIONS_PAGE_LABEL, REGLE_PAGE_MARQUE_SOMMAIRE_LABEL, REGLE_PAGE_PREFIXE_LABEL,
+  regleConditionInutiliseeLabel,
+} from '../cahier/content'
+import PanneauConditionsPage from '../cahier/regles/PanneauConditionsPage.vue'
+import { REGISTRE_CONDITIONS, descripteurCondition } from '../cahier/regles/registreConditions'
+import type { RegleSpecData } from '../cahier/regles/types'
+import {
+  evaluerReglesPages, lettresInutiliseesRegle, pageMasqueeParRegle, pagesPourFormat, verbaliserRegle,
+} from '../cahier/regles/visibilitePage'
+import { construireSommaire } from '../cahier/sommaire'
+import { routes } from '@/router'
+import AtelierView from '@/views/AtelierView.vue'
+import { atelierDiscoveryFixture, atelierReferenceFixture } from './helpers/atelierFixtures'
+import { creerApiV2Fixture } from './helpers/v2ApiFixture'
+
+const population = { resource: 'population', coordinates: {} }
+
+const regleNiveau = (niveaux: string[]): RegleSpecData => ({
+  conditions: { A: { condition: { kind: 'niveau', niveaux: niveaux as never[] } } },
+  expression: 'A',
+  auto: false,
+})
+
+function cahierBrut(pages: unknown[], territoire: unknown = null): unknown {
+  return {
+    schemaVersion: CAHIER_SCHEMA_VERSION,
+    id: 'c-regle',
+    title: 'Cahier',
+    pages,
+    territoire,
+  }
+}
+
+const pageBrute = (extra: Record<string, unknown> = {}) => ({
+  id: 'p1',
+  title: 'Page une',
+  document: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Bonjour' }] }] },
+  ...extra,
+})
+
+describe('règle de Page — format fermé (parseCahier)', () => {
+  it('accepte une Page avec une Règle saine (Niveau + Valeur) et la conserve', () => {
+    const regle: RegleSpecData = {
+      conditions: {
+        A: { nom: 'Commune', condition: { kind: 'niveau', niveaux: ['commune', 'epci'] } },
+        B: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1000 } } },
+      },
+      expression: 'A ET B',
+      auto: false,
+    }
+    const resultat = parseCahier(cahierBrut([pageBrute({ regle })]))
+    expect(resultat.ok).toBe(true)
+    if (!resultat.ok) return
+    expect(resultat.cahier.pages[0]!.regle).toEqual(regle)
+  })
+
+  it('les anciens fichiers sans Règle restent valides, sans champ ajouté', () => {
+    const resultat = parseCahier(cahierBrut([pageBrute()]))
+    expect(resultat.ok).toBe(true)
+    if (!resultat.ok) return
+    expect('regle' in resultat.cahier.pages[0]!).toBe(false)
+  })
+
+  it('refuse un kind inconnu, nommé par son chemin', () => {
+    const regle = { conditions: { A: { condition: { kind: 'futur-kind', niveaux: ['commune'] } } }, expression: 'A', auto: false }
+    const resultat = parseCahier(cahierBrut([pageBrute({ regle })]))
+    expect(resultat.ok).toBe(false)
+    if (resultat.ok) return
+    expect(resultat.detail).toContain('pages[0].regle.conditions.A.condition.kind')
+    expect(resultat.detail).toContain('futur-kind')
+  })
+
+  it('refuse une mauvaise lettre (minuscule, deux lettres) et une clé fermée en trop', () => {
+    const lettre = (cle: string) => ({ conditions: { [cle]: { condition: { kind: 'niveau', niveaux: ['commune'] } } }, expression: 'A', auto: false })
+    for (const cle of ['a', 'AB', '1']) {
+      const resultat = parseCahier(cahierBrut([pageBrute({ regle: lettre(cle) })]))
+      expect(resultat.ok).toBe(false)
+    }
+    const trop = { conditions: { A: { condition: { kind: 'niveau', niveaux: ['commune'], surprise: 1 } } }, expression: 'A', auto: false }
+    const refuse = parseCahier(cahierBrut([pageBrute({ regle: trop })]))
+    expect(refuse.ok).toBe(false)
+    if (!refuse.ok) expect(refuse.detail).toContain('pages[0].regle')
+  })
+
+  it('refuse une expression illisible et une lettre inconnue de l’expression', () => {
+    const cassee = { conditions: { A: { condition: { kind: 'niveau', niveaux: ['commune'] } } }, expression: 'A ET', auto: false }
+    const r1 = parseCahier(cahierBrut([pageBrute({ regle: cassee })]))
+    expect(r1.ok).toBe(false)
+    if (!r1.ok) expect(r1.detail).toContain('pages[0].regle.expression')
+
+    const inconnue = { conditions: { A: { condition: { kind: 'niveau', niveaux: ['commune'] } } }, expression: 'A OU Z', auto: false }
+    expect(parseCahier(cahierBrut([pageBrute({ regle: inconnue })])).ok).toBe(false)
+  })
+
+  it('refuse une Règle vide et une Condition que le registre refuse', () => {
+    const vide = { conditions: {}, expression: '', auto: true }
+    expect(parseCahier(cahierBrut([pageBrute({ regle: vide })])).ok).toBe(false)
+    const mauvaise = { conditions: { A: { condition: { kind: 'niveau', niveaux: [] } } }, expression: 'A', auto: false }
+    const refuse = parseCahier(cahierBrut([pageBrute({ regle: mauvaise })]))
+    expect(refuse.ok).toBe(false)
+    if (!refuse.ok) expect(refuse.detail).toContain('pages[0].regle.conditions.A.condition')
+  })
+})
+
+/* ------------------------------------------------------------ visibilité */
+
+const territoireCommune = atelierReferenceFixture.find((t) => t.territoire === '22001')!
+const territoireRegion = atelierReferenceFixture.find((t) => t.type === 'region')!
+const ctxVide = { reference: atelierReferenceFixture, cohorts: indexCohorts([]), discovery: atelierDiscoveryFixture }
+
+const pageAvecRegle = (id: string, regle?: RegleSpecData) => ({
+  id,
+  title: `Page ${id}`,
+  document: { type: 'doc', content: [] },
+  ...(regle ? { regle } : {}),
+}) as unknown as Cahier['pages'][number]
+
+describe('règle de Page — visibilité par Format (une seule évaluation)', () => {
+  const pages = [
+    pageAvecRegle('sans-regle'),
+    pageAvecRegle('communes', regleNiveau(['commune', 'epci'])),
+    pageAvecRegle('region', regleNiveau(['region'])),
+  ]
+
+  it('avec un territoire : Oui reste, Non disparaît du Format', () => {
+    expect(pagesPourFormat(pages, territoireCommune, ctxVide).map((p) => p.id)).toEqual(['sans-regle', 'communes'])
+    const resultats = evaluerReglesPages(pages, territoireCommune, ctxVide)
+    expect(resultats.get('communes')).toMatchObject({ kind: 'evaluee', correspond: true })
+    expect(resultats.get('region')).toMatchObject({ kind: 'evaluee', correspond: false })
+    expect(pageMasqueeParRegle(pages[2]!, resultats.get('region'))).toBe(true)
+    expect(pageMasqueeParRegle(pages[1]!, resultats.get('communes'))).toBe(false)
+    expect(pageMasqueeParRegle(pages[0]!, resultats.get('sans-regle'))).toBe(false)
+  })
+
+  it('sans territoire : rien n’est évalué, toutes les Pages restent', () => {
+    expect(pagesPourFormat(pages, null, ctxVide).map((p) => p.id)).toEqual(['sans-regle', 'communes', 'region'])
+    expect(evaluerReglesPages(pages, null, ctxVide).get('region')).toEqual({ kind: 'sans-territoire' })
+  })
+
+  it('une région mesurée voit la Page Région et perd la Page Communes', () => {
+    expect(pagesPourFormat(pages, territoireRegion, ctxVide).map((p) => p.id)).toEqual(['sans-regle', 'region'])
+  })
+
+  it('verbalisation : la Règle se lit en français sous le titre, sans lettre seule', () => {
+    const texte = verbaliserRegle(regleNiveau(['commune', 'epci']), { discovery: [], reference: atelierReferenceFixture })
+    expect(texte).toContain('Commune')
+    expect(texte).toContain('EPCI')
+    expect(REGLE_PAGE_PREFIXE_LABEL).toBe('Règle de la page')
+    expect(`${REGLE_PAGE_PREFIXE_LABEL} : ${texte}`).not.toMatch(/\b[AB]\b/)
+  })
+
+  it('lettres inutilisées : signalées par le panneau, jamais une erreur', () => {
+    const regle: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'niveau', niveaux: ['commune'] } },
+        B: { condition: { kind: 'niveau', niveaux: ['region'] } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    expect(lettresInutiliseesRegle(regle)).toEqual(['B'])
+    expect(regleConditionInutiliseeLabel(['B'])).toContain('B')
+    expect(lettresInutiliseesRegle({ ...regle, auto: true })).toEqual([])
+  })
+})
+
+describe('règle de Page — sommaire : marquee en Modifier, absente en Aperçu', () => {
+  it('le drapeau traverse construireSommaire sans changer numéros ni voisines', () => {
+    const sommaire = construireSommaire([
+      { id: 'p1', label: 'Une', numero: 1, page: true },
+      { id: 'p2', label: 'Deux', numero: 2, page: true, regleNonSatisfaite: true },
+    ], 'p2')
+    expect(sommaire.entrees[1]).toMatchObject({ id: 'p2', numero: '02', regleNonSatisfaite: true })
+    expect(REGLE_PAGE_MARQUE_SOMMAIRE_LABEL).toContain('conditions')
+  })
+})
+
+/* ------------------------------------------------------- registre éditeur */
+
+describe('règle de Page — contrat éditeur du registre', () => {
+  it('chaque kind déclare un éditeur : défaut, champs et valeur lue', () => {
+    for (const kind of ['niveau', 'attribut', 'valeur'] as const) {
+      const entree = REGISTRE_CONDITIONS[kind]
+      expect(entree.editeur).toBeDefined()
+      expect(typeof entree.editeur.defaut).toBe('function')
+      expect(entree.editeur.champs.length).toBeGreaterThan(0)
+      expect(typeof entree.editeur.valeurLue).toBe('function')
+      expect(entree.clesAutorisees).toContain('kind')
+      expect(descripteurCondition(kind)?.editeur).toBe(entree.editeur)
+    }
+    expect(REGISTRE_CONDITIONS.niveau.editeur.defaut()).toEqual({ kind: 'niveau', niveaux: ['commune'] })
+    expect(REGISTRE_CONDITIONS.niveau.editeur.valeurLue({ kind: 'niveau', niveaux: ['commune'] }, territoireCommune, ctxVide)).toContain('ommune')
+  })
+})
+
+/* ------------------------------------------------------------ lectures */
+
+describe('règle de Page — les Cellules des Conditions entrent dans le plan de lecture', () => {
+  it('planifierLecturesPage demande la Cellule d’une Condition Valeur, même sans Figure', () => {
+    const page = pageAvecRegle('p-valeur', {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'epci', condition: { kind: 'au-moins', valeur: 1 } } },
+      },
+      expression: 'A',
+      auto: false,
+    })
+    const plan = planifierLecturesPage(page, [], 'commune', [])
+    expect(plan.missing).toEqual([{ cell: population, level: 'epci' }])
+  })
+})
+
+/* --------------------------------------------------------------- panneau */
+
+describe('règle de Page — panneau des Conditions (composant)', () => {
+  const regle: RegleSpecData = {
+    conditions: {
+      A: { nom: 'Petite commune', condition: { kind: 'valeur', cellule: { resource: 'densite', coordinates: { annee: '2022' } }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 100 } } },
+      B: { condition: { kind: 'niveau', niveaux: ['region'] } },
+    },
+    expression: 'A',
+    auto: false,
+  }
+
+  it('montre chaque Condition : Oui/Non/Inconnu, valeur lue, nom et lettre inutilisée', async () => {
+    const wrapper = mount(PanneauConditionsPage, {
+      props: {
+        regle,
+        territoire: territoireCommune,
+        reference: atelierReferenceFixture,
+        cohorts: [],
+        discovery: atelierDiscoveryFixture,
+      },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    const texte = wrapper.text()
+    expect(texte).toContain(REGLE_CONDITIONS_PAGE_LABEL)
+    // Densité non acquise (aucune cohorte) : Inconnu, jamais Non inventé.
+    const ligneA = wrapper.get('[data-condition-lettre="A"]')
+    expect(ligneA.text()).toContain('Inconnu')
+    expect(ligneA.text()).not.toContain('Oui ·')
+    // B : Niveau Région sur une commune = Non, valeur lue « Commune ».
+    const ligneB = wrapper.get('[data-condition-lettre="B"]')
+    expect(ligneB.text()).toContain('Non · Commune')
+    expect((ligneA.get('input[type="text"]').element as HTMLInputElement).value).toBe('Petite commune')
+    // B n’est pas dans l’expression « A » : signalée, pas une erreur.
+    expect(texte).toContain(regleConditionInutiliseeLabel(['B']))
+  })
+
+  it('ajouter une Condition émet une Règle valide seulement à l’application', async () => {
+    const wrapper = mount(PanneauConditionsPage, {
+      props: { regle: undefined, territoire: territoireCommune, reference: atelierReferenceFixture, cohorts: [], discovery: atelierDiscoveryFixture },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    const ajouter = wrapper.findAll('button').find((b) => b.text().includes('Ajouter une condition'))
+    expect(ajouter).toBeDefined()
+    await ajouter!.trigger('click')
+    // Rien n’est émis avant l’application : le brouillon local protège le fichier.
+    expect(wrapper.emitted('appliquer')).toBeUndefined()
+    await wrapper.get('[data-conditions-page-appliquer]').trigger('click')
+    const emis = wrapper.emitted('appliquer')
+    expect(emis).toBeDefined()
+    const appliquee = emis![0]![0] as RegleSpecData
+    expect(Object.keys(appliquee.conditions)).toEqual(['A'])
+    expect(parseCahier(cahierBrut([pageBrute({ regle: appliquee })])).ok).toBe(true)
+  })
+})
+
+/* --------------------------------------------------------- garde dev-only */
+
+describe('règle de Page — l’édition n’existe que sur le serveur de développement', () => {
+  it('le chargeur atteint le panneau seulement derrière import.meta.env.DEV', () => {
+    const source = readFileSync(join(process.cwd(), 'src/cahier/chargerComposantConditionsPage.ts'), 'utf8')
+    expect(source).toContain('import.meta.env.DEV')
+    expect(source).toContain("import('./regles/PanneauConditionsPage.vue')")
+    const atelier = readFileSync(join(process.cwd(), 'src/views/AtelierView.vue'), 'utf8')
+    expect(atelier).toContain('chargerComposantConditionsPage')
+    expect(atelier).not.toContain("from '@/cahier/regles/PanneauConditionsPage.vue'")
+    expect(atelier).not.toContain("from '../cahier/regles/PanneauConditionsPage.vue'")
+  })
+})
+
+/* ------------------------------------------------------- Atelier intégré */
+
+class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
+
+const figurePage = (id: string, titre: string, regle?: RegleSpecData) => ({
+  id,
+  title: titre,
+  document: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: titre }] }] },
+  ...(regle ? { regle } : {}),
+})
+
+const cahierIntegre = (): Cahier => ({
+  schemaVersion: CAHIER_SCHEMA_VERSION,
+  id: 'cahier-regle-integre',
+  title: 'Cahier Règle',
+  territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
+  pages: [
+    figurePage('p1', 'Page visible'),
+    figurePage('p2', 'Page région', regleNiveau(['region'])),
+  ],
+}) as unknown as Cahier
+
+let wrappers: Array<{ unmount: () => void }> = []
+
+async function stabiliser(wrapper: { vm: { $nextTick: () => Promise<void> } }): Promise<void> {
+  for (let i = 0; i < 8; i++) { await flushPromises(); await wrapper.vm.$nextTick() }
+}
+
+async function monterAtelier(cahier: Cahier) {
+  createDeviceCahierStore(window.localStorage).save(cahier)
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  await router.push('/atelier#' + await encodeCahierFragment(cahier))
+  await router.isReady()
+  const Hote = defineComponent({ setup() { return () => h(AtelierView) } })
+  const wrapper = mount(Hote, { global: { plugins: [router] } })
+  wrappers.push(wrapper)
+  await stabiliser(wrapper)
+  return wrapper
+}
+
+beforeEach(() => { wrappers = []; vi.stubGlobal('ResizeObserver', ResizeObserverMock); window.localStorage.clear() })
+
+afterEach(async () => {
+  for (const w of wrappers.splice(0)) { try { w.unmount() } catch { /* déjà démonté */ } }
+  await flushPromises()
+  vi.unstubAllGlobals()
+  window.localStorage.clear()
+})
+
+describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
+  it('Modifier : la Page Région sur une commune est marquée au sommaire, estompée et verbalisée', async () => {
+    const base = creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] })
+    vi.stubGlobal('fetch', base)
+    const wrapper = await monterAtelier(cahierIntegre())
+
+    const versP2 = wrapper.findAll('[data-sommaire-id="p2"] a')
+    expect(versP2.length).toBeGreaterThan(0)
+    expect(wrapper.find('[data-sommaire-id="p2"]').text()).toContain(REGLE_PAGE_MARQUE_SOMMAIRE_LABEL)
+    await versP2[versP2.length - 1]!.trigger('click')
+    await stabiliser(wrapper)
+
+    expect(wrapper.find('[data-page="p2"]').exists()).toBe(true)
+    expect(wrapper.find('[data-page="p2"]').classes()).toContain('atelier-page--estompee-regle')
+    expect(wrapper.find('[data-page="p2"]').text()).toContain(REGLE_PAGE_PREFIXE_LABEL)
+    expect(wrapper.find('[data-page="p2"]').text()).toContain('Région')
+  })
+
+  it('Aperçu : la Page Région est absente du sommaire, de la pagination et du corps', async () => {
+    const base = creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] })
+    vi.stubGlobal('fetch', base)
+    const wrapper = await monterAtelier(cahierIntegre())
+
+    const versP2 = wrapper.findAll('[data-sommaire-id="p2"] a')
+    await versP2[versP2.length - 1]!.trigger('click')
+    await stabiliser(wrapper)
+    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    await apercu!.trigger('click')
+    await stabiliser(wrapper)
+
+    expect(wrapper.findAll('[data-sommaire-id="p2"]')).toHaveLength(0)
+    expect(wrapper.find('[data-page="p2"]').exists()).toBe(false)
+    expect(wrapper.find('[data-page="p1"]').exists()).toBe(true)
+    // La pagination ne nomme plus la Page disparue comme voisine.
+    expect(wrapper.text()).not.toContain('Page région')
+  })
+
+  it('sans territoire : la Règle est ignorée, la Page est là et jamais estompée', async () => {
+    const base = creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] })
+    vi.stubGlobal('fetch', base)
+    const cahier = { ...cahierIntegre(), territoire: null }
+    const wrapper = await monterAtelier(cahier)
+
+    const versP2 = wrapper.findAll('[data-sommaire-id="p2"] a')
+    await versP2[versP2.length - 1]!.trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-page="p2"]').exists()).toBe(true)
+    expect(wrapper.find('[data-page="p2"]').classes()).not.toContain('atelier-page--estompee-regle')
+    expect(wrapper.find('[data-sommaire-id="p2"]').text()).not.toContain(REGLE_PAGE_MARQUE_SOMMAIRE_LABEL)
+  })
+})
+
+/* ------------------------------------------------------------------- PDF */
+
+describe('règle de Page — le plan de lecture PDF ne lit que les Pages du Format', () => {
+  it('acquireDocumentCellules sur les Pages du Format omet la Page masquée', async () => {
+    const ressource = (id: string, valeur: number) => ({ id, unit: '%', composable: true, parNiveau: { commune: [['22001', valeur]] } })
+    const base = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [ressource('rp1x', 0.1), ressource('rp1y', 0.2), ressource('rp2x', 0.3), ressource('rp2y', 0.4)],
+    })
+    vi.stubGlobal('fetch', base)
+    const spec = (x: string, y: string) => ({
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: { resource: x, coordinates: {} }, y: { resource: y, coordinates: {} } },
+      display: {}, texts: {},
+    })
+    const cahier = {
+      schemaVersion: CAHIER_SCHEMA_VERSION, id: 'c-pdf', title: 'PDF', territoire: { type: 'commune', id: '22001' },
+      pages: [
+        { id: 'p1', title: 'Une', document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: spec('rp1x', 'rp1y') } }] } },
+        { id: 'p2', title: 'Deux', regle: regleNiveau(['region']), document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: spec('rp2x', 'rp2y') } }] } },
+      ],
+    } as unknown as Cahier
+    const visibles = pagesPourFormat(cahier.pages, territoireCommune, ctxVide)
+    const cohorts = await acquireDocumentCellules(cahier, {}, 'commune', undefined, visibles)
+    expect([...new Set(cohorts.map((c) => c.cell.resource))].sort()).toEqual(['rp1x', 'rp1y'])
+  })
+})
