@@ -20,6 +20,12 @@ export interface EntreeSommaire {
   /** La première / la dernière Page (les Sources ne le sont jamais). */
   premiere: boolean
   derniere: boolean
+  /**
+   * La Règle de Page n'est pas Oui sur le territoire courant (#1631) : en
+   * « Modifier » l'entrée reste, marquée ; en Aperçu la surface ne la fournit
+   * même pas (`pagesPourFormat`). Jamais vrai sans territoire.
+   */
+  regleNonSatisfaite: boolean
 }
 
 /** Une entrée brute fournie par la surface : `numero: null` rend `—` (Sources). */
@@ -29,6 +35,8 @@ export interface EntreeSommaireBrute {
   /** Rang 1-based de la Page, ou null pour la partie Sources. */
   numero: number | null
   page: boolean
+  /** Voir `EntreeSommaire.regleNonSatisfaite` ; absent = satisfaite ou sans Règle. */
+  regleNonSatisfaite?: boolean
 }
 
 /** Le sommaire résolu : entrées, sélection, rang et voisines. */
@@ -64,6 +72,7 @@ export function construireSommaire(
     page: entree.page,
     premiere: entree.page && entree.id === premiere,
     derniere: entree.page && entree.id === derniere,
+    regleNonSatisfaite: entree.page && entree.regleNonSatisfaite === true,
   }))
   const trouve = resolues.findIndex((entree) => entree.id === selectionId)
   const index = trouve >= 0 ? trouve : 0

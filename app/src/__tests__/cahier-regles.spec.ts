@@ -614,17 +614,20 @@ describe('règles — le registre est le seul endroit qui regarde les kinds', ()
 })
 
 describe('règles — registre des Conditions (structure)', () => {
-  it('trois entrées, chacune avec validateur, évaluateur, Cellules lues et verbalisation ; slot éditeur présent', () => {
+  it('trois entrées, chacune avec validateur, évaluateur, Cellules lues, verbalisation et éditeur', () => {
     expect(Object.keys(REGISTRE_CONDITIONS).sort()).toEqual(['attribut', 'niveau', 'valeur'])
     for (const entree of Object.values(REGISTRE_CONDITIONS)) {
       expect(typeof entree.valider).toBe('function')
       expect(typeof entree.evaluer).toBe('function')
       expect(typeof entree.cellulesLues).toBe('function')
       expect(typeof entree.verbaliser).toBe('function')
-      // Slot réservé aux éditeurs des tickets suivants (#1631/#1632) : la clé
-      // existe dans le contrat, sans éditeur aujourd’hui.
-      expect('editeur' in entree).toBe(true)
-      expect(entree.editeur).toBeUndefined()
+      // Le contrat éditeur du panneau (#1631) : défaut, champs génériques et
+      // valeur lue — jamais un composant (le registre reste au bundle prod).
+      expect(entree.editeur).toBeDefined()
+      expect(typeof entree.editeur.defaut).toBe('function')
+      expect(entree.editeur.champs.length).toBeGreaterThan(0)
+      expect(typeof entree.editeur.valeurLue).toBe('function')
+      expect(entree.clesAutorisees).toContain('kind')
     }
   })
 })

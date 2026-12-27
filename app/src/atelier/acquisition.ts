@@ -6,11 +6,12 @@
 
 import { acquireCelluleRefs, planCelluleRefs } from '@/cellules'
 import type { AcquisitionOptions, CelluleRefRead } from '@/cellules'
-import { acquireFigureCohorts } from '@/cahier/figure/read'
-import { cahierFigures, pageFigures, type Cahier, type CahierPage } from '@/cahier/cahier'
+import { pageFigures, type Cahier, type CahierPage } from '@/cahier/cahier'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import { figureReads } from '@/cahier/figure/read'
 import type { FigureLevel } from '@/cahier/figure/types'
-import { planifierLecturesFigures } from './figureReadPlan'
+import { cellulesLuesConditions } from '@/cahier/regles/registreConditions'
+import { cohortKey, planifierLecturesFigures } from './figureReadPlan'
 import type { AtelierState, CellRef, FigureSpec } from './state'
 import type { AdmittedCohort, CelluleDemand } from './types'
 
@@ -65,6 +66,17 @@ export async function acquireCellules(state: AtelierState, options: AcquisitionO
  * (`planifierLecturesFigures`, reading `figureReads`). The visible page plans
  * with this first; the other pages prefetch from the same plan.
  */
+/**
+ * Les Cellules lues par la Règle de Page (#1631) : l'évaluation d'une Page ne
+ * peut être Oui/Non/Inconnu que si ses Conditions Valeur sont acquises — elles
+ * entrent donc dans le plan de la Page au même titre que ses Figures, et un
+ * contrôleur de lecture qui ne les chargerait pas jugerait sur du vent.
+ */
+function lecturesReglePage(page: CahierPage): CelluleRefRead[] {
+  if (!page.regle) return []
+  return cellulesLuesConditions(page.regle.conditions).map((lecture) => ({ cell: lecture.cell, level: lecture.level }))
+}
+
 export function planifierLecturesPage(
   page: CahierPage,
   cohorts: readonly AdmittedCohort[],
@@ -72,18 +84,45 @@ export function planifierLecturesPage(
   discovery?: readonly FigureDiscoveryResource[],
 ): { missing: CelluleRefRead[] } {
   const { missing } = planifierLecturesFigures(pageFigures(page), cohorts, niveauCahier, discovery)
-  return { missing }
+  const have = new Set(cohorts.map((c) => cohortKey(c.cell, c.level)))
+  const vues = new Set(missing.map((r) => cohortKey(r.cell, r.level)))
+  const regleManquantes = lecturesReglePage(page).filter((r) => {
+    const cle = cohortKey(r.cell, r.level)
+    if (have.has(cle) || vues.has(cle)) return false
+    vues.add(cle)
+    return true
+  })
+  return { missing: [...missing, ...regleManquantes] }
 }
 
 /**
  * Every page's Cellules for the PDF export (#1544): one deduplicated demand
  * across the document, waited to completion before the export starts.
+ * `pages` borne le Format (#1631) : l'appelant PDF passe `pagesPourFormat` —
+ * une Page masquée par sa Règle n'y est ni composée ni acquise. À défaut,
+ * toutes les Pages du Cahier, Figures et Conditions de Règle comprises.
  */
 export function acquireDocumentCellules(
   cahier: Cahier,
   options: AcquisitionOptions = {},
   niveauCahier?: FigureLevel | null,
   discovery?: readonly FigureDiscoveryResource[],
+  pages?: readonly CahierPage[],
 ): Promise<AdmittedCohort[]> {
-  return acquireFigureCohorts(cahierFigures(cahier), options, niveauCahier, discovery)
+  const retenues = pages ?? cahier.pages
+  const reads: CelluleRefRead[] = []
+  const vues = new Set<string>()
+  const ajoute = (read: CelluleRefRead): void => {
+    const cle = cohortKey(read.cell, read.level)
+    if (vues.has(cle)) return
+    vues.add(cle)
+    reads.push(read)
+  }
+  for (const page of retenues) {
+    for (const spec of pageFigures(page)) {
+      for (const read of figureReads(spec, niveauCahier, discovery)) ajoute(read)
+    }
+    for (const read of lecturesReglePage(page)) ajoute(read)
+  }
+  return acquireCelluleRefs(reads, options)
 }
