@@ -1,5 +1,5 @@
 import { cellKey } from '@/atelier/state'
-import type { FiltreCondition, ValeurTriFiltre } from '@/comparaison/loi'
+import type { FiltreConditionElargie, ValeurTriFiltre } from '@/comparaison/loi'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 
 import {
@@ -15,7 +15,7 @@ import type {
 import type { ContexteVerbalisationFiltre } from '../figure/core/filtreNotions'
 import {
   contrepartieAuNiveau, indexDe, libelleConditionFiltre, resoudrePredicatSurTerritoire,
-  type ContexteFiltre, type FiltrePredicat,
+  type ContexteFiltre, type FiltrePredicat, type FiltrePredicatElargi,
 } from '../figure/core/filtreNotions'
 import { attributReference } from '../figure/referencesCouleur'
 
@@ -146,7 +146,7 @@ const entreeAttribut: EntreeRegistreCondition<ConditionAttribut> = {
   },
 }
 
-function predicatValeur(condition: ConditionValeur): FiltrePredicat {
+function predicatValeur(condition: ConditionValeur): FiltrePredicatElargi {
   return {
     kind: 'predicat',
     source: { kind: 'cellule', cellule: condition.cellule, niveau: condition.niveauMesure },
@@ -170,7 +170,7 @@ function validerValeur(condition: ConditionValeur): string[] {
   if (!estNiveauTerritorial(condition.niveauMesure)) {
     erreurs.push(`Niveau mesuré inconnu : « ${String(condition.niveauMesure)} ».`)
   }
-  const seuil = condition.condition as FiltreCondition | undefined
+  const seuil = condition.condition as FiltreConditionElargie | undefined
   if (!seuil || !(OPERATEURS_VALEUR as readonly string[]).includes(seuil.kind)) {
     erreurs.push('Une Condition Valeur compare par ≥, < ou entre.')
   } else if (seuil.kind === 'entre') {

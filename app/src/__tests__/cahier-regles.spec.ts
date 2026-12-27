@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest'
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
+import { figureSpecInvalidPath } from '../cahier/document'
 import {
   conditionTriFiltre, indexDe, resoudrePredicatSurTerritoire, type FiltrePredicat,
 } from '../cahier/figure/core/filtreNotions'
@@ -514,6 +515,26 @@ describe('règles — un seul noyau avec le Filtre de population', () => {
     expect(evaluerCondition(condition, communeA, ctx))
       .toBe(resoudrePredicatSurTerritoire(predicat, epciX, ctx, parId, new Map()))
     expect(evaluerCondition(condition, communeA, ctx)).toBe('oui')
+  })
+
+  it('le stockage du Filtre ne connaît toujours pas « au-dessous » : le validateur fermé du document le refuse (revue #1635)', () => {
+    // Le seuil strict est le propre de la Condition Valeur d’une Règle ; le
+    // TYPE stocké du Filtre reste ses quatre kinds — jamais un cinquième
+    // admis en douce dans la spec d’une Figure.
+    const specAvecCondition = (condition: unknown) => ({
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: population },
+      display: {},
+      texts: {},
+      filtre: {
+        conditions: { A: { source: { kind: 'cellule', cellule: population, niveau: 'commune' }, condition } },
+        expression: 'A', auto: true,
+      },
+    })
+    expect(figureSpecInvalidPath(specAvecCondition({ kind: 'au-moins', valeur: 20_000 }))).toBeNull()
+    const refuse = figureSpecInvalidPath(specAvecCondition({ kind: 'au-dessous', valeur: 5_000 })) ?? ''
+    expect(refuse).toContain('figure.filtre.conditions.A.condition.kind')
+    expect(refuse).toContain('au-dessous')
   })
 
   it('Cellules lues d’une Règle : union sans doublon, par lettre, niveau mesuré conservé', () => {

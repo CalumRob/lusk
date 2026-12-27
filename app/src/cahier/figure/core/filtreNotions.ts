@@ -21,7 +21,7 @@ import { cellKey } from '@/atelier/state'
 import {
   combinerValeurs, conditionTriFiltre, evaluerFiltre as evaluerFiltreKleene,
   evaluerFiltreNeutre as evaluerFiltreNeutreKleene, moyennePoolee,
-  type ExpressionKleene, type FiltreCondition, type PredicatKleeneBase, type ValeurFiltreCible, type ValeurTriFiltre,
+  type ExpressionKleene, type FiltreCondition, type FiltreConditionElargie, type PredicatKleeneBase, type ValeurFiltreCible, type ValeurTriFiltre,
 } from '@/comparaison/loi'
 import { developperMembresNiveau } from '@/fiche/comparisonContext'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
@@ -38,7 +38,7 @@ import { resolveCohortValue, type CohortIndexMap } from './cohortes'
 import type { FigureModel } from './types'
 
 export { conditionTriFiltre }
-export type { FiltreCondition, ValeurFiltreCible, ValeurTriFiltre }
+export type { FiltreCondition, FiltreConditionElargie, ValeurFiltreCible, ValeurTriFiltre }
 
 /** L'enveloppe typée du noyau Kleene partagé (`comparaison/loi.ts`) pour l'arbre du Cahier. */
 export function evaluerFiltre(
@@ -71,6 +71,15 @@ export interface FiltrePredicat {
   /** Condition numérique fraîche, sans borne encore posée : inerte (neutre), jamais verbalisée. */
   libre?: boolean
 }
+
+/**
+ * Le prédicat TRANSITOIRE élargi du noyau partagé (#1630, revue #1635) :
+ * même source, condition en forme élargie (`FiltreConditionElargie` — le
+ * strict « au-dessous » d'une Condition Valeur de Règle). Le prédicat
+ * stocké du Filtre (`FiltrePredicat`) reste exact ; un `FiltrePredicat` est
+ * toujours assignable ici, jamais l'inverse.
+ */
+export type FiltrePredicatElargi = Omit<FiltrePredicat, 'condition'> & { condition: FiltreConditionElargie }
 
 export interface FiltreGroupe {
   kind: 'groupe'
@@ -580,7 +589,7 @@ export function descendantsAuNiveau(cible: Territoire, niveau: FigureLevel, refe
 }
 
 export function resoudrePredicatSurTerritoire(
-  predicat: FiltrePredicat,
+  predicat: FiltrePredicatElargi,
   territoire: Territoire,
   ctx: ContexteFiltre,
   parId: ReadonlyMap<string, Territoire>,
@@ -785,7 +794,7 @@ export interface ContexteVerbalisationFiltre {
 const FORMAT_NOMBRE = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
 function nombreTexte(valeur: number): string { return FORMAT_NOMBRE.format(valeur) }
 
-function libellePredicatFiltre(predicat: FiltrePredicat, ctx: ContexteVerbalisationFiltre): string {
+function libellePredicatFiltre(predicat: FiltrePredicatElargi, ctx: ContexteVerbalisationFiltre): string {
   const { source, condition } = predicat
   if (source.kind === 'reference') {
     const attribut = attributReference(source.attribut)
@@ -847,7 +856,7 @@ function verbaliserNoeud(expr: FiltreExpression, imbrique: boolean, ctx: Context
 
 /** La ligne pleine d'une condition pour l'auteur : son libellé, sans lettre. */
 export function libelleConditionFiltre(
-  entree: FiltreConditionEntree,
+  entree: { source: FiltreSource; condition: FiltreConditionElargie; libre?: boolean },
   ctx: ContexteVerbalisationFiltre,
 ): string {
   return libellePredicatFiltre(

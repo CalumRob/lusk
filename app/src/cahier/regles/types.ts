@@ -1,4 +1,4 @@
-import type { FiltreCondition } from '@/comparaison/loi'
+import type { FiltreConditionElargie } from '@/comparaison/loi'
 
 import type { FigureCell, FigureLevel } from '../figure/types'
 
@@ -33,9 +33,13 @@ export interface ConditionAttribut {
   valeurs: string[]
 }
 
-/** Le seuil d'une Condition Valeur : ≥, < strict, ou entre (bornes incluses). */
+/**
+ * Le seuil d'une Condition Valeur : ≥, < strict, ou entre (bornes incluses).
+ * Forme élargie du noyau (`FiltreConditionElargie`) — le strict « au-dessous »
+ * n'existe QUE ici, jamais dans le type stocké du Filtre (revue #1635).
+ */
 export type FiltreConditionValeur = Extract<
-  FiltreCondition,
+  FiltreConditionElargie,
   { kind: 'au-moins' | 'au-dessous' | 'entre' }
 >
 
