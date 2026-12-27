@@ -6,24 +6,31 @@ import type { CahierPage } from '../cahier'
 import { reglePageVerbaliseeLabel } from '../content'
 import type { ContexteFiltre } from './registreConditions'
 import {
-  evaluerReglesPages, pageMasqueeParRegle, pageRegleEnAttente, pagesMasqueesParRegle, pagesPourFormat, verbaliserRegle,
+  evaluerReglesPages, pageMasqueeParRegle, pageRegleEnAttente, verbaliserRegle,
   type ResultatRegle,
 } from './visibilitePage'
 
 export type { ResultatRegle }
 
 /**
- * L'état de visibilité des Pages par leur Règle (#1631, revue #1636) : la
- * projection vit ici, une fois, et les vues (Atelier, Cahier publié) ne font
- * que la consommer — contexte d'évaluation, Pages masquées (attente de
- * lecture comprise), Pages du Format et verbalisation pour « Modifier ».
+ * L'état de visibilité des Pages par leur Règle (#1631) : la projection vit
+ * ici, une fois, et les vues (Atelier, Cahier publié) ne font que la
+ * consommer — contexte d'évaluation, Pages masquées (attente de lecture
+ * comprise), Pages du Format et verbalisation pour « Modifier ».
  * Les getters sont évalués paresseusement : la vue peut instancier le
  * composable avant les refs qu'ils lisent.
+ *
+ * UNE seule évaluation par changement (revue round 3) : `resultats` est
+ * calculé une fois ; masquées et visibles en dérivent. `lecturesEnVol`
+ * déclare les clés (Cellule|niveau) des lectures de Conditions encore en
+ * cours dans la surface — une Page dont la lecture est en vol n'est jamais
+ * masquée ; une lecture terminée, même en échec, est évaluée normalement.
  */
 export interface SourcesReglesPages {
   pages: () => readonly CahierPage[]
   territoire: () => Territoire | null | undefined
   contexte: () => ContexteFiltre
+  lecturesEnVol?: () => ReadonlySet<string>
 }
 
 export interface ReglesPages {
@@ -34,20 +41,31 @@ export interface ReglesPages {
   /** Les Pages d'un Format pour le territoire courant (attente de lecture comprise). */
   pagesVisibles: ComputedRef<CahierPage[]>
   estMasquee: (pageId: string) => boolean
-  /** Vrai tant que les Cellules des Conditions de la Page ne sont pas acquises. */
+  /** Vrai tant qu'une lecture des Conditions de la Page est en vol. */
   estEnAttente: (pageId: string) => boolean
   /** La Règle verbalisée et préfixée pour « Modifier » ; null sans Règle lisible. */
   regleTexte: (page: CahierPage) => string | null
 }
 
 export function useReglesPages(sources: SourcesReglesPages): ReglesPages {
-  const resultats = computed(() => evaluerReglesPages(sources.pages(), sources.territoire(), sources.contexte()))
-  const pagesMasquees = computed<ReadonlySet<string>>(
-    () => pagesMasqueesParRegle(sources.pages(), sources.territoire(), sources.contexte()),
-  )
-  const pagesVisibles = computed<CahierPage[]>(
-    () => pagesPourFormat(sources.pages(), sources.territoire(), sources.contexte()),
-  )
+  const contexte = computed(() => sources.contexte())
+  const resultats = computed(() => evaluerReglesPages(sources.pages(), sources.territoire(), contexte.value))
+  const pagesMasquees = computed<ReadonlySet<string>>(() => {
+    const ctx = contexte.value
+    const enVol = sources.lecturesEnVol?.()
+    const res = resultats.value
+    return new Set(
+      sources.pages()
+        .filter((page) => pageMasqueeParRegle(page, res.get(page.id), ctx, enVol))
+        .map((page) => page.id),
+    )
+  })
+  const pagesVisibles = computed<CahierPage[]>(() => {
+    const toutes = sources.pages()
+    if (!sources.territoire()) return [...toutes]
+    const masquees = pagesMasquees.value
+    return toutes.filter((page) => !masquees.has(page.id))
+  })
   const pageParId = (pageId: string): CahierPage | undefined =>
     sources.pages().find((page) => page.id === pageId)
 
@@ -58,11 +76,11 @@ export function useReglesPages(sources: SourcesReglesPages): ReglesPages {
     estMasquee: (pageId) => pagesMasquees.value.has(pageId),
     estEnAttente: (pageId) => {
       const page = pageParId(pageId)
-      return page ? pageRegleEnAttente(page, sources.contexte()) : false
+      return page ? pageRegleEnAttente(page, contexte.value, sources.lecturesEnVol?.()) : false
     },
     regleTexte: (page) => {
       if (!page.regle) return null
-      const texte = verbaliserRegle(page.regle, sources.contexte())
+      const texte = verbaliserRegle(page.regle, contexte.value)
       return texte ? reglePageVerbaliseeLabel(texte) : null
     },
   }

@@ -97,6 +97,43 @@ export function planifierLecturesPage(
 }
 
 /**
+ * LE plan de lecture critique d'un Cahier (revue round 3 — un seul chemin) :
+ * les Figures de la Page critique (ou de toutes les Pages sans id critique,
+ * vue publiée) PLUS les lectures des Règles de TOUTES les Pages — une
+ * évaluation de Règle ne peut pas attendre la précharge de fond. Dédupliqué
+ * une fois, par Cellule et niveau, contre les cohortes déjà acquises ; un
+ * échec d'acquisition ne marque rien comme fait (la cohorte absente reste
+ * manquante au plan suivant, donc retentée à la tentative suivante).
+ */
+export function planifierLecturesCritiques(
+  pages: readonly CahierPage[],
+  pageCritiqueId: string | null,
+  cohorts: readonly AdmittedCohort[],
+  niveauCahier?: FigureLevel | null,
+  discovery?: readonly FigureDiscoveryResource[],
+): { missing: CelluleRefRead[] } {
+  const have = new Set(cohorts.map((c) => cohortKey(c.cell, c.level)))
+  const vues = new Set<string>()
+  const missing: CelluleRefRead[] = []
+  const ajoute = (reads: readonly CelluleRefRead[]): void => {
+    for (const read of reads) {
+      const cle = cohortKey(read.cell, read.level)
+      if (have.has(cle) || vues.has(cle)) continue
+      vues.add(cle)
+      missing.push(read)
+    }
+  }
+  for (const page of pages) {
+    if (pageCritiqueId === null || page.id === pageCritiqueId) {
+      ajoute(planifierLecturesPage(page, cohorts, niveauCahier, discovery).missing)
+    } else {
+      ajoute(lecturesReglePage(page))
+    }
+  }
+  return { missing }
+}
+
+/**
  * Every page's Cellules for the PDF export (#1544): one deduplicated demand
  * across the document, waited to completion before the export starts.
  */
