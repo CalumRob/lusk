@@ -124,10 +124,11 @@ function deposer(cibleId: string, event: Event): void {
    reste sélectionnable, estompée et nommément marquée ; en Aperçu elle n'est
    pas fournie du tout. */
 .atelier-sommaire__entree--regle-non-satisfaite { opacity: .55; }
-.atelier-sommaire__marque-regle {
-  display: block;
+.atelier-sommaire__entree a > span.atelier-sommaire__marque-regle {
+  grid-column: 1 / -1;
   color: var(--muted);
   font-size: 11px;
+  overflow-wrap: normal;
 }
 
 .atelier-sommaire__deplacer {
