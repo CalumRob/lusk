@@ -411,6 +411,33 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
     expect(wrapper.find('[data-page="p2"]').text()).toContain('Région')
   })
 
+  it('wrapper ConditionsPage : le territoire injecté arrive au panneau, jamais perdu en template (revue #1636)', async () => {
+    const { default: ConditionsPage } = await import('../atelier/ConditionsPage.vue')
+    const { ref: refVue } = await import('vue')
+    const wrapper = mount(ConditionsPage, {
+      global: {
+        provide: {
+          reglePageCourante: refVue(pageAvecRegle('p2', regleNiveau(['region']))),
+          cahierTerritoire: refVue(territoireCommune),
+          cahierFigureContext: {
+            reference: refVue(atelierReferenceFixture),
+            cohorts: refVue([]),
+            discovery: refVue(atelierDiscoveryFixture),
+          },
+          appliquerReglePage: vi.fn(),
+        },
+      },
+    })
+    for (let tour = 0; tour < 10 && !wrapper.find('[data-conditions-page-ouvrir]').exists(); tour += 1) {
+      await flushPromises()
+    }
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    await flushPromises()
+    const section = wrapper.get('[data-condition-lettre="A"]')
+    expect(section.text()).toContain('Non')
+    expect(section.text()).not.toContain('Sans territoire')
+  })
+
   it('Aperçu : la Page Région est absente du sommaire, de la pagination et du corps', async () => {
     const base = creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] })
     vi.stubGlobal('fetch', base)

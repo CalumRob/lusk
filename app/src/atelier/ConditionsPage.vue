@@ -9,7 +9,7 @@
  * lui-même reste derrière le chargeur dev-only : ce wrapper ne fait que le
  * rendre quand `composantConditionsPage` existe, sinon rien (production).
  */
-import { inject, type Ref } from 'vue'
+import { computed, inject, type Ref } from 'vue'
 
 import { composantConditionsPage } from '@/cahier/chargerComposantConditionsPage'
 import type { CahierPage } from '@/cahier/cahier'
@@ -25,7 +25,10 @@ interface ContexteFigureAtelier {
 }
 
 const page = inject<Ref<CahierPage> | null>('reglePageCourante', null)
-const territoire = inject<Ref<Territoire | null> | null>('cahierTerritoire', null)
+const territoireInjecte = inject<Ref<Territoire | null> | null>('cahierTerritoire', null)
+// En template, `territoireInjecte` (une ref) s'auto-déballerait avant `.value` :
+// la valeur passe par un computed du script, jamais par une chaîne de template.
+const territoire = computed(() => territoireInjecte?.value ?? null)
 const contexte = inject<ContexteFigureAtelier | null>('cahierFigureContext', null)
 const appliquer = inject<((regle: RegleSpecData | undefined) => void) | null>('appliquerReglePage', null)
 </script>
@@ -35,7 +38,7 @@ const appliquer = inject<((regle: RegleSpecData | undefined) => void) | null>('a
     :is="composantConditionsPage"
     v-if="composantConditionsPage && page"
     :regle="page.regle ?? null"
-    :territoire="territoire?.value ?? null"
+    :territoire="territoire"
     :reference="contexte?.reference.value ?? []"
     :cohorts="contexte?.cohorts.value ?? []"
     :discovery="contexte?.discovery.value ?? []"
