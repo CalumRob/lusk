@@ -140,8 +140,9 @@ function erreurParseur(message: string, position: number): never {
 export interface OptionsParserExpressionLettres {
   /**
    * Vrai (défaut, loi du Filtre) : toute lettre définie non libre doit être
-   * utilisée. Faux pour une Branche de Choix (#1630), qui combine librement
-   * un sous-ensemble des Conditions partagées du Choix.
+   * utilisée. Faux pour une Règle et une Branche de Choix (#1630, décision
+   * propriétaire revue #1635), qui combinent librement un sous-ensemble de
+   * leurs Conditions.
    */
   exigerToutesLesLettres?: boolean
 }

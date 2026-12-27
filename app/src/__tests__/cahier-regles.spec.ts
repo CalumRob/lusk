@@ -363,10 +363,18 @@ describe('règles — évaluation d’une Règle', () => {
     expect(resultat.conditions).toEqual({ A: 'oui', B: 'non', C: 'oui' })
   })
 
-  it('condition définie mais inutilisée dans l’expression : refus du parseur partagé, Inconnu', () => {
-    // Même loi que le Filtre : une Condition lettrée ne dort pas dans l’expression.
+  it('expression sur un sous-ensemble : une Condition inutilisée est lue et rapportée, mais ne pèse pas (décision propriétaire)', () => {
+    // Revue #1635 : une Règle peut ne combiner qu’un sous-ensemble de ses
+    // Conditions, comme une Branche — les lettres inutilisées seront
+    // signalées par le panneau (#1631), jamais refusées ici. Le Filtre garde
+    // sa loi « toutes les lettres » (specs inchangées).
     const resultat = evaluerRegle(regleDe('A'), communeA, ctx)
-    expect(resultat).toMatchObject({ kind: 'evaluee', valeur: 'inconnu', correspond: false })
+    expect(resultat).toEqual({
+      kind: 'evaluee', valeur: 'oui', correspond: true,
+      conditions: { A: 'oui', B: 'non', C: 'oui' }, erreurExpression: null,
+    })
+    // Un Inconnu inutilisé ne contamine pas le résultat.
+    expect(evaluerRegle(regleDe('A'), communeD, ctx)).toMatchObject({ valeur: 'oui', correspond: true })
   })
 
   it('mode auto : l’expression suit « A ET B ET C » et ignore le texte stocké', () => {

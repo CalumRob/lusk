@@ -47,10 +47,15 @@ export function expressionAutomatiqueRegle(conditions: Record<string, ConditionR
 export function resoudreRegle(regle: RegleSpecData): ResultatResolutionRegle {
   if (!Object.keys(regle.conditions ?? {}).length) return { arbre: null, erreur: null }
   const texte = regle.auto ? expressionAutomatiqueRegle(regle.conditions) : (regle.expression ?? '')
+  // Une Règle peut combiner un sous-ensemble de ses Conditions (décision
+  // propriétaire, revue #1635) : les lettres inutilisées sont lues et
+  // rapportées par Condition, elles ne refusent pas l’expression — le
+  // panneau les signalera (#1631). Le Filtre garde sa loi « toutes les lettres ».
   const resolu = parserExpressionLettres<ConditionRegleEntree, FeuilleExpressionRegle>(
     texte,
     regle.conditions,
     (lettre) => ({ kind: 'predicat', lettre }),
+    { exigerToutesLesLettres: false },
   )
   return resolu.ok ? { arbre: resolu.arbre, erreur: null } : { arbre: null, erreur: resolu.erreur }
 }
