@@ -28,7 +28,6 @@ import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier
 import { MISE_A_JOUR_REQUISE_TEXT } from '@/contenu/etatSession'
 
 import { cohortKey } from '@/atelier/figureReadPlan'
-import { cellKey } from '@/atelier/state'
 import { cahierSources as sourcesDesFigures } from '@/cahier/figure/grammar'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
@@ -73,7 +72,7 @@ import { chargerCahierPublie, materialiserCopie, texteRaisonChargementPublie } f
 import { composantEnregistrerDepot } from '@/cahier/chargerComposantDepot'
 import ConditionsPage from '@/atelier/ConditionsPage.vue'
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
-import { useReglesPages } from '@/cahier/regles/useReglesPages'
+import { useLecturesEnVol, useReglesPages } from '@/cahier/regles/useReglesPages'
 import type { RegleSpecData } from '@/cahier/regles/types'
 import { cahierFigures, cahierMontreSources, pageFigures } from '@/cahier/cahier'
 import LigneSource from '@/components/LigneSource.vue'
@@ -146,7 +145,7 @@ const reglesPages = useReglesPages({
     discovery: discovery.value ?? [],
     territoire: territoire.value,
   }),
-  lecturesEnVol: () => clesLecturesEnVol.value,
+  lecturesEnVol: () => lecturesEnVol.cles.value,
 })
 const pagesMasquees = reglesPages.pagesMasquees
 const pagesPourApercu = computed(() => (mode.value === 'apercu' ? reglesPages.pagesVisibles.value : pages.value))
@@ -378,11 +377,11 @@ const catalogueChargement = ref(false)
 const catalogueErreur = ref<string | null>(null)
 const cohorts = ref<AdmittedCohort[]>([])
 /**
- * Les clés (Cellule|niveau) des lectures critiques encore en vol (revue
- * round 3) : une Page dont la Règle lit une de ces Cellules est « en attente »
- * et jamais masquée ; lecture terminée — même en échec — elle est évaluée.
+ * Le suivi des lectures critiques en vol (« en attente » ≠ absente, revue
+ * r3/r4) : une Page dont la Règle lit une Cellule en vol n'est jamais
+ * masquée ; lecture terminée — même en échec — elle est évaluée.
  */
-const clesLecturesEnVol = ref<ReadonlySet<string>>(new Set())
+const lecturesEnVol = useLecturesEnVol()
 const lecturesEnChargement = ref(false)
 const erreurLectures = ref<string | null>(null)
 let controleurFigures: AbortController | null = null
@@ -449,7 +448,7 @@ async function lireFigures(): Promise<void> {
     signatureFigurePrete = ''
     sequenceFigures += 1
     cohorts.value = []
-    clesLecturesEnVol.value = new Set()
+    lecturesEnVol.reinitialiser()
     erreurLectures.value = null
     lecturesEnChargement.value = false
     return
@@ -478,7 +477,7 @@ async function lireFigures(): Promise<void> {
     sequenceFigures += 1
     signatureFigureEnCours = ''
     signatureFigurePrete = signature
-    clesLecturesEnVol.value = new Set()
+    lecturesEnVol.reinitialiser()
     erreurLectures.value = null
     lecturesEnChargement.value = false
     void prefetcherAutresPages(page.id)
@@ -490,9 +489,7 @@ async function lireFigures(): Promise<void> {
   const sequence = ++sequenceFigures
   signatureFigureEnCours = signature
   signatureFigurePrete = ''
-  // Même format de clé que l'index des cohortes (`cellKey|niveau`) : c'est
-  // celui que `pageRegleEnAttente` compare — jamais le format du planificateur.
-  clesLecturesEnVol.value = new Set(missing.map((r) => `${cellKey(r.cell)}|${r.level}`))
+  const jetonVol = lecturesEnVol.debuter(missing)
   lecturesEnChargement.value = true
   erreurLectures.value = null
   try {
@@ -517,7 +514,7 @@ async function lireFigures(): Promise<void> {
       lecturesEnChargement.value = false
       // Lecture terminée — réussie ou en échec : plus rien en attente, les
       // Pages sont évaluées sur les données (ou leur absence) désormais là.
-      clesLecturesEnVol.value = new Set()
+      lecturesEnVol.terminer(jetonVol)
     }
   }
 }

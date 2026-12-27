@@ -21,9 +21,13 @@ import { encodeCahierFragment } from '../cahier/fragment'
 import { createDeviceCahierStore } from '../cahier/deviceStore'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
 import {
+  FIGURE_VALEURS_INDISPONIBLES_TEXT,
   REGLE_CONDITIONS_PAGE_LABEL, REGLE_PAGE_MARQUE_SOMMAIRE_LABEL, REGLE_PAGE_PREFIXE_LABEL,
   regleConditionInutiliseeLabel,
 } from '../cahier/content'
+import { cleIndexCohorte } from '../cahier/figure/core/cohortes'
+import { cohortKey } from '../atelier/figureReadPlan'
+import { useLecturesEnVol } from '../cahier/regles/useReglesPages'
 import PanneauConditionsPage from '../cahier/regles/PanneauConditionsPage.vue'
 import { REGISTRE_CONDITIONS, descripteurCondition } from '../cahier/regles/registreConditions'
 import type { RegleSpecData } from '../cahier/regles/types'
@@ -177,7 +181,7 @@ describe('règle de Page — visibilité par Format (une seule évaluation)', ()
     const enAttente = contexteEvaluationRegles({
       reference: atelierReferenceFixture, cohorts: [], discovery: atelierDiscoveryFixture, territoire: territoireCommune,
     })
-    const clePopulation = `${cellKey(population)}|commune`
+    const clePopulation = cleIndexCohorte(population, 'commune')
     const enVol = new Set([clePopulation])
     expect(pageRegleEnAttente(pageValeur, enAttente, enVol)).toBe(true)
     expect(pagesPourFormat([pageValeur], territoireCommune, enAttente, enVol).map((p) => p.id)).toEqual(['valeur'])
@@ -190,7 +194,7 @@ describe('règle de Page — visibilité par Format (une seule évaluation)', ()
 
     // Lecture faite, valeur 5 000 < seuil : Non définitif, la Page disparaît.
     const cohorteLue = [{
-      key: `${cellKey(population)}|commune`, cell: population, level: 'commune',
+      key: cleIndexCohorte(population, 'commune'), cell: population, level: 'commune',
       availability: { status: 'available' },
       values: [{ territory: '22001', type: 'commune', nom: 'Commune A', value: 5_000, status: 'measured', sources: [] }],
     }] as never
@@ -273,23 +277,68 @@ describe('règle de Page — les Cellules des Conditions entrent dans le plan de
   })
 
   it('planifierLecturesCritiques : Figures de la Page critique + Conditions de toutes les Pages, dédupliqué une fois', () => {
-    const pageCritique = pageAvecRegle('critique', {
+    const figureSpecDe = (x: string, y: string): never => ({
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: { resource: x, coordinates: {} }, y: { resource: y, coordinates: {} } },
+      display: {}, texts: {},
+    }) as never
+    const avecFigure = (page: ReturnType<typeof pageAvecRegle>, x: string, y: string) => ({
+      ...page,
+      document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: figureSpecDe(x, y) } }] },
+    }) as unknown as ReturnType<typeof pageAvecRegle>
+
+    const pageCritique = avecFigure(pageAvecRegle('critique', {
       conditions: { A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } } },
       expression: 'A', auto: false,
-    })
-    const pageAutre = pageAvecRegle('autre', {
+    }), 'fig-critique-x', 'fig-critique-y')
+    const pageAutre = avecFigure(pageAvecRegle('autre', {
       conditions: {
         A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } },
         B: { condition: { kind: 'valeur', cellule: { resource: 'densite', coordinates: { annee: '2022' } }, niveauMesure: 'epci', condition: { kind: 'au-moins', valeur: 1 } } },
       },
       expression: 'A OU B', auto: false,
-    })
+    }), 'fig-autre-x', 'fig-autre-y')
+
+    const cles = (missing: Array<{ cell: { resource: string }; level: string }>) =>
+      missing.map((r) => `${r.cell.resource}|${r.level}`).sort()
+
+    // Atelier : Figures de la critique seulement, Conditions de toutes les
+    // Pages en critique, population|commune dédupliqué une seule fois.
     const plan = planifierLecturesCritiques([pageCritique, pageAutre], 'critique', [], 'commune', [])
-    // population|commune une seule fois (critique + autre partagent la lecture), densite|epci de l'autre Page.
-    expect(plan.missing).toEqual([
-      { cell: population, level: 'commune' },
-      { cell: { resource: 'densite', coordinates: { annee: '2022' } }, level: 'epci' },
+    expect(cles(plan.missing)).toEqual([
+      'densite|epci', 'fig-critique-x|commune', 'fig-critique-y|commune', 'population|commune',
     ])
+    expect(cles(plan.missing)).not.toContain('fig-autre-x|commune')
+
+    // Vue publiée (null) : toutes les Figures sont critiques.
+    const planPublie = planifierLecturesCritiques([pageCritique, pageAutre], null, [], 'commune', [])
+    expect(cles(planPublie.missing)).toEqual([
+      'densite|epci', 'fig-autre-x|commune', 'fig-autre-y|commune',
+      'fig-critique-x|commune', 'fig-critique-y|commune', 'population|commune',
+    ])
+  })
+})
+
+/* ---------------------------------------------- clé d'index & suivi en vol */
+
+describe('règle de Page — clé d’index de cohorte et suivi des lectures en vol (revue r4)', () => {
+  it('cleIndexCohorte : le format de l’index des cohortes, distinct de la clé du planificateur', () => {
+    expect(cleIndexCohorte(population, 'commune')).toBe(`${cellKey(population)}|commune`)
+    expect(cleIndexCohorte(population, 'commune')).not.toBe(cohortKey(population, 'commune'))
+  })
+
+  it('useLecturesEnVol : debuter remplace, terminer ne vide que le jeton courant', () => {
+    const suivi = useLecturesEnVol()
+    const autre = { resource: 'densite', coordinates: { annee: '2022' } }
+    const premier = suivi.debuter([{ cell: population, level: 'commune' }])
+    expect(suivi.cles.value.has(cleIndexCohorte(population, 'commune'))).toBe(true)
+    // Un second chargement remplace le premier ; terminer le jeton périmé
+    // ne doit pas vider le suivi du chargement courant (garde de séquence).
+    const second = suivi.debuter([{ cell: autre, level: 'epci' }])
+    suivi.terminer(premier)
+    expect(suivi.cles.value.has(cleIndexCohorte(autre, 'epci'))).toBe(true)
+    suivi.terminer(second)
+    expect(suivi.cles.value.size).toBe(0)
   })
 })
 
@@ -579,6 +628,9 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
     // jamais laissée visible indéfiniment en « attente ».
     expect(appelsPopulation).toBeGreaterThan(0)
     expect(wrapper.findAll('[data-sommaire-id="p2"]')).toHaveLength(0)
+    // Surface d'erreur EXISTANTE de l'Atelier pour les lectures : le message
+    // porté à la présentation (nœuds de figure + Sources) — rien de nouveau.
+    expect(wrapper.findComponent(PresentationPage).props('erreur')).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
     const appelsApresEchec = appelsPopulation
 
     // Tentative suivante (changement de Page en Modifier) : l'échec n'est pas
@@ -596,6 +648,8 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
     await apercu2!.trigger('click')
     await stabiliser(wrapper)
     expect(wrapper.findAll('[data-sommaire-id="p2"]')).not.toHaveLength(0)
+    // Reprise réussie : l'erreur de lecture est levée sur la même surface.
+    expect(wrapper.findComponent(PresentationPage).props('erreur')).toBeFalsy()
   })
 
   it('sans territoire : la Règle est ignorée, la Page est là et jamais estompée', async () => {
