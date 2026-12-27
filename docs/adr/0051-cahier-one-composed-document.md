@@ -39,11 +39,17 @@ author territory pages themselves rather than code them.
    is left open; its level, Appartenances and default Contexte de comparaison derive from the
    territory, and the reader may change the comparison group as today. One Modèle per Thème serves
    every level to start. (Amended 2026-12-07: data-bound elements are absent where their data is
-   not published at the territory's level; a Page declares the levels its text applies to.)
+   not published at the territory's level; a Page declares the levels its text applies to.
+   Amended 2026-12-15 by ADR-0057: there is no page-wide comparison group in the Atelier — each
+   Figure carries its own population. Amended 2026-12-27 by ADR-0059: the per-Page level
+   declaration is replaced by an optional Règle de Page.)
 4. **Text is static; numbers are bound.** A Modèle's wording is the same for every territory. It
    embeds inline numbers (a published Cellule, optionally with its rank, honest when absent).
    Generated, data-adaptive readings retire. (Mentions de source, live references in text, were
    retired 2026-12-07: sources are cited by the Sources page and each Figure's sources line.)
+   (Amended 2026-12-27 by ADR-0059: an owner-written Modèle may choose what it shows — wording,
+   Figures, Images, whole Pages — through Règles over published facts about the territory; the
+   text inside each Branche stays static.)
 5. **Published Modèles bind published Cellules only.** No Formule on a public page; a computation
    wanted there is published by the pipeline first. The ADR-0046 exception stays reader-only.
 6. **Figures are one small grammar** — rows (territories of a population, or the coordinates of a
