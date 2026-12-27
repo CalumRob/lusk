@@ -1,3 +1,4 @@
+import { celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
 import { cellKey } from '@/atelier/state'
 import type { FiltreConditionElargie, ValeurTriFiltre } from '@/comparaison/loi'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
@@ -17,24 +18,58 @@ import {
   contrepartieAuNiveau, indexDe, libelleConditionFiltre, resoudrePredicatSurTerritoire,
   type ContexteFiltre, type FiltrePredicat, type FiltrePredicatElargi,
 } from '../figure/core/filtreNotions'
+import { resolveCohortValue } from '../figure/core/cohortes'
 import { attributReference } from '../figure/referencesCouleur'
 
 export type { ContexteFiltre, ContexteVerbalisationFiltre }
 export type { ValeurTriFiltre }
 
 /**
+ * Le contrat d'éditeur d'un kind (#1631) : le panneau des Conditions est un
+ * rendu GÉNÉRIQUE de ces champs — il ne connaît aucun kind, seulement les
+ * `type` de champ. Un nouvel éditeur de kind = une entrée ici (défaut +
+ * champs + valeur lue) et sa forme dans `types.ts` ; le panneau, l'évaluation
+ * et le validateur fermé ne changent pas. Aucun composant Vue ne vit ici :
+ * l'entrée du registre reste importable par le bundle de production (qui
+ * évalue les Règles), pendant que le panneau lui-même n'existe que derrière
+ * le chargeur dev-only (`chargerComposantConditionsPage.ts`).
+ */
+export type ChampEditeurCondition =
+  | { type: 'niveaux' }
+  | { type: 'niveau-mesure' }
+  | { type: 'attribut' }
+  | { type: 'valeurs-attribut' }
+  | { type: 'cellule' }
+  | { type: 'seuil' }
+
+export interface EditeurCondition<C extends ConditionRegleStockee> {
+  /** Une Condition neuve de ce kind, prête à régler dans le panneau. */
+  defaut: () => C
+  /** Les champs réglés par le panneau, dans l'ordre d'affichage. */
+  champs: readonly ChampEditeurCondition[]
+  /**
+   * La valeur lue sur le territoire mesuré, pour le panneau (« Commune »,
+   * « Rural dispersé », « 5 000 hab. ») ; null quand rien n'a pu être lu —
+   * le panneau montre alors Oui/Non/Inconnu sans valeur inventée.
+   */
+  valeurLue: (condition: C, territoire: Territoire, ctx: ContexteFiltre) => string | null
+}
+
+/**
  * Le registre des Conditions d'une Règle (#1630, ADR-0059 décision 2) : un
- * kind = une entrée (forme stockée, validateur, évaluateur, Cellules lues,
- * verbalisation ; slot `editeur` réservé aux panneaux de #1631/#1632).
- * Ajouter un kind = ajouter une entrée ici et sa forme dans `types.ts` —
- * l'évaluation d'une Règle et d'un Choix ne regardent jamais les kinds.
+ * kind = une entrée (forme stockée fermée, validateur, évaluateur, Cellules
+ * lues, verbalisation, éditeur #1631). Ajouter un kind = ajouter une entrée
+ * ici et sa forme dans `types.ts` — l'évaluation d'une Règle et d'un Choix ne
+ * regardent jamais les kinds.
  */
 export interface EntreeRegistreCondition<C extends ConditionRegleStockee = ConditionRegleStockee> {
   kind: ConditionKind
   /** Libellé du kind pour l'auteur (« Niveau », « Attribut », « Valeur »). */
   libelleKind: string
-  /** Slot éditeur, réservé (#1631/#1632) : aucun éditeur aujourd'hui. */
-  editeur?: unknown
+  /** Le contrat du panneau d'édition de ce kind (#1631), jamais un composant. */
+  editeur: EditeurCondition<C>
+  /** Les seules clés de la forme stockée fermée (ADR-0052, validateur #1631). */
+  clesAutorisees: readonly string[]
   /** Erreurs de forme de la Condition stockée ; liste vide = valide. */
   valider: (condition: C) => string[]
   /** Oui / Non / Inconnu de la Condition sur ce territoire — jamais un quatrième état. */
@@ -44,6 +79,8 @@ export interface EntreeRegistreCondition<C extends ConditionRegleStockee = Condi
   /** La verbalisation de la Condition pour l'auteur. */
   verbaliser: (condition: C, ctx: ContexteVerbalisationFiltre) => string
 }
+
+const FORMAT_VALEUR_LUE = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
 
 export type RegistreConditions = {
   [K in ConditionKind]: EntreeRegistreCondition<Extract<ConditionRegleStockee, { kind: K }>>
@@ -69,7 +106,15 @@ function validerNiveaux(niveaux: FigureLevel[]): string[] {
 const entreeNiveau: EntreeRegistreCondition<ConditionNiveau> = {
   kind: 'niveau',
   libelleKind: REGLE_CONDITION_NIVEAU_LABEL,
-  editeur: undefined,
+  editeur: {
+    defaut: () => ({ kind: 'niveau', niveaux: ['commune'] }),
+    champs: [{ type: 'niveaux' }],
+    valeurLue: (_condition, territoire) => {
+      const texte = NIVEAU_SINGULIER_LABELS[territoire.type as FigureLevel] ?? null
+      return texte ? texte.charAt(0).toLocaleUpperCase('fr-FR') + texte.slice(1) : null
+    },
+  },
+  clesAutorisees: ['kind', 'niveaux'],
   valider: (condition) => validerNiveaux(condition.niveaux),
   evaluer: (condition, territoire) =>
     (Array.isArray(condition.niveaux) && condition.niveaux.includes(territoire.type) ? 'oui' : 'non'),
@@ -128,7 +173,18 @@ function validerAttribut(condition: ConditionAttribut): string[] {
 const entreeAttribut: EntreeRegistreCondition<ConditionAttribut> = {
   kind: 'attribut',
   libelleKind: REGLE_CONDITION_ATTRIBUT_LABEL,
-  editeur: undefined,
+  editeur: {
+    defaut: () => ({ kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: [] }),
+    champs: [{ type: 'niveau-mesure' }, { type: 'attribut' }, { type: 'valeurs-attribut' }],
+    valeurLue: (condition, territoire, ctx) => {
+      const mesure = territoireMesure(territoire, condition.niveauMesure, ctx)
+      if (!mesure) return null
+      const attribut = attributReference(condition.attribut)
+      if (!attribut) return null
+      return attribut.resolve(mesure, indexDe(ctx.reference).parTypeId)?.label ?? null
+    },
+  },
+  clesAutorisees: ['kind', 'attribut', 'niveauMesure', 'valeurs'],
   valider: validerAttribut,
   evaluer: (condition, territoire, ctx) => {
     if (!Array.isArray(condition.valeurs)) return 'inconnu'
@@ -190,7 +246,25 @@ function validerValeur(condition: ConditionValeur): string[] {
 const entreeValeur: EntreeRegistreCondition<ConditionValeur> = {
   kind: 'valeur',
   libelleKind: REGLE_CONDITION_VALEUR_LABEL,
-  editeur: undefined,
+  editeur: {
+    defaut: () => ({
+      kind: 'valeur',
+      cellule: { resource: '', coordinates: {} },
+      niveauMesure: 'commune',
+      condition: { kind: 'au-moins', valeur: 0 },
+    }),
+    champs: [{ type: 'cellule' }, { type: 'niveau-mesure' }, { type: 'seuil' }],
+    valeurLue: (condition, territoire, ctx) => {
+      const mesure = territoireMesure(territoire, condition.niveauMesure, ctx)
+      if (!mesure) return null
+      const lecture = resolveCohortValue(condition.cellule, condition.niveauMesure, mesure.territoire, ctx.cohorts)
+      if (lecture.value === null) return null
+      const ressource = resourceForCell(ctx.discovery, condition.cellule.resource)
+      const unite = celluleUnit(ressource, condition.cellule)
+      return `${FORMAT_VALEUR_LUE.format(lecture.value)}${unite ? ` ${unite}` : ''}`
+    },
+  },
+  clesAutorisees: ['kind', 'cellule', 'niveauMesure', 'condition'],
   valider: validerValeur,
   evaluer: (condition, territoire, ctx) => {
     const mesure = territoireMesure(territoire, condition.niveauMesure, ctx)
@@ -259,6 +333,17 @@ export function cellulesLuesCondition(
 ): Array<{ cell: FigureCell; level: FigureLevel }> {
   const entree = entreePour(condition, registre)
   return entree ? entree.cellulesLues(condition) : []
+}
+
+/** La valeur lue d'une Condition stockée sur le territoire mesuré ; kind inconnu = aucune. */
+export function valeurLueCondition(
+  condition: ConditionRegleStockee,
+  territoire: Territoire,
+  ctx: ContexteFiltre,
+  registre: RegistreConditions = REGISTRE_CONDITIONS,
+): string | null {
+  const entree = entreePour(condition, registre)
+  return entree ? entree.editeur.valeurLue(condition, territoire, ctx) : null
 }
 
 /** La verbalisation d'une Condition stockée ; kind inconnu = texte vide. */
