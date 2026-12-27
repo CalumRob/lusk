@@ -527,6 +527,7 @@ const OPERATEURS_SEUIL = [
 .regle-panneau__ouvrir:hover,
 .regle-panneau__ouvrir:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .regle-panneau__dialogue { max-width: min(720px, 96vw); width: min(720px, 96vw); }
+.regle-panneau__dialogue :deep(.cahier-dialog__content) { max-height: calc(100dvh - 48px); overflow-y: auto; }
 .regle-panneau__corps { display: grid; gap: var(--space-4, 16px); min-width: 0; }
 .regle-panneau__aide { margin: 0; color: var(--editorial-muted, var(--muted, #666)); font-size: 13px; }
 .regle-panneau__vide { margin: 0; font-size: 13px; }
