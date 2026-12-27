@@ -236,12 +236,28 @@ A composed document of ordered pages, each **one continuous document** written l
 _Avoid_: document, rapport, note, dashboard
 
 **Modèle** (owner, 2026-12-02):
-A Cahier whose territory is left open: it **s'applique à un Territoire**, from which its level, Appartenances and default Contexte de comparaison derive. Territory pages are the owner's published Modèles — one per Thème serving every level to start; which levels a part of a Modèle applies to (owner, 2026-12-07): a Figure or inline number whose data is not published at the territory's level (`allowed_levels`) is simply absent, nothing declared; authored text is scoped by **Page**, which declares the levels it applies to. A published Modèle binds only published Cellules, never Formules — a Formule wanted on a public page is first published by the pipeline. A reader may also leave their Cahier's territory open. Not to be confused with the retired **Modèle de lecture**.
+A Cahier whose territory is left open: it **s'applique à un Territoire**, from which its level and Appartenances derive (there is no page-wide comparison group since ADR-0057: each Figure carries its own population). Territory pages are the owner's published Modèles — one per Thème serving every level to start. A Figure or inline number whose data is not published at the territory's level (`allowed_levels`) is simply absent, nothing declared (owner, 2026-12-07). What else applies to a territory is authored with **Règles** (ADR-0059, superseding the 2026-12-07 per-Page level declaration): a **Règle de Page** makes a whole Page absent where it is not Oui, and a **Choix** picks one **Branche** of content. A published Modèle binds only published Cellules, never Formules — a Formule wanted on a public page is first published by the pipeline. A reader may also leave their Cahier's territory open. Not to be confused with the retired **Modèle de lecture**.
 _Avoid_: gabarit, template (English), paramètre (for the territory it applies to)
 
 **Page** (of a Cahier, owner 2026-12-02):
-The authored chapter of a Cahier: a title, an entry in the sommaire and an anchor, identical in every Format. Distinct from the physical **Feuille** and **Diapositive**.
+The authored chapter of a Cahier: a title, an entry in the sommaire and an anchor, identical in every Format. Distinct from the physical **Feuille** and **Diapositive**. It may carry a **Règle de Page** (ADR-0059).
 _Avoid_: feuille, diapositive, écran
+
+**Règle** (owner, 2026-12-27; ADR-0059):
+A set of lettered **Conditions** combined by one expression (ET / OU / NON, parentheses), evaluated on the territory a Modèle is applied to, three-valued (Oui / Non / Inconnu, Kleene logic): only a definite Oui matches, so a missing fact never satisfies a Règle. Carried by a **Choix** (one expression per **Branche** over the Choix's shared Conditions) or by a Page (**Règle de Page**: the Page is absent — sommaire, pagination, every Format — where it is not Oui). Created and edited on the owner's dev server only; evaluated everywhere. Without a territory nothing is evaluated (Règles de Page ignored, each Choix shows « Sinon »). A separate concept from the **Filtre de population**, sharing its one condition-evaluation core. A Règle has no direction: « haut » is a high value or rank, never « better ».
+_Avoid_: if/else, logique, script, filtre (the Filtre de population defines a figure's population)
+
+**Condition** (of a Règle, owner 2026-12-27; ADR-0059):
+One lettered test of a **Règle**, optionally named, from an open registry of kinds: **Niveau** (commune, EPCI, département, Région), **Attribut** (Catégorie territoriale, Appartenance), **Valeur** (a published Cellule against a threshold) and **Rang dans un groupe** (top / bottom X % or rank ≤ n / ≥ n for a published Cellule, within a group defined like a figure's population, relative predicates allowed). Attribut, Valeur and Rang may be measured on the territory or on one of its ancestors. Rank follows the one ADR-0053 law: 1 = highest value, ties share the best rank, « top X % » = rank ≤ X % × group size, territories without a value not counted; Inconnu when the territory has no value, is not in the group, or fewer than two territories of the group have a value. The Cellules a Condition reads count as sources of the Cahier where it is evaluated.
+_Avoid_: critère, prédicat (the Filtre de population's term), seuil (one part of a Valeur condition)
+
+**Choix** (owner, 2026-12-27; ADR-0059):
+A node of a Cahier's document holding ordered **Branches** and the **Conditions** they share; the first Branche whose expression is Oui is shown, the last Branche, « Sinon », always exists and may be empty. Shows a figure, an image or a passage only under a condition (one Branche + an empty « Sinon ») or picks one wording among several. One level: no Choix inside a Branche. A reader's copy freezes each Choix to its current Branche (for now).
+_Avoid_: bloc conditionnel, variante (the figure's **Variante de couleur**), alternative
+
+**Branche** (of a Choix, owner 2026-12-27; ADR-0059):
+One ordered option of a **Choix**: an optional name, an expression over the Choix's Conditions, and content — anything a Page holds except another Choix — written like the rest of the Page. Names and expressions show only in « Modifier »; « Aperçu », published pages and every Format show the matching Branche's content alone.
+_Avoid_: cas, onglet
 
 **Feuille / Diapositive** (owner, 2026-12-02):
 The fixed-size physical unit of the *A4* and *Diapositives* Formats. Each Page starts a new one; content then flows in document order — paragraph, heading, list item, Figure, Image, Tableau row — with the author's manual breaks per Format on top. Nothing is ever silently clipped; how an element too tall for one unit (a Tableau row, a Figure) is cut or flagged is decided with the A4 ticket (ADR-0052 decision 5).
