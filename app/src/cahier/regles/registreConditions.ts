@@ -1,5 +1,4 @@
 import { celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
-import { cellKey } from '@/atelier/state'
 import type { FiltreConditionElargie, ValeurTriFiltre } from '@/comparaison/loi'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 
@@ -18,7 +17,7 @@ import {
   contrepartieAuNiveau, indexDe, libelleConditionFiltre, resoudrePredicatSurTerritoire,
   type ContexteFiltre, type FiltrePredicat, type FiltrePredicatElargi,
 } from '../figure/core/filtreNotions'
-import { resolveCohortValue } from '../figure/core/cohortes'
+import { cleIndexCohorte, resolveCohortValue } from '../figure/core/cohortes'
 import { attributReference } from '../figure/referencesCouleur'
 
 export type { ContexteFiltre, ContexteVerbalisationFiltre }
@@ -365,7 +364,7 @@ export function cellulesLuesConditions(
   const out: Array<{ cell: FigureCell; level: FigureLevel }> = []
   for (const lettre of Object.keys(conditions).sort()) {
     for (const lecture of cellulesLuesCondition(conditions[lettre]!.condition, registre)) {
-      const key = `${cellKey(lecture.cell)}|${lecture.level}`
+      const key = cleIndexCohorte(lecture.cell, lecture.level)
       if (seen.has(key)) continue
       seen.add(key)
       out.push(lecture)
