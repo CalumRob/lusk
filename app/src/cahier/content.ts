@@ -773,6 +773,10 @@ export const REGLE_CONDITION_VALEUR_LABEL = 'Valeur'
 
 /** La commande de la boîte à outils qui ouvre le panneau des Conditions de la Page. */
 export const REGLE_CONDITIONS_PAGE_LABEL = 'Conditions de la Page…'
+/** Le titre du dialogue du panneau : sans l'ellipsis de la commande d'ouverture. */
+export const REGLE_CONDITIONS_PAGE_TITRE_LABEL = 'Conditions de la Page'
+export const REGLE_INDICATEUR_LABEL = 'Indicateur'
+export const REGLE_SEUIL_LABEL = 'Seuil'
 /** Le préfixe de la Règle verbalisée sous le titre de la Page en « Modifier ». */
 export const REGLE_PAGE_PREFIXE_LABEL = 'Règle de la page'
 /** La marque du sommaire en « Modifier » pour une Page dont la Règle n’est pas Oui. */

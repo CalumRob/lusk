@@ -1,9 +1,15 @@
+import { cellKey } from '@/atelier/state'
+import type { AdmittedCohort } from '@/atelier/types'
 import type { ExpressionKleene } from '@/comparaison/loi'
 import type { Territoire } from '@/payload/types'
 
 import type { CahierPage } from '../cahier'
+import { indexCohorts } from '../figure/core/cohortes'
+import type { FigureDiscoveryResource } from '../figure/discovery'
 import { evaluerRegle, resoudreRegle, type FeuilleExpressionRegle, type ResultatRegle } from './evaluer'
-import { verbaliserCondition, type ContexteFiltre, type ContexteVerbalisationFiltre } from './registreConditions'
+import {
+  cellulesLuesConditions, verbaliserCondition, type ContexteFiltre, type ContexteVerbalisationFiltre,
+} from './registreConditions'
 import type { RegleSpecData } from './types'
 
 export type { ResultatRegle }
@@ -16,6 +22,26 @@ export type { ResultatRegle }
  * (#1630) via ce module. Sans territoire : résultat distinct
  * `sans-territoire`, jamais masqué. Sans Règle : jamais masqué.
  */
+
+/**
+ * L'UNIQUE construction du contexte d'évaluation des Règles (revue #1636) :
+ * référence territoriale, cohortes indexées une fois, découverte et
+ * territoire focal. L'Atelier, le panneau et le Cahier publié le consomment
+ * tel quel — jamais une seconde copie de cette forme.
+ */
+export function contexteEvaluationRegles(entree: {
+  reference: readonly Territoire[]
+  cohorts: readonly AdmittedCohort[]
+  discovery: readonly FigureDiscoveryResource[]
+  territoire?: Territoire | null
+}): ContexteFiltre {
+  return {
+    reference: entree.reference,
+    cohorts: indexCohorts(entree.cohorts),
+    discovery: entree.discovery,
+    territoireFocal: entree.territoire ?? undefined,
+  }
+}
 
 /** Le résultat d'évaluation de chaque Page qui porte une Règle, par id de Page. */
 export function evaluerReglesPages(
@@ -30,23 +56,58 @@ export function evaluerReglesPages(
   return resultats
 }
 
-/** Vrai quand la Page disparaît pour ce territoire : Règle évaluée et non Oui. */
+/**
+ * Vrai quand les Cellules lues par la Règle de la Page ne sont pas encore
+ * acquises (revue #1636) : l'évaluation vaudrait Inconnu faute de lecture,
+ * jamais un Non — la projection ne traite jamais une Page en attente comme
+ * absente (sinon le sommaire/la pagination la retireraient puis la
+ * réafficheraient, numéros à l'appui, quand la lecture arrive). Les lectures
+ * sont chargées d'emblée pour toutes les Pages (petites : valeurs du
+ * territoire ou d'un ancêtre) ; l'attente ne dure que le chargement initial.
+ */
+export function pageRegleEnAttente(page: CahierPage, ctx: ContexteFiltre): boolean {
+  if (!page.regle) return false
+  return cellulesLuesConditions(page.regle.conditions)
+    .some(({ cell, level }) => !ctx.cohorts.has(`${cellKey(cell)}|${level}`))
+}
+
+/**
+ * Vrai quand la Page disparaît pour ce territoire : Règle évaluée et non Oui,
+ * et lecture des Conditions terminée (voir `pageRegleEnAttente`). Sans
+ * contexte fourni (tests purs sur un résultat déjà calculé), le verdict du
+ * résultat fait foi.
+ */
 export function pageMasqueeParRegle(
   page: CahierPage,
   resultat: ResultatRegle | undefined,
+  ctx?: ContexteFiltre,
 ): boolean {
+  if (ctx && pageRegleEnAttente(page, ctx)) return false
   return Boolean(page.regle && resultat?.kind === 'evaluee' && !resultat.correspond)
 }
 
-/** Les Pages d'un Format pour ce territoire : celles dont la Règle est Oui (ou absente). */
+/** Les identifiants des Pages masquées : une seule évaluation, attente de lecture comprise. */
+export function pagesMasqueesParRegle(
+  pages: readonly CahierPage[],
+  territoire: Territoire | null | undefined,
+  ctx: ContexteFiltre,
+): Set<string> {
+  if (!territoire) return new Set()
+  const resultats = evaluerReglesPages(pages, territoire, ctx)
+  return new Set(
+    pages.filter((page) => pageMasqueeParRegle(page, resultats.get(page.id), ctx)).map((page) => page.id),
+  )
+}
+
+/** Les Pages d'un Format pour ce territoire : celles dont la Règle est Oui (ou absente, ou encore en lecture). */
 export function pagesPourFormat(
   pages: readonly CahierPage[],
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
 ): CahierPage[] {
   if (!territoire) return [...pages]
-  const resultats = evaluerReglesPages(pages, territoire, ctx)
-  return pages.filter((page) => !pageMasqueeParRegle(page, resultats.get(page.id)))
+  const masquees = pagesMasqueesParRegle(pages, territoire, ctx)
+  return pages.filter((page) => !masquees.has(page.id))
 }
 
 /* ---------------------------------------------------------- verbalisation */
