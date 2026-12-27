@@ -18,7 +18,7 @@ import EnTeteEditorial from '@/components/EnTeteEditorial.vue'
 import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
 import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
-import CahierPageHeader from '@/cahier/CahierPageHeader.vue'
+import PresentationPage from '@/cahier/PresentationPage.vue'
 import BoutonTerritoire from '@/cahier/BoutonTerritoire.vue'
 
 import { catalogue as chargerCatalogueV2, etatSession, reference as chargerReferenceV2 } from '@/donnees'
@@ -42,7 +42,6 @@ import ChoixVariableRepere from '@/atelier/ChoixVariableRepere.vue'
 import type { Territoire } from '@/payload/types'
 import {
   CAHIER_TERRITOIRE_A_CHOISIR_TEXT,
-  CAHIER_TERRITOIRE_AUCUN_TEXT,
   CAHIER_TERRITOIRE_CONTROLE_LABEL,
 } from '@/cahier/content'
 
@@ -68,6 +67,8 @@ import {
   SOMMAIRE_LABEL, SOURCES_LABEL, SOURCES_VIDE_TEXT, SUPPRIMER_LABEL, ANNULER_LABEL,
   detailSuppressionCahier, retirerPageLabel, supprimerCahierLabel, titreSuppressionCahier, titreSuppressionPage,
 } from '@/cahier/content'
+import { chargerCahierPublie, materialiserCopie, texteRaisonChargementPublie } from '@/cahier/publication'
+import { composantEnregistrerDepot } from '@/cahier/chargerComposantDepot'
 import { cahierFigures, cahierMontreSources, pageFigures } from '@/cahier/cahier'
 import LigneSource from '@/components/LigneSource.vue'
 
@@ -76,7 +77,6 @@ import SommaireTelephone from '@/atelier/SommaireTelephone.vue'
 import PaginationPages from '@/atelier/PaginationPages.vue'
 import IconButton from '@/atelier/IconButton.vue'
 import EditableText from '@/atelier/EditableText.vue'
-import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
 
 const DocumentEditor = defineAsyncComponent(() => import('@/atelier/DocumentEditor.vue'))
@@ -91,6 +91,13 @@ const router = useRouter()
 const store = createDeviceCahierStore()
 
 const cahier = ref<Cahier>(emptyCahier())
+/**
+ * La copie en référence (#1279) : le fichier publié relu, tant que la copie
+ * n'a pas été éditée. `cahier` garde alors la forme de référence (sans
+ * Pages) pour le fragment et l'appareil ; l'affichage lit le publié.
+ */
+const copieReference = ref<{ identite: string; cahier: Cahier } | null>(null)
+const cahierAffiche = computed(() => copieReference.value?.cahier ?? cahier.value)
 const pageSelectionnee = ref<string>(cahier.value.pages[0]!.id)
 const mode = ref<'apercu' | 'modifier'>('modifier')
 const notice = ref<string | undefined>()
@@ -111,11 +118,11 @@ let minuteur: ReturnType<typeof setTimeout> | undefined
 let minuteurCopie: ReturnType<typeof setTimeout> | undefined
 
 
-const pages = computed(() => cahier.value.pages)
+const pages = computed(() => cahierAffiche.value.pages)
 const pageCourante = computed(() => pages.value.find((p) => p.id === pageSelectionnee.value) ?? pages.value[0]!)
 const sourcesAffichees = computed(() => pageSelectionnee.value === CAHIER_SOURCES_ENTRY_ID)
-const figuresDuCahier = computed(() => cahierFigures(cahier.value))
-const montreSources = computed(() => cahierMontreSources(cahier.value))
+const figuresDuCahier = computed(() => cahierFigures(cahierAffiche.value))
+const montreSources = computed(() => cahierMontreSources(cahierAffiche.value))
 
 const entreesSommaire = computed<EntreeSommaireBrute[]>(() => {
   const base: EntreeSommaireBrute[] = pages.value.map((p, i) => ({ id: p.id, label: p.title || DEFAULT_PAGE_TITLE, numero: i + 1, page: true }))
@@ -134,32 +141,100 @@ function choisirPage(id: string): void {
   })
 }
 
-function titrerCahier(titre: string) { cahier.value = { ...cahier.value, title: titre || DEFAULT_CAHIER_TITLE } }
-function titrerPage(id: string, titre: string) { cahier.value = { ...cahier.value, pages: cahier.value.pages.map((p) => p.id === id ? { ...p, title: titre || DEFAULT_PAGE_TITLE } : p) } }
+/**
+ * La première édition d'une copie en référence la matérialise (#1279) : le
+ * contenu plein du fichier publié remplace la référence, sous un id propre.
+ * Synchrone — le fichier est déjà relu, gardé dans `copieReference`.
+ */
+function materialiserSiReference(): void {
+  const copie = copieReference.value
+  if (!copie) return
+  const materiel = materialiserCopie(cahier.value, copie.cahier)
+  copieReference.value = null
+  cahier.value = materiel
+}
+
+/**
+ * L'unique porte de modification du Cahier courant (#1279, revue ronde 1) :
+ * une copie en référence se matérialise avant toute édition, puis seulement
+ * le mutateur s'applique — au Cahier concret. Tout mutateur de contenu
+ * passe par ici ; l'oublier n'est plus possible par construction. Seuls les
+ * chemins de vie (restauration, adoption, nouveau cahier, suppression du
+ * fichier de l'appareil) affectent `cahier` hors de cette porte.
+ */
+function modifierCahier(mutateur: (cahier: Cahier) => Cahier): Cahier {
+  materialiserSiReference()
+  cahier.value = mutateur(cahier.value)
+  return cahier.value
+}
+
+function premierePageAffichee(): string {
+  return cahierAffiche.value.pages[0]?.id ?? ''
+}
+
+/**
+ * Adopte un Cahier chargé (fragment, appareil) : plein, il devient le cahier
+ * courant ; en référence, son fichier publié est relu et gardé à côté. Un
+ * fichier illisible ou mensonger est nommé, jamais demi-adopté.
+ */
+async function adopterCahierOuReference(charge: Cahier): Promise<boolean> {
+  if (!charge.reference) {
+    copieReference.value = null
+    cahier.value = charge
+    return true
+  }
+  const lu = await chargerCahierPublie(charge.reference.identite)
+  if (detruit) return false
+  if (!lu.ok) {
+    notice.value = texteRaisonChargementPublie(lu.raison)
+    return false
+  }
+  copieReference.value = { identite: charge.reference.identite, cahier: lu.cahier }
+  cahier.value = charge
+  mode.value = 'apercu'
+  return true
+}
+
+function choisirMode(nouveau: 'apercu' | 'modifier'): void {
+  if (nouveau === 'modifier') modifierCahier((c) => c)
+  mode.value = nouveau
+}
+
+/** Le Cahier concret à écrire dans le dépôt : la copie est d'abord matérialisée. */
+function preparerEnregistrementDepot(): Cahier {
+  return modifierCahier((c) => c)
+}
+
+function titrerCahier(titre: string) { modifierCahier((c) => ({ ...c, title: titre || DEFAULT_CAHIER_TITLE })) }
+function titrerPage(id: string, titre: string) { modifierCahier((c) => ({ ...c, pages: c.pages.map((p) => p.id === id ? { ...p, title: titre || DEFAULT_PAGE_TITLE } : p) })) }
 
 function ajouterPage() {
   const page = emptyPage()
-  const idx = Math.max(0, pages.value.findIndex((p) => p.id === pageSelectionnee.value))
-  const next = [...pages.value]
-  next.splice(idx + 1, 0, page)
-  cahier.value = { ...cahier.value, pages: next }
+  modifierCahier((c) => {
+    const idx = Math.max(0, c.pages.findIndex((p) => p.id === pageSelectionnee.value))
+    const next = [...c.pages]
+    next.splice(idx + 1, 0, page)
+    return { ...c, pages: next }
+  })
   choisirPage(page.id)
 }
 
 function deplacerPage(pageId: string, delta: -1 | 1) {
-  const index = pages.value.findIndex((p) => p.id === pageId)
-  if (index < 0) return
-  const next = deplacerElementParDelta(pages.value, index, delta)
-  if (next === pages.value) return
-  cahier.value = { ...cahier.value, pages: [...next] }
+  modifierCahier((c) => {
+    const index = c.pages.findIndex((p) => p.id === pageId)
+    if (index < 0) return c
+    const next = deplacerElementParDelta(c.pages, index, delta)
+    return next === c.pages ? c : { ...c, pages: [...next] }
+  })
 }
 function deplacerVers(sourceId: string, cibleId: string) {
-  const source = pages.value.findIndex((p) => p.id === sourceId)
-  const cible = pages.value.findIndex((p) => p.id === cibleId)
-  if (source < 0 || cible < 0) return
-  const next = deplacerSurElement(pages.value, source, cible)
-  if (next === pages.value) return
-  cahier.value = { ...cahier.value, pages: [...next] }
+  modifierCahier((c) => {
+    const source = c.pages.findIndex((p) => p.id === sourceId)
+    const cible = c.pages.findIndex((p) => p.id === cibleId)
+    if (source < 0 || cible < 0) return c
+    const next = deplacerSurElement(c.pages, source, cible)
+    return next === c.pages ? c : { ...c, pages: [...next] }
+  })
 }
 
 function demanderSuppressionPage(page: CahierPage) { suppression.value = { kind: 'page', pageId: page.id, titre: page.title || DEFAULT_PAGE_TITLE } }
@@ -178,22 +253,25 @@ function confirmerSuppression() {
   if (suppression.value.kind === 'page') {
     const id = suppression.value.pageId
     if (pages.value.length <= 1) { suppression.value = null; return }
-    const idx = pages.value.findIndex((p) => p.id === id)
-    const next = pages.value.filter((p) => p.id !== id)
-    cahier.value = { ...cahier.value, pages: next }
-    if (pageSelectionnee.value === id) pageSelectionnee.value = next[Math.max(0, idx - 1)]!.id
+    let selectionSuivante: string | null = null
+    modifierCahier((c) => {
+      const idx = c.pages.findIndex((p) => p.id === id)
+      const next = c.pages.filter((p) => p.id !== id)
+      selectionSuivante = next[Math.max(0, idx - 1)]!.id
+      return { ...c, pages: next }
+    })
+    if (pageSelectionnee.value === id && selectionSuivante) pageSelectionnee.value = selectionSuivante
   } else {
     store.remove(suppression.value.id)
     rafraichirMesCahiers()
-    if (cahier.value.id === suppression.value.id) { cahier.value = emptyCahier(); pageSelectionnee.value = cahier.value.pages[0]!.id }
+    if (cahier.value.id === suppression.value.id) { copieReference.value = null; cahier.value = emptyCahier(); pageSelectionnee.value = cahier.value.pages[0]!.id }
   }
   suppression.value = null
 }
 
 function surDocumentChange(doc: any) {
-  const page = pageCourante.value
-  if (!page) return
-  cahier.value = { ...cahier.value, pages: cahier.value.pages.map((p) => p.id === page.id ? { ...p, document: doc } : p) }
+  const pageId = pageCourante.value.id
+  modifierCahier((c) => ({ ...c, pages: c.pages.map((p) => p.id === pageId ? { ...p, document: doc } : p) }))
 }
 
 /* ----------------------------------------------------------- figure data */
@@ -216,13 +294,13 @@ const territoire = computed<Territoire | null>(() => {
   return { territoire: t.id, type: t.type, nom: t.nom ?? t.id, departement: null, epci: null }
 })
 function choisirTerritoire(t: Territoire) {
-  cahier.value = { ...cahier.value, territoire: { type: t.type, id: t.territoire, nom: t.nom }, comparaison: { etat: 'defaut' } }
+  modifierCahier((c) => ({ ...c, territoire: { type: t.type, id: t.territoire, nom: t.nom }, comparaison: { etat: 'defaut' } }))
 }
 function ouvrirTerritoireDialog() {
   void chargerLaReference()
 }
 function effacerTerritoire() {
-  cahier.value = { ...cahier.value, territoire: null, comparaison: { etat: 'defaut' } }
+  modifierCahier((c) => ({ ...c, territoire: null, comparaison: { etat: 'defaut' } }))
 }
 
 // Aucun groupe de comparaison de Page dans l'Atelier (#1465) : chaque Figure
@@ -510,59 +588,75 @@ async function partager(): Promise<void> {
 
 function rafraichirMesCahiers() { mesCahiers.value = store.list() }
 function basculerPanneau() { panneauOuvert.value = !panneauOuvert.value; if (panneauOuvert.value) rafraichirMesCahiers() }
-async function nouveauCahier() { await flush(); cahier.value = emptyCahier(); pageSelectionnee.value = cahier.value.pages[0]!.id; panneauOuvert.value = false; notice.value = undefined; await ecrireFragment() }
+async function nouveauCahier() { await flush(); copieReference.value = null; cahier.value = emptyCahier(); pageSelectionnee.value = cahier.value.pages[0]!.id; panneauOuvert.value = false; notice.value = undefined; await ecrireFragment() }
 async function ouvrirCahier(id: string) {
   await flush()
   const charge = store.load(id)
   if (!charge) { notice.value = 'Ce cahier est introuvable sur cet appareil.'; rafraichirMesCahiers(); return }
-  cahier.value = charge
-  pageSelectionnee.value = charge.pages[0]?.id ?? ''
-  panneauOuvert.value = false
+  // Une copie en référence relit son fichier publié avant de s'afficher (#1279).
   notice.value = undefined
+  if (!(await adopterCahierOuReference(charge))) { rafraichirMesCahiers(); return }
+  pageSelectionnee.value = premierePageAffichee()
+  panneauOuvert.value = false
   await ecrireFragment()
   void assurerDonneesFigures()
 }
-function demanderSuppressionCahier(entree: CahierSummary) { suppression.value = { kind: 'cahier', id: entree.id, titre: entree.title || DEFAULT_CAHIER_TITLE, nombrePages: (store.load(entree.id)?.pages.length ?? 0) } }
+function demanderSuppressionCahier(entree: CahierSummary) {
+  const charge = store.load(entree.id)
+  const nombrePages = charge?.id === cahier.value.id && copieReference.value
+    ? copieReference.value.cahier.pages.length
+    : charge?.pages.length ?? 0
+  suppression.value = { kind: 'cahier', id: entree.id, titre: entree.title || DEFAULT_CAHIER_TITLE, nombrePages }
+}
 
 /* ----------------------------------------------------------- restoration */
 
 async function restaurer() {
   const hash = route.hash
   const queryC = typeof route.query.c === 'string' ? route.query.c : null
+  let charge: Cahier
+  let pageDemandee: string | null = null
   if (cahierFragmentToken(hash)) {
     const decoded = await decodeCahierFragment(hash)
     if (detruit) return
-    cahier.value = decoded.cahier
+    charge = decoded.cahier
     notice.value = decoded.notice
-    const p = cahierFragmentPage(hash)
-    if (p && (decoded.cahier.pages.some((pg) => pg.id === p) || (p === CAHIER_SOURCES_ENTRY_ID && cahierMontreSources(decoded.cahier)))) {
-      pageSelectionnee.value = p
-    } else {
-      pageSelectionnee.value = decoded.cahier.pages[0]!.id
-    }
+    pageDemandee = cahierFragmentPage(hash)
   } else if (queryC) {
     const decoded = await decodeCahierFragment(`#c=${queryC}`)
     if (detruit) return
-    cahier.value = decoded.cahier
+    charge = decoded.cahier
     notice.value = (decoded.notice ? decoded.notice + ' ' : '') + "Chargé depuis un ancien lien."
-    pageSelectionnee.value = decoded.cahier.pages[0]!.id
     await router.replace({ path: route.path, hash: route.hash, query: {} })
     if (detruit) return
   } else {
     rafraichirMesCahiers()
     const recent = mesCahiers.value[0]
-    if (recent) {
-      const charge = store.load(recent.id)
-      if (charge) {
-        cahier.value = charge
-        pageSelectionnee.value = charge.pages[0]!.id
-      } else {
-        cahier.value = emptyCahier()
-        pageSelectionnee.value = cahier.value.pages[0]!.id
-      }
+    charge = (recent ? store.load(recent.id) : null) ?? emptyCahier()
+  }
+  // Une copie en référence relit son fichier publié avant tout affichage (#1279) ;
+  // s'il est illisible, l'erreur est nommée et un cahier neuf s'ouvre.
+  // Le cas plain s'adopte dans le même tick que le drapeau `restauree` (plus
+  // bas) : un `await` ici laisserait le watcher de persistance passer avant.
+  let adopte: boolean
+  if (!charge.reference) {
+    copieReference.value = null
+    cahier.value = charge
+    adopte = true
+  } else {
+    adopte = await adopterCahierOuReference(charge)
+  }
+  if (!adopte) {
+    if (detruit) return
+    copieReference.value = null
+    cahier.value = emptyCahier()
+    pageSelectionnee.value = cahier.value.pages[0]!.id
+  } else {
+    const affiche = cahierAffiche.value
+    if (pageDemandee && (affiche.pages.some((pg) => pg.id === pageDemandee) || (pageDemandee === CAHIER_SOURCES_ENTRY_ID && cahierMontreSources(affiche)))) {
+      pageSelectionnee.value = pageDemandee
     } else {
-      cahier.value = emptyCahier()
-      pageSelectionnee.value = cahier.value.pages[0]!.id
+      pageSelectionnee.value = premierePageAffichee()
     }
   }
   if (detruit) return
@@ -584,6 +678,7 @@ onBeforeRouteLeave(async () => { await flush() })
         <EditableText id="atelier-titre" class="atelier-cahier-titre" tag="h1" label="Titre du cahier" :model-value="cahier.title" @commit="titrerCahier" />
       </template>
       <template #actions>
+        <component :is="composantEnregistrerDepot" v-if="composantEnregistrerDepot" :preparer="preparerEnregistrementDepot" @notice="(texte: string) => (notice = texte)" />
         <button type="button" class="entete-lien atelier-partager" @click="partager"><span aria-live="polite">{{ copie ? LIEN_COPIE_LABEL : PARTAGER_LABEL }}</span></button>
         <button type="button" class="entete-lien atelier-mes-cahiers-bouton" @click="basculerPanneau">{{ MES_CAHIERS_LABEL }}</button>
       </template>
@@ -610,8 +705,8 @@ onBeforeRouteLeave(async () => { await flush() })
             </button>
           </div>
           <div class="atelier-mode-switch" role="group" aria-label="Mode">
-            <button type="button" class="atelier-format__choix" :class="{ 'atelier-format__choix--actif': mode === 'apercu' }" :aria-pressed="mode === 'apercu'" @click="mode = 'apercu'">{{ APERCU_LABEL }}</button>
-            <button type="button" class="atelier-format__choix" :class="{ 'atelier-format__choix--actif': mode === 'modifier' }" :aria-pressed="mode === 'modifier'" @click="mode = 'modifier'">{{ MODIFIER_LABEL }}</button>
+            <button type="button" class="atelier-format__choix" :class="{ 'atelier-format__choix--actif': mode === 'apercu' }" :aria-pressed="mode === 'apercu'" @click="choisirMode('apercu')">{{ APERCU_LABEL }}</button>
+            <button type="button" class="atelier-format__choix" :class="{ 'atelier-format__choix--actif': mode === 'modifier' }" :aria-pressed="mode === 'modifier'" @click="choisirMode('modifier')">{{ MODIFIER_LABEL }}</button>
           </div>
         </div>
 
@@ -713,40 +808,42 @@ onBeforeRouteLeave(async () => { await flush() })
 
           <div class="cahier-main">
             <div class="cahier-pages">
-              <section v-if="!sourcesAffichees" :key="pageCourante.id" :id="pageCourante.id" :data-page="pageCourante.id" class="atelier-page editorial-sheet" :aria-labelledby="`page-titre-${pageCourante.id}`">
-                <CahierPageHeader
-                  :index="indexPageCourante"
-                  :total-pages="pages.length"
-                  :title-id="`page-titre-${pageCourante.id}`"
-                  :show-comparison="false"
-                  :territory-name="territoire?.nom ?? null"
-                  indexed
-                >
-                  <template #titre>
-                    <EditableText :id="`page-titre-${pageCourante.id}`" class="atelier-page-titre editorial-page-title" tag="h2" :label="'Titre de la page'" :model-value="pageCourante.title" @commit="titrerPage(pageCourante.id, $event)" />
-                  </template>
-                  <template #territoire>
-                    <BoutonTerritoire
-                      v-if="mode === 'modifier'"
-                      :nom="territoire?.nom ?? null"
-                      :libelle-vide="CAHIER_TERRITOIRE_A_CHOISIR_TEXT"
-                      :label-accessible="territoire ? `${CAHIER_TERRITOIRE_CONTROLE_LABEL} : ${territoire.nom}` : CAHIER_TERRITOIRE_A_CHOISIR_TEXT"
-                      :territoires="reference ?? []"
-                      :actif="territoire?.territoire ?? null"
-                      @ouvrir="ouvrirTerritoireDialog"
-                      @choisir="choisirTerritoire"
-                      @retirer="effacerTerritoire"
-                    />
-                    <span v-else class="page-heading-territory">{{ territoire?.nom ?? CAHIER_TERRITOIRE_AUCUN_TEXT }}</span>
-                  </template>
-                </CahierPageHeader>
-                <div class="atelier-page__actions">
-                  <IconButton :icon="Trash2" :label="retirerPageLabel(pageCourante.title || DEFAULT_PAGE_TITLE)" :disabled="pages.length === 1" @click="demanderSuppressionPage(pageCourante)" />
-                </div>
-
-                <div class="atelier-page-body" :class="`atelier-page-body--${mode}`">
+              <PresentationPage
+                v-if="!sourcesAffichees"
+                :key="pageCourante.id"
+                :page="pageCourante"
+                :index="indexPageCourante"
+                :total-pages="pages.length"
+                :reference="reference ?? []"
+                :cohorts="cohorts"
+                :discovery="discovery ?? []"
+                :loading="lecturesEnChargement"
+                :erreur="erreurLectures"
+                :territoire="territoire"
+                :mode="mode"
+              >
+                <template #titre>
+                  <EditableText :id="`page-titre-${pageCourante.id}`" class="atelier-page-titre editorial-page-title" tag="h2" :label="'Titre de la page'" :model-value="pageCourante.title" @commit="titrerPage(pageCourante.id, $event)" />
+                </template>
+                <template v-if="mode === 'modifier'" #territoire>
+                  <BoutonTerritoire
+                    :nom="territoire?.nom ?? null"
+                    :libelle-vide="CAHIER_TERRITOIRE_A_CHOISIR_TEXT"
+                    :label-accessible="territoire ? `${CAHIER_TERRITOIRE_CONTROLE_LABEL} : ${territoire.nom}` : CAHIER_TERRITOIRE_A_CHOISIR_TEXT"
+                    :territoires="reference ?? []"
+                    :actif="territoire?.territoire ?? null"
+                    @ouvrir="ouvrirTerritoireDialog"
+                    @choisir="choisirTerritoire"
+                    @retirer="effacerTerritoire"
+                  />
+                </template>
+                <template #actions>
+                  <div class="atelier-page__actions">
+                    <IconButton :icon="Trash2" :label="retirerPageLabel(pageCourante.title || DEFAULT_PAGE_TITLE)" :disabled="pages.length === 1" @click="demanderSuppressionPage(pageCourante)" />
+                  </div>
+                </template>
+                <template v-if="mode === 'modifier'" #corps>
                   <DocumentEditor
-                    v-if="mode === 'modifier'"
                     ref="editorRef"
                     :model-value="pageCourante.document"
                     :editable="true"
@@ -756,22 +853,11 @@ onBeforeRouteLeave(async () => { await flush() })
                     @choisir-variable-repere-request="(axe: FigureRepereAxis) => ouvrirChoixVariableRepere(axe)"
                     @presentation-request="ouvrirPresentation"
                   />
-                  <DocumentRenderer
-                    v-else
-                    :document="pageCourante.document"
-                    :reference="reference ?? []"
-                    :cohorts="cohorts"
-                    :discovery="discovery ?? []"
-                    :loading="lecturesEnChargement"
-                    :erreur="erreurLectures"
-                    :territoire="territoire"
-                  />
-                </div>
-
-
-
-                <PaginationPages :precedente="entreePrecedente" :suivante="entreeSuivante" @selectionner="choisirPage" />
-              </section>
+                </template>
+                <template #pagination>
+                  <PaginationPages :precedente="entreePrecedente" :suivante="entreeSuivante" @selectionner="choisirPage" />
+                </template>
+              </PresentationPage>
 
               <section v-else :id="CAHIER_SOURCES_ENTRY_ID" class="atelier-page atelier-sources editorial-sheet" aria-labelledby="atelier-sources-titre">
                 <header class="page-heading editorial-rule">

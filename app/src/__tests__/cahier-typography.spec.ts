@@ -31,6 +31,10 @@ const cahierPageHeaderSource = readFileSync(
   join(process.cwd(), 'src', 'cahier', 'CahierPageHeader.vue'),
   'utf8',
 )
+const presentationPageSource = readFileSync(
+  join(process.cwd(), 'src', 'cahier', 'PresentationPage.vue'),
+  'utf8',
+)
 const colorRolesSource = readFileSync(
   join(process.cwd(), 'src', 'styles', 'editorialPageRoles.ts'),
   'utf8',
@@ -533,7 +537,10 @@ describe('shared editorial page shell', () => {
     expect(cahierPageHeaderSource).toContain('page-heading-context')
     // Le Cahier n'a plus de bande d'en-tête : une ligne courante, puis les Pages.
     expect(atelierViewSource).not.toContain('atelier-entete')
-    expect(atelierViewSource).toContain('<CahierPageHeader')
+    // La presentation de Page (feuille + en-tete) est extraite dans
+    // PresentationPage (#1279 ronde 2) ; l'Atelier la monte, l'en-tete y vit.
+    expect(atelierViewSource).toContain('<PresentationPage')
+    expect(presentationPageSource).toContain('<CahierPageHeader')
     expect(atelierViewSource).toContain('atelier-partager')
     // L'Atelier ne duplique pas l'interface de l'en-tête : il monte le composant.
     expect(atelierViewSource).not.toContain('page-heading-comparaison')

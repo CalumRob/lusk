@@ -30,6 +30,8 @@ const CarteView = () => import('../views/CarteView.vue')
 // L'Atelier (#1080) se charge à la demande : sa page n'entre dans aucun autre
 // chemin de navigation (fiche, carte).
 const AtelierView = () => import('../views/AtelierView.vue')
+// Le Cahier publié du dépôt (#1279), lu par son identité de contenu.
+const CahierPublieView = () => import('../views/CahierPublieView.vue')
 export const routes = [
   {
     path: '/',
@@ -98,6 +100,16 @@ export const routes = [
     name: 'atelier',
     component: AtelierView,
     meta: { title: 'Atelier' },
+  },
+  {
+    // Un Cahier publié du dépôt (#1279), référencé par son identité de
+    // contenu : le fichier est servi sous `/cahiers/<identité>.json` et
+    // vérifié contre elle avant rendu.
+    path: '/cahiers/:identite',
+    name: 'cahier-publie',
+    component: CahierPublieView,
+    props: true,
+    meta: { title: 'Cahier publié' },
   },
   {
     // Les adresses retirées (#1507) répondent la page introuvable, sans

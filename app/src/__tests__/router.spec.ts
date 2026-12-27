@@ -26,6 +26,8 @@ const CARTES_ATTENDUES = [
   '/a-propos',
   // L'Atelier (#1080) — page d'exploration du lecteur, ouverte par la navigation.
   '/atelier',
+  // Un Cahier publié du dépôt (#1279), référencé par son identité de contenu.
+  '/cahiers/:identite',
   // Les adresses retirées (#1507) — la page introuvable, sans redirection.
   '/:pathMatch(.*)*',
 ]

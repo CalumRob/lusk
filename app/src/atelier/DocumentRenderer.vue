@@ -43,6 +43,11 @@ const props = defineProps<{
   loading?: boolean
   erreur?: string | null
   territoire?: Territoire | null
+  /**
+   * Les liens ordinaires ne se rendent que dans un fichier publié du dépôt
+   * (#1279) : le texte d'un lecteur ne rend jamais de lien.
+   */
+  liensPublies?: boolean
 }>()
 
 const content = computed(() => (Array.isArray(props.document?.content) ? props.document.content : []))
@@ -70,6 +75,7 @@ const CahierDocNodes = defineComponent({
     loading: { type: Boolean, default: false },
     erreur: { type: String, default: undefined as any },
     territoire: { type: Object as PropType<Territoire | null>, default: null },
+    liensPublies: { type: Boolean, default: false },
   },
   setup(props) {
     const figureSizeStyle = (attrs: any) => {
@@ -101,6 +107,13 @@ const CahierDocNodes = defineComponent({
         }
         else if (m.type === 'figureLegendTitle') {
           node = h('span', { class: 'cahier-figure-legend-title', 'data-figure-legend-title': '' }, [node])
+        }
+        else if (m.type === 'link' && props.liensPublies) {
+          const href = typeof m.attrs?.href === 'string' ? m.attrs.href : ''
+          if (href) {
+            const externe = /^(https?:|mailto:)/i.test(href)
+            node = h('a', { href, ...(externe ? { target: '_blank', rel: 'noopener noreferrer' } : {}) }, [node])
+          }
         }
       }
       return node
@@ -418,6 +431,7 @@ const CahierDocNodes = defineComponent({
       :loading="loading"
       :erreur="erreur ?? undefined"
       :territoire="territoire ?? null"
+      :liens-publies="liensPublies ?? false"
     />
   </div>
 </template>
