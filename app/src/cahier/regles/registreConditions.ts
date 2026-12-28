@@ -411,12 +411,6 @@ const entreeRang: EntreeRegistreCondition<ConditionRang> = {
     const groupeErr = validateFiltreSpec(condition.groupe, 'groupe')
     if (groupeErr) {
       erreurs.push('Groupe de rang invalide.')
-    } else {
-      const g = condition.groupe as any
-      if (g && g.auto === false) {
-        const { erreur } = resoudreFiltre(g)
-        if (erreur) erreurs.push('Expression du groupe de rang invalide.')
-      }
     }
     erreurs.push(...validerComparaisonRang(condition))
     return erreurs

@@ -185,14 +185,14 @@ describe('Condition Rang - revue', () => {
     expect(d?.editeur.defaut().kind).toBe('rang')
   })
 
-  it('refuse groupe invalide, comparaison avec cle extra, groupe auto=false expression mauvaise', () => {
+  it('refuse groupe invalide et comparaison avec cle extra; expression groupe suit la politique Filtre (pas un refus de schema)', () => {
     const base = rangBase({ kind:'top-pourcent', pourcentage:10 })
     // groupe mal forme (condition invalide)
     expect(validerCondition({ ...base, groupe: { conditions: { A: { source: { kind:'reference', attribut:'nope', niveau:'commune' }, condition: { kind:'dans', valeurs:['x'] } } }, expression:'A', auto:true } as any }).length).toBeGreaterThan(0)
     // cle extra sur comparaison
     expect(validerCondition({ ...base, comparaison: { kind:'top-pourcent', pourcentage:10, extra:1 } as any }).length).toBeGreaterThan(0)
-    // auto=false avec expression mauvaise
-    expect(validerCondition({ ...base, groupe: { conditions: { A: { source: { kind:'reference', attribut:'epci', niveau:'commune' }, condition: { kind:'dans', valeurs:['200000001'] } } }, expression:'A ET', auto:false } as any }).length).toBeGreaterThan(0)
+    // auto=false avec expression mauvaise: politique Filtre = pas un refus de schema
+    expect(validerCondition({ ...base, groupe: { conditions: { A: { source: { kind:'reference', attribut:'epci', niveau:'commune' }, condition: { kind:'dans', valeurs:['200000001'] } } }, expression:'A ET', auto:false } as any })).toEqual([])
   })
 
   it('cellulesLues inclut la cellule classee et les cellules du filtre de groupe (planification)', () => {
