@@ -35,7 +35,10 @@ cannot silently mean « high in the page's group »: the author must say against
    its editor, nothing else). The first kinds:
    - **Niveau** — the territory is a commune, an EPCI, a département, the Région;
    - **Attribut** — a Catégorie territoriale or an Appartenance;
-   - **Valeur** — a published Cellule against a threshold (≥, <, between);
+   - **Valeur** — a published Cellule against the Filtre de population's thresholds (at least a
+     minimum, at most a maximum, or between both, bounds included — amended 2026-12-28: the first
+     wording « ≥, <, between » was arbitrary; one threshold vocabulary and one shared editor for
+     Règles and Filtres);
    - **Rang dans un groupe** — the territory's rank for a published Cellule within a group defined
      like a figure's population (a Filtre de population, relative predicates allowed, e.g. « the
      communes of its EPCI »): top or bottom X %, or rank ≤ n / ≥ n.
@@ -77,6 +80,11 @@ cannot silently mean « high in the page's group »: the author must say against
    the Branche that applies to the current territory is marked, and the Conditions panel shows each
    Condition's value for the territory; a Page whose Règle fails stays visible, dimmed, with its
    Règle under its title and a mark in the sommaire. « Aperçu » shows only what applies.
+   (Amended 2026-12-28.) The Conditions editor and the Filtre de population editor share their UI
+   components — lettered condition cards, variable picker, measurement level, category and
+   threshold controls, expression field — so the Atelier has one way to write a condition; each
+   adds only what is its own (Niveau and the value for the territory for a Règle, the retained
+   count for a Filtre).
 
 8. **Without a territory nothing is evaluated.** Règles de Page are ignored and each Choix shows its
    « Sinon » — the one Branche written to hold for any territory — in « Aperçu »; « Modifier »
