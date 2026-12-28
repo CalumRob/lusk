@@ -6,14 +6,13 @@ import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 import {
   NIVEAU_SINGULIER_LABELS,
   REGLE_CONDITION_ATTRIBUT_LABEL, REGLE_CONDITION_NIVEAU_LABEL, REGLE_CONDITION_RANG_LABEL, REGLE_CONDITION_VALEUR_LABEL,
-  REGLE_RANG_BOTTOM_POURCENT_LABEL, REGLE_RANG_MAX_LABEL, REGLE_RANG_MIN_LABEL, REGLE_RANG_TOP_POURCENT_LABEL,
   REGLE_VALEUR_LIBRE_LABEL,
   regleRangSurLabel,
 } from '../content'
 import { etatLibre } from '../conditions/bornes'
 import type { FigureCell, FigureLevel } from '../figure/types'
 import type {
-  ConditionAttribut, ConditionKind, ConditionNiveau, ConditionRegleEntree, ConditionRegleStockee,
+  ConditionAttribut, ConditionKind, ConditionNiveau, ConditionRang, ConditionRegleEntree, ConditionRegleStockee,
   ConditionValeur,
 } from './types'
 
@@ -271,13 +270,16 @@ const entreeValeur: EntreeRegistreCondition<ConditionValeur> = {
   kind: 'valeur',
   libelleKind: REGLE_CONDITION_VALEUR_LABEL,
   editeur: {
-    defaut: () => ({
-      kind: 'valeur',
-      cellule: { resource: '', coordinates: {} },
-      niveauMesure: 'commune',
-      // Aucun seuil encore posé : l'état libre partagé (placeholder du helper seul).
-      ...etatLibre(),
-    }),
+    defaut: (): ConditionValeur => {
+      const libre = etatLibre()
+      return {
+        kind: 'valeur',
+        cellule: { resource: '', coordinates: {} },
+        niveauMesure: 'commune',
+        condition: libre.condition as ConditionValeur['condition'],
+        libre: libre.libre,
+      }
+    },
     entreeSelecteur: 'cellule',
     modeDetail: 'numerique',
     valeurLue: (condition, territoire, ctx) => {

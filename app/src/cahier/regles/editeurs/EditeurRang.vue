@@ -4,7 +4,7 @@
  * dans `editeurs/registre.ts`. Le registre des conditions (registreConditions.ts)
  * reste Vue-free ; ce composant ne vit que derrière le panneau dev-only.
  */
-import { computed, ref, useId, watch } from 'vue'
+import { computed, ref, useId } from 'vue'
 
 import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
 import type { AdmittedCohort } from '@/atelier/types'

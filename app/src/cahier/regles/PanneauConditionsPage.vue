@@ -35,10 +35,10 @@ import DetailCondition, { type EtendueComplete, type ModeDetailCondition } from 
 import SelecteurVariableCondition, { type KindSupplementaire } from '../conditions/SelecteurVariableCondition.vue'
 import {
   ANNULER_LABEL,
-  FIGURE_FILTRE_AJOUTER_CONDITION_LABEL, FIGURE_FILTRE_AUCUNE_CONDITION_TEXT, FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL,
+  FIGURE_FILTRE_AJOUTER_CONDITION_LABEL, FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL,
   FIGURE_FILTRE_CONDITIONS_LABEL, FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES, FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS,
   FIGURE_FILTRE_EXPRESSION_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH,
-  FIGURE_FILTRE_RETIRER_CONDITION_LABEL, FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
+  FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
   REGLE_NIVEAU_MESURE_ARTICULE, REGLE_VALEUR_LIBRE_LABEL,
   REGLE_APPLIQUER_LABEL,
   REGLE_AUCUNE_CONDITION_TEXT,
@@ -274,7 +274,7 @@ function onChoisirCellule(ressource: FigureDiscoveryResource, coordinates: Recor
     // Valeur neuve = libre (aucun seuil encore posé), comme une condition
     // fraîche du Filtre — l'état partagé du helper seul.
     ...etatLibre(),
-  })
+  } as unknown as ConditionRegleStockee)
 }
 /** Les kinds sans variable publiée, offerts dans le sélecteur partagé (source : le registre). */
 const kindsSupplementaires = computed<KindSupplementaire[]>(() =>
