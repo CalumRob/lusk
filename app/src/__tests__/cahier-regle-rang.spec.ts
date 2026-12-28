@@ -169,6 +169,38 @@ describe('Condition Rang - validation/verbalisation/cellules', () => {
     expect(validerCondition(rangBase({ kind:'rang-max', rang:0 })).length).toBeGreaterThan(0)
     expect(validerCondition({ ...rangBase({ kind:'rang-max', rang:1 }), niveauMesure: 'nimporte' as any }).length).toBeGreaterThan(0)
   })
+
+  it('cellule absente/null => erreur de validation, pas de throw (Rang)', () => {
+    const base = rangBase({ kind: 'rang-max', rang: 1 })
+    expect(() => validerCondition({ ...base, cellule: undefined as any })).not.toThrow()
+    expect(validerCondition({ ...base, cellule: undefined as any }).length).toBeGreaterThan(0)
+    expect(() => validerCondition({ ...base, cellule: null as any })).not.toThrow()
+    expect(validerCondition({ ...base, cellule: null as any }).length).toBeGreaterThan(0)
+  })
+
+  it('cellule absente/null => erreur de validation, pas de throw (Valeur)', () => {
+    const base = { kind: 'valeur' as const, cellule: population, niveauMesure: 'commune' as const, condition: { kind: 'au-moins' as const, valeur: 1 } }
+    expect(() => validerCondition({ ...base, cellule: undefined as any })).not.toThrow()
+    expect(validerCondition({ ...base, cellule: undefined as any }).length).toBeGreaterThan(0)
+    expect(() => validerCondition({ ...base, cellule: null as any })).not.toThrow()
+    expect(validerCondition({ ...base, cellule: null as any }).length).toBeGreaterThan(0)
+  })
+
+  it('cellule absente/null => erreur de validation, pas de throw (Rang)', () => {
+    const base = rangBase({ kind: 'rang-max', rang: 1 })
+    expect(() => validerCondition({ ...base, cellule: undefined as any })).not.toThrow()
+    expect(validerCondition({ ...base, cellule: undefined as any }).length).toBeGreaterThan(0)
+    expect(() => validerCondition({ ...base, cellule: null as any })).not.toThrow()
+    expect(validerCondition({ ...base, cellule: null as any }).length).toBeGreaterThan(0)
+  })
+
+  it('cellule absente/null => erreur de validation, pas de throw (Valeur)', () => {
+    const base = { kind: 'valeur' as const, cellule: population, niveauMesure: 'commune' as const, condition: { kind: 'au-moins' as const, valeur: 1 } }
+    expect(() => validerCondition({ ...base, cellule: undefined as any })).not.toThrow()
+    expect(validerCondition({ ...base, cellule: undefined as any }).length).toBeGreaterThan(0)
+    expect(() => validerCondition({ ...base, cellule: null as any })).not.toThrow()
+    expect(validerCondition({ ...base, cellule: null as any }).length).toBeGreaterThan(0)
+  })
   it('verbalise et expose les cellules lues', () => {
     const cond = rangBase({ kind:'top-pourcent', pourcentage:10 })
     expect(verbaliserCondition(cond, ctx)).toContain('10')

@@ -23,7 +23,7 @@ import {
 } from '../figure/core/filtreNotions'
 import { cleIndexCohorte, resolveCohortValue } from '../figure/core/cohortes'
 import { attributReference } from '../figure/referencesCouleur'
-import { validateFiltreSpec } from '../document'
+import { isFigureCell, validateFiltreSpec } from '../document'
 
 export type { ContexteFiltre, ContexteVerbalisationFiltre }
 export type { ValeurTriFiltre }
@@ -241,14 +241,13 @@ const OPERATEURS_VALEUR = ['au-moins', 'au-plus', 'entre'] as const
 
 function validerValeur(condition: ConditionValeur): string[] {
   const erreurs: string[] = []
-  const cellule = condition.cellule as { resource?: unknown; coordinates?: unknown } | undefined
-  if (!cellule || typeof cellule.resource !== 'string' || !cellule.resource) {
-    erreurs.push('Une Condition Valeur nomme une Cellule publiée (ressource).')
-  }
-  if (!cellule || typeof cellule.coordinates !== 'object' || cellule.coordinates === null
-    || Array.isArray(cellule.coordinates)
-    || Object.values(cellule.coordinates as Record<string, unknown>).some((v) => typeof v !== 'string')) {
-    erreurs.push('Les coordonnées de la Cellule d’une Condition Valeur sont toutes textuelles.')
+  const cellule: unknown = condition.cellule
+  if (!isFigureCell(cellule)) {
+    if (typeof cellule !== 'object' || cellule === null || !('resource' in cellule) || typeof cellule.resource !== 'string' || !cellule.resource) {
+      erreurs.push('Une Condition Valeur nomme une Cellule publiée (ressource).')
+    } else {
+      erreurs.push('Les coordonnées de la Cellule d’une Condition Valeur sont toutes textuelles.')
+    }
   }
   if (!estNiveauTerritorial(condition.niveauMesure)) {
     erreurs.push(`Niveau mesuré inconnu : « ${String(condition.niveauMesure)} ».`)
@@ -416,14 +415,13 @@ const entreeRang: EntreeRegistreCondition<ConditionRang> = {
   clesAutorisees: ['kind', 'cellule', 'niveauMesure', 'groupe', 'comparaison'],
   valider: (condition) => {
     const erreurs: string[] = []
-    const cellule = condition.cellule
-    if (typeof cellule.resource !== 'string' || !cellule.resource) {
-      erreurs.push('Une Condition Rang nomme une Cellule publiee (ressource).')
-    }
-    if (typeof cellule.coordinates !== 'object' || cellule.coordinates === null
-      || Array.isArray(cellule.coordinates)
-      || Object.values(cellule.coordinates).some((v) => typeof v !== 'string')) {
-      erreurs.push('Les coordonnees de la Cellule d une Condition Rang sont toutes textuelles.')
+    const cellule: unknown = condition.cellule
+    if (!isFigureCell(cellule)) {
+      if (typeof cellule !== 'object' || cellule === null || !('resource' in cellule) || typeof cellule.resource !== 'string' || !cellule.resource) {
+        erreurs.push('Une Condition Rang nomme une Cellule publiee (ressource).')
+      } else {
+        erreurs.push('Les coordonnees de la Cellule d une Condition Rang sont toutes textuelles.')
+      }
     }
     if (!estNiveauTerritorial(condition.niveauMesure)) {
       erreurs.push('Niveau mesure inconnu : "' + String(condition.niveauMesure) + '".')
