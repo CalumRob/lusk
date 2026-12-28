@@ -55,6 +55,8 @@ import {
   REGLE_RETIRER_LABEL,
   REGLE_SANS_TERRITOIRE_LABEL,
   regleConditionInutiliseeLabel,
+  CHOIX_CONDITIONS_LABEL,
+  CHOIX_CONDITIONS_TITRE_LABEL,
 } from '../content'
 import { cleIndexCohorte } from '../figure/core/cohortes'
 import type { FigureDiscoveryResource } from '../figure/discovery'

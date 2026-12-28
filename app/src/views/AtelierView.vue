@@ -22,7 +22,7 @@ import PresentationPage from '@/cahier/PresentationPage.vue'
 import BoutonTerritoire from '@/cahier/BoutonTerritoire.vue'
 
 import { catalogue as chargerCatalogueV2, etatSession, reference as chargerReferenceV2 } from '@/donnees'
-import { acquireCelluleRefs, prefetchCelluleRefs, type CelluleRefRead } from '@/cellules'
+import { prefetchCelluleRefs, type CelluleRefRead } from '@/cellules'
 import { lecturesChoixPage, lecturesReglePage, planifierLecturesCritiques, planifierLecturesPage } from '@/atelier/acquisition'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
 import { MISE_A_JOUR_REQUISE_TEXT } from '@/contenu/etatSession'
@@ -432,10 +432,6 @@ async function chargerCatalogue(): Promise<void> {
   if (!detruit && discovery.value) void assurerDonneesFigures()
 }
 
-function fusionnerCohorts(nouveaux: readonly AdmittedCohort[]): void {
-  orchestration.fusionnerCohorts(nouveaux)
-}
-
 /**
  * Lectures complémentaires des brouillons (revues rounds 9–10) : les Cellules
  * des Conditions pas encore stockées (panneau des Conditions de la Page)
@@ -587,6 +583,7 @@ type EditorHandle = {
   toolbarActions: Record<string, (...args: unknown[]) => void>
 }
 const editorRef = ref<EditorHandle | null>(null)
+const editeurActif = computed<Editor | null>(() => (editorRef.value?.editor ?? null) as Editor | null)
 function ouvrirConstructeur() { constructeurOuvert.value = true; if (!discovery.value) void chargerCatalogue(); void chargerLaReference() }
 function ouvrirEditeurFigure(encoding?: string) {
   figureEditEncoding.value = encoding ?? null
@@ -926,7 +923,7 @@ onBeforeRouteLeave(async () => { await flush() })
                   <component
                     :is="ChoixOutils"
                     v-if="ChoixOutils"
-                    :editor="editorRef?.editor"
+                    :editor="editeurActif"
                     :territoire="territoire"
                     :reference="reference ?? []"
                     :cohorts="cohorts"

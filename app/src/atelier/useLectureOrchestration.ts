@@ -47,7 +47,9 @@ export function useLectureOrchestration(opts: {
     const controleur = new AbortController()
     voie.controleur = controleur
     const sequence = ++voie.sequence
-    const jetonVol: JetonLectureEnVol | null = suivreEnVol ? lecturesEnVol.debuter(manquantes) : null
+    const jetonVol: JetonLectureEnVol | null = suivreEnVol
+      ? lecturesEnVol.debuter(manquantes.map((r) => ({ cell: r.cell, level: r.level as Parameters<typeof lecturesEnVol.debuter>[0][number]['level'] })))
+      : null
     try {
       const nouveaux = await acquireCelluleRefs(manquantes, { signal: controleur.signal })
       if (opts.detruit() || sequence !== voie.sequence) return 'perimee'

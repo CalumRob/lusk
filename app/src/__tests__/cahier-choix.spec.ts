@@ -4,12 +4,12 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { planifierLecturesCritiques, planifierLecturesPage } from '@/atelier/acquisition'
-import { cleIndexCohorte, indexCohorts } from '@/cahier/figure/core/cohortes'
+import { cleIndexCohorte } from '@/cahier/figure/core/cohortes'
 import { parseCahier } from '@/cahier/cahier'
 import { CAHIER_SCHEMA_VERSION } from '@/cahier/document'
 import { nouveauChoixDoc, projeterDocumentChoix } from '@/cahier/regles/projectionChoix'
 import { contexteEvaluationRegles, pagesPourFormat } from '@/cahier/regles/visibilitePage'
-import type { AdmittedCohort } from '@/atelier/types'
+
 import type { Territoire } from '@/payload/types'
 
 const reference: Territoire[] = [
@@ -20,7 +20,7 @@ const reference: Territoire[] = [
 
 const commune = reference[0]!
 const region = reference[2]!
-const ctx = contexteEvaluationRegles({ reference, cohorts: indexCohorts([]), discovery: [], territoire: commune })
+const ctx = contexteEvaluationRegles({ reference, cohorts: [], discovery: [], territoire: commune })
 
 const conditionsNiveau = (niveaux: string[]) => ({
   A: { condition: { kind: 'niveau', niveaux } },
@@ -132,14 +132,14 @@ describe('Choix (#1632) — projection / rendu Aperçu', () => {
   })
 
   it('retombe sur Sinon quand aucune branche ne correspond', () => {
-    const projete = projeterDocumentChoix(doc, region, contexteEvaluationRegles({ reference, cohorts: indexCohorts([]), discovery: [], territoire: region }))
+    const projete = projeterDocumentChoix(doc, region, contexteEvaluationRegles({ reference, cohorts: [], discovery: [], territoire: region }))
     const textes = JSON.stringify(projete)
     expect(textes).toContain('branche-sinon')
     expect(textes).not.toContain('branche-commune')
   })
 
   it('sans territoire, montre Sinon en Aperçu', () => {
-    const projete = projeterDocumentChoix(doc, null, contexteEvaluationRegles({ reference, cohorts: indexCohorts([]), discovery: [], territoire: null }))
+    const projete = projeterDocumentChoix(doc, null, contexteEvaluationRegles({ reference, cohorts: [], discovery: [], territoire: null }))
     const textes = JSON.stringify(projete)
     expect(textes).toContain('branche-sinon')
     expect(textes).not.toContain('branche-commune')
@@ -204,7 +204,7 @@ describe('Choix (#1632) - en attente / echec / projection de Format', () => {
   const clePop = cleIndexCohorte(population as any, 'commune')
 
   it('en attente (lecture en vol, valeur absente) : aucune branche rendue, aucune figure planifiee', () => {
-    const ctxAttente = contexteEvaluationRegles({ reference, cohorts: indexCohorts([]), discovery: [], territoire: commune })
+    const ctxAttente = contexteEvaluationRegles({ reference, cohorts: [], discovery: [], territoire: commune })
     const enVol = new Set([clePop])
     const projete = projeterDocumentChoix(doc, commune, ctxAttente, enVol)
     expect(JSON.stringify(projete)).not.toContain('branche-a')
@@ -231,7 +231,7 @@ describe('Choix (#1632) - en attente / echec / projection de Format', () => {
   })
 
   it('echec regle (pas en vol, valeur absente) : retombe sur Sinon', () => {
-    const ctxEchec = contexteEvaluationRegles({ reference, cohorts: indexCohorts([]), discovery: [], territoire: commune })
+    const ctxEchec = contexteEvaluationRegles({ reference, cohorts: [], discovery: [], territoire: commune })
     const projete = projeterDocumentChoix(doc, commune, ctxEchec, new Set())
     expect(JSON.stringify(projete)).toContain('branche-sinon')
     expect(JSON.stringify(projete)).not.toContain('branche-a')
@@ -244,7 +244,7 @@ describe('Choix (#1632) - en attente / echec / projection de Format', () => {
       regle: { conditions: { A: { condition: { kind: 'niveau', niveaux: ['region'] } } }, expression: 'A', auto: true },
     }
     const pages = [page, pageMasquee]
-    const ctxOk = contexteEvaluationRegles({ reference, cohorts: indexCohorts([]), discovery: [], territoire: commune })
+    const ctxOk = contexteEvaluationRegles({ reference, cohorts: [], discovery: [], territoire: commune })
     const visibles = pagesPourFormat(pages as any, commune, ctxOk, new Set())
     expect(visibles.map((p) => p.id)).toEqual(['p1'])
     expect(JSON.stringify(visibles[0].document)).toContain('branche-sinon')
@@ -279,8 +279,8 @@ describe('Choix (#1632) - marquage (meme evaluation que la projection)', () => {
       branche(undefined, [para('sinon')]),
     ])) as any
     const node = doc.content[0]
-    const ctxCommune = contexteEvaluationRegles({ reference, cohorts: indexCohorts([]), discovery: [], territoire: commune })
-    const ctxRegion = contexteEvaluationRegles({ reference, cohorts: indexCohorts([]), discovery: [], territoire: region })
+    const ctxCommune = contexteEvaluationRegles({ reference, cohorts: [], discovery: [], territoire: commune })
+    const ctxRegion = contexteEvaluationRegles({ reference, cohorts: [], discovery: [], territoire: region })
     expect(indexBrancheChoisie(node, commune, ctxCommune)).toBe(0)
     expect(indexBrancheChoisie(node, region, ctxRegion)).toBe(1)
     expect(indexBrancheChoisie(node, null, ctxCommune)).toBe(1)
@@ -293,7 +293,7 @@ describe('Choix (#1632) - marquage (meme evaluation que la projection)', () => {
     const conditionsValeur = { A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } } }
     const node = choixNode([branche('A', [para('a')]), branche(undefined, [para('s')])], conditionsValeur) as any
     const cle = cleIndexCohorte(population as any, 'commune')
-    const ctxAttente = contexteEvaluationRegles({ reference, cohorts: indexCohorts([]), discovery: [], territoire: commune })
+    const ctxAttente = contexteEvaluationRegles({ reference, cohorts: [], discovery: [], territoire: commune })
     expect(choixEnAttente(node, ctxAttente, new Set([cle]))).toBe(true)
     expect(indexBrancheChoisie(node, commune, ctxAttente, new Set([cle]))).toBeNull()
   })

@@ -9,7 +9,7 @@ vi.mock('@/cahier/figure/grammar', () => ({
 
 import DocumentEditor from '../atelier/DocumentEditor.vue'
 import ChoixOutils from '../atelier/ChoixOutils.vue'
-import { CHOIX_REFUS_IMBRIQUE_LABEL } from '@/cahier/content'
+import { CHOIX_CONDITIONS_LABEL, CHOIX_CONDITIONS_TITRE_LABEL, CHOIX_REFUS_IMBRIQUE_LABEL } from '@/cahier/content'
 import { nouveauChoixDoc } from '@/cahier/regles/projectionChoix'
 import type { Territoire } from '@/payload/types'
 
@@ -174,6 +174,19 @@ describe('ChoixOutils (#1632)', () => {
     expect(mettreBtn.attributes('disabled')).toBeDefined()
     expect(insertBtn.attributes('title')).toBe(CHOIX_REFUS_IMBRIQUE_LABEL)
     expect(mettreBtn.attributes('title')).toBe(CHOIX_REFUS_IMBRIQUE_LABEL)
+
+    // Choix conditions dialog shows the right title/label
+    const ouvrirConditions = wrapper.find('[data-conditions-page-ouvrir]')
+    expect(ouvrirConditions.exists()).toBe(true)
+    expect(ouvrirConditions.text()).toContain(CHOIX_CONDITIONS_LABEL)
+    await ouvrirConditions.trigger('click')
+    await bump(wrapper)
+    const dialogTitle = wrapper.find('#regle-panneau-titre')
+    expect(dialogTitle.exists()).toBe(true)
+    expect(dialogTitle.text()).toContain(CHOIX_CONDITIONS_TITRE_LABEL)
+    // close dialog so it doesn't interfere
+    const closeBtn = wrapper.find('[data-dialog-close], .cahier-dialog__close, button[aria-label="Fermer"]')
+    if (closeBtn.exists()) { await closeBtn.trigger('click'); await bump(wrapper) }
 
     // add a branch
     await wrapper.find('[data-choix-ajouter-branche]').trigger('click')
