@@ -246,12 +246,12 @@ describe('règle de Page — sommaire : marquee en Modifier, absente en Aperçu'
 /* ------------------------------------------------------- registre éditeur */
 
 describe('règle de Page — contrat éditeur du registre', () => {
-  it('chaque kind déclare un éditeur : défaut, champs et valeur lue', () => {
+  it('chaque kind déclare un éditeur : défaut, entrée de sélecteur et valeur lue', () => {
     for (const kind of ['niveau', 'attribut', 'valeur'] as const) {
       const entree = REGISTRE_CONDITIONS[kind]
       expect(entree.editeur).toBeDefined()
       expect(typeof entree.editeur.defaut).toBe('function')
-      expect(entree.editeur.champs.length).toBeGreaterThan(0)
+      expect(['kind', 'attribut-reference', 'cellule']).toContain(entree.editeur.entreeSelecteur)
       expect(typeof entree.editeur.valeurLue).toBe('function')
       expect(entree.clesAutorisees).toContain('kind')
       expect(descripteurCondition(kind)?.editeur).toBe(entree.editeur)

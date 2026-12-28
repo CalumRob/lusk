@@ -41,9 +41,19 @@ export type ChampEditeurCondition =
   | { type: 'cellule' }
   | { type: 'seuil' }
 
+/**
+ * Comment le kind s'offre dans le sélecteur de variable PARTAGÉ avec le
+ * Filtre de population (amendement ADR-0059, 2026-12-28) : les attributs de
+ * référence et les Cellules y ont déjà leur entrée ; un kind nouveau sans
+ * variable publiée s'y ajoute comme entrée propre (« kind »).
+ */
+export type EntreeSelecteurCondition = 'kind' | 'attribut-reference' | 'cellule'
+
 export interface EditeurCondition<C extends ConditionRegleStockee> {
   /** Une Condition neuve de ce kind, prête à régler dans le panneau. */
   defaut: () => C
+  /** L'entrée du sélecteur de variable partagé par laquelle ce kind se choisit. */
+  entreeSelecteur: EntreeSelecteurCondition
   /** Les champs réglés par le panneau, dans l'ordre d'affichage. */
   champs: readonly ChampEditeurCondition[]
   /**
@@ -107,6 +117,7 @@ const entreeNiveau: EntreeRegistreCondition<ConditionNiveau> = {
   libelleKind: REGLE_CONDITION_NIVEAU_LABEL,
   editeur: {
     defaut: () => ({ kind: 'niveau', niveaux: ['commune'] }),
+    entreeSelecteur: 'kind',
     champs: [{ type: 'niveaux' }],
     valeurLue: (_condition, territoire) => {
       const texte = NIVEAU_SINGULIER_LABELS[territoire.type as FigureLevel] ?? null
@@ -174,6 +185,7 @@ const entreeAttribut: EntreeRegistreCondition<ConditionAttribut> = {
   libelleKind: REGLE_CONDITION_ATTRIBUT_LABEL,
   editeur: {
     defaut: () => ({ kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: [] }),
+    entreeSelecteur: 'attribut-reference',
     champs: [{ type: 'niveau-mesure' }, { type: 'attribut' }, { type: 'valeurs-attribut' }],
     valeurLue: (condition, territoire, ctx) => {
       const mesure = territoireMesure(territoire, condition.niveauMesure, ctx)
@@ -252,6 +264,7 @@ const entreeValeur: EntreeRegistreCondition<ConditionValeur> = {
       niveauMesure: 'commune',
       condition: { kind: 'au-moins', valeur: 0 },
     }),
+    entreeSelecteur: 'cellule',
     champs: [{ type: 'cellule' }, { type: 'niveau-mesure' }, { type: 'seuil' }],
     valeurLue: (condition, territoire, ctx) => {
       const mesure = territoireMesure(territoire, condition.niveauMesure, ctx)

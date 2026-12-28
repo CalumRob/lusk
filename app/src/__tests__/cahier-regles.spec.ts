@@ -631,11 +631,12 @@ describe('règles — registre des Conditions (structure)', () => {
       expect(typeof entree.evaluer).toBe('function')
       expect(typeof entree.cellulesLues).toBe('function')
       expect(typeof entree.verbaliser).toBe('function')
-      // Le contrat éditeur du panneau (#1631) : défaut, champs génériques et
-      // valeur lue — jamais un composant (le registre reste au bundle prod).
+      // Le contrat éditeur du panneau (#1631, amendé) : défaut, entrée de
+      // sélecteur partagé et valeur lue — jamais un composant (le registre
+      // reste au bundle prod).
       expect(entree.editeur).toBeDefined()
       expect(typeof entree.editeur.defaut).toBe('function')
-      expect(entree.editeur.champs.length).toBeGreaterThan(0)
+      expect(['kind', 'attribut-reference', 'cellule']).toContain(entree.editeur.entreeSelecteur)
       expect(typeof entree.editeur.valeurLue).toBe('function')
       expect(entree.clesAutorisees).toContain('kind')
     }
