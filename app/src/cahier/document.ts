@@ -9,6 +9,8 @@
 
 import { isRecord } from '@/payload/semanticRows'
 
+import { brancheChoixInvalidePath, choixAttrsInvalidePath } from './regles/validation'
+import type { ConditionRegleEntree } from './regles/types'
 import {
   FIGURE_ALIGNMENTS,
   FIGURE_COLOUR_SCALE_CLASSES, FIGURE_COLOUR_SCALE_KINDS,
@@ -95,7 +97,7 @@ export function contenuTexteFigureInitialJson(
   return out
 }
 const ATTRS_NOM_GROUPE_FIGURE = ['groupeId', 'auto'] as const
-export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure', 'image', ...NOMS_NOEUDS_TEXTE_FIGURE, NOM_NOEUD_ENTREE_LEGENDE, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE] as const
+export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure', 'image', 'choix', 'branche', ...NOMS_NOEUDS_TEXTE_FIGURE, NOM_NOEUD_ENTREE_LEGENDE, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE] as const
 export const NOMS_MARQUES = ['bold', 'italic', 'underline', 'textStyle', 'highlight', 'figureLegendTitle', 'link'] as const
 export const NIVEAUX_TITRE = [2, 3] as const
 export const PADDINGS_CELLULE = ['none', 'small', 'normal'] as const
@@ -831,6 +833,59 @@ function validateTable(node: Record<string, unknown>, path: string): string | nu
   return null
 }
 
+function validateDocBlock(node: Record<string, unknown>, path: string, allowChoix: boolean): string | null {
+  switch (node.type) {
+    case 'paragraph': return validateParagraph(node, path)
+    case 'heading': return validateHeading(node, path)
+    case 'bulletList':
+    case 'orderedList': return validateList(node, path)
+    case 'table': return validateTable(node, path)
+    case 'figure': return validateFigureNode(node, path)
+    case 'image': return validateImageNode(node, path)
+    case 'choix': return allowChoix ? validateChoixNode(node, path) : invalid(`${path}.type`)
+    default: return invalid(`${path}.type`)
+  }
+}
+
+function validateBrancheNode(
+  node: Record<string, unknown>,
+  path: string,
+  options: { sinon: boolean; conditions: Record<string, ConditionRegleEntree> },
+): string | null {
+  if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
+  const attrsErr = brancheChoixInvalidePath(node.attrs, `${path}.attrs`, options)
+  if (attrsErr) return attrsErr
+  if (node.content === undefined) return null
+  if (!Array.isArray(node.content)) return invalid(`${path}.content`)
+  for (let i = 0; i < node.content.length; i++) {
+    const child = node.content[i]
+    const p = `${path}.content[${i}]`
+    if (!isRecord(child) || typeof child.type !== 'string') return invalid(p)
+    const err = validateDocBlock(child, p, false)
+    if (err) return err
+  }
+  return null
+}
+
+function validateChoixNode(node: Record<string, unknown>, path: string): string | null {
+  if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
+  const attrsErr = choixAttrsInvalidePath(node.attrs, `${path}.attrs`)
+  if (attrsErr) return attrsErr
+  if (!Array.isArray(node.content) || node.content.length < 1) return invalid(`${path}.content`)
+  const conditions = isRecord(node.attrs) && isRecord(node.attrs.conditions)
+    ? (node.attrs.conditions as Record<string, ConditionRegleEntree>)
+    : ({} as Record<string, ConditionRegleEntree>)
+  for (let i = 0; i < node.content.length; i++) {
+    const child = node.content[i]
+    const p = `${path}.content[${i}]`
+    if (!isRecord(child) || child.type !== 'branche') return invalid(p)
+    const sinon = i === node.content.length - 1
+    const err = validateBrancheNode(child, p, { sinon, conditions })
+    if (err) return err
+  }
+  return null
+}
+
 export function documentInvalidPath(value: unknown): string | null {
   if (!isRecord(value)) return 'document'
   if (value.type !== 'doc') return 'document.type'
@@ -842,16 +897,8 @@ export function documentInvalidPath(value: unknown): string | null {
     const node = content[i]
     const p = `document.content[${i}]`
     if (!isRecord(node) || typeof node.type !== 'string') return invalid(p)
-    switch (node.type) {
-      case 'paragraph': { const err = validateParagraph(node, p); if (err) return err; break }
-      case 'heading': { const err = validateHeading(node, p); if (err) return err; break }
-      case 'bulletList':
-      case 'orderedList': { const err = validateList(node, p); if (err) return err; break }
-      case 'table': { const err = validateTable(node, p); if (err) return err; break }
-      case 'figure': { const err = validateFigureNode(node, p); if (err) return err; break }
-      case 'image': { const err = validateImageNode(node, p); if (err) return err; break }
-      default: return invalid(`${p}.type`)
-    }
+    const err = validateDocBlock(node, p, true)
+    if (err) return err
   }
   return null
 }

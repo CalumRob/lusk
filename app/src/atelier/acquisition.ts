@@ -10,7 +10,10 @@ import { cahierFigures, pageFigures, type Cahier, type CahierPage } from '@/cahi
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { acquireFigureCohorts } from '@/cahier/figure/read'
 import type { FigureLevel } from '@/cahier/figure/types'
+import { documentFigures } from '@/cahier/document'
 import { cellulesLuesConditions } from '@/cahier/regles/registreConditions'
+import { lecturesConditionsChoixDoc, projeterDocumentChoix } from '@/cahier/regles/projectionChoix'
+import type { ContexteFiltre } from '@/cahier/regles/registreConditions'
 import { cohortKey, planifierLecturesFigures } from './figureReadPlan'
 import type { AtelierState, CellRef, FigureSpec } from './state'
 import type { AdmittedCohort, CelluleDemand } from './types'
@@ -78,22 +81,36 @@ export function lecturesReglePage(page: CahierPage): CelluleRefRead[] {
   return cellulesLuesConditions(page.regle.conditions).map((lecture) => ({ cell: lecture.cell, level: lecture.level }))
 }
 
+/** Lectures des Conditions des Choix du document (#1632) : comme une Règle de Page. */
+export function lecturesChoixPage(page: CahierPage): CelluleRefRead[] {
+  return lecturesConditionsChoixDoc(page.document).map((lecture) => ({ cell: lecture.cell, level: lecture.level }))
+}
+
+export interface ProjectionLecture {
+  territoire: import('@/payload/types').Territoire | null | undefined
+  ctx: ContexteFiltre
+}
+
 export function planifierLecturesPage(
   page: CahierPage,
   cohorts: readonly AdmittedCohort[],
   niveauCahier?: FigureLevel | null,
   discovery?: readonly FigureDiscoveryResource[],
+  projection?: ProjectionLecture,
 ): { missing: CelluleRefRead[] } {
-  const { missing } = planifierLecturesFigures(pageFigures(page), cohorts, niveauCahier, discovery)
+  const figures = projection
+    ? (documentFigures(projeterDocumentChoix(page.document, projection.territoire, projection.ctx)) as ReturnType<typeof pageFigures>)
+    : pageFigures(page)
+  const { missing } = planifierLecturesFigures(figures, cohorts, niveauCahier, discovery)
   const have = new Set(cohorts.map((c) => cohortKey(c.cell, c.level)))
   const vues = new Set(missing.map((r) => cohortKey(r.cell, r.level)))
-  const regleManquantes = lecturesReglePage(page).filter((r) => {
+  const conditionsManquantes = [...lecturesReglePage(page), ...lecturesChoixPage(page)].filter((r) => {
     const cle = cohortKey(r.cell, r.level)
     if (have.has(cle) || vues.has(cle)) return false
     vues.add(cle)
     return true
   })
-  return { missing: [...missing, ...regleManquantes] }
+  return { missing: [...missing, ...conditionsManquantes] }
 }
 
 /**
@@ -112,6 +129,7 @@ export function planifierLecturesCritiques(
   niveauCahier?: FigureLevel | null,
   discovery?: readonly FigureDiscoveryResource[],
   lecturesSupplementaires: readonly CelluleRefRead[] = [],
+  projection?: ProjectionLecture,
 ): { missing: CelluleRefRead[] } {
   const have = new Set(cohorts.map((c) => cohortKey(c.cell, c.level)))
   const vues = new Set<string>()
@@ -126,9 +144,10 @@ export function planifierLecturesCritiques(
   }
   for (const page of pages) {
     if (pageCritiqueId === null || page.id === pageCritiqueId) {
-      ajoute(planifierLecturesPage(page, cohorts, niveauCahier, discovery).missing)
+      ajoute(planifierLecturesPage(page, cohorts, niveauCahier, discovery, projection).missing)
     } else {
       ajoute(lecturesReglePage(page))
+      ajoute(lecturesChoixPage(page))
     }
   }
   // Lectures supplémentaires du MÊME plan (revue round 9) : les Cellules des
@@ -148,6 +167,10 @@ export function acquireDocumentCellules(
   options: AcquisitionOptions = {},
   niveauCahier?: FigureLevel | null,
   discovery?: readonly FigureDiscoveryResource[],
+  projection?: ProjectionLecture,
 ): Promise<AdmittedCohort[]> {
-  return acquireFigureCohorts(cahierFigures(cahier), options, niveauCahier, discovery)
+  const figures = projection
+    ? cahier.pages.flatMap((p) => documentFigures(projeterDocumentChoix(p.document, projection.territoire, projection.ctx)) as unknown as ReturnType<typeof pageFigures>)
+    : cahierFigures(cahier)
+  return acquireFigureCohorts(figures, options, niveauCahier, discovery)
 }

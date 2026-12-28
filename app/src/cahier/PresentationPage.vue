@@ -7,18 +7,22 @@
  * slots d'édition (titre éditable, territoire, actions, corps éditeur,
  * pagination) ; la lecture publiée n'en passe aucun.
  */
+import { computed } from 'vue'
+
 import CahierPageHeader from './CahierPageHeader.vue'
 import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
 import { CAHIER_TERRITOIRE_AUCUN_TEXT, DEFAULT_PAGE_TITLE } from './content'
 import type { CahierPage } from './cahier'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from './figure/discovery'
+import { contexteEvaluationRegles } from './regles/visibilitePage'
+import { projeterDocumentChoix } from './regles/projectionChoix'
 import type { Territoire } from '@/payload/types'
 
 import '@/atelier/atelierPage.css'
 import '@/styles/cahierShell.css'
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   page: CahierPage
   index: number
   totalPages: number
@@ -47,6 +51,17 @@ withDefaults(defineProps<{
   mode: 'apercu',
   regleTexte: null,
   estompee: false,
+})
+
+const documentAffiche = computed(() => {
+  if (props.mode === 'modifier') return props.page.document
+  const ctx = contexteEvaluationRegles({
+    reference: props.reference,
+    cohorts: props.cohorts,
+    discovery: props.discovery,
+    territoire: props.territoire ?? null,
+  })
+  return projeterDocumentChoix(props.page.document, props.territoire ?? null, ctx)
 })
 </script>
 
@@ -85,7 +100,7 @@ withDefaults(defineProps<{
     <div class="atelier-page-body" :class="`atelier-page-body--${mode}`">
       <slot name="corps">
         <DocumentRenderer
-          :document="page.document"
+          :document="documentAffiche"
           :reference="reference"
           :cohorts="cohorts"
           :discovery="discovery"

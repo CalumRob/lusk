@@ -23,7 +23,7 @@ import BoutonTerritoire from '@/cahier/BoutonTerritoire.vue'
 
 import { catalogue as chargerCatalogueV2, etatSession, reference as chargerReferenceV2 } from '@/donnees'
 import { acquireCelluleRefs, prefetchCelluleRefs, type CelluleRefRead } from '@/cellules'
-import { lecturesReglePage, planifierLecturesCritiques, planifierLecturesPage } from '@/atelier/acquisition'
+import { lecturesChoixPage, lecturesReglePage, planifierLecturesCritiques, planifierLecturesPage } from '@/atelier/acquisition'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
 import { MISE_A_JOUR_REQUISE_TEXT } from '@/contenu/etatSession'
 
@@ -71,6 +71,7 @@ import {
 import { chargerCahierPublie, materialiserCopie, texteRaisonChargementPublie } from '@/cahier/publication'
 import { composantEnregistrerDepot } from '@/cahier/chargerComposantDepot'
 import ConditionsPage from '@/atelier/ConditionsPage.vue'
+const ChoixOutils = import.meta.env.DEV ? defineAsyncComponent(() => import('@/atelier/ChoixOutils.vue')) : null
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
 import { useLecturesEnVol } from '@/atelier/useLecturesEnVol'
 import { useReglesPages } from '@/cahier/regles/useReglesPages'
@@ -150,6 +151,17 @@ const reglesPages = useReglesPages({
 })
 const pagesMasquees = reglesPages.pagesMasquees
 const pagesPourApercu = computed(() => (mode.value === 'apercu' ? reglesPages.pagesVisibles.value : pages.value))
+const projectionLectureApercu = () => mode.value === 'apercu'
+  ? {
+      territoire: territoire.value,
+      ctx: contexteEvaluationRegles({
+        reference: reference.value ?? [],
+        cohorts: cohorts.value,
+        discovery: discovery.value ?? [],
+        territoire: territoire.value,
+      }),
+    }
+  : undefined
 const montreSources = computed(() => cahierMontreSources({ ...cahierAffiche.value, pages: pagesPourApercu.value }))
 
 const entreesSommaire = computed<EntreeSommaireBrute[]>(() => {
@@ -516,15 +528,16 @@ function prefetcherAutresPages(pageVisibleId: string): void {
   if (detruit || !discovery.value) return
   const niveau = territoireNiveau.value
   const discoveryCourante = discovery.value
+  const projection = projectionLectureApercu()
   const autres = pages.value
     .filter((page) => page.id !== pageVisibleId)
-    .flatMap((page) => planifierLecturesPage(page, cohorts.value, niveau, discoveryCourante).missing)
+    .flatMap((page) => planifierLecturesPage(page, cohorts.value, niveau, discoveryCourante, projection).missing)
   if (!autres.length) return
   void prefetchCelluleRefs(autres)
 }
 
 async function lireFigures(): Promise<void> {
-  if (!figuresDuCahier.value.length && !pages.value.some((p) => p.regle)) {
+  if (!figuresDuCahier.value.length && !pages.value.some((p) => p.regle || lecturesChoixPage(p).length > 0)) {
     voieCritique.controleur?.abort()
     voieCritique.controleur = null
     signatureFigureEnCours = ''
@@ -543,13 +556,14 @@ async function lireFigures(): Promise<void> {
   // La signature couvre aussi les lectures des Règles de toutes les Pages :
   // elles partent en critique avec la page visible (un seul plan, revue r3).
   const niveau = territoireNiveau.value
-  const lecturesRegles = pages.value.flatMap((p) => lecturesReglePage(p))
-  const signature = JSON.stringify([page.id, pageFiguresDuCahier(page.id), lecturesRegles, niveau])
+  const lecturesRegles = pages.value.flatMap((p) => [...lecturesReglePage(p), ...lecturesChoixPage(p)])
+  const signature = JSON.stringify([page.id, pageFiguresDuCahier(page.id), lecturesRegles, niveau, mode.value])
   if (signature === signatureFigureEnCours) return
   // Un seul plan critique : Figures de la page visible + Conditions de toutes
   // les Pages (#1327, #1544, #1631 revue r3) — l'échec n'y marque rien comme
   // fait, la tentative suivante replanifie les mêmes manques.
-  const { missing } = planifierLecturesCritiques(pages.value, page.id, cohorts.value, niveau, discovery.value)
+  const projection = projectionLectureApercu()
+  const { missing } = planifierLecturesCritiques(pages.value, page.id, cohorts.value, niveau, discovery.value, [], projection)
   if (signature === signatureFigurePrete && missing.length === 0 && !erreurLectures.value) {
     void prefetcherAutresPages(page.id)
     return
@@ -598,7 +612,7 @@ function pageFiguresDuCahier(pageId: string): CahierFigureSpec[] {
 
 async function assurerDonneesFigures(): Promise<void> {
   if (detruit) return
-  if (!figuresDuCahier.value.length && !pages.value.some((p) => p.regle)) { await lireFigures(); return }
+  if (!figuresDuCahier.value.length && !pages.value.some((p) => p.regle || lecturesChoixPage(p).length > 0)) { await lireFigures(); return }
   if (!reference.value) await chargerLaReference()
   if (detruit) return
   if (!discovery.value) await chargerCatalogue()
@@ -958,6 +972,17 @@ onBeforeRouteLeave(async () => { await flush() })
               >
                 <template #conditions-page>
                   <ConditionsPage />
+                  <component
+                    :is="ChoixOutils"
+                    v-if="ChoixOutils"
+                    :editor="editorRef?.editor"
+                    :territoire="territoire"
+                    :reference="reference ?? []"
+                    :cohorts="cohorts"
+                    :discovery="discovery ?? []"
+                    :demander-lectures="demanderLecturesComplementaires"
+                    :erreur-lecture="erreurLecturesBrouillon"
+                  />
                 </template>
               </EditorToolbar>
             </div>

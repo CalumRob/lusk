@@ -1262,7 +1262,43 @@ const toolbarActions = {
   },
 }
 
-defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
+function insertChoix(): void {
+  const ed = editor.value
+  if (!ed) return
+  ed.chain().focus().insertContent({
+    type: 'choix',
+    attrs: { conditions: { A: { condition: { kind: 'niveau', niveaux: ['commune'] } } } },
+    content: [
+      { type: 'branche', attrs: { expression: 'A' }, content: [{ type: 'paragraph' }] },
+      { type: 'branche', attrs: {}, content: [{ type: 'paragraph' }] },
+    ],
+  }).run()
+}
+
+function mettreSousCondition(): void {
+  const ed = editor.value
+  if (!ed) return
+  const { from, to, empty } = ed.state.selection
+  const json = empty ? { type: 'paragraph' } : (ed.state.doc.slice(from, to).content.toJSON() as any[])
+  const contenu = Array.isArray(json) && json.length ? json : [{ type: 'paragraph' }]
+  const aChoix = contenu.some((n: any) => n && n.type === 'choix')
+  if (aChoix) return
+  const noeud = {
+    type: 'choix',
+    attrs: { conditions: { A: { condition: { kind: 'niveau', niveaux: ['commune'] } } } },
+    content: [
+      { type: 'branche', attrs: { expression: 'A' }, content: contenu },
+      { type: 'branche', attrs: {}, content: [{ type: 'paragraph' }] },
+    ],
+  }
+  if (empty) {
+    ed.chain().focus().insertContent(noeud).run()
+  } else {
+    ed.chain().focus().insertContentAt({ from, to }, noeud).run()
+  }
+}
+
+defineExpose({ insertFigure, insertChoix, mettreSousCondition, editor, isPhone, toolbarState, toolbarActions })
 </script>
 
 <template>

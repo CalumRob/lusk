@@ -20,7 +20,7 @@ import LigneSource from '@/components/LigneSource.vue'
 import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
 import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import PresentationPage from '@/cahier/PresentationPage.vue'
-import { planifierLecturesCritiques } from '@/atelier/acquisition'
+import { lecturesChoixPage, planifierLecturesCritiques } from '@/atelier/acquisition'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
 import { acquireCelluleRefs } from '@/cellules'
 import { catalogue as chargerCatalogueV2, reference as chargerReferenceV2 } from '@/donnees'
@@ -134,28 +134,39 @@ async function charger(gen: number): Promise<void> {
     if (active()) erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
     return
   }
-  if (!active() || !discovery.value || (!cahierFigures(lu.cahier).length && !lu.cahier.pages.some((p) => p.regle))) return
+  if (!active() || !discovery.value || (!cahierFigures(lu.cahier).length && !lu.cahier.pages.some((p) => p.regle || lecturesChoixPage(p).length > 0))) return
   // Le même plan critique que l'Atelier (revue r3) : toutes les Pages sont
   // critiques ici, Figures et Conditions comprises, dédupliqué une fois.
-  const { missing: refs } = planifierLecturesCritiques(
-    lu.cahier.pages, null, [], lu.cahier.territoire?.type ?? null, discovery.value!,
-  )
-  if (!refs.length) return
   lecturesEnChargement.value = true
-  const jetonVol = lecturesEnVol.debuter(refs)
   try {
-    const cohortsLues = await acquireCelluleRefs(refs)
-    if (active()) cohorts.value = cohortsLues
+    let cohortsAccum = []
+    for (let pass = 0; pass < 3; pass++) {
+      const projection = {
+        territoire: territoire.value,
+        ctx: contexteEvaluationRegles({
+          reference: reference.value ?? [],
+          cohorts: cohortsAccum,
+          discovery: discovery.value,
+          territoire: territoire.value,
+        }),
+      }
+      const { missing: refs } = planifierLecturesCritiques(
+        lu.cahier.pages, null, cohortsAccum, lu.cahier.territoire?.type ?? null, discovery.value!, [], projection,
+      )
+      if (!refs.length) break
+      const jetonVol = lecturesEnVol.debuter(refs)
+      try {
+        const cohortsLues = await acquireCelluleRefs(refs)
+        cohortsAccum = [...cohortsAccum, ...cohortsLues]
+        if (active()) cohorts.value = cohortsAccum
+      } finally {
+        if (active()) lecturesEnVol.terminer(jetonVol)
+      }
+    }
   } catch {
-    // Échec réglé : plus rien en vol, les Pages sont évaluées (Inconnu ⇒
-    // absentes) et le message d'erreur existant est conservé — jamais de
-    // Page visible par défaut sur une lecture en échec.
     if (active()) erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
   } finally {
-    if (active()) {
-      lecturesEnChargement.value = false
-      lecturesEnVol.terminer(jetonVol)
-    }
+    if (active()) lecturesEnChargement.value = false
   }
 }
 

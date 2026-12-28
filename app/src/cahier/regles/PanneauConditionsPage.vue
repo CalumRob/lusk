@@ -69,6 +69,10 @@ import { CONDITION_KINDS, type ConditionRegleStockee, type RegleSpecData } from 
 
 const props = withDefaults(defineProps<{
   regle?: RegleSpecData | null
+  mode?: 'page' | 'choix'
+  titre?: string
+  libelleOuvrir?: string
+  libelleRetirer?: string
   territoire?: Territoire | null
   reference?: readonly Territoire[]
   cohorts?: readonly AdmittedCohort[]
@@ -82,7 +86,7 @@ const props = withDefaults(defineProps<{
   demanderLectures?: (reads: readonly CelluleRefRead[]) => Promise<void> | void
   /** L'erreur des lectures de brouillon, propre au panneau (jamais celle de la Page). */
   erreurLecture?: string | null
-}>(), { regle: null, territoire: null, reference: () => [], cohorts: () => [], discovery: () => [], chargement: false, erreurLecture: null })
+}>(), { regle: null, mode: 'page', territoire: null, reference: () => [], cohorts: () => [], discovery: () => [], chargement: false, erreurLecture: null })
 
 const emit = defineEmits<{ appliquer: [regle: RegleSpecData | undefined] }>()
 
@@ -482,13 +486,13 @@ function retirerRegle(): void {
       class="regle-panneau__ouvrir"
       data-conditions-page-ouvrir
       @click="ouvrir"
-    >{{ REGLE_CONDITIONS_PAGE_LABEL }}</button>
+    >{{ props.libelleOuvrir ?? (props.mode === 'choix' ? CHOIX_CONDITIONS_LABEL : REGLE_CONDITIONS_PAGE_LABEL) }}</button>
 
     <CahierDialog
       v-if="ouvert"
       class="regle-panneau__dialogue"
       :open="ouvert"
-      :title="REGLE_CONDITIONS_PAGE_TITRE_LABEL"
+      :title="props.titre ?? (props.mode === 'choix' ? CHOIX_CONDITIONS_TITRE_LABEL : REGLE_CONDITIONS_PAGE_TITRE_LABEL)"
       labelled-by="regle-panneau-titre"
       @close="fermer"
     >
@@ -571,7 +575,7 @@ function retirerRegle(): void {
           </section>
         </div>
 
-        <div class="regle-panneau__expression">
+        <div v-if="props.mode !== 'choix'" class="regle-panneau__expression">
           <ChampExpression
             :label="FIGURE_FILTRE_EXPRESSION_LABEL"
             :texte="texteExpression"

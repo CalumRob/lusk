@@ -823,6 +823,28 @@ export function regleConditionInutiliseeLabel(lettres: readonly string[]): strin
 export function reglePageVerbaliseeLabel(texte: string): string {
   return `${REGLE_PAGE_PREFIXE_LABEL} : ${texte}`
 }
+
+/* --------------------------------------------------------------- Choix (#1632) */
+
+export const CHOIX_INSERER_LABEL = 'Insérer un choix'
+export const CHOIX_METTRE_SOUS_CONDITION_LABEL = 'Mettre sous condition'
+export const CHOIX_GROUPE_LABEL = 'Choix'
+export const CHOIX_CONDITIONS_LABEL = 'Conditions…'
+export const CHOIX_AJOUTER_BRANCHE_LABEL = 'Ajouter une branche'
+export const CHOIX_RETIRER_BRANCHE_LABEL = 'Retirer la branche'
+export const CHOIX_MONTER_BRANCHE_LABEL = 'Monter la branche'
+export const CHOIX_DESCENDRE_BRANCHE_LABEL = 'Descendre la branche'
+export const CHOIX_BRANCHE_NOM_LABEL = 'Nom de la branche'
+export const CHOIX_BRANCHE_SINON_NOM = 'Sinon'
+export const CHOIX_SANS_CONDITION_TEXT = 'Sans condition (sinon)'
+export const CHOIX_BRANCHE_APPLIQUEE_LABEL = 'S’applique à ce territoire'
+export const CHOIX_BRANCHE_NON_APPLIQUEE_LABEL = 'Ne s’applique pas à ce territoire'
+export const CHOIX_SINON_APERCU_TEXT = 'Aucune condition ne correspond : contenu « Sinon ».'
+export const CHOIX_CONDITIONS_TITRE_LABEL = 'Conditions du choix'
+
+export function choixBrancheExpressionLabel(expression: string): string {
+  return `Branche : ${expression}`
+}
 const FORMAT_COMPTE_FILTRE = new Intl.NumberFormat('fr-FR')
 
 /** Le nom du niveau accordé au compte : pluriel existant, singulier quand le compte vaut 1. */

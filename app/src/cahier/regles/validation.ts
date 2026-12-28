@@ -1,9 +1,10 @@
 import { isRecord } from '@/payload/semanticRows'
 
+import { parserExpressionLettres } from '../figure/core/filtreNotions'
 import { VALEUR_RELATIVE_TERRITOIRE } from '../figure/referencesCouleur'
 import { resoudreRegle } from './evaluer'
 import { descripteurCondition, validerCondition } from './registreConditions'
-import type { ConditionRegleStockee, RegleSpecData } from './types'
+import type { ConditionRegleEntree, ConditionRegleStockee, RegleSpecData } from './types'
 
 /**
  * Le validateur fermé de la Règle de Page stockée (#1631, ADR-0052) : la
@@ -86,5 +87,69 @@ export function regleSpecInvalidePath(value: unknown, path: string): string | nu
     const { erreur } = resoudreRegle(value as unknown as RegleSpecData)
     if (erreur) return `${path}.expression`
   }
+  return null
+}
+
+/** Valide la forme fermée d'un ensemble de Conditions lettrées (même schéma que RegleSpecData.conditions). */
+export function conditionsRegleInvalidesPath(value: unknown, path: string): string | null {
+  if (!isRecord(value)) return path
+  const lettres = Object.keys(value)
+  if (lettres.length === 0) return path
+  for (const lettre of [...lettres].sort()) {
+    const lettrePath = `${path}.${lettre}`
+    if (!/^[A-Z]$/.test(lettre)) return lettrePath
+    const entree = value[lettre]
+    if (!isRecord(entree) || !hasOnlyKeys(entree, ['nom', 'condition'])) return lettrePath
+    if (entree.nom !== undefined && typeof entree.nom !== 'string') return `${lettrePath}.nom`
+    const condition = entree.condition
+    if (!isRecord(condition)) return `${lettrePath}.condition`
+    if (typeof condition.kind !== 'string' || !descripteurCondition(condition.kind)) {
+      return `${lettrePath}.condition.kind « ${String(condition.kind)} »`
+    }
+    const descripteur = descripteurCondition(condition.kind)!
+    if (!hasOnlyKeys(condition, descripteur.clesAutorisees)) return `${lettrePath}.condition`
+    const formeErr = formeFermeeCondition(condition, `${lettrePath}.condition`)
+    if (formeErr) return formeErr
+    const erreurs = validerCondition(condition as unknown as ConditionRegleStockee)
+    if (erreurs.length) return `${lettrePath}.condition`
+  }
+  return null
+}
+
+/**
+ * Valide les attributs d'un nœud Choix du document (#1632) : conditions
+ * définies une fois, branches ordonnées (nom/expression) dont la dernière est
+ * « Sinon » (sans expression). La structure des nœuds branche/contenu est
+ * validée par le validateur du document ; ici on valide les métadonnées.
+ */
+export function choixAttrsInvalidePath(value: unknown, path: string): string | null {
+  if (!isRecord(value)) return path
+  if (!hasOnlyKeys(value, ['conditions'])) return path
+  const conditionsErr = conditionsRegleInvalidesPath(value.conditions, `${path}.conditions`)
+  if (conditionsErr) return conditionsErr
+  return null
+}
+
+export function brancheChoixInvalidePath(
+  value: unknown,
+  path: string,
+  options: { sinon: boolean; conditions: Record<string, ConditionRegleEntree> },
+): string | null {
+  if (!isRecord(value)) return path
+  if (!hasOnlyKeys(value, ['nom', 'expression'])) return path
+  if (value.nom !== undefined && typeof value.nom !== 'string') return `${path}.nom`
+  if (options.sinon) {
+    // « Sinon » : dernière branche, expression jamais évaluée — doit être absente.
+    if ('expression' in value && value.expression !== undefined) return `${path}.expression`
+    return null
+  }
+  if (typeof value.expression !== 'string' || value.expression.length > 500) return `${path}.expression`
+  const resolu = parserExpressionLettres<ConditionRegleEntree, { kind: 'predicat'; lettre: string }>(
+    value.expression,
+    options.conditions,
+    (lettre) => ({ kind: 'predicat', lettre }),
+    { exigerToutesLesLettres: false },
+  )
+  if (!resolu.ok) return `${path}.expression`
   return null
 }

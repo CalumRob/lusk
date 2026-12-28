@@ -573,6 +573,39 @@ const FigureTextAutoExt = Extension.create({
   },
 })
 
+const BrancheNode = Node.create({
+  name: 'branche',
+  content: 'block+',
+  defining: true,
+  addAttributes() {
+    return {
+      nom: { default: null },
+      expression: { default: null },
+    }
+  },
+  parseHTML() { return [{ tag: 'div[data-branche]' }] },
+  renderHTML({ HTMLAttributes }) {
+    return ['div', mergeAttributes(HTMLAttributes, { 'data-branche': '', class: 'cahier-branche' }), 0]
+  },
+})
+
+const ChoixNode = Node.create({
+  name: 'choix',
+  group: 'block',
+  content: 'branche+',
+  defining: true,
+  isolating: true,
+  addAttributes() {
+    return {
+      conditions: { default: {} },
+    }
+  },
+  parseHTML() { return [{ tag: 'section[data-choix]' }] },
+  renderHTML({ HTMLAttributes }) {
+    return ['section', mergeAttributes(HTMLAttributes, { 'data-choix': '', class: 'cahier-choix' }), 0]
+  },
+})
+
 export function extensionsCahier(): Extensions {
   return [
     StarterKit.configure({
@@ -601,6 +634,8 @@ export function extensionsCahier(): Extensions {
     FigureGroupNamesNode,
     FigureNode,
     ImageNode,
+    BrancheNode,
+    ChoixNode,
     TableExt.configure({ resizable: true, allowTableNodeSelection: true, cellMinWidth: 48 }),
     TableRow,
     TableCellExt,
