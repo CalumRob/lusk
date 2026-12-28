@@ -389,6 +389,50 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     expect(texte).toContain(regleConditionInutiliseeLabel(['B']))
   })
 
+  it('bornes du panneau : la conversion partagée émet au-moins, puis entre, puis au-plus', async () => {
+    const cohortePopulation = [{
+      key: cleIndexCohorte(population, 'commune'), cell: population, level: 'commune',
+      availability: { status: 'available' },
+      values: [
+        { territory: '22001', type: 'commune', nom: 'A', value: 5_000, status: 'measured', sources: [] },
+        { territory: '22002', type: 'commune', nom: 'B', value: 30_000, status: 'measured', sources: [] },
+        { territory: '29001', type: 'commune', nom: 'C', value: 25_000, status: 'measured', sources: [] },
+      ],
+    }] as never
+    const regleValeur: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1_000 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const wrapper = mount(PanneauConditionsPage, {
+      props: {
+        regle: regleValeur,
+        territoire: territoireCommune,
+        reference: atelierReferenceFixture,
+        cohorts: cohortePopulation,
+        discovery: atelierDiscoveryFixture,
+      },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    const champ = async (selecteur: string, valeur: string) => {
+      const input = wrapper.get(selecteur) as never as { element: HTMLInputElement }
+      ;(input.element as HTMLInputElement).value = valeur
+      await wrapper.get(selecteur).trigger('change')
+    }
+    // Minimum tapé, maximum toujours au bout de l'étendue (30 000) : au-moins.
+    await champ('[data-filtre-borne-min]', '10000')
+    // Maximum ensuite bougé à l'intérieur : entre.
+    await champ('[data-filtre-borne-max]', '20000')
+    // Minimum ramené au bout bas de l'étendue (5 000) : au-plus.
+    await champ('[data-filtre-borne-min]', '5000')
+    expect(wrapper.emitted('appliquer')).toBeUndefined()
+    await wrapper.get('[data-conditions-page-appliquer]').trigger('click')
+    const appliquee = wrapper.emitted('appliquer')![0]![0] as RegleSpecData
+    expect(appliquee.conditions.A!.condition).toEqual({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-plus', valeur: 20_000 } })
+  })
+
   it('ajouter une Condition émet une Règle valide seulement à l’application', async () => {
     const wrapper = mount(PanneauConditionsPage, {
       props: { regle: undefined, territoire: territoireCommune, reference: atelierReferenceFixture, cohorts: [], discovery: atelierDiscoveryFixture },

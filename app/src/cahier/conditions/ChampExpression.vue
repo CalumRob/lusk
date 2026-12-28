@@ -3,10 +3,11 @@
  * Le champ d'expression d'une Règle ou d'un Filtre de population, PARTAGÉ
  * (amendement ADR-0059 du 2026-12-28) : texte tapé verbatim, erreur du
  * parseur partagé avec sa position, aperçu du Filtre le cas échéant, aides
- * des opérateurs, et — seulement quand l'éditeur le demande (`auto` non
- * null, la Règle) — la case « Expression automatique ». Le slot `apres`
- * accueille ce qui est propre à l'éditeur après le champ (signalement des
- * lettres inutilisées pour une Règle).
+ * des opérateurs. Aucune case « automatique » dans aucun éditeur : comme
+ * dans le Filtre, l'expression suit les Conditions automatiquement
+ * (`auto`) tant que l'auteur n'a rien tapé — taper coupe le mode auto,
+ * dans les deux éditeurs à l'identique. Le slot `apres` accueille ce qui
+ * est propre à l'éditeur après le champ (lettres inutilisées pour une Règle).
  */
 withDefaults(defineProps<{
   label: string
@@ -16,15 +17,11 @@ withDefaults(defineProps<{
   apercu?: string | null
   aideOperateurs: string
   aideExemples?: string
-  /** null/undefined = pas de case automatique (le Filtre) ; booléen = case affichée. */
-  auto?: boolean | null
-  autoLabel?: string
   maxlength?: number
-}>(), { erreur: null, apercu: null, aideExemples: '', auto: null, autoLabel: '', maxlength: undefined })
+}>(), { erreur: null, apercu: null, aideExemples: '', maxlength: undefined })
 
 const emit = defineEmits<{
   'update:texte': [texte: string]
-  'update:auto': [auto: boolean]
 }>()
 </script>
 
@@ -45,14 +42,6 @@ const emit = defineEmits<{
   <p v-else-if="apercu" class="filtre-editeur__apercu" data-filtre-apercu role="status">{{ apercu }}</p>
   <p class="filtre-editeur__aide">{{ aideOperateurs }}</p>
   <p v-if="aideExemples" class="filtre-editeur__aide">{{ aideExemples }}</p>
-  <label v-if="auto !== null && auto !== undefined" class="filtre-editeur__auto">
-    <input
-      type="checkbox"
-      :checked="auto"
-      @change="emit('update:auto', ($event.target as HTMLInputElement).checked)"
-    />
-    {{ autoLabel }}
-  </label>
   <slot name="apres" />
 </template>
 
@@ -63,5 +52,4 @@ const emit = defineEmits<{
 .filtre-editeur__erreur { margin: 0; color: var(--red); font: var(--type-figure-legend); }
 .filtre-editeur__apercu { margin: 0; font: 600 0.9rem/1.35 var(--font-body); white-space: pre-line; }
 .filtre-editeur__aide { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
-.filtre-editeur__auto { display: inline-flex; align-items: center; gap: 6px; font: 400 0.9rem/1.35 var(--font-body); cursor: pointer; }
 </style>

@@ -525,7 +525,7 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     ],
   }]
 
-  it('borne tapée : la condition entre porte les deux bornes', async () => {
+  it('borne tapée : le maximum resté au bout de l’étendue ne pose pas de borne haute (au-moins, décision 2026-12-28)', async () => {
     const w = monterEditeur({
       conditions: { A: filtreAB.conditions.A }, expression: 'A', auto: true,
     }, cohortesPop)
@@ -534,7 +534,7 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     ;(min.element as HTMLInputElement).value = '10000'
     await min.trigger('change')
     const emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
-    expect(emis.conditions.A.condition).toEqual({ kind: 'entre', minimum: 10_000, maximum: 30_000 })
+    expect(emis.conditions.A.condition).toEqual({ kind: 'au-moins', valeur: 10_000 })
   })
 
   it('glissière : rafale d’input sans émission, un seul commit après la pause', async () => {
@@ -552,8 +552,9 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     await new Promise((r) => setTimeout(r, 350))
     const emis = w.emitted('update:modelValue') ?? []
     expect(emis).toHaveLength(1)
+    // Maximum inchangé au bout de l'étendue (30 000) : seuil « au moins » seul.
     expect((emis.at(-1)?.[0] as any).conditions.A.condition)
-      .toEqual({ kind: 'entre', minimum: 23_000, maximum: 30_000 })
+      .toEqual({ kind: 'au-moins', valeur: 23_000 })
   })
 
   it('glissière : le change (relâchement) commit immédiatement, sans attendre la pause', async () => {
@@ -615,7 +616,7 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     const emis = w.emitted('update:modelValue') ?? []
     expect(emis).toHaveLength(1)
     const specEmise = emis.at(-1)?.[0] as any
-    expect(specEmise.conditions.B.condition).toEqual({ kind: 'entre', minimum: 11_000, maximum: 30_000 })
+    expect(specEmise.conditions.B.condition).toEqual({ kind: 'au-moins', valeur: 11_000 })
     expect(specEmise.conditions.A.condition).toEqual({ kind: 'au-moins', valeur: 20_000 })
   })
 
@@ -731,7 +732,7 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     expect(emis.conditions.A.source.niveau).toBe('epci')
   })
 
-  it('condition numérique fraîche : libre (inert), une borne posée l’active en « entre »', async () => {
+  it('condition numérique fraîche : libre (inert), une borne posée l’active en « au moins » (maximum au bout de l’étendue)', async () => {
     const w = monterEditeur({ conditions: {}, expression: '', auto: true }, cohortesPop)
     await w.find('[data-filtre-ajouter-condition]').trigger('click')
     await w.find('[data-filtre-choix-cellule="population"]').trigger('click')
@@ -745,7 +746,7 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     await min.trigger('change')
     emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
     expect(emis.conditions.A.libre).toBeUndefined()
-    expect(emis.conditions.A.condition).toEqual({ kind: 'entre', minimum: 10_000, maximum: 30_000 })
+    expect(emis.conditions.A.condition).toEqual({ kind: 'au-moins', valeur: 10_000 })
     expect(emis.expression).toBe('A')
   })
 

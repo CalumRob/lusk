@@ -30,6 +30,7 @@ import {
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
 } from '@/cahier/content'
 import type { Territoire } from '@/payload/types'
+import { bornesDepuisCondition, conditionDepuisBornes } from '@/cahier/conditions/bornes'
 import CartesConditions from '@/cahier/conditions/CartesConditions.vue'
 import ChampExpression from '@/cahier/conditions/ChampExpression.vue'
 import DetailCondition from '@/cahier/conditions/DetailCondition.vue'
@@ -403,24 +404,23 @@ const texteRetenuSelection = computed<string | null>(() => {
   })
   return compte ? figureFiltreRetientLabel(compte.retenus, compte.total, source.niveau) : null
 })
-function bornesActuelles(entree: FiltreConditionEntree): { minimum: number; maximum: number } | null {
-  const etendue = etendueSelection.value
-  if (entree.libre) return etendue
-  const c = entree.condition
-  if (c.kind === 'entre') return { minimum: c.minimum, maximum: c.maximum }
-  if (c.kind === 'au-moins') return { minimum: c.valeur, maximum: etendue?.maximum ?? c.valeur }
-  if (c.kind === 'au-plus') return { minimum: etendue?.minimum ?? c.valeur, maximum: c.valeur }
-  return etendue
-}
-const bornesSelection = computed(() =>
-  selectionnee.value ? bornesActuelles(selectionnee.value.entree) : null)
+const bornesSelection = computed(() => {
+  const sel = selectionnee.value
+  return sel ? bornesDepuisCondition(sel.entree.condition, sel.entree.libre === true, etendueSelection.value) : null
+})
 function appliquerBornes(minimum: number, maximum: number): void {
   const sel = selectionnee.value
-  if (!sel || !Number.isFinite(minimum) || !Number.isFinite(maximum)) return
-  const condition: FiltreCondition = {
-    kind: 'entre', minimum, maximum: Math.max(maximum, minimum),
+  const etendue = etendueSelection.value
+  if (!sel || !etendue || !Number.isFinite(minimum) || !Number.isFinite(maximum)) return
+  // Conversion partagée (`conditions/bornes.ts`) : une poignée au bout de
+  // l'étendue ne pose pas de borne de ce côté-là ; les deux aux extrémités
+  // rendent la condition libre (inerte), comme une condition fraîche.
+  const seuil = conditionDepuisBornes(minimum, maximum, etendue)
+  if (seuil.kind === 'libre') {
+    avecEntree(sel.lettre, { ...sel.entree, condition: { kind: 'au-moins', valeur: 0 }, libre: true })
+    return
   }
-  const entree: FiltreConditionEntree = { ...sel.entree, condition }
+  const entree: FiltreConditionEntree = { ...sel.entree, condition: seuil }
   delete entree.libre
   avecEntree(sel.lettre, entree)
 }

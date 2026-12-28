@@ -27,6 +27,7 @@ import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 
 import type { AdmittedCohort } from '@/atelier/types'
+import { bornesDepuisCondition, conditionDepuisBornes } from '../conditions/bornes'
 import CartesConditions, { type CarteCondition } from '../conditions/CartesConditions.vue'
 import ChampExpression from '../conditions/ChampExpression.vue'
 import DetailCondition, { type EtendueComplete, type ModeDetailCondition } from '../conditions/DetailCondition.vue'
@@ -34,7 +35,8 @@ import SelecteurVariableCondition, { type KindSupplementaire } from '../conditio
 import {
   ANNULER_LABEL,
   FIGURE_FILTRE_AJOUTER_CONDITION_LABEL, FIGURE_FILTRE_AUCUNE_CONDITION_TEXT, FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL,
-  FIGURE_FILTRE_CONDITIONS_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH, FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE,
+  FIGURE_FILTRE_CONDITIONS_LABEL, FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES, FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS,
+  FIGURE_FILTRE_EXPRESSION_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH, FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE,
   FIGURE_FILTRE_RETIRER_CONDITION_LABEL, FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
   NIVEAU_SINGULIER_LABELS,
   REGLE_APPLIQUER_LABEL,
@@ -44,9 +46,6 @@ import {
   REGLE_CONDITIONS_PAGE_LABEL,
   REGLE_CONDITIONS_PAGE_TITRE_LABEL,
   REGLE_ERREURS_TITRE_LABEL,
-  REGLE_EXPRESSION_AIDE_TEXT,
-  REGLE_EXPRESSION_AUTO_LABEL,
-  REGLE_EXPRESSION_LABEL,
   REGLE_INCONNU_LABEL,
   REGLE_NON_LABEL,
   REGLE_OUI_LABEL,
@@ -343,17 +342,21 @@ const bornesSelection = computed(() => {
   const condition = selectionnee.value?.entree.condition
   if (!condition || condition.kind !== 'valeur') return null
   const etendue = etendueSelection.value
-  const c = condition.condition
-  if (c.kind === 'entre') return { minimum: c.minimum, maximum: c.maximum }
-  if (c.kind === 'au-moins') return { minimum: c.valeur, maximum: etendue?.maximum ?? c.valeur }
-  return { minimum: etendue?.minimum ?? c.valeur, maximum: c.valeur }
+  return bornesDepuisCondition(condition.condition, false, etendue ? { minimum: etendue.minimum, maximum: etendue.maximum } : null)
 })
 function appliquerBornes(minimum: number, maximum: number): void {
   const sel = selectionnee.value
-  if (!sel || sel.entree.condition.kind !== 'valeur') return
+  const etendue = etendueSelection.value
+  if (!sel || sel.entree.condition.kind !== 'valeur' || !etendue) return
+  // Conversion partagée (`conditions/bornes.ts`), comme le Filtre : une
+  // poignée au bout de l'étendue ne pose pas de borne de ce côté-là. Les deux
+  // aux extrémités rendent « libre » — traduit ici par le seuil par défaut du
+  // registre pour une Valeur (« au moins 0 », aucune borne effective), choix
+  // documenté : la Règle n'a pas d'état libre.
+  const seuil = conditionDepuisBornes(minimum, maximum, { minimum: etendue.minimum, maximum: etendue.maximum })
   remplacerCondition(sel.lettre, {
     ...sel.entree.condition,
-    condition: { kind: 'entre', minimum, maximum: Math.max(maximum, minimum) },
+    condition: seuil.kind === 'libre' ? { kind: 'au-moins', valeur: 0 } : seuil,
   })
 }
 
@@ -382,10 +385,6 @@ const texteExpression = computed(() =>
 function fixerExpression(texte: string): void {
   brouillon.value = { ...brouillon.value, expression: texte, auto: false }
 }
-function fixerAuto(auto: boolean): void {
-  brouillon.value = { ...brouillon.value, auto }
-}
-
 function appliquer(): void {
   if (erreurs.value.length) return
   const conditions = cloner(brouillon.value).conditions
@@ -502,15 +501,13 @@ function retirerRegle(): void {
 
         <div class="regle-panneau__expression">
           <ChampExpression
-            :label="REGLE_EXPRESSION_LABEL"
+            :label="FIGURE_FILTRE_EXPRESSION_LABEL"
             :texte="texteExpression"
             :erreur="erreurExpression"
-            :aide-operateurs="REGLE_EXPRESSION_AIDE_TEXT"
-            :auto="brouillon.auto"
-            :auto-label="REGLE_EXPRESSION_AUTO_LABEL"
+            :aide-operateurs="FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS"
+            :aide-exemples="FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES"
             :maxlength="FIGURE_FILTRE_EXPRESSION_MAX_LENGTH"
             @update:texte="fixerExpression"
-            @update:auto="fixerAuto"
           >
             <template #apres>
               <p v-if="lettresInutilisees.length" class="regle-panneau__inutilisee" role="status">
