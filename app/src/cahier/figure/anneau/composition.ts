@@ -1,10 +1,9 @@
-import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import { celluleTexte, resourceForCell } from '@/atelier/celluleLabels'
 import type { CelluleRefRead } from '@/cellules'
 
 import type { DescripteurCompositionMarque } from '../core/descripteurCompositionMarque'
-import { ajouteLecturesFiltre } from '../core/cohortes'
+import { ajouteLecturesFiltre, cleIndexCohorte } from '../core/cohortes'
 import { estChoixSourceCouleur, estReferenceCouleur } from '../core/source'
 import { texteApercuFiltreUnites, verbaliserFiltre, type ContexteVerbalisationFiltre } from '../core/filtreNotions'
 import { niveauLecteurBinding } from '../core/generateur'
@@ -24,7 +23,7 @@ function lecturesAnneaux(
   const seen = new Set<string>()
   const reads: CelluleRefRead[] = []
   const ajouter = (cell: { resource: string; coordinates: Record<string, string> }, level: FigureLevel): void => {
-    const key = `${cellKey(cell)}|${level}`
+    const key = cleIndexCohorte(cell, level)
     if (seen.has(key)) return
     seen.add(key)
     reads.push({ cell, level })
@@ -62,7 +61,7 @@ export const compositionAnneau: DescripteurCompositionMarque = {
     if (!spec.anneau) return []
     const niveauDefaut = niveauCahier ?? 'region'
     const lectures = lecturesAnneaux(spec.anneau, niveauDefaut)
-    const seen = new Set(lectures.map((lecture) => `${cellKey(lecture.cell)}|${lecture.level}`))
+    const seen = new Set(lectures.map((lecture) => cleIndexCohorte(lecture.cell, lecture.level)))
     const reads: CelluleRefRead[] = [...lectures]
     const cellulesRecalcul: Array<{ cell: { resource: string; coordinates: Record<string, string> }; niveauCible: FigureLevel }> = []
     const couchesParts: Array<{
@@ -78,7 +77,7 @@ export const compositionAnneau: DescripteurCompositionMarque = {
           const cellule = { cell: part.cell, niveauCible: level }
           cellulesRecalcul.push(cellule)
           if (couleurCellule) {
-            const keyCouleur = `${cellKey(couleurCellule)}|${level}`
+            const keyCouleur = cleIndexCohorte(couleurCellule, level)
             if (!seen.has(keyCouleur)) {
               seen.add(keyCouleur)
               reads.push({ cell: couleurCellule, level })
@@ -92,7 +91,7 @@ export const compositionAnneau: DescripteurCompositionMarque = {
         }
         if (anneau.tourComplet.kind === 'cellule') {
           const level = niveauLecteurBinding(anneau.tourComplet.territory, niveauDefaut)
-          const key = `${cellKey(anneau.tourComplet.cell)}|${level}`
+          const key = cleIndexCohorte(anneau.tourComplet.cell, level)
           if (!seen.has(key)) {
             seen.add(key)
             reads.push({ cell: anneau.tourComplet.cell, level })

@@ -8,7 +8,6 @@
  * Aucune marque n'a sa seconde lecture de segment : Barres et Anneau appellent
  * ce module et ne gardent que leur mise en forme propre.
  */
-import { cellKey } from '@/atelier/state'
 import { celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
 import type { AdmittedCohort, CohortSource } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
@@ -17,7 +16,7 @@ import type { FigureDiscoveryResource } from '../discovery'
 import type { FigureLevel } from '../types'
 import { FIGURE_REASON_FILTRE_AUCUN_MEMBRE, FIGURE_REASON_MISSING_ROW } from '../../content'
 import type { CohortIndexMap } from './cohortes'
-import { resolveCohortValue } from './cohortes'
+import { cleIndexCohorte, resolveCohortValue } from './cohortes'
 import {
   analyserFiltrePourCible, combinerFiltresEt, recalculerValeurSurPassants, resoudreFiltre,
   type AnalyseFiltreCible, type ContexteFiltre, type FiltreSpecData,
@@ -129,7 +128,7 @@ export function evaluerSegmentFigure(
       reason = lecture.reason
       if (lecture.value !== null) { value = lecture.value; reason = null }
     }
-    const cohort = ctx.parCle.get(`${cellKey(segment.cell)}|${resolu.niveau}`)
+    const cohort = ctx.parCle.get(cleIndexCohorte(segment.cell, resolu.niveau))
     ajouterSourcesCohorte(cohort, ctx.sources, ctx.sourcesVues)
   }
 

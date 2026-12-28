@@ -1,10 +1,9 @@
-import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import { celluleTexte, resourceForCell } from '@/atelier/celluleLabels'
 import type { CelluleRefRead } from '@/cellules'
 
 import type { DescripteurCompositionMarque } from '../core/descripteurCompositionMarque'
-import { ajouteLecturesFiltre } from '../core/cohortes'
+import { ajouteLecturesFiltre, cleIndexCohorte } from '../core/cohortes'
 import { estChoixSourceCouleur, estReferenceCouleur } from '../core/source'
 import { texteApercuFiltreUnites, verbaliserFiltre, type ContexteVerbalisationFiltre } from '../core/filtreNotions'
 import type { ComposeFigureInput, FigureModel } from '../core/types'
@@ -42,7 +41,7 @@ export const compositionBarres: DescripteurCompositionMarque = {
     for (const sous of sousBarres(spec.bars)) {
       for (const segment of sous.barre.segments) {
         const level = niveauLecteurBinding(segment.territory, niveauDefaut)
-        const key = `${cellKey(segment.cell)}|${level}`
+        const key = cleIndexCohorte(segment.cell, level)
         if (!seen.has(key)) {
           seen.add(key)
           reads.push({ cell: segment.cell, level })
@@ -51,7 +50,7 @@ export const compositionBarres: DescripteurCompositionMarque = {
         cellulesRecalcul.push(cellule)
         // La variable de Couleur (#1539) est lue au territoire du segment.
         if (couleurCellule) {
-          const keyCouleur = `${cellKey(couleurCellule)}|${level}`
+          const keyCouleur = cleIndexCohorte(couleurCellule, level)
           if (!seen.has(keyCouleur)) {
             seen.add(keyCouleur)
             reads.push({ cell: couleurCellule, level })
@@ -77,7 +76,7 @@ export const compositionBarres: DescripteurCompositionMarque = {
     const repereVariable = [spec.bars.reperes?.x, spec.bars.reperes?.y]
       .find((repere) => repere && 'cellule' in repere)
     if (repereVariable && 'cellule' in repereVariable) {
-      const key = `${cellKey(repereVariable.cellule)}|${niveauDefaut}`
+      const key = cleIndexCohorte(repereVariable.cellule, niveauDefaut)
       if (!seen.has(key)) reads.push({ cell: repereVariable.cellule, level: niveauDefaut })
     }
     return reads
