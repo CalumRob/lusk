@@ -537,7 +537,7 @@ export function verbaliserCondition(
 /** Garde structurelle : la condition porte une Cellule publiée (kind ouvert). */
 export function porteUneCellule(
   condition: ConditionRegleStockee,
-): condition is ConditionRegleStockee & { cellule: FigureCell; niveauMesure: FigureLevel } {
+): condition is Extract<ConditionRegleStockee, { cellule: FigureCell }> {
   return 'cellule' in condition
 }
 
@@ -560,7 +560,7 @@ export function remplaceCelluleCondition(
     const avec = REGISTRE_CONDITIONS.rang.editeur.avecCellule
     return avec ? avec(condition, cellule, niveauMesure) : { ...condition, cellule, niveauMesure }
   }
-  return { ...condition, cellule, niveauMesure }
+  return null
 }
 
 /** Les Cellules lues par les Conditions d'une Règle, sans doublon, par lettre. */
