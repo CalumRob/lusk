@@ -117,6 +117,18 @@ export function projeterDocumentChoix(
   return { ...doc, content: projeterNodes(content, territoire, ctx, clesEnVol) }
 }
 
+/** Constructeur unique d'un Choix par défaut (2 branches, dernière = Sinon). */
+export function nouveauChoixDoc(contenuPremiereBranche: CahierNode[] = [{ type: 'paragraph' }]): CahierNode {
+  return {
+    type: 'choix',
+    attrs: { conditions: { A: { condition: { kind: 'niveau', niveaux: ['commune'] } } } },
+    content: [
+      { type: 'branche', attrs: { expression: 'A' }, content: contenuPremiereBranche.length ? contenuPremiereBranche : [{ type: 'paragraph' }] },
+      { type: 'branche', attrs: {}, content: [{ type: 'paragraph' }] },
+    ],
+  } as CahierNode
+}
+
 /** Collecte les lectures de conditions de tous les Choix d'un document. */
 export function lecturesConditionsChoixDoc(doc: CahierDocument): Array<{ cell: FigureCell; level: FigureLevel }> {
   const out: Array<{ cell: FigureCell; level: FigureLevel }> = []
