@@ -28,7 +28,8 @@ import { cahierFigures, cahierMontreSources, pageFigures, type Cahier } from '@/
 import { encodeCahierFragment } from '@/cahier/fragment'
 import { chargerCahierPublie, copieReferencePublie, estIdentiteContenu, texteRaisonChargementPublie } from '@/cahier/publication'
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
-import { useLecturesEnVol, useReglesPages } from '@/cahier/regles/useReglesPages'
+import { useLecturesEnVol } from '@/atelier/useLecturesEnVol'
+import { useReglesPages } from '@/cahier/regles/useReglesPages'
 import {
   CAHIER_PUBLIE_CHARGEMENT_TEXT, FIGURE_REFERENCE_INDISPONIBLE_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
   OUVRIR_DANS_ATELIER_LABEL, PUBLIE_ILLISIBLE_TEXT, REGLE_AUCUNE_PAGE_TEXT, SOURCES_LABEL,
