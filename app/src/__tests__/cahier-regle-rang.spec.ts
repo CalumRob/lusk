@@ -189,7 +189,7 @@ describe('Condition Rang - groupe inparsable => Inconnu', () => {
 })
 
 describe('remplacement de cellule (registre)', () => {
-  it('valeur : hook du registre -> seuil r?initialis? (frais)', () => {
+  it('valeur : hook du registre -> seuil réinitialisé (frais)', () => {
     const cond: ConditionRang | { kind: 'valeur'; cellule: { resource: string; coordinates: Record<string, string> }; niveauMesure: 'commune'; condition: { kind: 'au-moins'; valeur: number } } = {
       kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1000 },
     }
@@ -198,7 +198,7 @@ describe('remplacement de cellule (registre)', () => {
     expect(r && 'libre' in r ? r.libre : undefined).toBe(true)
   })
 
-  it('rang (sans hook, d?faut structurel) : conserve groupe/comparaison', () => {
+  it('rang (sans hook, défaut structurel) : conserve groupe/comparaison', () => {
     const cond = rangBase({ kind: 'top-pourcent', pourcentage: 10 })
     const r = remplaceCelluleCondition(cond, { resource: 'revenu', coordinates: {} }, 'epci')
     expect(r).toMatchObject({ kind: 'rang', cellule: { resource: 'revenu', coordinates: {} }, niveauMesure: 'epci', comparaison: { kind: 'top-pourcent', pourcentage: 10 } })

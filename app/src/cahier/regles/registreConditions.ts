@@ -339,7 +339,7 @@ function rangDuTerritoire(condition: ConditionRang, territoire: Territoire, ctx:
   if (erreur) return null
   const passants = filtrerTerritoiresParFiltre(candidats, arbre, ctx)
   const indexMesure = passants.findIndex((t) => t.territoire === mesure.territoire)
-  if (indexMesure < 0) return { mesure, passants, rang: null as null, rangBas: null as null }
+  if (indexMesure < 0) return { mesure, passants, rang: null, rangBas: null }
   const cohort = ctx.cohorts.get(cleIndexCohorte(condition.cellule, condition.niveauMesure))
   const valeurs: (number | null)[] = []
   const statuts: ValeursAlignees['statuts'][number][] = []
@@ -416,13 +416,13 @@ const entreeRang: EntreeRegistreCondition<ConditionRang> = {
   clesAutorisees: ['kind', 'cellule', 'niveauMesure', 'groupe', 'comparaison'],
   valider: (condition) => {
     const erreurs: string[] = []
-    const cellule = condition.cellule as { resource?: unknown; coordinates?: unknown } | undefined
-    if (!cellule || typeof cellule.resource !== 'string' || !cellule.resource) {
+    const cellule = condition.cellule
+    if (typeof cellule.resource !== 'string' || !cellule.resource) {
       erreurs.push('Une Condition Rang nomme une Cellule publiee (ressource).')
     }
-    if (!cellule || typeof cellule.coordinates !== 'object' || cellule.coordinates === null
+    if (typeof cellule.coordinates !== 'object' || cellule.coordinates === null
       || Array.isArray(cellule.coordinates)
-      || Object.values(cellule.coordinates as Record<string, unknown>).some((v) => typeof v !== 'string')) {
+      || Object.values(cellule.coordinates).some((v) => typeof v !== 'string')) {
       erreurs.push('Les coordonnees de la Cellule d une Condition Rang sont toutes textuelles.')
     }
     if (!estNiveauTerritorial(condition.niveauMesure)) {

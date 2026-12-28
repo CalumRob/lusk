@@ -61,7 +61,7 @@ import { VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference } fr
 import { FIGURE_LEVELS, type FigureLevel } from '../figure/types'
 import { evaluerRegle, expressionAutomatiqueRegle, resoudreRegle } from './evaluer'
 import {
-  cellulesLuesCondition, cellulesLuesConditions, descripteurCondition, remplaceCelluleCondition, validerCondition, valeurLueCondition, verbaliserCondition,
+  cellulesLuesCondition, cellulesLuesConditions, descripteurCondition, porteUneCellule, remplaceCelluleCondition, validerCondition, valeurLueCondition, verbaliserCondition,
 } from './registreConditions'
 import { contexteEvaluationRegles, lettresInutiliseesRegle } from './visibilitePage'
 import { CONDITION_KINDS, type ConditionRegleStockee, type RegleSpecData } from './types'
@@ -288,22 +288,24 @@ const kindsSupplementaires = computed<KindSupplementaire[]>(() =>
 const modeDetail = computed<ModeDetailCondition>(() => {
   const kind = selectionnee.value?.entree.condition.kind
   if (!kind) return 'personnalise'
-  return (descripteurCondition(kind)?.editeur.modeDetail ?? 'personnalise') as ModeDetailCondition
+  return descripteurCondition(kind)?.editeur.modeDetail ?? 'personnalise'
 })
 
 function niveauxOptions(condition: ConditionRegleStockee): FigureLevel[] {
   if (condition.kind === 'niveau') return []
-  let options: FigureLevel[]
   if (condition.kind === 'attribut') {
     const attribut = attributReference(condition.attribut)
-    options = attribut
+    const options = attribut
       ? attribut.niveaux.filter((n) => categoriesReference(attribut, props.reference, n).length > 0)
       : []
-  } else {
-    const ressource = resourceForCell(props.discovery, (condition as { cellule: { resource: string } }).cellule.resource)
-    options = ressource ? niveauxPublies(ressource) : [...FIGURE_LEVELS]
+    return options.includes(condition.niveauMesure) ? options : [condition.niveauMesure, ...options]
   }
-  return options.includes(condition.niveauMesure) ? options : [condition.niveauMesure, ...options]
+  if (porteUneCellule(condition)) {
+    const ressource = resourceForCell(props.discovery, condition.cellule.resource)
+    const options = ressource ? niveauxPublies(ressource) : [...FIGURE_LEVELS]
+    return options.includes(condition.niveauMesure) ? options : [condition.niveauMesure, ...options]
+  }
+  return []
 }
 
 function surNiveau(niveau: FigureLevel): void {

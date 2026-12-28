@@ -2,7 +2,7 @@
 import { FIGURE_FILTRE_MESUREE_SUR_LABEL, FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE } from '@/cahier/content'
 import type { FigureLevel } from '../figure/types'
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   niveau: FigureLevel
   niveauxOptions: readonly FigureLevel[]
   label?: string
@@ -12,6 +12,13 @@ withDefaults(defineProps<{
 }>(), { label: FIGURE_FILTRE_MESUREE_SUR_LABEL, libellesNiveaux: undefined, idSelect: undefined, disposition: 'inline' })
 
 const emit = defineEmits<{ change: [niveau: FigureLevel] }>()
+
+function onChange(event: Event): void {
+  const target = event.target
+  if (!(target instanceof HTMLSelectElement)) return
+  const value = props.niveauxOptions.find((n) => n === target.value)
+  if (value) emit('change', value)
+}
 </script>
 
 <template>
@@ -20,7 +27,7 @@ const emit = defineEmits<{ change: [niveau: FigureLevel] }>()
     <select
       :id="idSelect"
       class="filtre-editeur__input" data-filtre-niveau :value="niveau"
-      @change="emit('change', ($event.target as HTMLSelectElement).value as FigureLevel)"
+      @change="onChange"
     >
       <option v-for="option in niveauxOptions" :key="option" :value="option">
         {{ libellesNiveaux?.[option] ?? FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE[option] }}
