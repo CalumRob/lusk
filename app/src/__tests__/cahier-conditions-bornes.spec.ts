@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { bornesDepuisCondition, conditionDepuisBornes } from '../cahier/conditions/bornes'
+import { bornesDepuisCondition, conditionDepuisBornes, pasGlissiere } from '../cahier/conditions/bornes'
 
 const ETENDUE = { minimum: 5_000, maximum: 30_000 }
 
@@ -35,6 +35,22 @@ describe('conditions — conversion bornes vers seuil', () => {
 
   it('maximum sous le minimum : borné au minimum posé (comportement historique des glissières)', () => {
     expect(conditionDepuisBornes(20_000, 10_000, ETENDUE)).toEqual({ kind: 'entre', minimum: 20_000, maximum: 20_000 })
+  })
+
+  it('étendue flottante : une borne à moins d’un demi-pas de glissière de l’extrémité vaut « au bout »', () => {
+    // Pas de glissière partagé : (max − min) / 100, tolérance = un demi-pas.
+    const etendue = { minimum: 0.07, maximum: 10.13 }
+    const pas = pasGlissiere(etendue)
+    expect(pas).toBeCloseTo((10.13 - 0.07) / 100)
+    const demi = pas / 2
+    // À l’intérieur de la tolérance des deux côtés : libre.
+    expect(conditionDepuisBornes(0.07 + demi * 0.9, 10.13 - demi * 0.9, etendue)).toEqual({ kind: 'libre' })
+    // Un seul côté à l’intérieur de la tolérance : seuil simple de l’autre borne.
+    expect(conditionDepuisBornes(0.07 + demi * 0.9, 5, etendue)).toEqual({ kind: 'au-plus', valeur: 5 })
+    expect(conditionDepuisBornes(5, 10.13 - demi * 0.9, etendue)).toEqual({ kind: 'au-moins', valeur: 5 })
+    // Au-delà de la tolérance des deux côtés : entre (pas d’égalité flottante requise).
+    expect(conditionDepuisBornes(0.07 + demi * 1.1, 10.13 - demi * 1.1, etendue))
+      .toEqual({ kind: 'entre', minimum: 0.07 + demi * 1.1, maximum: 10.13 - demi * 1.1 })
   })
 })
 

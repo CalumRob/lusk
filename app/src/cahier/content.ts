@@ -788,12 +788,21 @@ export const REGLE_OUI_LABEL = 'Oui'
 export const REGLE_NON_LABEL = 'Non'
 export const REGLE_INCONNU_LABEL = 'Inconnu'
 export const REGLE_SANS_TERRITOIRE_LABEL = 'Sans territoire'
+/** Une Condition Valeur sans seuil encore posé (brouillon libre, comme au Filtre) : rien à juger tant qu’elle n’est pas réglée. */
+export const REGLE_VALEUR_LIBRE_LABEL = 'Choisissez un seuil'
 /** Les commandes du panneau des Conditions de la Page. */
 export const REGLE_CONDITION_AJOUTER_LABEL = 'Ajouter une condition'
 export const REGLE_CONDITION_RETIRER_LABEL = 'Retirer la condition'
 export const REGLE_CONDITION_NOM_LABEL = 'Nom (optionnel)'
 export const REGLE_CONDITION_KIND_LABEL = 'Type de condition'
 export const REGLE_NIVEAU_MESURE_LABEL = 'Mesurée sur'
+/**
+ * Le niveau mesuré d'une Condition de Règle, du territoire lui-même ou de SON
+ * ancêtre (jamais le pluriel du Filtre : « mesurée sur son EPCI »).
+ */
+export const REGLE_NIVEAU_MESURE_ARTICULE: Record<FigureLevel, string> = {
+  commune: 'le territoire', epci: 'son EPCI', departement: 'son département', region: 'sa Région',
+}
 export const REGLE_APPLIQUER_LABEL = 'Appliquer'
 export const REGLE_RETIRER_LABEL = 'Retirer la règle de cette page'
 export const REGLE_PANNEAU_AIDE_TEXT = 'La page ne paraît — sommaire, pagination, Aperçu et chaque Format — que là où sa Règle est Oui. Sans territoire, elle paraît partout.'

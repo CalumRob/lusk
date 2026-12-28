@@ -36,9 +36,10 @@ import {
   ANNULER_LABEL,
   FIGURE_FILTRE_AJOUTER_CONDITION_LABEL, FIGURE_FILTRE_AUCUNE_CONDITION_TEXT, FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL,
   FIGURE_FILTRE_CONDITIONS_LABEL, FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES, FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS,
-  FIGURE_FILTRE_EXPRESSION_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH, FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE,
+  FIGURE_FILTRE_EXPRESSION_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH,
   FIGURE_FILTRE_RETIRER_CONDITION_LABEL, FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
   NIVEAU_SINGULIER_LABELS,
+  REGLE_NIVEAU_MESURE_ARTICULE, REGLE_VALEUR_LIBRE_LABEL,
   REGLE_APPLIQUER_LABEL,
   REGLE_AUCUNE_CONDITION_TEXT,
   REGLE_CONDITION_NOM_LABEL,
@@ -122,6 +123,10 @@ const valeursLettres = computed<Record<string, 'oui' | 'non' | 'inconnu'>>(() =>
 })
 
 function libelleValeur(lettre: string): string {
+  // Valeur libre (brouillon, aucun seuil posé) : pas encore un test — la carte
+  // le dit, et le validateur garde « Appliquer » désactivé tant qu'elle dure.
+  const condition = brouillon.value.conditions[lettre]!.condition
+  if (condition.kind === 'valeur' && condition.condition.kind === 'libre') return REGLE_VALEUR_LIBRE_LABEL
   if (!props.territoire) return REGLE_SANS_TERRITOIRE_LABEL
   const valeur = valeursLettres.value[lettre] ?? 'inconnu'
   const libelle = valeur === 'oui' ? REGLE_OUI_LABEL : valeur === 'non' ? REGLE_NON_LABEL : REGLE_INCONNU_LABEL
@@ -134,7 +139,8 @@ function ligneCondition(lettre: string): { ligne: string; nom: string } {
   const condition = brouillon.value.conditions[lettre]!.condition
   const base = verbaliserCondition(condition, ctxVerbalisation.value)
   if (condition.kind === 'niveau') return { ligne: base, nom: base }
-  const suffixe = ` — mesurée sur ${FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE[condition.niveauMesure]}`
+  // L'ancêtre du territoire lui-même (« son EPCI »), jamais le pluriel du Filtre.
+  const suffixe = ` — mesurée sur ${REGLE_NIVEAU_MESURE_ARTICULE[condition.niveauMesure]}`
   if (condition.kind === 'attribut') {
     return {
       ligne: `${base}${suffixe}`,
@@ -242,7 +248,9 @@ function onChoisirCellule(ressource: FigureDiscoveryResource, coordinates: Recor
     kind: 'valeur',
     cellule: { resource: ressource.resource_id, coordinates: { ...coordinates } },
     niveauMesure,
-    condition: { kind: 'au-moins', valeur: 0 },
+    // Valeur neuve = libre (aucun seuil encore posé), comme une condition
+    // fraîche du Filtre — jamais un seuil littéral.
+    condition: { kind: 'libre' },
   })
 }
 /** Les kinds sans variable publiée, offerts dans le sélecteur partagé (source : le registre). */
@@ -350,13 +358,13 @@ function appliquerBornes(minimum: number, maximum: number): void {
   if (!sel || sel.entree.condition.kind !== 'valeur' || !etendue) return
   // Conversion partagée (`conditions/bornes.ts`), comme le Filtre : une
   // poignée au bout de l'étendue ne pose pas de borne de ce côté-là. Les deux
-  // aux extrémités rendent « libre » — traduit ici par le seuil par défaut du
-  // registre pour une Valeur (« au moins 0 », aucune borne effective), choix
-  // documenté : la Règle n'a pas d'état libre.
+  // aux extrémités rendent le seuil « libre » tel quel (brouillon, même notion
+  // que le Filtre) : la carte dit « Choisissez un seuil » et le validateur
+  // garde « Appliquer » désactivé — jamais un seuil littéral déguisé.
   const seuil = conditionDepuisBornes(minimum, maximum, { minimum: etendue.minimum, maximum: etendue.maximum })
   remplacerCondition(sel.lettre, {
     ...sel.entree.condition,
-    condition: seuil.kind === 'libre' ? { kind: 'au-moins', valeur: 0 } : seuil,
+    condition: seuil,
   })
 }
 
@@ -447,6 +455,7 @@ function retirerRegle(): void {
               :mode-detail="modeDetail"
               :niveau="selectionnee.entree.condition.kind === 'niveau' ? undefined : selectionnee.entree.condition.niveauMesure"
               :niveaux-options="niveauxOptions(selectionnee.entree.condition)"
+              :libelles-niveaux="REGLE_NIVEAU_MESURE_ARTICULE"
               :attribut-key="selectionnee.entree.condition.kind === 'attribut' ? selectionnee.entree.condition.attribut : null"
               :reference="reference"
               :valeurs="selectionnee.entree.condition.kind === 'attribut' ? selectionnee.entree.condition.valeurs : []"

@@ -24,6 +24,7 @@ import {
   evaluerCondition, validerCondition, verbaliserCondition,
 } from '../cahier/regles/registreConditions'
 import { evaluerChoix, evaluerConditions, evaluerRegle } from '../cahier/regles/evaluer'
+import { regleSpecInvalidePath } from '../cahier/regles/validation'
 import type { BrancheChoixSpec, ChoixSpecData, ConditionRegleStockee, ConditionValeur, RegleSpecData } from '../cahier/regles/types'
 
 describe('règles — les seuils du Filtre, exactement (ADR-0059 amendé 2026-12-28)', () => {
@@ -281,6 +282,31 @@ describe('règles — Condition Valeur', () => {
     expect(validerCondition({ kind: 'valeur', cellule: { resource: '', coordinates: {} }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } })).not.toEqual([])
     expect(validerCondition({ kind: 'valeur', cellule: { resource: 'population', coordinates: { axe: 3 as never } }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } })).not.toEqual([])
     expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'arrondissement' as never, condition: { kind: 'au-moins', valeur: 1 } })).not.toEqual([])
+    // « libre » (aucun seuil encore posé) est un état de brouillon du panneau, jamais une forme stockée.
+    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'libre' } } as never)).not.toEqual([])
+  })
+
+  it('validateur fermé : une Valeur stockée « libre » refuse le fichier (jamais un seuil littéral déguisé)', () => {
+    const regleLibre = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'libre' } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    expect(regleSpecInvalidePath(regleLibre, 'pages[0].regle')).toContain('conditions.A.condition')
+    const regleSaine = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    expect(regleSpecInvalidePath(regleSaine, 'pages[0].regle')).toBeNull()
+  })
+
+  it('défaut d’une Valeur neuve : libre (aucun seuil), jamais « au moins 0 »', () => {
+    expect(REGISTRE_CONDITIONS.valeur.editeur.defaut().condition).toEqual({ kind: 'libre' })
   })
 
   it('verbalisation : même nom et mêmes seuils que le Filtre, « ≤ » pour au-plus', () => {

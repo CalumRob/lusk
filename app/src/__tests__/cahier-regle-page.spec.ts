@@ -433,6 +433,94 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     expect(appliquee.conditions.A!.condition).toEqual({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-plus', valeur: 20_000 } })
   })
 
+  it('les deux poignées aux extrémités : Valeur libre (« Choisissez un seuil »), Appliquer désactivé ; une borne posée réactive', async () => {
+    const cohortePopulation = [{
+      key: cleIndexCohorte(population, 'commune'), cell: population, level: 'commune',
+      availability: { status: 'available' },
+      values: [
+        { territory: '22001', type: 'commune', nom: 'A', value: 5_000, status: 'measured', sources: [] },
+        { territory: '22002', type: 'commune', nom: 'B', value: 30_000, status: 'measured', sources: [] },
+        { territory: '29001', type: 'commune', nom: 'C', value: 25_000, status: 'measured', sources: [] },
+      ],
+    }] as never
+    const regleValeur: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1_000 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const wrapper = mount(PanneauConditionsPage, {
+      props: {
+        regle: regleValeur,
+        territoire: territoireCommune,
+        reference: atelierReferenceFixture,
+        cohorts: cohortePopulation,
+        discovery: atelierDiscoveryFixture,
+      },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    const champ = async (selecteur: string, valeur: string) => {
+      const input = wrapper.get(selecteur) as never as { element: HTMLInputElement }
+      ;(input.element as HTMLInputElement).value = valeur
+      await wrapper.get(selecteur).trigger('change')
+    }
+    const boutonAppliquer = () => wrapper.get('[data-conditions-page-appliquer]').element as HTMLButtonElement
+    // Minimum ramené au bout bas (5 000), maximum toujours au bout haut (30 000) : libre.
+    await champ('[data-filtre-borne-min]', '5000')
+    expect(wrapper.text()).toContain('Choisissez un seuil')
+    expect(boutonAppliquer().disabled).toBe(true)
+    expect(wrapper.emitted('appliquer')).toBeUndefined()
+    // Une borne haute posée : au-plus, Appliquer se réactive.
+    await champ('[data-filtre-borne-max]', '20000')
+    expect(boutonAppliquer().disabled).toBe(false)
+    // Borne basse ensuite posée à l’intérieur : entre, applicable.
+    await champ('[data-filtre-borne-min]', '10000')
+    await wrapper.get('[data-conditions-page-appliquer]').trigger('click')
+    const appliquee = wrapper.emitted('appliquer')![0]![0] as RegleSpecData
+    expect(appliquee.conditions.A!.condition).toEqual({
+      kind: 'valeur', cellule: population, niveauMesure: 'commune',
+      condition: { kind: 'entre', minimum: 10_000, maximum: 20_000 },
+    })
+  })
+
+  it('une Valeur neuve démarre libre : carte « Choisissez un seuil », Appliquer désactivé', async () => {
+    const wrapper = mount(PanneauConditionsPage, {
+      props: { regle: undefined, territoire: territoireCommune, reference: atelierReferenceFixture, cohorts: [], discovery: atelierDiscoveryFixture },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    await wrapper.get('[data-filtre-choix-cellule="densite"]').trigger('click')
+    expect(wrapper.text()).toContain('Choisissez un seuil')
+    expect((wrapper.get('[data-conditions-page-appliquer]').element as HTMLButtonElement).disabled).toBe(true)
+    expect(wrapper.emitted('appliquer')).toBeUndefined()
+  })
+
+  it('mesure sur un ancêtre : « son EPCI » sur la carte et dans « Mesurée sur », jamais le pluriel du Filtre', async () => {
+    const regleAncetre: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'epci', condition: { kind: 'au-moins', valeur: 50_000 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const wrapper = mount(PanneauConditionsPage, {
+      props: {
+        regle: regleAncetre,
+        territoire: territoireCommune,
+        reference: atelierReferenceFixture,
+        cohorts: [],
+        discovery: atelierDiscoveryFixture,
+      },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    expect(wrapper.text()).toContain('mesurée sur son EPCI')
+    const options = wrapper.findAll('[data-filtre-niveau] option').map((o) => o.text().trim())
+    expect(options).toEqual(['le territoire', 'son EPCI', 'son département', 'sa Région'])
+    expect(wrapper.text()).not.toContain('les EPCI')
+    expect(wrapper.text()).not.toContain('mesurée sur les communes')
+  })
+
   it('ajouter une Condition émet une Règle valide seulement à l’application', async () => {
     const wrapper = mount(PanneauConditionsPage, {
       props: { regle: undefined, territoire: territoireCommune, reference: atelierReferenceFixture, cohorts: [], discovery: atelierDiscoveryFixture },

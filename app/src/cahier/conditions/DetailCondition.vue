@@ -22,6 +22,7 @@ import {
 } from '@/cahier/content'
 import type { Territoire } from '@/payload/types'
 
+import { pasGlissiere } from './bornes'
 import { VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference, indexReference } from '../figure/referencesCouleur'
 import type { FigureLevel } from '../figure/types'
 
@@ -41,6 +42,12 @@ const props = withDefaults(defineProps<{
   /** Le niveau mesuré courant ; masqué en mode personnalisé. */
   niveau?: FigureLevel
   niveauxOptions?: readonly FigureLevel[]
+  /**
+   * Les libellés des options de niveau (« Mesurée sur »), fournis par l'éditeur
+   * parent : défaut = le pluriel du Filtre (« les EPCI ») ; la Règle passe ses
+   * possessifs (« son EPCI »). Aucun mot propre à un éditeur ne vit ici.
+   */
+  libellesNiveaux?: Partial<Record<FigureLevel, string>>
   /** Mode catégories : l'attribut de référence réglé. */
   attributKey?: string | null
   reference?: readonly Territoire[]
@@ -57,6 +64,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   niveau: undefined,
   niveauxOptions: () => [],
+  libellesNiveaux: undefined,
   attributKey: null,
   reference: () => [],
   valeurs: () => [],
@@ -233,7 +241,7 @@ function surGlissiereChangement(ev: Event, borne: 'minimum' | 'maximum'): void {
       @change="emit('niveauChange', ($event.target as HTMLSelectElement).value as FigureLevel)"
     >
       <option v-for="option in niveauxOptions" :key="option" :value="option">
-        {{ FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE[option] }}
+        {{ libellesNiveaux?.[option] ?? FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE[option] }}
       </option>
     </select>
   </label>
@@ -276,7 +284,7 @@ function surGlissiereChangement(ev: Event, borne: 'minimum' | 'maximum'): void {
           <input
             type="range" class="filtre-editeur__glissiere" data-filtre-borne-min-glissiere
             :min="etendueSelection.minimum" :max="etendueSelection.maximum"
-            :step="(etendueSelection.maximum - etendueSelection.minimum) / 100 || 1"
+            :step="pasGlissiere(etendueSelection)"
             :value="glissiereMinAffichee ?? etendueSelection.minimum"
             @input="surGlissiere($event, 'minimum')" @change="surGlissiereChangement($event, 'minimum')"
           />
@@ -286,7 +294,7 @@ function surGlissiereChangement(ev: Event, borne: 'minimum' | 'maximum'): void {
           <input
             type="range" class="filtre-editeur__glissiere" data-filtre-borne-max-glissiere
             :min="etendueSelection.minimum" :max="etendueSelection.maximum"
-            :step="(etendueSelection.maximum - etendueSelection.minimum) / 100 || 1"
+            :step="pasGlissiere(etendueSelection)"
             :value="glissiereMaxAffichee ?? etendueSelection.maximum"
             @input="surGlissiere($event, 'maximum')" @change="surGlissiereChangement($event, 'maximum')"
           />
