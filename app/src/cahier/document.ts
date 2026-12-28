@@ -12,7 +12,7 @@ import { isRecord } from '@/payload/semanticRows'
 import {
   FIGURE_ALIGNMENTS,
   FIGURE_COLOUR_SCALE_CLASSES, FIGURE_COLOUR_SCALE_KINDS,
-  FIGURE_COLOUR_SCALE_MODES, FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark,
+  FIGURE_COLOUR_SCALE_MODES, FIGURE_LEVELS, FIGURE_MARKS, type FigureCell, type FigureLevel, type FigureMark,
 } from './figure/types'
 import { descripteurPersistancePourValidation } from './figure/persistanceMarque'
 import { axesPresentationInvalidPath } from './figure/axesPresentation'
@@ -180,7 +180,7 @@ export function nextFigureId(): string {
   return 'fig-' + figureIdSeq.toString(36) + '-' + Math.random().toString(36).slice(2, 8)
 }
 
-const isFigureCell = (value: unknown): boolean => {
+export const isFigureCell = (value: unknown): value is FigureCell => {
   if (!isRecord(value) || !hasOnlyKeys(value, ['resource', 'coordinates'])) return false
   if (typeof value.resource !== 'string' || value.resource.length === 0) return false
   if (!isRecord(value.coordinates)) return false
