@@ -26,11 +26,11 @@ import {
 import { evaluerChoix, evaluerConditions, evaluerRegle } from '../cahier/regles/evaluer'
 import type { BrancheChoixSpec, ChoixSpecData, ConditionRegleStockee, ConditionValeur, RegleSpecData } from '../cahier/regles/types'
 
-describe('règles — seuil strict du noyau partagé (« au-dessous », ADR-0059 décision 2)', () => {
-  it('au-dessous : strictement inférieur = Oui, égal au seuil = Non, supérieur = Non, absent = Inconnu', () => {
-    const cond = { kind: 'au-dessous', valeur: 5_000 } as const
+describe('règles — les seuils du Filtre, exactement (ADR-0059 amendé 2026-12-28)', () => {
+  it('au-plus : inférieur ou égal = Oui, égal au seuil = Oui (borne incluse), supérieur = Non, absent = Inconnu', () => {
+    const cond = { kind: 'au-plus', valeur: 5_000 } as const
     expect(conditionTriFiltre(cond, 4_999)).toBe('oui')
-    expect(conditionTriFiltre(cond, 5_000)).toBe('non')
+    expect(conditionTriFiltre(cond, 5_000)).toBe('oui')
     expect(conditionTriFiltre(cond, 5_001)).toBe('non')
     expect(conditionTriFiltre(cond, null)).toBe('inconnu')
   })
@@ -38,6 +38,15 @@ describe('règles — seuil strict du noyau partagé (« au-dessous », ADR-0059
   it('au-moins reste inclusif sur le même seuil (les deux bornes ne se confondent pas)', () => {
     expect(conditionTriFiltre({ kind: 'au-moins', valeur: 5_000 }, 5_000)).toBe('oui')
     expect(conditionTriFiltre({ kind: 'au-moins', valeur: 5_000 }, 4_999)).toBe('non')
+  })
+
+  it('entre : bornes incluses des deux côtés, absent = Inconnu', () => {
+    const cond = { kind: 'entre', minimum: 1_000, maximum: 5_000 } as const
+    expect(conditionTriFiltre(cond, 1_000)).toBe('oui')
+    expect(conditionTriFiltre(cond, 5_000)).toBe('oui')
+    expect(conditionTriFiltre(cond, 999)).toBe('non')
+    expect(conditionTriFiltre(cond, 5_001)).toBe('non')
+    expect(conditionTriFiltre(cond, undefined)).toBe('inconnu')
   })
 })
 
@@ -214,14 +223,14 @@ describe('règles — Condition Valeur', () => {
     expect(evalue(cond, communeD)).toBe('inconnu') // valeur non portée
   })
 
-  it('seuil atteint : ≥ est inclusif (Oui), < est strict (Non à l’égalité)', () => {
+  it('seuil atteint : ≥ et ≤ sont inclusifs (Oui des deux côtés à l’égalité)', () => {
     const auMoins = valeur({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 5_000 } })
-    const auDessous = valeur({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-dessous', valeur: 5_000 } })
+    const auPlus = valeur({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-plus', valeur: 5_000 } })
     expect(evalue(auMoins, communeA)).toBe('oui') // 5 000 ≥ 5 000
-    expect(evalue(auDessous, communeA)).toBe('non') // 5 000 n’est pas < 5 000
-    expect(evalue(auDessous, communeB)).toBe('non') // 30 000
-    const strict = valeur({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-dessous', valeur: 20_000 } })
-    expect(evalue(strict, communeA)).toBe('oui') // 5 000 < 20 000
+    expect(evalue(auPlus, communeA)).toBe('oui') // 5 000 ≤ 5 000 (borne incluse, amendé)
+    expect(evalue(auPlus, communeB)).toBe('non') // 30 000
+    const plafondLarge = valeur({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-plus', valeur: 20_000 } })
+    expect(evalue(plafondLarge, communeA)).toBe('oui') // 5 000 ≤ 20 000
   })
 
   it('entre : bornes incluses des deux côtés', () => {
@@ -240,8 +249,8 @@ describe('règles — Condition Valeur', () => {
   })
 
   it('mesure sur la région unique de la référence (chaîne d’ancêtres portée par les données)', () => {
-    const cond = valeur({ kind: 'valeur', cellule: population, niveauMesure: 'region', condition: { kind: 'au-dessous', valeur: 200_000 } })
-    expect(evalue(cond, communeA)).toBe('oui') // Bretagne : 100 000 < 200 000
+    const cond = valeur({ kind: 'valeur', cellule: population, niveauMesure: 'region', condition: { kind: 'au-plus', valeur: 200_000 } })
+    expect(evalue(cond, communeA)).toBe('oui') // Bretagne : 100 000 ≤ 200 000
     expect(evalue(cond, epciX)).toBe('oui')
   })
 
@@ -260,12 +269,13 @@ describe('règles — Condition Valeur', () => {
     expect(evalue(cond, communeA)).toBe('inconnu')
   })
 
-  it('validateur : seuils ≥ / < / entre sains acceptés ; autre opérateur, bornes incohérentes, cellule ou niveau mauvais refusés', () => {
+  it('validateur : seuils du Filtre (≥ / ≤ / entre) sains acceptés ; « au-dessous » retiré, autre opérateur, bornes incohérentes, cellule ou niveau mauvais refusés', () => {
     const saine: ConditionRegleStockee = { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } }
     expect(validerCondition(saine)).toEqual([])
+    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-plus', valeur: 1 } })).toEqual([])
     expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'entre', minimum: 10, maximum: 20 } })).toEqual([])
     expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'dans', valeurs: ['1'] } as never })).not.toEqual([])
-    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-plus', valeur: 1 } as never })).not.toEqual([])
+    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-dessous', valeur: 1 } as never })).not.toEqual([])
     expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'entre', minimum: 30, maximum: 20 } })).not.toEqual([])
     expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: Number.NaN } })).not.toEqual([])
     expect(validerCondition({ kind: 'valeur', cellule: { resource: '', coordinates: {} }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } })).not.toEqual([])
@@ -273,14 +283,14 @@ describe('règles — Condition Valeur', () => {
     expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'arrondissement' as never, condition: { kind: 'au-moins', valeur: 1 } })).not.toEqual([])
   })
 
-  it('verbalisation : même nom et même seuil que le Filtre, « < » pour le strict', () => {
+  it('verbalisation : même nom et mêmes seuils que le Filtre, « ≤ » pour au-plus', () => {
     const auMoins = verbaliserCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } }, ctx)
     expect(auMoins).toContain('population')
     expect(auMoins).toContain('≥')
     expect(auMoins).toMatch(/20\s000/)
-    const auDessous = verbaliserCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-dessous', valeur: 5_000 } }, ctx)
-    expect(auDessous).toContain('<')
-    expect(auDessous).not.toContain('≥')
+    const auPlus = verbaliserCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-plus', valeur: 5_000 } }, ctx)
+    expect(auPlus).toContain('≤')
+    expect(auPlus).not.toContain('≥')
   })
 
   it('Cellules lues : la Cellule au niveau mesuré, une seule fois', () => {
@@ -517,10 +527,10 @@ describe('règles — un seul noyau avec le Filtre de population', () => {
     expect(evaluerCondition(condition, communeA, ctx)).toBe('oui')
   })
 
-  it('le stockage du Filtre ne connaît toujours pas « au-dessous » : le validateur fermé du document le refuse (revue #1635)', () => {
-    // Le seuil strict est le propre de la Condition Valeur d’une Règle ; le
-    // TYPE stocké du Filtre reste ses quatre kinds — jamais un cinquième
-    // admis en douce dans la spec d’une Figure.
+  it('le stockage du Filtre ne connaît toujours pas « au-dessous » : le validateur fermé du document le refuse', () => {
+    // Depuis l'amendement 2026-12-28, la Condition Valeur d'une Règle partage
+    // EXACTEMENT les seuils du Filtre ; « au-dessous » n'existe nulle part —
+    // ni dans le type stocké du Filtre, ni dans celui de la Règle.
     const specAvecCondition = (condition: unknown) => ({
       prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
       encodings: { x: population },
@@ -541,7 +551,7 @@ describe('règles — un seul noyau avec le Filtre de population', () => {
     const conditions = {
       A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } as ConditionRegleStockee },
       B: { condition: { kind: 'niveau', niveaux: ['commune'] } as ConditionRegleStockee },
-      C: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'epci', condition: { kind: 'au-dessous', valeur: 1 } } as ConditionRegleStockee },
+      C: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'epci', condition: { kind: 'au-plus', valeur: 1 } } as ConditionRegleStockee },
       D: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'entre', minimum: 0, maximum: 1 } } as ConditionRegleStockee },
     }
     expect(cellulesLuesConditions(conditions)).toEqual([

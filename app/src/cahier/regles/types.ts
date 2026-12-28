@@ -1,4 +1,4 @@
-import type { FiltreConditionElargie } from '@/comparaison/loi'
+import type { FiltreCondition } from '@/comparaison/loi'
 
 import type { FigureCell, FigureLevel } from '../figure/types'
 
@@ -34,25 +34,17 @@ export interface ConditionAttribut {
 }
 
 /**
- * Le seuil d'une Condition Valeur : ≥, < strict, ou entre (bornes incluses).
- * Forme élargie du noyau (`FiltreConditionElargie`) — le strict « au-dessous »
- * n'existe QUE ici, jamais dans le type stocké du Filtre (revue #1635).
- */
-export type FiltreConditionValeur = Extract<
-  FiltreConditionElargie,
-  { kind: 'au-moins' | 'au-dessous' | 'entre' }
->
-
-/**
  * Condition Valeur : la Cellule publiée du territoire mesuré (lui-même ou un
- * ancêtre, à `niveauMesure`) satisfait le seuil. Même loi de seuil que le
- * Filtre de population (`conditionTriFiltre`, `comparaison/loi.ts`).
+ * ancêtre, à `niveauMesure`) satisfait le seuil. EXACTEMENT les seuils du
+ * Filtre de population (`FiltreCondition` : au-moins / au-plus / entre, bornes
+ * incluses — amendement ADR-0059 du 2026-12-28) : une seule loi
+ * (`conditionTriFiltre`, `comparaison/loi.ts`), un seul vocabulaire.
  */
 export interface ConditionValeur {
   kind: 'valeur'
   cellule: FigureCell
   niveauMesure: FigureLevel
-  condition: FiltreConditionValeur
+  condition: Extract<FiltreCondition, { kind: 'au-moins' | 'au-plus' | 'entre' }>
 }
 
 export type ConditionRegleStockee = ConditionNiveau | ConditionAttribut | ConditionValeur

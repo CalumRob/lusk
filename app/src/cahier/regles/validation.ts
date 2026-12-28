@@ -33,7 +33,7 @@ function formeFermeeCondition(condition: Record<string, unknown>, lettrePath: st
   }
   if ('condition' in condition && isRecord(condition.condition)) {
     const seuil = condition.condition
-    if (seuil.kind === 'au-moins' || seuil.kind === 'au-dessous') {
+    if (seuil.kind === 'au-moins' || seuil.kind === 'au-plus') {
       if (!hasOnlyKeys(seuil, ['kind', 'valeur'])) return `${lettrePath}.condition`
     } else if (seuil.kind === 'entre') {
       if (!hasOnlyKeys(seuil, ['kind', 'minimum', 'maximum'])) return `${lettrePath}.condition`

@@ -1,5 +1,5 @@
 import { celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
-import type { FiltreConditionElargie, ValeurTriFiltre } from '@/comparaison/loi'
+import type { FiltreCondition, ValeurTriFiltre } from '@/comparaison/loi'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 
 import {
@@ -15,7 +15,7 @@ import type {
 import type { ContexteVerbalisationFiltre } from '../figure/core/filtreNotions'
 import {
   contrepartieAuNiveau, indexDe, libelleConditionFiltre, resoudrePredicatSurTerritoire,
-  type ContexteFiltre, type FiltrePredicat, type FiltrePredicatElargi,
+  type ContexteFiltre, type FiltrePredicat,
 } from '../figure/core/filtreNotions'
 import { cleIndexCohorte, resolveCohortValue } from '../figure/core/cohortes'
 import { attributReference } from '../figure/referencesCouleur'
@@ -201,7 +201,7 @@ const entreeAttribut: EntreeRegistreCondition<ConditionAttribut> = {
   },
 }
 
-function predicatValeur(condition: ConditionValeur): FiltrePredicatElargi {
+function predicatValeur(condition: ConditionValeur): FiltrePredicat {
   return {
     kind: 'predicat',
     source: { kind: 'cellule', cellule: condition.cellule, niveau: condition.niveauMesure },
@@ -209,7 +209,7 @@ function predicatValeur(condition: ConditionValeur): FiltrePredicatElargi {
   }
 }
 
-const OPERATEURS_VALEUR = ['au-moins', 'au-dessous', 'entre'] as const
+const OPERATEURS_VALEUR = ['au-moins', 'au-plus', 'entre'] as const
 
 function validerValeur(condition: ConditionValeur): string[] {
   const erreurs: string[] = []
@@ -225,16 +225,16 @@ function validerValeur(condition: ConditionValeur): string[] {
   if (!estNiveauTerritorial(condition.niveauMesure)) {
     erreurs.push(`Niveau mesuré inconnu : « ${String(condition.niveauMesure)} ».`)
   }
-  const seuil = condition.condition as FiltreConditionElargie | undefined
+  const seuil = condition.condition as FiltreCondition | undefined
   if (!seuil || !(OPERATEURS_VALEUR as readonly string[]).includes(seuil.kind)) {
-    erreurs.push('Une Condition Valeur compare par ≥, < ou entre.')
+    erreurs.push('Une Condition Valeur compare par ≥, ≤ ou entre — les seuils du Filtre de population.')
   } else if (seuil.kind === 'entre') {
     if (!Number.isFinite(seuil.minimum) || !Number.isFinite(seuil.maximum)) {
       erreurs.push('Les bornes d’une Condition Valeur « entre » sont des nombres finis.')
     } else if (seuil.minimum > seuil.maximum) {
       erreurs.push('La borne basse d’une Condition Valeur « entre » ne dépasse pas la borne haute.')
     }
-  } else if (seuil.kind === 'au-moins' || seuil.kind === 'au-dessous') {
+  } else if (seuil.kind === 'au-moins' || seuil.kind === 'au-plus') {
     if (!Number.isFinite(seuil.valeur)) {
       erreurs.push('Le seuil d’une Condition Valeur est un nombre fini.')
     }

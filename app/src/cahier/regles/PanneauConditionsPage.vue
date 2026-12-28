@@ -45,7 +45,7 @@ import {
   REGLE_PANNEAU_AIDE_TEXT,
   REGLE_RETIRER_LABEL,
   REGLE_SANS_TERRITOIRE_LABEL,
-  REGLE_SEUIL_AU_DESSOUS_LABEL,
+  REGLE_SEUIL_AU_PLUS_LABEL,
   REGLE_SEUIL_AU_MOINS_LABEL,
   REGLE_SEUIL_ENTRE_LABEL,
   REGLE_SEUIL_LABEL,
@@ -276,7 +276,7 @@ function fixerSeuil(lettre: string, patch: Record<string, unknown>): void {
 
 const OPERATEURS_SEUIL = [
   { kind: 'au-moins', libelle: REGLE_SEUIL_AU_MOINS_LABEL },
-  { kind: 'au-dessous', libelle: REGLE_SEUIL_AU_DESSOUS_LABEL },
+  { kind: 'au-plus', libelle: REGLE_SEUIL_AU_PLUS_LABEL },
   { kind: 'entre', libelle: REGLE_SEUIL_ENTRE_LABEL },
 ] as const
 </script>
