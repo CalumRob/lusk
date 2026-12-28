@@ -194,7 +194,7 @@ const editor = useEditor({
       return filterSlice(slice)
     },
   },
-  onBeforeCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = true },
+  onBeforeCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = true; (ed.storage as any).cahierFigureContext = figureCtx },
   onCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = false; syncFigureDefaults(ed) },
   onTransaction: () => { selTick.value++ },
   onUpdate: ({ editor: ed }) => {

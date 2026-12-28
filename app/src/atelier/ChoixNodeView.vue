@@ -11,9 +11,10 @@ import type { FigureContext } from './FigureNodeView.vue'
 import { CHOIX_EVAL_KEY, type ChoixEvaluation } from './choixEvaluation'
 
 const props = defineProps(nodeViewProps)
-const ctx = inject<FigureContext | null>('cahierFigureContext', null)
+const ctx = inject<FigureContext | null>('cahierFigureContext', null) ?? ((props.editor as any)?.storage?.cahierFigureContext ?? null)
+const territoireDirect = inject<{ value: Territoire | null } | null>('cahierTerritoire', null)
 
-const territoire = computed<Territoire | null>(() => (ctx?.territoire?.value ?? null) as Territoire | null)
+const territoire = computed<Territoire | null>(() => ((ctx?.territoire?.value ?? territoireDirect?.value) ?? null) as Territoire | null)
 
 const contexte = computed(() => contexteEvaluationRegles({
   reference: (ctx?.reference?.value ?? []) as readonly Territoire[],
