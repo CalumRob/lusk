@@ -111,6 +111,7 @@ export function planifierLecturesCritiques(
   cohorts: readonly AdmittedCohort[],
   niveauCahier?: FigureLevel | null,
   discovery?: readonly FigureDiscoveryResource[],
+  lecturesSupplementaires: readonly CelluleRefRead[] = [],
 ): { missing: CelluleRefRead[] } {
   const have = new Set(cohorts.map((c) => cohortKey(c.cell, c.level)))
   const vues = new Set<string>()
@@ -130,6 +131,11 @@ export function planifierLecturesCritiques(
       ajoute(lecturesReglePage(page))
     }
   }
+  // Lectures supplémentaires du MÊME plan (revue round 9) : les Cellules des
+  // Conditions en brouillon dans le panneau des Conditions de la Page, pas
+  // encore dans une Page stockée — dédupliquées contre les cohortes acquises
+  // et entre elles exactement comme les lectures critiques.
+  ajoute(lecturesSupplementaires)
   return { missing }
 }
 

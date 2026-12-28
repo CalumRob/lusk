@@ -537,6 +537,29 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     expect(emis.conditions.A.condition).toEqual({ kind: 'au-moins', valeur: 10_000 })
   })
 
+  it('demi-pas de glissière : une borne tapée à moins d’un demi-pas de l’extrémité vaut « au bout » (round 9)', async () => {
+    // Étendue 5 000–30 000 : pas 250, demi-pas 125. 29 900 est à 100 du maximum.
+    const w = monterEditeur({
+      conditions: { A: filtreAB.conditions.A }, expression: 'A', auto: true,
+    }, cohortesPop)
+    expect(w.find('[data-filtre-etendue]').exists()).toBe(true)
+    const taper = async (selecteur: string, valeur: string) => {
+      const champ = w.find(selecteur)
+      ;(champ.element as HTMLInputElement).value = valeur
+      await champ.trigger('change')
+    }
+    // Maximum tapé à 29 900 (à l’intérieur du demi-pas de 30 000) : pas de borne haute.
+    await taper('[data-filtre-borne-max]', '29900')
+    let emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
+    expect(emis.conditions.A.condition).toEqual({ kind: 'au-moins', valeur: 20_000 })
+    expect(emis.conditions.A.libre).toBeUndefined()
+    // Parent réel répercute le brouillon, puis minimum tapé à 5 100 (à l’intérieur du demi-pas de 5 000) : libre.
+    await w.setProps({ modelValue: emis })
+    await taper('[data-filtre-borne-min]', '5100')
+    emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
+    expect(emis.conditions.A.libre).toBe(true)
+  })
+
   it('glissière : rafale d’input sans émission, un seul commit après la pause', async () => {
     const w = monterEditeur({
       conditions: { A: filtreAB.conditions.A }, expression: 'A', auto: true,

@@ -11,6 +11,7 @@
  */
 import { computed, inject, type Ref } from 'vue'
 
+import type { CelluleRefRead } from '@/cellules'
 import { composantConditionsPage } from '@/cahier/chargerComposantConditionsPage'
 import type { CahierPage } from '@/cahier/cahier'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
@@ -23,6 +24,7 @@ interface ContexteFigureAtelier {
   cohorts: Ref<readonly AdmittedCohort[]>
   discovery: Ref<readonly FigureDiscoveryResource[] | null>
   loading?: Ref<boolean>
+  demanderLectures?: (reads: readonly CelluleRefRead[]) => Promise<void>
 }
 
 const page = inject<Ref<CahierPage> | null>('reglePageCourante', null)
@@ -44,6 +46,7 @@ const appliquer = inject<((regle: RegleSpecData | undefined) => void) | null>('a
     :cohorts="contexte?.cohorts.value ?? []"
     :discovery="contexte?.discovery.value ?? []"
     :chargement="contexte?.loading?.value ?? false"
+    :demander-lectures="contexte?.demanderLectures"
     @appliquer="(regle: RegleSpecData | undefined) => appliquer?.(regle)"
   />
 </template>

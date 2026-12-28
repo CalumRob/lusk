@@ -22,7 +22,7 @@ import PresentationPage from '@/cahier/PresentationPage.vue'
 import BoutonTerritoire from '@/cahier/BoutonTerritoire.vue'
 
 import { catalogue as chargerCatalogueV2, etatSession, reference as chargerReferenceV2 } from '@/donnees'
-import { acquireCelluleRefs, prefetchCelluleRefs } from '@/cellules'
+import { acquireCelluleRefs, prefetchCelluleRefs, type CelluleRefRead } from '@/cellules'
 import { lecturesReglePage, planifierLecturesCritiques, planifierLecturesPage } from '@/atelier/acquisition'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
 import { MISE_A_JOUR_REQUISE_TEXT } from '@/contenu/etatSession'
@@ -396,7 +396,7 @@ const figureEditable = computed(() => mode.value === 'modifier')
 provide('cahierTerritoire', territoire)
 
 
-provide('cahierFigureContext', { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures, editable: figureEditable })
+provide('cahierFigureContext', { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures, editable: figureEditable, demanderLectures: demanderLecturesComplementaires })
 
 async function chargerLaReference(): Promise<void> {
   if (reference.value || referenceErreur.value) return
@@ -422,6 +422,42 @@ function fusionnerCohorts(nouveaux: readonly AdmittedCohort[]): void {
     if (idx >= 0) merged[idx] = c; else merged.push(c)
   }
   cohorts.value = merged
+}
+
+/**
+ * Lectures complémentaires des brouillons (revue round 9) : les Cellules des
+ * Conditions pas encore stockées (panneau des Conditions de la Page) entrent
+ * dans le MÊME plan critique (`planifierLecturesCritiques`, lectures
+ * supplémentaires dédupliquées contre les cohortes acquises) et la même
+ * acquisition (`acquireCelluleRefs`), puis fusionnent dans les cohortes du
+ * contexte — aucun second chemin de lecture. Seuls les manques demandés ici
+ * sont lus (les critiques de la page relèvent de `lireFigures`).
+ */
+async function demanderLecturesComplementaires(reads: readonly CelluleRefRead[]): Promise<void> {
+  if (!reads.length || detruit) return
+  // La référence ne charge à la demande que si rien d'autre ne l'a fait
+  // (Cahier sans Figure ni Règle stockée) : même chargeur que la vue.
+  if (!reference.value) await chargerLaReference()
+  if (!discovery.value) await chargerCatalogue()
+  if (detruit || !reference.value || !discovery.value) return
+  const { missing } = planifierLecturesCritiques(
+    pages.value, pageCourante.value?.id ?? null, cohorts.value,
+    territoireNiveau.value, discovery.value, reads,
+  )
+  const clesDemandees = new Set(reads.map((r) => cohortKey(r.cell, r.level)))
+  const aLire = missing.filter((r) => clesDemandees.has(cohortKey(r.cell, r.level)))
+  if (!aLire.length) return
+  lecturesEnChargement.value = true
+  erreurLectures.value = null
+  try {
+    const nouveaux = await acquireCelluleRefs(aLire)
+    if (detruit) return
+    fusionnerCohorts(nouveaux)
+  } catch {
+    if (!detruit) erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
+  } finally {
+    if (!detruit) lecturesEnChargement.value = false
+  }
 }
 
 /**

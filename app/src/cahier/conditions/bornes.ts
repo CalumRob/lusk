@@ -2,27 +2,43 @@ import type { FiltreCondition } from '@/comparaison/loi'
 
 /**
  * La conversion bornes ↔ seuil, UNE seule pour les deux éditeurs de
- * conditions (Filtre de population et Règle de Page — décision propriétaire
- * 2026-12-28) : les glissières et les champs Minimum/Maximum manipulent des
- * bornes sur l'étendue observée ; le seuil stocké est celui du Filtre
- * (`au-moins` / `au-plus` / `entre`, bornes incluses). Une poignée laissée au
- * bout de l'étendue ne pose pas de borne de ce côté-là — une valeur tapée
- * égale à l'extrémité de l'étendue vaut pareil. Les deux poignées aux
- * extrémités rendent « libre » (aucune borne) : c'est la même notion libre que
- * le Filtre (`libre` sur l'entrée/prédicat) — chaque éditeur la porte dans sa
- * forme : entrée libre inerte au Filtre, seuil `{ kind: 'libre' }` du brouillon
- * de Règle (jamais stocké, voir `regles/types.ts`). Aucun seuil littéral ne
- * tient lieu de « sans borne ».
+ * conditions (Filtre de population et Règle de Page — décisions propriétaire
+ * 2026-12-28, revues rounds 7–9) : les glissières et les champs
+ * Minimum/Maximum manipulent des bornes sur l'étendue observée ; le seuil
+ * stocké est celui du Filtre (`au-moins` / `au-plus` / `entre`, bornes
+ * incluses). Une poignée laissée au bout de l'étendue ne pose pas de borne de
+ * ce côté-là — une valeur tapée égale à l'extrémité de l'étendue vaut pareil.
+ *
+ * UNE forme d'édition pour les deux éditeurs (revue round 9) : celle que le
+ * Filtre stocke déjà, `{ condition, libre? }` — `libre: true` quand aucune
+ * borne n'est posée (les deux poignées aux extrémités). Le placeholder
+ * `au-moins 0` que le format stocké du Filtre exige sous `libre: true` ne
+ * naît QUE dans `etatLibre()` ci-dessous ; aucun autre code ne l'écrit, et il
+ * ne signifie jamais un seuil. Pour la Règle, cette même forme vit dans le
+ * brouillon du panneau (`ConditionValeur.condition` + `libre`) : le validateur
+ * fermé refuse un `libre` stocké, donc une Règle enregistrée a toujours un
+ * vrai seuil.
  */
 export interface EtendueBornes {
   minimum: number
   maximum: number
 }
 
-/** Le seuil produit par des bornes posées, ou « libre » quand aucune borne ne l'est. */
-export type SeuilDepuisBornes =
-  | Extract<FiltreCondition, { kind: 'au-moins' | 'au-plus' | 'entre' }>
-  | { kind: 'libre' }
+/** L'état d'édition partagé d'une Condition numérique : seuil + drapeau libre du Filtre. */
+export interface SeuilEditeur {
+  condition: FiltreCondition
+  libre?: boolean
+}
+
+/**
+ * L'état libre (aucune borne posée), produit en UN seul endroit : le
+ * placeholder du format stocké du Filtre (`au-moins 0`) vit ici et nulle part
+ * ailleurs. Il ne se lit jamais comme un seuil — `libre: true` le court-circuite
+ * partout (verbalisation, évaluation, expression automatique du Filtre).
+ */
+export function etatLibre(): SeuilEditeur {
+  return { condition: { kind: 'au-moins', valeur: 0 }, libre: true }
+}
 
 /**
  * Le pas des glissières numériques, UNE définition partagée (les sliders de
@@ -34,18 +50,20 @@ export function pasGlissiere(etendue: EtendueBornes): number {
 }
 
 /**
- * Les bornes affichées d'un seuil déjà posé : lecture (inchangée dans les
- * deux éditeurs) — « au moins » laisse le maximum au bout de l'étendue,
- * « au plus » le minimum, « libre »/« dans » l'étendue entière. Sans étendue
- * observée, un seuil simple retombe sur sa propre valeur ; libre sans
- * étendue n'affiche rien (null).
+ * Les bornes affichées d'un état d'édition déjà posé : lecture (inchangée dans
+ * les deux éditeurs) — « au moins » laisse le maximum au bout de l'étendue,
+ * « au plus » le minimum, libre/« dans » l'étendue entière. Sans étendue
+ * observée, un seuil simple retombe sur sa propre valeur ; libre sans étendue
+ * n'affiche rien (null). L'état arrive dans sa forme d'édition complète
+ * (`{ condition, libre? }` d'une entrée du Filtre ou d'une Valeur de Règle) :
+ * aucun appelant ne passe un `libre` séparé.
  */
 export function bornesDepuisCondition(
-  condition: FiltreCondition | { kind: 'libre' } | undefined,
-  libre: boolean,
+  editeur: SeuilEditeur | undefined,
   etendue: EtendueBornes | null,
 ): EtendueBornes | null {
-  if (!condition || libre) return etendue
+  if (!editeur || editeur.libre) return etendue
+  const condition = editeur.condition
   if (condition.kind === 'entre') return { minimum: condition.minimum, maximum: condition.maximum }
   if (condition.kind === 'au-moins') return { minimum: condition.valeur, maximum: etendue?.maximum ?? condition.valeur }
   if (condition.kind === 'au-plus') return { minimum: etendue?.minimum ?? condition.valeur, maximum: condition.valeur }
@@ -53,26 +71,26 @@ export function bornesDepuisCondition(
 }
 
 /**
- * Le seuil produit par des bornes posées sur l'étendue observée : borne
- * haute au maximum observé → pas de borne haute (« au moins ») ; borne basse
- * au minimum observé → pas de borne basse (« au plus ») ; les deux aux
- * extrémités → « libre ». « Au bout » se juge à un demi-pas de glissière près
- * (`pasGlissiere`), jamais à l'égalité flottante exacte : une borne posée à
- * un cheveu de l'extrémité est la position d'extrémité de la glissière. Le
- * maximum est relevé au minimum posé (garde historique des glissières) avant
- * comparaison aux extrémités.
+ * L'état d'édition produit par des bornes posées sur l'étendue observée :
+ * borne haute au maximum observé → pas de borne haute (« au moins ») ; borne
+ * basse au minimum observé → pas de borne basse (« au plus ») ; les deux aux
+ * extrémités → libre (`etatLibre()`). « Au bout » se juge à un demi-pas de
+ * glissière près (`pasGlissiere`), jamais à l'égalité flottante exacte : une
+ * borne posée à un cheveu de l'extrémité est la position d'extrémité de la
+ * glissière. Le maximum est relevé au minimum posé (garde historique des
+ * glissières) avant comparaison aux extrémités.
  */
 export function conditionDepuisBornes(
   minimum: number,
   maximum: number,
   etendue: EtendueBornes,
-): SeuilDepuisBornes {
+): SeuilEditeur {
   const borneMax = Math.max(maximum, minimum)
   const tolerance = pasGlissiere(etendue) / 2
   const auMinimum = Math.abs(minimum - etendue.minimum) <= tolerance
   const auMaximum = Math.abs(borneMax - etendue.maximum) <= tolerance
-  if (auMinimum && auMaximum) return { kind: 'libre' }
-  if (auMinimum) return { kind: 'au-plus', valeur: borneMax }
-  if (auMaximum) return { kind: 'au-moins', valeur: minimum }
-  return { kind: 'entre', minimum, maximum: borneMax }
+  if (auMinimum && auMaximum) return etatLibre()
+  if (auMinimum) return { condition: { kind: 'au-plus', valeur: borneMax } }
+  if (auMaximum) return { condition: { kind: 'au-moins', valeur: minimum } }
+  return { condition: { kind: 'entre', minimum, maximum: borneMax } }
 }

@@ -30,7 +30,7 @@ import {
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
 } from '@/cahier/content'
 import type { Territoire } from '@/payload/types'
-import { bornesDepuisCondition, conditionDepuisBornes } from '@/cahier/conditions/bornes'
+import { bornesDepuisCondition, conditionDepuisBornes, etatLibre } from '@/cahier/conditions/bornes'
 import CartesConditions from '@/cahier/conditions/CartesConditions.vue'
 import ChampExpression from '@/cahier/conditions/ChampExpression.vue'
 import DetailCondition from '@/cahier/conditions/DetailCondition.vue'
@@ -240,7 +240,7 @@ function onChoisirCellule(ressource: FigureDiscoveryResource, coordinates: Recor
   const niveau = publies.includes(props.niveauLignes) ? props.niveauLignes : publies[0]!
   const source = { kind: 'cellule' as const, cellule: { resource: ressource.resource_id, coordinates: { ...coordinates } }, niveau }
   // Numérique fraîche : inerte tant qu'aucune borne n'est posée (slider ou saisie).
-  commettreEntree({ source, condition: { kind: 'au-moins', valeur: 0 }, libre: true })
+  commettreEntree({ source, ...etatLibre() })
 }
 
 /* ---------------------------------------------------------- valeurs candidates et étendue observée */
@@ -406,7 +406,8 @@ const texteRetenuSelection = computed<string | null>(() => {
 })
 const bornesSelection = computed(() => {
   const sel = selectionnee.value
-  return sel ? bornesDepuisCondition(sel.entree.condition, sel.entree.libre === true, etendueSelection.value) : null
+  // L'entrée elle-même est l'état d'édition partagé (`{ condition, libre? }`).
+  return sel ? bornesDepuisCondition(sel.entree, etendueSelection.value) : null
 })
 function appliquerBornes(minimum: number, maximum: number): void {
   const sel = selectionnee.value
@@ -414,14 +415,12 @@ function appliquerBornes(minimum: number, maximum: number): void {
   if (!sel || !etendue || !Number.isFinite(minimum) || !Number.isFinite(maximum)) return
   // Conversion partagée (`conditions/bornes.ts`) : une poignée au bout de
   // l'étendue ne pose pas de borne de ce côté-là ; les deux aux extrémités
-  // rendent la condition libre (inerte), comme une condition fraîche.
+  // rendent la condition libre (inerte), comme une condition fraîche. Le
+  // placeholder du format stocké ne naît que dans le helper.
   const seuil = conditionDepuisBornes(minimum, maximum, etendue)
-  if (seuil.kind === 'libre') {
-    avecEntree(sel.lettre, { ...sel.entree, condition: { kind: 'au-moins', valeur: 0 }, libre: true })
-    return
-  }
-  const entree: FiltreConditionEntree = { ...sel.entree, condition: seuil }
-  delete entree.libre
+  const entree: FiltreConditionEntree = { ...sel.entree, condition: seuil.condition }
+  if (seuil.libre) entree.libre = true
+  else delete entree.libre
   avecEntree(sel.lettre, entree)
 }
 /* ---------------------------------------------------------- « mesurée sur » et catégories */

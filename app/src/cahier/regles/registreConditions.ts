@@ -7,6 +7,7 @@ import {
   REGLE_CONDITION_ATTRIBUT_LABEL, REGLE_CONDITION_NIVEAU_LABEL, REGLE_CONDITION_VALEUR_LABEL,
   REGLE_VALEUR_LIBRE_LABEL,
 } from '../content'
+import { etatLibre } from '../conditions/bornes'
 import type { FigureCell, FigureLevel } from '../figure/types'
 import type {
   ConditionAttribut, ConditionKind, ConditionNiveau, ConditionRegleEntree, ConditionRegleStockee,
@@ -206,17 +207,16 @@ const entreeAttribut: EntreeRegistreCondition<ConditionAttribut> = {
 }
 
 function predicatValeur(condition: ConditionValeur): FiltrePredicat {
-  // Brouillon libre = la notion libre du Filtre elle-même : le prédicat porte
-  // `libre: true` et la verbalisation du Filtre s'arrête au nom de la Cellule
-  // (jamais un seuil inventé). Le seuil `libre` n'est jamais lu comme un seuil
-  // du Filtre — l'évaluation d'une Valeur libre est gardée plus bas (Inconnu),
-  // et une Règle stockée ne peut pas le porter (validateur fermé).
-  const libre = condition.condition.kind === 'libre'
+  // Même forme d'édition que le Filtre (`{ condition, libre? }`) : le prédicat
+  // porte le drapeau tel quel et la verbalisation du Filtre s'arrête au nom de
+  // la Cellule en libre (jamais un seuil inventé). L'évaluation d'une Valeur
+  // libre est gardée plus bas (Inconnu) ; une Règle stockée ne peut pas le
+  // porter (validateur fermé).
   return {
     kind: 'predicat',
     source: { kind: 'cellule', cellule: condition.cellule, niveau: condition.niveauMesure },
-    condition: condition.condition as FiltreCondition,
-    ...(libre ? { libre: true } : {}),
+    condition: condition.condition,
+    ...(condition.libre ? { libre: true } : {}),
   }
 }
 
@@ -236,10 +236,11 @@ function validerValeur(condition: ConditionValeur): string[] {
   if (!estNiveauTerritorial(condition.niveauMesure)) {
     erreurs.push(`Niveau mesuré inconnu : « ${String(condition.niveauMesure)} ».`)
   }
-  const seuil = condition.condition as FiltreCondition | { kind: 'libre' } | undefined
-  if (seuil?.kind === 'libre') {
+  const seuil = condition.condition as FiltreCondition | undefined
+  if (condition.libre) {
     erreurs.push(`${REGLE_VALEUR_LIBRE_LABEL} pour la Condition Valeur.`)
-  } else if (!seuil || !(OPERATEURS_VALEUR as readonly string[]).includes(seuil.kind)) {
+  }
+  if (!seuil || !(OPERATEURS_VALEUR as readonly string[]).includes(seuil.kind)) {
     erreurs.push('Une Condition Valeur compare par ≥, ≤ ou entre — les seuils du Filtre de population.')
   } else if (seuil.kind === 'entre') {
     if (!Number.isFinite(seuil.minimum) || !Number.isFinite(seuil.maximum)) {
@@ -263,8 +264,8 @@ const entreeValeur: EntreeRegistreCondition<ConditionValeur> = {
       kind: 'valeur',
       cellule: { resource: '', coordinates: {} },
       niveauMesure: 'commune',
-      // Aucun seuil encore posé : libre (brouillon), jamais un seuil littéral.
-      condition: { kind: 'libre' },
+      // Aucun seuil encore posé : l'état libre partagé (placeholder du helper seul).
+      ...etatLibre(),
     }),
     entreeSelecteur: 'cellule',
     valeurLue: (condition, territoire, ctx) => {
@@ -281,7 +282,7 @@ const entreeValeur: EntreeRegistreCondition<ConditionValeur> = {
   valider: validerValeur,
   evaluer: (condition, territoire, ctx) => {
     // Brouillon libre (jamais stocké) : pas encore un test — Inconnu, jamais Oui.
-    if (condition.condition.kind === 'libre') return 'inconnu'
+    if (condition.libre) return 'inconnu'
     const mesure = territoireMesure(territoire, condition.niveauMesure, ctx)
     if (!mesure) return 'inconnu'
     // Même résolution de prédicat sur un territoire que le Filtre de population :

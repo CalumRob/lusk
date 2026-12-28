@@ -2,6 +2,7 @@
 import { computed, getCurrentInstance, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref } from 'vue'
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
 
+import type { CelluleRefRead } from '@/cellules'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
@@ -37,6 +38,12 @@ export interface FigureContext {
   loading: { value: boolean }
   erreur: { value: string | null }
   editable: { value: boolean }
+  /**
+   * Lecture de Cellules hors plan critique courant (brouillons du panneau des
+   * Conditions), par le MÊME planificateur et la même acquisition que la vue
+   * (revue round 9) ; absente = l'appelant garde ses cohortes courantes.
+   */
+  demanderLectures?: (reads: readonly CelluleRefRead[]) => Promise<void>
 }
 
 const props = defineProps(nodeViewProps)

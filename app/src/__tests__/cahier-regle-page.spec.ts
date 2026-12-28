@@ -470,6 +470,9 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     await champ('[data-filtre-borne-min]', '5000')
     expect(wrapper.text()).toContain('Choisissez un seuil')
     expect(boutonAppliquer().disabled).toBe(true)
+    // A11y (round 9) : le bouton désactivé est décrit par le bloc d'erreurs relié.
+    expect(wrapper.get('[data-conditions-page-appliquer]').attributes('aria-describedby')).toBe('regle-erreurs')
+    expect(wrapper.get('#regle-erreurs').text()).toContain('Choisissez un seuil')
     expect(wrapper.emitted('appliquer')).toBeUndefined()
     // Une borne haute posée : au-plus, Appliquer se réactive.
     await champ('[data-filtre-borne-max]', '20000')
@@ -494,6 +497,60 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     expect(wrapper.text()).toContain('Choisissez un seuil')
     expect((wrapper.get('[data-conditions-page-appliquer]').element as HTMLButtonElement).disabled).toBe(true)
     expect(wrapper.emitted('appliquer')).toBeUndefined()
+  })
+
+  it('brouillon : la Valeur ajoutée demande sa lecture une fois au plan partagé, « lecture en cours » puis glissières ; autre niveau → nouvelle demande (round 9)', async () => {
+    const celluleDensite = { resource: 'densite', coordinates: { annee: '2022' } }
+    const cohorte = (level: string, valeurs: number[]) => ({
+      key: cleIndexCohorte(celluleDensite, level), cell: celluleDensite, level,
+      availability: { status: 'available' },
+      values: valeurs.map((value, i) => ({
+        territory: `t${i}`, type: level, nom: `T${i}`, value, status: 'measured', sources: [],
+      })),
+    }) as never
+    const demandes: unknown[] = []
+    let resoudreLecture: (() => void) | null = null
+    const demanderLectures = vi.fn((reads: readonly unknown[]) => {
+      demandes.push(...reads)
+      return new Promise<void>((resoudre) => { resoudreLecture = resoudre })
+    })
+    const wrapper = mount(PanneauConditionsPage, {
+      props: {
+        regle: undefined, territoire: territoireCommune, reference: atelierReferenceFixture,
+        cohorts: [], discovery: atelierDiscoveryFixture, demanderLectures,
+      },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    await wrapper.get('[data-filtre-choix-cellule="densite"]').trigger('click')
+    await flushPromises()
+    // Une seule demande, à la Cellule et au niveau mesuré ; en vol : lecture en cours.
+    expect(demanderLectures).toHaveBeenCalledTimes(1)
+    expect(demandes).toEqual([{ cell: celluleDensite, level: 'commune' }])
+    expect(wrapper.find('[data-filtre-lecture]').exists()).toBe(true)
+    expect(wrapper.find('[data-filtre-borne-min]').exists()).toBe(false)
+
+    // Acquisition simulée (le plan partagé fusionne la cohorte au contexte).
+    resoudreLecture!()
+    await wrapper.setProps({ cohorts: [cohorte('commune', [5_000, 30_000, 25_000])] })
+    await flushPromises()
+    expect(wrapper.find('[data-filtre-borne-min]').exists()).toBe(true)
+    expect(wrapper.find('[data-filtre-etendue]').text()).toMatch(/30\s000/)
+    expect(demanderLectures).toHaveBeenCalledTimes(1)
+
+    // « Mesurée sur » passe aux EPCI : nouvelle demande, lecture en cours, puis étendue EPCI.
+    await wrapper.get('[data-filtre-niveau]').setValue('epci')
+    await flushPromises()
+    expect(demanderLectures).toHaveBeenCalledTimes(2)
+    expect(demandes.at(-1)).toEqual({ cell: celluleDensite, level: 'epci' })
+    expect(wrapper.find('[data-filtre-lecture]').exists()).toBe(true)
+    resoudreLecture!()
+    await wrapper.setProps({
+      cohorts: [cohorte('commune', [5_000, 30_000, 25_000]), cohorte('epci', [90_000, 154_167])],
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-filtre-borne-min]').exists()).toBe(true)
+    expect(wrapper.find('[data-filtre-etendue]').text()).toMatch(/154\s167/)
   })
 
   it('mesure sur un ancêtre : « son EPCI » sur la carte et dans « Mesurée sur », jamais le pluriel du Filtre', async () => {
@@ -722,6 +779,86 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
     expect(wrapper.findAll('[data-sommaire-id="p2"]')).toHaveLength(0)
     expect(wrapper.find('[data-page="p2"]').exists()).toBe(false)
     expect(wrapper.find('[data-page="p1"]').exists()).toBe(true)
+  })
+
+  it('brouillon du panneau : la Valeur ajoutée lit sa Cellule une fois via le plan partagé (faux client différé), glissières après résolution ; autre niveau mesuré → nouvelle lecture (round 9)', { timeout: 30_000 }, async () => {
+    const base = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{
+        id: 'population', unit: 'hab.', composable: true,
+        parNiveau: {
+          commune: [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]],
+          epci: [['200000001', 154_167], ['200000002', 90_000]],
+        },
+      }],
+    })
+    const enAttente: Array<{ url: string; resoudre: (reponse: Response) => void }> = []
+    let appelsPopulation = 0
+    const fetchMock = vi.fn((url: string | URL | Request) => {
+      const texte = String(url)
+      if (texte.startsWith('/api/v2/values/population')) {
+        appelsPopulation += 1
+        return new Promise<Response>((resoudre) => { enAttente.push({ url: texte, resoudre }) })
+      }
+      return base(texte)
+    }) as never
+    vi.stubGlobal('fetch', fetchMock)
+
+    const cahier = {
+      ...cahierIntegre(),
+      id: 'cahier-regle-brouillon-lecture',
+      pages: [figurePage('p1', 'Page visible'), figurePage('p2', 'Page à régler')],
+    } as unknown as Cahier
+    const wrapper = await monterAtelier(cahier)
+    const versP2 = wrapper.findAll('[data-sommaire-id="p2"] a')
+    await versP2[versP2.length - 1]!.trigger('click')
+    await stabiliser(wrapper)
+
+    const resoudreEnAttente = async () => {
+      for (let tour = 0; tour < 3; tour += 1) {
+        for (const attente of enAttente.splice(0)) attente.resoudre(await base(attente.url))
+        await stabiliser(wrapper)
+      }
+    }
+
+    // Le panneau est un composant asynchrone dev-only dans la boîte à outils,
+    // montée avec l'éditeur : attendre le bouton en temps réel.
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-conditions-page-ouvrir]').exists()).toBe(true)
+    }, { timeout: 15_000, interval: 50 })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-choix-cellule="population"]').trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.text()).toContain('Choisissez un seuil')
+    expect(typeof wrapper.findComponent(PanneauConditionsPage).props('demanderLectures')).toBe('function')
+    await vi.waitFor(() => {
+      expect(appelsPopulation).toBeGreaterThan(0)
+    }, { timeout: 4_000, interval: 50 })
+    await stabiliser(wrapper)
+
+    // La lecture du brouillon part UNE fois par le plan partagé ; en cours, le
+    // panneau montre l'état « lecture en cours » du Filtre, sans glissières.
+    expect(appelsPopulation).toBe(1)
+    expect(wrapper.find('[data-filtre-lecture]').exists()).toBe(true)
+    expect(wrapper.find('[data-filtre-borne-min]').exists()).toBe(false)
+
+    await resoudreEnAttente()
+    // Cohorte acquise : étendue + glissières + champs, toujours libre (aucun seuil).
+    expect(wrapper.find('[data-filtre-borne-min]').exists()).toBe(true)
+    expect(wrapper.find('[data-filtre-etendue]').text()).toMatch(/30\s000/)
+    expect(wrapper.text()).toContain('Choisissez un seuil')
+
+    // « Mesurée sur » change de niveau : nouvelle lecture au niveau EPCI par le
+    // même plan (la couche d'acquisition peut servir sa ressource en cache —
+    // l'observable est la cohorte EPCI et son étendue).
+    await wrapper.get('[data-filtre-niveau]').setValue('epci')
+    await stabiliser(wrapper)
+    await resoudreEnAttente()
+    expect(wrapper.find('[data-filtre-borne-min]').exists()).toBe(true)
+    expect(wrapper.find('[data-filtre-etendue]').text()).toMatch(/154\s167/)
   })
 
   it('Aperçu : lecture de Condition en échec — Page évaluée et absente après règlement, reprise à la tentative suivante (faux client)', async () => {

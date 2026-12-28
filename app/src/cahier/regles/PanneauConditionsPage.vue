@@ -27,7 +27,8 @@ import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 
 import type { AdmittedCohort } from '@/atelier/types'
-import { bornesDepuisCondition, conditionDepuisBornes } from '../conditions/bornes'
+import type { CelluleRefRead } from '@/cellules'
+import { bornesDepuisCondition, conditionDepuisBornes, etatLibre } from '../conditions/bornes'
 import CartesConditions, { type CarteCondition } from '../conditions/CartesConditions.vue'
 import ChampExpression from '../conditions/ChampExpression.vue'
 import DetailCondition, { type EtendueComplete, type ModeDetailCondition } from '../conditions/DetailCondition.vue'
@@ -61,7 +62,7 @@ import { VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference } fr
 import { FIGURE_LEVELS, type FigureLevel } from '../figure/types'
 import { evaluerRegle, expressionAutomatiqueRegle, resoudreRegle } from './evaluer'
 import {
-  descripteurCondition, validerCondition, valeurLueCondition, verbaliserCondition,
+  cellulesLuesConditions, descripteurCondition, validerCondition, valeurLueCondition, verbaliserCondition,
 } from './registreConditions'
 import { contexteEvaluationRegles, lettresInutiliseesRegle } from './visibilitePage'
 import { CONDITION_KINDS, type ConditionRegleStockee, type RegleSpecData } from './types'
@@ -73,6 +74,12 @@ const props = withDefaults(defineProps<{
   cohorts?: readonly AdmittedCohort[]
   discovery?: readonly FigureDiscoveryResource[]
   chargement?: boolean
+  /**
+   * La lecture des Cellules du brouillon par le plan partagé de la vue
+   * (revue round 9) : absente, le panneau garde les cohortes fournies telles
+   * quelles (montages de test sans acquisition).
+   */
+  demanderLectures?: (reads: readonly CelluleRefRead[]) => Promise<void> | void
 }>(), { regle: null, territoire: null, reference: () => [], cohorts: () => [], discovery: () => [], chargement: false })
 
 const emit = defineEmits<{ appliquer: [regle: RegleSpecData | undefined] }>()
@@ -126,7 +133,7 @@ function libelleValeur(lettre: string): string {
   // Valeur libre (brouillon, aucun seuil posé) : pas encore un test — la carte
   // le dit, et le validateur garde « Appliquer » désactivé tant qu'elle dure.
   const condition = brouillon.value.conditions[lettre]!.condition
-  if (condition.kind === 'valeur' && condition.condition.kind === 'libre') return REGLE_VALEUR_LIBRE_LABEL
+  if (condition.kind === 'valeur' && condition.libre) return REGLE_VALEUR_LIBRE_LABEL
   if (!props.territoire) return REGLE_SANS_TERRITOIRE_LABEL
   const valeur = valeursLettres.value[lettre] ?? 'inconnu'
   const libelle = valeur === 'oui' ? REGLE_OUI_LABEL : valeur === 'non' ? REGLE_NON_LABEL : REGLE_INCONNU_LABEL
@@ -249,8 +256,8 @@ function onChoisirCellule(ressource: FigureDiscoveryResource, coordinates: Recor
     cellule: { resource: ressource.resource_id, coordinates: { ...coordinates } },
     niveauMesure,
     // Valeur neuve = libre (aucun seuil encore posé), comme une condition
-    // fraîche du Filtre — jamais un seuil littéral.
-    condition: { kind: 'libre' },
+    // fraîche du Filtre — l'état partagé du helper seul.
+    ...etatLibre(),
   })
 }
 /** Les kinds sans variable publiée, offerts dans le sélecteur partagé (source : le registre). */
@@ -346,11 +353,52 @@ const cohortesPresente = computed(() => {
   if (!condition || condition.kind !== 'valeur') return false
   return props.cohorts.some((c) => c.key === cleIndexCohorte(condition.cellule, condition.niveauMesure))
 })
+
+/**
+ * Les lectures du brouillon (revue round 9) : une Condition Valeur du panneau
+ * — fraîche, ou dont le niveau mesuré vient de changer — lit sa Cellule à son
+ * niveau mesuré par le plan partagé de la vue (`demanderLectures` : même
+ * planificateur, même acquisition, cohortes fusionnées au contexte), une
+ * seule fois tant qu'elle est en vol ou déjà acquise. Sans ce chemin, une
+ * Valeur fraîche n'aurait aucune étendue à régler. En vol, le détail montre
+ * le « lecture en cours » du Filtre ; la cohorte arrivée fait apparaître
+ * étendue, glissières et champs.
+ */
+const lecturesBrouillonEnCours = ref<string[]>([])
+const lecturesBrouillonDemandees = new Set<string>()
+watch(
+  () => cellulesLuesConditions(brouillon.value.conditions),
+  (lectures) => {
+    if (!props.demanderLectures) return
+    const demande = lectures.filter((lecture) => {
+      const cle = cleIndexCohorte(lecture.cell, lecture.level)
+      return !lecturesBrouillonDemandees.has(cle)
+        && !props.cohorts.some((c) => c.key === cle)
+    })
+    if (!demande.length) return
+    const cles = demande.map((lecture) => cleIndexCohorte(lecture.cell, lecture.level))
+    for (const cle of cles) lecturesBrouillonDemandees.add(cle)
+    lecturesBrouillonEnCours.value = [...lecturesBrouillonEnCours.value, ...cles]
+    Promise.resolve(props.demanderLectures(demande))
+      .catch(() => undefined)
+      .finally(() => {
+        for (const cle of cles) lecturesBrouillonDemandees.delete(cle)
+        lecturesBrouillonEnCours.value = lecturesBrouillonEnCours.value.filter((cle) => !cles.includes(cle))
+      })
+  },
+  { deep: true },
+)
+const lectureBrouillonSelectionEnCours = computed(() => {
+  const condition = selectionnee.value?.entree.condition
+  if (!condition || condition.kind !== 'valeur') return false
+  return lecturesBrouillonEnCours.value.includes(cleIndexCohorte(condition.cellule, condition.niveauMesure))
+})
 const bornesSelection = computed(() => {
   const condition = selectionnee.value?.entree.condition
   if (!condition || condition.kind !== 'valeur') return null
   const etendue = etendueSelection.value
-  return bornesDepuisCondition(condition.condition, false, etendue ? { minimum: etendue.minimum, maximum: etendue.maximum } : null)
+  // La Valeur elle-même est l'état d'édition partagé (`{ condition, libre? }`).
+  return bornesDepuisCondition(condition, etendue ? { minimum: etendue.minimum, maximum: etendue.maximum } : null)
 })
 function appliquerBornes(minimum: number, maximum: number): void {
   const sel = selectionnee.value
@@ -358,14 +406,17 @@ function appliquerBornes(minimum: number, maximum: number): void {
   if (!sel || sel.entree.condition.kind !== 'valeur' || !etendue) return
   // Conversion partagée (`conditions/bornes.ts`), comme le Filtre : une
   // poignée au bout de l'étendue ne pose pas de borne de ce côté-là. Les deux
-  // aux extrémités rendent le seuil « libre » tel quel (brouillon, même notion
-  // que le Filtre) : la carte dit « Choisissez un seuil » et le validateur
-  // garde « Appliquer » désactivé — jamais un seuil littéral déguisé.
+  // aux extrémités rendent l'état libre partagé (brouillon) : la carte dit
+  // « Choisissez un seuil » et le validateur garde « Appliquer » désactivé.
   const seuil = conditionDepuisBornes(minimum, maximum, { minimum: etendue.minimum, maximum: etendue.maximum })
-  remplacerCondition(sel.lettre, {
+  const nouvelle = {
     ...sel.entree.condition,
-    condition: seuil,
-  })
+    // La conversion ne produit jamais « dans » : le seuil est un seuil de Valeur.
+    condition: seuil.condition as (typeof sel.entree.condition)['condition'],
+  }
+  if (seuil.libre) nouvelle.libre = true
+  else delete nouvelle.libre
+  remplacerCondition(sel.lettre, nouvelle)
 }
 
 /* ------------------------------------------------------------ expression */
@@ -460,7 +511,7 @@ function retirerRegle(): void {
               :reference="reference"
               :valeurs="selectionnee.entree.condition.kind === 'attribut' ? selectionnee.entree.condition.valeurs : []"
               :territoire-focal="territoire"
-              :etat-numerique="chargement && !cohortesPresente ? 'chargement' : !etendueSelection ? 'aucune-valeur' : 'pret'"
+              :etat-numerique="lectureBrouillonSelectionEnCours || (chargement && !cohortesPresente) ? 'chargement' : !etendueSelection ? 'aucune-valeur' : 'pret'"
               :etendue-complete="etendueSelection"
               :bornes="bornesSelection"
               @niveau-change="surNiveau"
@@ -526,7 +577,7 @@ function retirerRegle(): void {
           </ChampExpression>
         </div>
 
-        <section v-if="erreurs.length" class="regle-panneau__erreurs" aria-labelledby="regle-erreurs-titre">
+        <section v-if="erreurs.length" id="regle-erreurs" class="regle-panneau__erreurs" aria-labelledby="regle-erreurs-titre">
           <h3 id="regle-erreurs-titre" class="regle-panneau__sous-titre">{{ REGLE_ERREURS_TITRE_LABEL }}</h3>
           <ul>
             <li v-for="(erreur, indexErreur) in erreurs" :key="indexErreur">{{ erreur }}</li>
@@ -543,6 +594,7 @@ function retirerRegle(): void {
             class="regle-panneau__appliquer"
             data-conditions-page-appliquer
             :disabled="erreurs.length > 0"
+            :aria-describedby="erreurs.length ? 'regle-erreurs' : undefined"
             @click="appliquer"
           >{{ REGLE_APPLIQUER_LABEL }}</button>
         </div>

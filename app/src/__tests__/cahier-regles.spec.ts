@@ -282,14 +282,15 @@ describe('règles — Condition Valeur', () => {
     expect(validerCondition({ kind: 'valeur', cellule: { resource: '', coordinates: {} }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } })).not.toEqual([])
     expect(validerCondition({ kind: 'valeur', cellule: { resource: 'population', coordinates: { axe: 3 as never } }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } })).not.toEqual([])
     expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'arrondissement' as never, condition: { kind: 'au-moins', valeur: 1 } })).not.toEqual([])
-    // « libre » (aucun seuil encore posé) est un état de brouillon du panneau, jamais une forme stockée.
-    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'libre' } } as never)).not.toEqual([])
+    // « libre » du Filtre (aucun seuil encore posé) est un état de brouillon du
+    // panneau, jamais une forme stockée.
+    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 0 }, libre: true })).not.toEqual([])
   })
 
   it('validateur fermé : une Valeur stockée « libre » refuse le fichier (jamais un seuil littéral déguisé)', () => {
     const regleLibre = {
       conditions: {
-        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'libre' } } },
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 0 }, libre: true } },
       },
       expression: 'A',
       auto: false,
@@ -305,8 +306,14 @@ describe('règles — Condition Valeur', () => {
     expect(regleSpecInvalidePath(regleSaine, 'pages[0].regle')).toBeNull()
   })
 
-  it('défaut d’une Valeur neuve : libre (aucun seuil), jamais « au moins 0 »', () => {
-    expect(REGISTRE_CONDITIONS.valeur.editeur.defaut().condition).toEqual({ kind: 'libre' })
+  it('défaut d’une Valeur neuve : la forme libre du Filtre (`libre: true`, placeholder du helper seul)', () => {
+    expect(REGISTRE_CONDITIONS.valeur.editeur.defaut()).toEqual({
+      kind: 'valeur',
+      cellule: { resource: '', coordinates: {} },
+      niveauMesure: 'commune',
+      condition: { kind: 'au-moins', valeur: 0 },
+      libre: true,
+    })
   })
 
   it('verbalisation : même nom et mêmes seuils que le Filtre, « ≤ » pour au-plus', () => {
@@ -319,7 +326,7 @@ describe('règles — Condition Valeur', () => {
     expect(auPlus).not.toContain('≥')
     // Brouillon libre : le nom de la Cellule seul (verbalisation libre du
     // Filtre), jamais « undefined » ni un seuil inventé.
-    const libre = verbaliserCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'libre' } }, ctx)
+    const libre = verbaliserCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 0 }, libre: true }, ctx)
     expect(libre).toContain('population')
     expect(libre).not.toContain('undefined')
     expect(libre).not.toContain('≥')
