@@ -12,7 +12,7 @@ import {
 } from '@/cahier/content'
 import { verbaliserRegle } from '@/cahier/regles/visibilitePage'
 import type { FigureContext } from './FigureNodeView.vue'
-import { CHOIX_EVAL_KEY, type ChoixEvaluation } from './ChoixNodeView.vue'
+import { CHOIX_EVAL_KEY, type ChoixEvaluation } from './choixEvaluation'
 
 const props = defineProps(nodeViewProps)
 const ctx = inject<FigureContext | null>('cahierFigureContext', null)

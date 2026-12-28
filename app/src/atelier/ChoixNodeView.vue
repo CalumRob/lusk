@@ -8,13 +8,7 @@ import type { Territoire } from '@/payload/types'
 import { choixEnAttente, indexBrancheChoisie } from '@/cahier/regles/projectionChoix'
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
 import type { FigureContext } from './FigureNodeView.vue'
-
-export const CHOIX_EVAL_KEY = 'cahierChoixEvaluation'
-
-export interface ChoixEvaluation {
-  indexChoisie: number | null
-  enAttente: boolean
-}
+import { CHOIX_EVAL_KEY, type ChoixEvaluation } from './choixEvaluation'
 
 const props = defineProps(nodeViewProps)
 const ctx = inject<FigureContext | null>('cahierFigureContext', null)
