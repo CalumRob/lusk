@@ -30,8 +30,8 @@ const reference: Territoire[] = [
 ] as Territoire[]
 
 const discovery = [
-  { resource_id: 'population', label: 'Population', unit: 'hab.', theme_id: 'demo', indicator_id: 'population', sources: [], allowed_levels: ['commune' as const, 'epci' as const] },
-  { resource_id: 'revenu', label: 'Revenu', unit: 'EUR', theme_id: 'demo', indicator_id: 'revenu', sources: [], allowed_levels: ['commune' as const] },
+  { resource_id: 'population', label: 'Population', unit: 'hab.', theme_id: 'demo', indicator_id: 'population', sources: [], allowed_levels: ['commune' as const, 'epci' as const], cellule: { coordinates: [] } },
+  { resource_id: 'revenu', label: 'Revenu', unit: 'EUR', theme_id: 'demo', indicator_id: 'revenu', sources: [], allowed_levels: ['commune' as const], cellule: { coordinates: [] } },
 ]
 
 function cohorte(cell: { resource: string; coordinates: Record<string, string> }, level: string, rows: Array<[string, number | null]>): AdmittedCohort {
@@ -255,5 +255,59 @@ describe('rang — groupeOuvert se réinitialise au changement de condition', ()
     await flushPromises()
     const dialoguesGroupe = wrapper.findAll('.regle-panneau__dialogue').filter((d) => d.text().includes('Groupe du rang'))
     expect(dialoguesGroupe.length).toBe(0)
+  })
+})
+
+describe('rang — remplacement de variable (registre, sans liste de kinds)', () => {
+  it('Valeur : remplace cellule/niveauMesure et réinitialise le seuil (frais, comme main)', async () => {
+    const regleValeur: RegleSpecData = {
+      conditions: {
+        A: {
+          condition: {
+            kind: 'valeur',
+            cellule: population,
+            niveauMesure: 'commune',
+            condition: { kind: 'au-moins', valeur: 1000 },
+          },
+        },
+      },
+      expression: 'A',
+      auto: true,
+    }
+    const wrapper = mount(PanneauConditionsPage, {
+      props: { regle: regleValeur, territoire: reference[0], reference, cohorts: [], discovery },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-filtre-choisir-variable="A"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-filtre-choix-cellule="revenu"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text().toLowerCase()).toContain('revenu')
+    // Seuil réinitialisé : état libre ("Choisissez un seuil"), pas l'ancien seuil.
+    expect(wrapper.text()).toContain('Choisissez un seuil')
+  })
+
+  it('Rang : remplace cellule/niveauMesure mais conserve groupe et comparaison', async () => {
+    const wrapper = mount(PanneauConditionsPage, {
+      props: { regle: regleRang, territoire: reference[0], reference, cohorts: [], discovery },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-filtre-choisir-variable="A"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-filtre-choix-cellule="revenu"]').trigger('click')
+    await flushPromises()
+
+    await wrapper.get('[data-conditions-page-appliquer]').trigger('click')
+    const emitted = wrapper.emitted('appliquer')
+    expect(emitted).toBeTruthy()
+    const regle = emitted![0]![0] as RegleSpecData
+    const cond = regle.conditions.A.condition as { kind: string; cellule: { resource: string }; groupe: unknown; comparaison: unknown }
+    expect(cond.kind).toBe('rang')
+    expect(cond.cellule.resource).toBe('revenu')
+    expect(cond.comparaison).toEqual({ kind: 'top-pourcent', pourcentage: 50 })
+    expect(cond.groupe).toEqual((regleRang.conditions.A.condition as { groupe: unknown }).groupe)
   })
 })

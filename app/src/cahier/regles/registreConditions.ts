@@ -65,6 +65,13 @@ export interface EditeurCondition<C extends ConditionRegleStockee> {
    * le panneau montre alors Oui/Non/Inconnu sans valeur inventée.
    */
   valeurLue: (condition: C, territoire: Territoire, ctx: ContexteFiltre) => string | null
+  /**
+   * Remplace la Cellule (et son niveau mesuré) sur une condition qui en porte une.
+   * Les kinds qui réinitialisent d'autres champs au changement de variable (ex. Valeur
+   * remet le seuil) l'encodent ici ; les autres conservent le reste (ex. Rang garde
+   * groupe/comparaison). Absent = non concerné.
+   */
+  avecCellule?: (condition: C, cellule: FigureCell, niveauMesure: FigureLevel) => C
 }
 
 /**
@@ -279,6 +286,12 @@ const entreeValeur: EntreeRegistreCondition<ConditionValeur> = {
     }),
     entreeSelecteur: 'cellule',
     modeDetail: 'numerique',
+    avecCellule: (_condition, cellule, niveauMesure) => ({
+      kind: 'valeur',
+      cellule,
+      niveauMesure,
+      ...etatLibre(),
+    }),
     valeurLue: (condition, territoire, ctx) => {
       const mesure = territoireMesure(territoire, condition.niveauMesure, ctx)
       if (!mesure) return null
@@ -394,6 +407,7 @@ const entreeRang: EntreeRegistreCondition<ConditionRang> = {
     }),
     entreeSelecteur: 'kind',
     modeDetail: 'personnalise',
+    avecCellule: (condition, cellule, niveauMesure) => ({ ...condition, cellule, niveauMesure }),
     valeurLue: (condition, territoire, ctx) => {
       const info = rangDuTerritoire(condition, territoire, ctx)
       if (!info || !info.rang) return null
@@ -518,6 +532,35 @@ export function verbaliserCondition(
 ): string {
   const entree = entreePour(condition, registre)
   return entree ? entree.verbaliser(condition, ctx) : ''
+}
+
+/** Garde structurelle : la condition porte une Cellule publiée (kind ouvert). */
+export function porteUneCellule(
+  condition: ConditionRegleStockee,
+): condition is ConditionRegleStockee & { cellule: FigureCell; niveauMesure: FigureLevel } {
+  return 'cellule' in condition
+}
+
+/**
+ * Remplace la Cellule d'une condition qui en porte une, en déléguant au
+ * descripteur du registre (une Valeur repart à zéro, un Rang garde son
+ * groupe/comparaison). Retourne null si la condition ne porte pas de Cellule.
+ */
+export function remplaceCelluleCondition(
+  condition: ConditionRegleStockee,
+  cellule: FigureCell,
+  niveauMesure: FigureLevel,
+): ConditionRegleStockee | null {
+  if (!porteUneCellule(condition)) return null
+  if (condition.kind === 'valeur') {
+    const avec = REGISTRE_CONDITIONS.valeur.editeur.avecCellule
+    return avec ? avec(condition, cellule, niveauMesure) : { ...condition, cellule, niveauMesure }
+  }
+  if (condition.kind === 'rang') {
+    const avec = REGISTRE_CONDITIONS.rang.editeur.avecCellule
+    return avec ? avec(condition, cellule, niveauMesure) : { ...condition, cellule, niveauMesure }
+  }
+  return { ...condition, cellule, niveauMesure }
 }
 
 /** Les Cellules lues par les Conditions d'une Règle, sans doublon, par lettre. */

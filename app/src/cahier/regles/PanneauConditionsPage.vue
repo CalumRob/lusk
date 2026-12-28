@@ -61,7 +61,7 @@ import { VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference } fr
 import { FIGURE_LEVELS, type FigureLevel } from '../figure/types'
 import { evaluerRegle, expressionAutomatiqueRegle, resoudreRegle } from './evaluer'
 import {
-  cellulesLuesCondition, cellulesLuesConditions, descripteurCondition, validerCondition, valeurLueCondition, verbaliserCondition,
+  cellulesLuesCondition, cellulesLuesConditions, descripteurCondition, remplaceCelluleCondition, validerCondition, valeurLueCondition, verbaliserCondition,
 } from './registreConditions'
 import { contexteEvaluationRegles, lettresInutiliseesRegle } from './visibilitePage'
 import { CONDITION_KINDS, type ConditionRegleStockee, type RegleSpecData } from './types'
@@ -259,13 +259,14 @@ function onChoisirCellule(ressource: FigureDiscoveryResource, coordinates: Recor
   const typeTerritoire = props.territoire?.type as FigureLevel | undefined
   const niveauMesure = (typeTerritoire && publies.includes(typeTerritoire) ? typeTerritoire : publies[0]) ?? 'commune'
   const cellule = { resource: ressource.resource_id, coordinates: { ...coordinates } }
-  // Remplacement d'une condition ? cellule qui n'est pas une valeur : on change
-  // sa Cellule, pas son kind (garde groupe/comparaison).
+  // Remplacement d'une condition à cellule : la règle de préservation/reset est
+  // portée par le descripteur du registre (une Valeur repart fraîche, un Rang
+  // garde son groupe/comparaison) ; aucune liste de kinds ici.
   const cible = selecteurOuvert.value
   const existante = cible?.mode === 'remplacement' ? brouillon.value.conditions[cible.lettre]?.condition : null
-  if (existante && existante.kind !== 'valeur' && existante.kind !== 'niveau' && existante.kind !== 'attribut') {
-    commettreCondition({ ...existante, cellule, niveauMesure })
-    return
+  if (existante) {
+    const remplacee = remplaceCelluleCondition(existante, cellule, niveauMesure)
+    if (remplacee) { commettreCondition(remplacee); return }
   }
   commettreCondition({
     kind: 'valeur',
