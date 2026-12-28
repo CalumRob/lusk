@@ -606,7 +606,6 @@ const ChoixNode = Node.create({
   renderHTML({ HTMLAttributes }) {
     return ['section', mergeAttributes(HTMLAttributes, { 'data-choix': '', class: 'cahier-choix' }), 0]
   },
-  addNodeView() { return VueNodeViewRenderer(ChoixNodeView) },
 })
 
 export function extensionsCahier(): Extensions {

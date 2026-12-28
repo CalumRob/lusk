@@ -16,21 +16,26 @@ import { contexteEvaluationRegles, verbaliserRegle } from '@/cahier/regles/visib
 import type { FigureContext } from './FigureNodeView.vue'
 
 const props = defineProps(nodeViewProps)
-const ctx = inject<FigureContext | null>('cahierFigureContext', null) ?? ((props.editor as any)?.storage?.cahierFigureContext ?? null)
+const ctxInject = inject<FigureContext | null>('cahierFigureContext', null)
 const territoireDirect = inject<{ value: Territoire | null } | null>('cahierTerritoire', null)
+function ctxFigure(): FigureContext | null {
+  return ctxInject ?? ((props.editor as any)?.storage?.cahierFigureContext ?? null)
+}
 
 // Tick réactif : mise à jour quand le document change (attrs du Choix parent, etc.)
 const tick = ref(0)
 const onTransaction = () => { tick.value++ }
 props.editor.on('transaction', onTransaction)
 onBeforeUnmount(() => { props.editor.off('transaction', onTransaction) })
+// re-run once context/storage is ready
+void Promise.resolve().then(() => { tick.value++ })
 
-const territoire = computed<Territoire | null>(() => ((ctx?.territoire?.value ?? territoireDirect?.value) ?? null) as Territoire | null)
+const territoire = computed<Territoire | null>(() => ((ctxFigure()?.territoire?.value ?? territoireDirect?.value) ?? null) as Territoire | null)
 
 const contexte = computed(() => contexteEvaluationRegles({
-  reference: (ctx?.reference?.value ?? []) as readonly Territoire[],
-  cohorts: (ctx?.cohorts?.value ?? []) as readonly AdmittedCohort[],
-  discovery: (ctx?.discovery?.value ?? []) as readonly FigureDiscoveryResource[],
+  reference: (ctxFigure()?.reference?.value ?? []) as readonly Territoire[],
+  cohorts: (ctxFigure()?.cohorts?.value ?? []) as readonly AdmittedCohort[],
+  discovery: (ctxFigure()?.discovery?.value ?? []) as readonly FigureDiscoveryResource[],
   territoire: territoire.value,
 }))
 
@@ -53,7 +58,7 @@ const parentInfo = computed(() => {
 const evaluation = computed(() => {
   const i = parentInfo.value
   if (!i) return null
-  return evaluationChoix(i.parentNode as any, territoire.value, contexte.value, ctx?.clesEnVol?.value)
+  return evaluationChoix(i.parentNode as any, territoire.value, contexte.value, ctxFigure()?.clesEnVol?.value)
 })
 
 const estSinon = computed(() => {
@@ -79,7 +84,7 @@ const libelle = computed(() => {
   if (!expr || !i) return expr || CHOIX_BRANCHE_SINON_NOM
   const texte = verbaliserRegle(
     { conditions: i.conditions, expression: expr, auto: false } as any,
-    { discovery: (ctx?.discovery?.value ?? []) as readonly FigureDiscoveryResource[], reference: (ctx?.reference?.value ?? []) as readonly Territoire[] },
+    { discovery: (ctxFigure()?.discovery?.value ?? []) as readonly FigureDiscoveryResource[], reference: (ctx?.reference?.value ?? []) as readonly Territoire[] },
   )
   return texte || expr
 })
