@@ -244,6 +244,7 @@ role `lusk_publisher` were dropped, and the serving credential in use is `lusk_v
 - `npm test` = `vitest run`, the **only automated suite**: happy-dom only, **no browser anywhere in it**,
   and no Playwright/Chromium import reachable. Config lives in `app/vitest.config.ts` (never in
   `vite.config.ts`).
+- Type check = `npm --prefix app run typecheck` (`vue-tsc --noEmit -p tsconfig.app.json`). Plain `npx vue-tsc --noEmit` checks nothing (solution `tsconfig.json` has `"files": []`).
 - During iteration run filtered: `npx vitest run <file-or-regex>`. Run the full `npm test` **once,
   before handoff** — not after every edit.
 - Browser-level PDF/layout verification lives only in the `app/scripts/verify-*.mjs` acceptance scripts,
