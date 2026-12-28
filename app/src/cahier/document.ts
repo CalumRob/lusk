@@ -11,6 +11,7 @@ import { isRecord } from '@/payload/semanticRows'
 
 import { brancheChoixInvalidePath, choixAttrsInvalidePath } from './regles/validation'
 import type { ConditionRegleEntree } from './regles/types'
+import { estBrancheSinon } from './regles/projectionChoix'
 import {
   FIGURE_ALIGNMENTS,
   FIGURE_COLOUR_SCALE_CLASSES, FIGURE_COLOUR_SCALE_KINDS,
@@ -871,7 +872,7 @@ function validateChoixNode(node: Record<string, unknown>, path: string): string 
   if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
   const attrsErr = choixAttrsInvalidePath(node.attrs, `${path}.attrs`)
   if (attrsErr) return attrsErr
-  if (!Array.isArray(node.content) || node.content.length < 1) return invalid(`${path}.content`)
+  if (!Array.isArray(node.content) || node.content.length < 2) return invalid(`${path}.content`)
   const conditions = isRecord(node.attrs) && isRecord(node.attrs.conditions)
     ? (node.attrs.conditions as Record<string, ConditionRegleEntree>)
     : ({} as Record<string, ConditionRegleEntree>)
@@ -879,7 +880,7 @@ function validateChoixNode(node: Record<string, unknown>, path: string): string 
     const child = node.content[i]
     const p = `${path}.content[${i}]`
     if (!isRecord(child) || child.type !== 'branche') return invalid(p)
-    const sinon = i === node.content.length - 1
+    const sinon = estBrancheSinon(i, node.content.length)
     const err = validateBrancheNode(child, p, { sinon, conditions })
     if (err) return err
   }

@@ -160,6 +160,7 @@ const projectionLectureApercu = () => mode.value === 'apercu'
         discovery: discovery.value ?? [],
         territoire: territoire.value,
       }),
+      clesEnVol: lecturesEnVol.cles.value,
     }
   : undefined
 const montreSources = computed(() => cahierMontreSources({ ...cahierAffiche.value, pages: pagesPourApercu.value }))
@@ -557,7 +558,7 @@ async function lireFigures(): Promise<void> {
   // elles partent en critique avec la page visible (un seul plan, revue r3).
   const niveau = territoireNiveau.value
   const lecturesRegles = pages.value.flatMap((p) => [...lecturesReglePage(p), ...lecturesChoixPage(p)])
-  const signature = JSON.stringify([page.id, pageFiguresDuCahier(page.id), lecturesRegles, niveau, mode.value])
+  const signature = JSON.stringify([page.id, pageFiguresDuCahier(page.id), lecturesRegles, niveau, mode.value, Array.from(lecturesEnVol.cles.value).sort(), cohorts.value.map((c) => c.key).sort()])
   if (signature === signatureFigureEnCours) return
   // Un seul plan critique : Figures de la page visible + Conditions de toutes
   // les Pages (#1327, #1544, #1631 revue r3) — l'échec n'y marque rien comme
@@ -1005,6 +1006,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 :mode="mode"
                 :regle-texte="regleTextePageAffichee"
                 :estompee="mode === 'modifier' && pagesMasquees.has(pageAffichee.id)"
+                :cles-en-vol="lecturesEnVol.cles.value"
               >
                 <template #titre>
                   <EditableText :id="`page-titre-${pageAffichee.id}`" class="atelier-page-titre editorial-page-title" tag="h2" :label="'Titre de la page'" :model-value="pageAffichee.title" @commit="titrerPage(pageAffichee.id, $event)" />

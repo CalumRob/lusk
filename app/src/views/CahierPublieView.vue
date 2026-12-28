@@ -137,36 +137,34 @@ async function charger(gen: number): Promise<void> {
   if (!active() || !discovery.value || (!cahierFigures(lu.cahier).length && !lu.cahier.pages.some((p) => p.regle || lecturesChoixPage(p).length > 0))) return
   // Le même plan critique que l'Atelier (revue r3) : toutes les Pages sont
   // critiques ici, Figures et Conditions comprises, dédupliqué une fois.
+  // Single-pass planning (same model as before #1632). Choix projection is
+  // conservative when condition reads are in flight (no branch chosen/planned).
+  const projection = {
+    territoire: territoire.value,
+    ctx: contexteEvaluationRegles({
+      reference: reference.value ?? [],
+      cohorts: cohorts.value,
+      discovery: discovery.value,
+      territoire: territoire.value,
+    }),
+    clesEnVol: lecturesEnVol.cles.value,
+  }
+  const { missing: refs } = planifierLecturesCritiques(
+    lu.cahier.pages, null, [], lu.cahier.territoire?.type ?? null, discovery.value!, [], projection,
+  )
+  if (!refs.length) return
   lecturesEnChargement.value = true
+  const jetonVol = lecturesEnVol.debuter(refs)
   try {
-    let cohortsAccum = []
-    for (let pass = 0; pass < 3; pass++) {
-      const projection = {
-        territoire: territoire.value,
-        ctx: contexteEvaluationRegles({
-          reference: reference.value ?? [],
-          cohorts: cohortsAccum,
-          discovery: discovery.value,
-          territoire: territoire.value,
-        }),
-      }
-      const { missing: refs } = planifierLecturesCritiques(
-        lu.cahier.pages, null, cohortsAccum, lu.cahier.territoire?.type ?? null, discovery.value!, [], projection,
-      )
-      if (!refs.length) break
-      const jetonVol = lecturesEnVol.debuter(refs)
-      try {
-        const cohortsLues = await acquireCelluleRefs(refs)
-        cohortsAccum = [...cohortsAccum, ...cohortsLues]
-        if (active()) cohorts.value = cohortsAccum
-      } finally {
-        if (active()) lecturesEnVol.terminer(jetonVol)
-      }
-    }
+    const cohortsLues = await acquireCelluleRefs(refs)
+    if (active()) cohorts.value = cohortsLues
   } catch {
     if (active()) erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
   } finally {
-    if (active()) lecturesEnChargement.value = false
+    if (active()) {
+      lecturesEnChargement.value = false
+      lecturesEnVol.terminer(jetonVol)
+    }
   }
 }
 

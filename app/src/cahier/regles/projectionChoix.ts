@@ -2,6 +2,7 @@
 
 import type { CahierDocument, CahierNode } from '../document'
 import type { FigureCell, FigureLevel } from '../figure/types'
+import { cleIndexCohorte } from '../figure/core/cohortes'
 import { evaluerChoix } from './evaluer'
 import { cellulesLuesConditions, type ContexteFiltre } from './registreConditions'
 import type { ChoixSpecData, ConditionRegleEntree } from './types'
@@ -25,6 +26,15 @@ function brancheNodes(node: CahierNode): CahierNode[] {
   return content.filter((c): c is CahierNode => asRecord(c) && c.type === 'branche') as CahierNode[]
 }
 
+/** Index de la branche « Sinon » (toujours la dernière) — UN seul endroit. */
+export function indexSinonBranches<T>(branches: readonly T[]): number {
+  return branches.length - 1
+}
+
+export function estBrancheSinon(index: number, total: number): boolean {
+  return index === total - 1
+}
+
 export function specChoixDuNoeud(node: CahierNode): ChoixSpecData | null {
   if (node.type !== 'choix' || !asRecord(node.attrs)) return null
   const conditions = asRecord(node.attrs.conditions)
@@ -40,13 +50,29 @@ export function specChoixDuNoeud(node: CahierNode): ChoixSpecData | null {
   return { conditions, branches }
 }
 
+/** Vrai si une condition du Choix est en vol (lecture en cours) — pas de choix, pas de figures. */
+export function choixEnAttente(
+  node: CahierNode,
+  ctx: ContexteFiltre,
+  clesEnVol?: ReadonlySet<string>,
+): boolean {
+  const spec = specChoixDuNoeud(node)
+  if (!spec) return false
+  const necessaires = cellulesLuesConditions(spec.conditions).map(({ cell, level }) => cleIndexCohorte(cell, level))
+  if (!necessaires.length) return false
+  if (clesEnVol) return necessaires.some((cle) => clesEnVol.has(cle) && !ctx.cohorts.has(cle))
+  return necessaires.some((cle) => !ctx.cohorts.has(cle))
+}
+
 export function indexBrancheChoisie(
   node: CahierNode,
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
+  clesEnVol?: ReadonlySet<string>,
 ): number | null {
   const spec = specChoixDuNoeud(node)
   if (!spec) return null
+  if (choixEnAttente(node, ctx, clesEnVol)) return null
   return evaluerChoix(spec, territoire ?? null, ctx).brancheIndex
 }
 
@@ -54,20 +80,25 @@ function projeterNodes(
   nodes: readonly CahierNode[],
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
+  clesEnVol?: ReadonlySet<string>,
 ): CahierNode[] {
   const out: CahierNode[] = []
   for (const node of nodes) {
     if (!asRecord(node)) continue
     if (node.type === 'choix') {
       const branches = brancheNodes(node)
-      const idx = indexBrancheChoisie(node, territoire, ctx)
-      const choisie = idx !== null ? branches[idx] : branches[branches.length - 1]
+      if (choixEnAttente(node, ctx, clesEnVol)) {
+        // En attente: ne rendre aucune branche, ne planifier aucune figure.
+        continue
+      }
+      const idx = indexBrancheChoisie(node, territoire, ctx, clesEnVol)
+      const choisie = idx !== null ? branches[idx] : branches[indexSinonBranches(branches)]
       const contenu = Array.isArray(choisie?.content) ? (choisie!.content as CahierNode[]) : []
-      out.push(...projeterNodes(contenu, territoire, ctx))
+      out.push(...projeterNodes(contenu, territoire, ctx, clesEnVol))
       continue
     }
     if (Array.isArray(node.content)) {
-      out.push({ ...node, content: projeterNodes(node.content as CahierNode[], territoire, ctx) })
+      out.push({ ...node, content: projeterNodes(node.content as CahierNode[], territoire, ctx, clesEnVol) })
     } else {
       out.push(node)
     }
@@ -80,9 +111,10 @@ export function projeterDocumentChoix(
   doc: CahierDocument,
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
+  clesEnVol?: ReadonlySet<string>,
 ): CahierDocument {
   const content = Array.isArray(doc?.content) ? (doc.content as CahierNode[]) : []
-  return { ...doc, content: projeterNodes(content, territoire, ctx) }
+  return { ...doc, content: projeterNodes(content, territoire, ctx, clesEnVol) }
 }
 
 /** Collecte les lectures de conditions de tous les Choix d'un document. */

@@ -99,6 +99,16 @@ describe('Choix (#1632) — validation fermée', () => {
     expect(r.ok).toBe(false)
   })
 
+  it('rejette un Choix avec une seule branche (Sinon seul)', () => {
+    const page = {
+      id: 'p1', title: 'P', document: docAvecChoix(choixNode([
+        branche(undefined, [para('sinon seul')]),
+      ])),
+    }
+    const r = parseCahier(cahierBrut([page]))
+    expect(r.ok).toBe(false)
+  })
+
   it('rejette une clé inconnue sur une branche', () => {
     const page = {
       id: 'p1', title: 'P', document: { type: 'doc', content: [{ type: 'choix', attrs: { conditions: conditionsNiveau(['commune']) }, content: [{ type: 'branche', attrs: { expression: 'A', extra: 1 }, content: [para('a')] }, branche(undefined, [para('s')])] }] },

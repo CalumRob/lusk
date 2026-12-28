@@ -148,7 +148,7 @@ function retirerBranche(): void {
   const b = brancheCourante.value
   if (!ed || !b) return
   const choix = b.choix
-  const estSinon = b.index === choix.node.childCount - 1
+  const estSinon = estBrancheSinon(b.index, choix.node.childCount)
   if (estSinon || choix.node.childCount <= 2) return
   ed.view.dispatch(ed.state.tr.delete(b.pos, b.pos + b.node.nodeSize))
 }
@@ -158,7 +158,7 @@ function deplacerBranche(delta: -1 | 1): void {
   const b = brancheCourante.value
   if (!ed || !b) return
   const choix = b.choix
-  const estSinon = b.index === choix.node.childCount - 1
+  const estSinon = estBrancheSinon(b.index, choix.node.childCount)
   if (estSinon) return
   const targetIndex = b.index + delta
   if (targetIndex < 0 || targetIndex >= choix.node.childCount - 1) return
@@ -185,7 +185,7 @@ function modifierExpression(): void {
   const ed = props.editor
   const b = brancheCourante.value
   if (!ed || !b) return
-  const estSinon = b.index === b.choix.node.childCount - 1
+  const estSinon = estBrancheSinon(b.index, b.choix.node.childCount)
   if (estSinon) return
   const actuel = (b.node.attrs?.expression ?? '') as string
   const expr = window.prompt('Expression de la branche', actuel)

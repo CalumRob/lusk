@@ -43,6 +43,7 @@ const props = withDefaults(defineProps<{
   regleTexte?: string | null
   /** Page dont la Règle n'est pas Oui sur ce territoire : estompée en « Modifier ». */
   estompee?: boolean
+  clesEnVol?: ReadonlySet<string>
 }>(), {
   loading: false,
   erreur: null,
@@ -51,6 +52,7 @@ const props = withDefaults(defineProps<{
   mode: 'apercu',
   regleTexte: null,
   estompee: false,
+  clesEnVol: () => new Set(),
 })
 
 const documentAffiche = computed(() => {
@@ -61,7 +63,7 @@ const documentAffiche = computed(() => {
     discovery: props.discovery,
     territoire: props.territoire ?? null,
   })
-  return projeterDocumentChoix(props.page.document, props.territoire ?? null, ctx)
+  return projeterDocumentChoix(props.page.document, props.territoire ?? null, ctx, props.clesEnVol)
 })
 </script>
 

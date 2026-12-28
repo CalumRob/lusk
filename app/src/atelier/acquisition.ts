@@ -89,6 +89,7 @@ export function lecturesChoixPage(page: CahierPage): CelluleRefRead[] {
 export interface ProjectionLecture {
   territoire: import('@/payload/types').Territoire | null | undefined
   ctx: ContexteFiltre
+  clesEnVol?: ReadonlySet<string>
 }
 
 export function planifierLecturesPage(
@@ -99,7 +100,7 @@ export function planifierLecturesPage(
   projection?: ProjectionLecture,
 ): { missing: CelluleRefRead[] } {
   const figures = projection
-    ? (documentFigures(projeterDocumentChoix(page.document, projection.territoire, projection.ctx)) as ReturnType<typeof pageFigures>)
+    ? (documentFigures(projeterDocumentChoix(page.document, projection.territoire, projection.ctx, projection.clesEnVol)) as ReturnType<typeof pageFigures>)
     : pageFigures(page)
   const { missing } = planifierLecturesFigures(figures, cohorts, niveauCahier, discovery)
   const have = new Set(cohorts.map((c) => cohortKey(c.cell, c.level)))
