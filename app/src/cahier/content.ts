@@ -840,6 +840,12 @@ export const CHOIX_SANS_CONDITION_TEXT = 'Sans condition (sinon)'
 export const CHOIX_BRANCHE_APPLIQUEE_LABEL = 'S’applique à ce territoire'
 export const CHOIX_BRANCHE_NON_APPLIQUEE_LABEL = 'Ne s’applique pas à ce territoire'
 export const CHOIX_SINON_APERCU_TEXT = 'Aucune condition ne correspond : contenu « Sinon ».'
+export const CHOIX_BRANCHE_EN_ATTENTE_LABEL = 'en attente des données'
+
+export function choixBrancheRetenueLabel(nomTerritoire: string): string {
+  return 'retenue pour ' + nomTerritoire
+}
+
 export const CHOIX_CONDITIONS_TITRE_LABEL = 'Conditions du choix'
 
 export function choixBrancheExpressionLabel(expression: string): string {

@@ -6,7 +6,7 @@ import type { CahierPage } from '../cahier'
 import { reglePageVerbaliseeLabel } from '../content'
 import type { ContexteFiltre } from './registreConditions'
 import {
-  evaluerReglesPages, pageMasqueeParRegle, pageRegleEnAttente, verbaliserRegle,
+  evaluerReglesPages, pageMasqueeParRegle, pageRegleEnAttente, pagesPourFormat, verbaliserRegle,
   type ResultatRegle,
 } from './visibilitePage'
 
@@ -60,12 +60,9 @@ export function useReglesPages(sources: SourcesReglesPages): ReglesPages {
         .map((page) => page.id),
     )
   })
-  const pagesVisibles = computed<CahierPage[]>(() => {
-    const toutes = sources.pages()
-    if (!sources.territoire()) return [...toutes]
-    const masquees = pagesMasquees.value
-    return toutes.filter((page) => !masquees.has(page.id))
-  })
+  const pagesVisibles = computed<CahierPage[]>(() =>
+    pagesPourFormat(sources.pages(), sources.territoire(), contexte.value, sources.lecturesEnVol?.()),
+  )
   const pageParId = (pageId: string): CahierPage | undefined =>
     sources.pages().find((page) => page.id === pageId)
 

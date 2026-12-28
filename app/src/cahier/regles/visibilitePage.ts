@@ -9,6 +9,7 @@ import { evaluerRegle, resoudreRegle, type FeuilleExpressionRegle, type Resultat
 import {
   cellulesLuesConditions, verbaliserCondition, type ContexteFiltre, type ContexteVerbalisationFiltre,
 } from './registreConditions'
+import { projeterDocumentChoix } from './projectionChoix'
 import type { RegleSpecData } from './types'
 
 export type { ResultatRegle }
@@ -115,15 +116,23 @@ export function pagesMasqueesParRegle(
 }
 
 /** Les Pages d'un Format pour ce territoire : celles dont la Règle est Oui (ou absente, ou encore en lecture). */
+/**
+ * La projection de Format : Pages dont la Règle est Oui (ou absente, ou en
+ * lecture), avec chaque Choix remplacé par la branche retenue. UNE fonction,
+ * utilisée par sommaire/pagination/Aperçu/publié/export (#1632).
+ */
 export function pagesPourFormat(
   pages: readonly CahierPage[],
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
   clesEnVol?: ReadonlySet<string>,
 ): CahierPage[] {
-  if (!territoire) return [...pages]
-  const masquees = pagesMasqueesParRegle(pages, territoire, ctx, clesEnVol)
-  return pages.filter((page) => !masquees.has(page.id))
+  const masquees = territoire ? pagesMasqueesParRegle(pages, territoire, ctx, clesEnVol) : null
+  const visibles = masquees ? pages.filter((page) => !masquees.has(page.id)) : [...pages]
+  return visibles.map((page) => ({
+    ...page,
+    document: projeterDocumentChoix(page.document, territoire ?? null, ctx, clesEnVol),
+  }))
 }
 
 /* ---------------------------------------------------------- verbalisation */

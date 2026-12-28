@@ -15,8 +15,6 @@ import { CAHIER_TERRITOIRE_AUCUN_TEXT, DEFAULT_PAGE_TITLE } from './content'
 import type { CahierPage } from './cahier'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from './figure/discovery'
-import { contexteEvaluationRegles } from './regles/visibilitePage'
-import { projeterDocumentChoix } from './regles/projectionChoix'
 import type { Territoire } from '@/payload/types'
 
 import '@/atelier/atelierPage.css'
@@ -55,16 +53,8 @@ const props = withDefaults(defineProps<{
   clesEnVol: () => new Set(),
 })
 
-const documentAffiche = computed(() => {
-  if (props.mode === 'modifier') return props.page.document
-  const ctx = contexteEvaluationRegles({
-    reference: props.reference,
-    cohorts: props.cohorts,
-    discovery: props.discovery,
-    territoire: props.territoire ?? null,
-  })
-  return projeterDocumentChoix(props.page.document, props.territoire ?? null, ctx, props.clesEnVol)
-})
+// Le document est déjà projeté par la projection de Format (#1632) en Aperçu/publié.
+const documentAffiche = computed(() => props.page.document)
 </script>
 
 <template>

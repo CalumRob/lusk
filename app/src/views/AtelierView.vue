@@ -73,7 +73,7 @@ import { composantEnregistrerDepot } from '@/cahier/chargerComposantDepot'
 import ConditionsPage from '@/atelier/ConditionsPage.vue'
 const ChoixOutils = import.meta.env.DEV ? defineAsyncComponent(() => import('@/atelier/ChoixOutils.vue')) : null
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
-import { useLecturesEnVol } from '@/atelier/useLecturesEnVol'
+import { useLectureOrchestration } from '@/atelier/useLectureOrchestration'
 import { useReglesPages } from '@/cahier/regles/useReglesPages'
 import type { RegleSpecData } from '@/cahier/regles/types'
 import { cahierFigures, cahierMontreSources, pageFigures } from '@/cahier/cahier'
@@ -395,25 +395,17 @@ const cohorts = ref<AdmittedCohort[]>([])
  * r3/r4) : une Page dont la Règle lit une Cellule en vol n'est jamais
  * masquée ; lecture terminée — même en échec — elle est évaluée.
  */
-const lecturesEnVol = useLecturesEnVol()
+const orchestration = useLectureOrchestration({ cohorts, detruit: () => detruit })
+const { lecturesEnVol, voieCritique, voieBrouillon, lancerLectures } = orchestration
 const lecturesEnChargement = ref(false)
 const erreurLectures = ref<string | null>(null)
 /**
  * L'état des lectures de brouillon (panneau des Conditions, revue round 10) :
- * PROPRE au panneau — jamais le chargement ni l'erreur de la Page, qu'une
+ * PROPRE au panneau - jamais le chargement ni l'erreur de la Page, qu'une
  * lecture de brouillon ne doit ni poser, ni effacer, ni terminer.
  */
 const lecturesBrouillonEnChargement = ref(false)
 const erreurLecturesBrouillon = ref<string | null>(null)
-/**
- * Une voie de l'orchestration de lecture partagée (`lancerLectures`) : son
- * contrôleur d'annulation et sa séquence de fraîcheur. La voie critique
- * (page visible + Règles stockées) et la voie brouillon ne se périment jamais
- * mutuellement.
- */
-interface VoieLecture { controleur: AbortController | null; sequence: number }
-const voieCritique: VoieLecture = { controleur: null, sequence: 0 }
-const voieBrouillon: VoieLecture = { controleur: null, sequence: 0 }
 let signatureFigureEnCours = ''
 let signatureFigurePrete = ''
 let detruit = false
@@ -423,7 +415,7 @@ const figureEditable = computed(() => mode.value === 'modifier')
 provide('cahierTerritoire', territoire)
 
 
-provide('cahierFigureContext', { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures, editable: figureEditable, demanderLectures: demanderLecturesComplementaires, loadingBrouillon: lecturesBrouillonEnChargement, erreurBrouillon: erreurLecturesBrouillon })
+provide('cahierFigureContext', { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures, editable: figureEditable, demanderLectures: demanderLecturesComplementaires, loadingBrouillon: lecturesBrouillonEnChargement, erreurBrouillon: erreurLecturesBrouillon, territoire, clesEnVol: lecturesEnVol.cles })
 
 async function chargerLaReference(): Promise<void> {
   if (reference.value || referenceErreur.value) return
@@ -440,50 +432,8 @@ async function chargerCatalogue(): Promise<void> {
   if (!detruit && discovery.value) void assurerDonneesFigures()
 }
 
-
 function fusionnerCohorts(nouveaux: readonly AdmittedCohort[]): void {
-  const merged = [...cohorts.value]
-  for (const c of nouveaux) {
-    const k = cohortKey(c.cell, c.level)
-    const idx = merged.findIndex((m) => cohortKey(m.cell, m.level) === k)
-    if (idx >= 0) merged[idx] = c; else merged.push(c)
-  }
-  cohorts.value = merged
-}
-
-/**
- * L'orchestration UNIQUE des lectures acquises (revue round 10) : annulation
- * de la voie, garde de séquence, fusion des cohortes — et, pour la voie
- * critique seulement, le jeton du suivi en vol (`useLecturesEnVol`) dont la
- * clôture rend les Pages à l'évaluation. `lireFigures` et les lectures de
- * brouillon passent par ici ; aucun des deux ne garde sa propre copie.
- * Retourne l'issue pour que chaque appelant pose SON chargement/erreur.
- */
-async function lancerLectures(
-  voie: VoieLecture,
-  manquantes: readonly CelluleRefRead[],
-  suivreEnVol: boolean,
-): Promise<'appliquee' | 'echec' | 'perimee'> {
-  voie.controleur?.abort()
-  const controleur = new AbortController()
-  voie.controleur = controleur
-  const sequence = ++voie.sequence
-  const jetonVol = suivreEnVol ? lecturesEnVol.debuter(manquantes) : null
-  try {
-    const nouveaux = await acquireCelluleRefs(manquantes, { signal: controleur.signal })
-    if (detruit || sequence !== voie.sequence) return 'perimee'
-    fusionnerCohorts(nouveaux)
-    return 'appliquee'
-  } catch {
-    if (detruit || sequence !== voie.sequence || controleur.signal.aborted) return 'perimee'
-    return 'echec'
-  } finally {
-    if (!detruit && sequence === voie.sequence && jetonVol) {
-      // Lecture terminée — réussie ou en échec : plus rien en attente, les
-      // Pages sont évaluées sur les données (ou leur absence) désormais là.
-      lecturesEnVol.terminer(jetonVol)
-    }
-  }
+  orchestration.fusionnerCohorts(nouveaux)
 }
 
 /**

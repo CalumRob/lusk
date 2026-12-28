@@ -3,12 +3,12 @@ import { join } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { planifierLecturesCritiques } from '@/atelier/acquisition'
-import { indexCohorts } from '@/cahier/figure/core/cohortes'
+import { planifierLecturesCritiques, planifierLecturesPage } from '@/atelier/acquisition'
+import { cleIndexCohorte, indexCohorts } from '@/cahier/figure/core/cohortes'
 import { parseCahier } from '@/cahier/cahier'
 import { CAHIER_SCHEMA_VERSION } from '@/cahier/document'
-import { projeterDocumentChoix } from '@/cahier/regles/projectionChoix'
-import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
+import { nouveauChoixDoc, projeterDocumentChoix } from '@/cahier/regles/projectionChoix'
+import { contexteEvaluationRegles, pagesPourFormat } from '@/cahier/regles/visibilitePage'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 
@@ -187,5 +187,114 @@ describe('Choix (#1632) — garde dev-only', () => {
     // le panneau conditions est partagé, mais son chargement reste gardé
     const wrapper = readFileSync(join(process.cwd(), 'src/atelier/ConditionsPage.vue'), 'utf8')
     expect(wrapper).toContain('chargerComposantConditionsPage')
+  })
+})
+
+
+describe('Choix (#1632) - en attente / echec / projection de Format', () => {
+  const population = { resource: 'population-1632', coordinates: {} }
+  const conditionsValeur = {
+    A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } },
+  }
+  const doc = docAvecChoix(choixNode([
+    branche('A', [para('branche-a'), figure('fig-a')]),
+    branche(undefined, [para('branche-sinon'), figure('fig-sinon')]),
+  ], conditionsValeur)) as any
+  const page: any = { id: 'p1', title: 'P', document: doc }
+  const clePop = cleIndexCohorte(population as any, 'commune')
+
+  it('en attente (lecture en vol, valeur absente) : aucune branche rendue, aucune figure planifiee', () => {
+    const ctxAttente = contexteEvaluationRegles({ reference, cohorts: indexCohorts([]), discovery: [], territoire: commune })
+    const enVol = new Set([clePop])
+    const projete = projeterDocumentChoix(doc, commune, ctxAttente, enVol)
+    expect(JSON.stringify(projete)).not.toContain('branche-a')
+    expect(JSON.stringify(projete)).not.toContain('branche-sinon')
+    const plan = planifierLecturesPage(page, [], 'commune', [], { territoire: commune, ctx: ctxAttente, clesEnVol: enVol })
+    const resources = plan.missing.map((r) => r.cell.resource)
+    expect(resources).not.toContain('fig-a')
+    expect(resources).not.toContain('fig-sinon')
+    expect(resources).toContain('population-1632')
+  })
+
+  it('resolution : les figures de la branche retenue sont planifiees une seule fois', () => {
+    const cohortOk = {
+      key: clePop, cell: population as any, level: 'commune',
+      availability: { status: 'available' } as any,
+      values: [{ territory: '22001', type: 'commune', nom: 'Commune A', value: 10, status: 'measured', sources: [] }] as any,
+    }
+    const ctxOk = contexteEvaluationRegles({ reference, cohorts: [cohortOk as any], discovery: [], territoire: commune })
+    const plan = planifierLecturesPage(page, [cohortOk as any], 'commune', [], { territoire: commune, ctx: ctxOk, clesEnVol: new Set() })
+    const resources = plan.missing.map((r) => r.cell.resource)
+    expect(resources).toContain('fig-a')
+    expect(resources).not.toContain('fig-sinon')
+    expect(resources.filter((r) => r === 'fig-a')).toHaveLength(1)
+  })
+
+  it('echec regle (pas en vol, valeur absente) : retombe sur Sinon', () => {
+    const ctxEchec = contexteEvaluationRegles({ reference, cohorts: indexCohorts([]), discovery: [], territoire: commune })
+    const projete = projeterDocumentChoix(doc, commune, ctxEchec, new Set())
+    expect(JSON.stringify(projete)).toContain('branche-sinon')
+    expect(JSON.stringify(projete)).not.toContain('branche-a')
+  })
+
+  it('la projection de Format (pagesPourFormat) filtre les pages et projette les Choix', () => {
+    const pageMasquee = {
+      id: 'p-masquee', title: 'Masquee',
+      document: { type: 'doc', content: [para('invisible')] },
+      regle: { conditions: { A: { condition: { kind: 'niveau', niveaux: ['region'] } } }, expression: 'A', auto: true },
+    }
+    const pages = [page, pageMasquee]
+    const ctxOk = contexteEvaluationRegles({ reference, cohorts: indexCohorts([]), discovery: [], territoire: commune })
+    const visibles = pagesPourFormat(pages as any, commune, ctxOk, new Set())
+    expect(visibles.map((p) => p.id)).toEqual(['p1'])
+    expect(JSON.stringify(visibles[0].document)).toContain('branche-sinon')
+    expect(JSON.stringify(visibles[0].document)).not.toContain('branche-a')
+  })
+})
+
+
+describe('Choix (#1632) - actions toolbox (document)', () => {
+  it('nouveauChoixDoc cree 2 branches dont la derniere est Sinon', () => {
+    const n = nouveauChoixDoc([{ type: 'paragraph' }]) as any
+    expect(n.type).toBe('choix')
+    expect(n.content).toHaveLength(2)
+    expect(n.content[0].attrs.expression).toBe('A')
+    expect(n.content[1].attrs.expression).toBeUndefined()
+  })
+
+  it('mettre sous condition : la figure devient la premiere branche + Sinon vide', () => {
+    const fig = figure('x')
+    const n = nouveauChoixDoc([fig]) as any
+    expect(n.content[0].content[0].type).toBe('figure')
+    expect(n.content[1].attrs.expression).toBeUndefined()
+    expect(n.content[1].content[0].type).toBe('paragraph')
+  })
+})
+
+describe('Choix (#1632) - marquage (meme evaluation que la projection)', () => {
+  it('territoire commune => branche 1 retenue, region => Sinon, sans territoire => null', async () => {
+    const { indexBrancheChoisie, choixEnAttente } = await import('@/cahier/regles/projectionChoix')
+    const doc = docAvecChoix(choixNode([
+      branche('A', [para('a')]),
+      branche(undefined, [para('sinon')]),
+    ])) as any
+    const node = doc.content[0]
+    const ctxCommune = contexteEvaluationRegles({ reference, cohorts: indexCohorts([]), discovery: [], territoire: commune })
+    const ctxRegion = contexteEvaluationRegles({ reference, cohorts: indexCohorts([]), discovery: [], territoire: region })
+    expect(indexBrancheChoisie(node, commune, ctxCommune)).toBe(0)
+    expect(indexBrancheChoisie(node, region, ctxRegion)).toBe(1)
+    expect(indexBrancheChoisie(node, null, ctxCommune)).toBe(1)
+    expect(choixEnAttente(node, ctxCommune)).toBe(false)
+  })
+
+  it('en attente (valeur en vol) => pas de branche choisie (marquage en attente)', async () => {
+    const { indexBrancheChoisie, choixEnAttente } = await import('@/cahier/regles/projectionChoix')
+    const population = { resource: 'pop-attente', coordinates: {} }
+    const conditionsValeur = { A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } } }
+    const node = choixNode([branche('A', [para('a')]), branche(undefined, [para('s')])], conditionsValeur) as any
+    const cle = cleIndexCohorte(population as any, 'commune')
+    const ctxAttente = contexteEvaluationRegles({ reference, cohorts: indexCohorts([]), discovery: [], territoire: commune })
+    expect(choixEnAttente(node, ctxAttente, new Set([cle]))).toBe(true)
+    expect(indexBrancheChoisie(node, commune, ctxAttente, new Set([cle]))).toBeNull()
   })
 })

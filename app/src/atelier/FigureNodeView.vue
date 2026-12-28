@@ -48,6 +48,10 @@ export interface FigureContext {
   loadingBrouillon?: { value: boolean }
   /** Erreur propre aux lectures de brouillon, montrée dans le panneau seulement. */
   erreurBrouillon?: { value: string | null }
+  /** Territoire courant du Cahier (pour le marquage des Choix #1632). */
+  territoire?: { value: Territoire | null }
+  /** Clés de cohortes en vol (lecture en cours) pour les Choix #1632. */
+  clesEnVol?: { value: ReadonlySet<string> }
 }
 
 const props = defineProps(nodeViewProps)

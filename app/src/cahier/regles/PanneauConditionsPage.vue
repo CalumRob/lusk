@@ -86,7 +86,7 @@ const props = withDefaults(defineProps<{
   demanderLectures?: (reads: readonly CelluleRefRead[]) => Promise<void> | void
   /** L'erreur des lectures de brouillon, propre au panneau (jamais celle de la Page). */
   erreurLecture?: string | null
-}>(), { regle: null, mode: 'page', territoire: null, reference: () => [], cohorts: () => [], discovery: () => [], chargement: false, erreurLecture: null })
+}>(), { regle: null, mode: 'page', aideTexte: undefined, territoire: null, reference: () => [], cohorts: () => [], discovery: () => [], chargement: false, erreurLecture: null })
 
 const emit = defineEmits<{ appliquer: [regle: RegleSpecData | undefined] }>()
 
@@ -497,7 +497,7 @@ function retirerRegle(): void {
       @close="fermer"
     >
       <div class="regle-panneau__corps">
-        <p class="regle-panneau__aide">{{ REGLE_PANNEAU_AIDE_TEXT }}</p>
+        <p v-if="(props.aideTexte ?? (props.mode === 'page' ? REGLE_PANNEAU_AIDE_TEXT : null))" class="regle-panneau__aide">{{ props.aideTexte ?? REGLE_PANNEAU_AIDE_TEXT }}</p>
 
         <div class="regle-panneau__colonnes">
           <CartesConditions

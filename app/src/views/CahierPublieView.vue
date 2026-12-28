@@ -20,15 +20,14 @@ import LigneSource from '@/components/LigneSource.vue'
 import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
 import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import PresentationPage from '@/cahier/PresentationPage.vue'
-import { lecturesChoixPage, planifierLecturesCritiques } from '@/atelier/acquisition'
+import { planifierLecturesCritiques } from '@/atelier/acquisition'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
-import { acquireCelluleRefs } from '@/cellules'
+import { useLectureOrchestration } from '@/atelier/useLectureOrchestration'
 import { catalogue as chargerCatalogueV2, reference as chargerReferenceV2 } from '@/donnees'
 import { cahierFigures, cahierMontreSources, pageFigures, type Cahier } from '@/cahier/cahier'
 import { encodeCahierFragment } from '@/cahier/fragment'
 import { chargerCahierPublie, copieReferencePublie, estIdentiteContenu, texteRaisonChargementPublie } from '@/cahier/publication'
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
-import { useLecturesEnVol } from '@/atelier/useLecturesEnVol'
 import { useReglesPages } from '@/cahier/regles/useReglesPages'
 import {
   CAHIER_PUBLIE_CHARGEMENT_TEXT, FIGURE_REFERENCE_INDISPONIBLE_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
@@ -47,8 +46,11 @@ const erreur = ref<string | null>(null)
 const reference = ref<Territoire[] | null>(null)
 const discovery = ref<FigureDiscoveryResource[] | null>(null)
 const cohorts = ref<AdmittedCohort[]>([])
-/** Le suivi des lectures en vol : en attente ≠ absente (revue r3/r4, même helper que l'Atelier). */
-const lecturesEnVol = useLecturesEnVol()
+let detruit = false
+const { lecturesEnVol, voieCritique, lancerLectures, annulerTout } = useLectureOrchestration({
+  cohorts,
+  detruit: () => detruit,
+})
 const lecturesEnChargement = ref(false)
 const erreurLectures = ref<string | null>(null)
 
@@ -65,14 +67,6 @@ const territoire = computed<Territoire | null>(() => {
   return { territoire: t.id, type: t.type, nom: t.nom ?? t.id, departement: null, epci: null }
 })
 
-/**
- * Règles de Page (#1631) : le Cahier publié est un Format — la même
- * projection que le sommaire et l'Aperçu de l'Atelier (`useReglesPages`)
- * retire les Pages dont la Règle n'est pas Oui sur le territoire du Cahier
- * publié. Le plan de lecture ci-dessous charge d'abord les Cellules des
- * Conditions de toutes les Pages : sans elles, une Condition Valeur serait
- * jugée Inconnu — et la projection ne masque jamais une Page en attente.
- */
 const reglesPages = useReglesPages({
   pages: () => cahier.value?.pages ?? [],
   territoire: () => territoire.value,
@@ -97,11 +91,6 @@ async function ouvrirDansAtelier(): Promise<void> {
   await router.push({ path: '/atelier', hash })
 }
 
-/**
- * Le chargement est gardé comme dans l'Atelier : réponse après démontage ou
- * après changement d'identité ignorée — seule la génération courante parle.
- */
-let detruit = false
 let generation = 0
 
 async function charger(gen: number): Promise<void> {
@@ -118,8 +107,6 @@ async function charger(gen: number): Promise<void> {
   }
   cahier.value = lu.cahier
 
-  // Même acquisition que l'Aperçu de l'Atelier : référence, découverte,
-  // puis les Cellules des Pages par le planificateur partagé.
   try {
     const refLue = territoiresDepuisReference(await chargerReferenceV2())
     if (active()) reference.value = refLue
@@ -134,11 +121,7 @@ async function charger(gen: number): Promise<void> {
     if (active()) erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
     return
   }
-  if (!active() || !discovery.value || (!cahierFigures(lu.cahier).length && !lu.cahier.pages.some((p) => p.regle || lecturesChoixPage(p).length > 0))) return
-  // Le même plan critique que l'Atelier (revue r3) : toutes les Pages sont
-  // critiques ici, Figures et Conditions comprises, dédupliqué une fois.
-  // Single-pass planning (same model as before #1632). Choix projection is
-  // conservative when condition reads are in flight (no branch chosen/planned).
+  if (!active() || !discovery.value || (!cahierFigures(lu.cahier).length && !lu.cahier.pages.some((p) => p.regle || p.document))) return
   const projection = {
     territoire: territoire.value,
     ctx: contexteEvaluationRegles({
@@ -152,20 +135,12 @@ async function charger(gen: number): Promise<void> {
   const { missing: refs } = planifierLecturesCritiques(
     lu.cahier.pages, null, [], lu.cahier.territoire?.type ?? null, discovery.value!, [], projection,
   )
-  if (!refs.length) return
+  if (!refs.length || !active()) return
   lecturesEnChargement.value = true
-  const jetonVol = lecturesEnVol.debuter(refs)
-  try {
-    const cohortsLues = await acquireCelluleRefs(refs)
-    if (active()) cohorts.value = cohortsLues
-  } catch {
-    if (active()) erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
-  } finally {
-    if (active()) {
-      lecturesEnChargement.value = false
-      lecturesEnVol.terminer(jetonVol)
-    }
-  }
+  const issue = await lancerLectures(voieCritique, refs, true)
+  if (!active()) return
+  if (issue === 'echec') erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
+  lecturesEnChargement.value = false
 }
 
 watch(() => props.identite, () => {
@@ -182,7 +157,7 @@ watch(() => props.identite, () => {
 })
 
 onMounted(() => { void charger(generation) })
-onUnmounted(() => { detruit = true; generation += 1 })
+onUnmounted(() => { detruit = true; generation += 1; annulerTout() })
 </script>
 
 <template>
@@ -243,8 +218,6 @@ onUnmounted(() => { detruit = true; generation += 1 })
 </template>
 
 <style scoped>
-/* Le reader partage, sans colonne sommaire : la feuille occupe la colonne
-   principale, comme dans l'Atelier Aperçu (le sommaire est du chrome). */
 .cahier-reader--seule { grid-template-columns: minmax(0, 1fr); }
 .cahier-publie-titre { margin: 0; }
 .cahier-publie-etat { max-width: 1640px; margin: 0 auto; padding: var(--space-8) var(--grid-margin-mobile); }

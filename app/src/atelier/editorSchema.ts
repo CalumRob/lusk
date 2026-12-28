@@ -33,6 +33,8 @@ import {
 
 import FigureNodeView from './FigureNodeView.vue'
 import FigureLegendEntryNodeView from './FigureLegendEntryNodeView.vue'
+import BrancheNodeView from './BrancheNodeView.vue'
+import ChoixNodeView from './ChoixNodeView.vue'
 import { figureSelectionTactilePlugin } from './figureSelection'
 
 const NIVEAUX_TITRE = NIVEAUX_TITRE_DOC

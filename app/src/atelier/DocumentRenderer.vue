@@ -28,9 +28,7 @@ import {
   type GroupeNomModele, type NomGroupeResolu,
 } from '@/cahier/figure/anneau/noms'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
-import { estBrancheSinon, indexBrancheChoisie, specChoixDuNoeud } from '@/cahier/regles/projectionChoix'
-import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
-import { CHOIX_BRANCHE_APPLIQUEE_LABEL, CHOIX_BRANCHE_SINON_NOM } from '@/cahier/content'
+// Les nœuds Choix sont projetés en amont (projection de Format, #1632).
 import type { AdmittedCohort } from '@/atelier/types'
 
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
@@ -382,38 +380,10 @@ const CahierDocNodes = defineComponent({
             ])
           ])
         }
-        case 'choix': {
-          const ctx = contexteEvaluationRegles({
-            reference: props.reference as any,
-            cohorts: props.cohorts as any,
-            discovery: props.discovery as any,
-            territoire: (props.territoire ?? null) as any,
-          })
-          const idxChoisie = props.territoire ? indexBrancheChoisie(n as any, props.territoire as any, ctx) : null
-          const branches = Array.isArray(n.content) ? n.content : []
-          return h('section', { key: i, class: 'cahier-choix', 'data-choix': '' }, branches.map((branche: any, bi: number) => {
-            const attrs = (branche?.attrs ?? {}) as { nom?: string; expression?: string }
-            const estSinon = estBrancheSinon(bi, branches.length)
-            const nom = typeof attrs.nom === 'string' && attrs.nom.trim() ? attrs.nom : (estSinon ? CHOIX_BRANCHE_SINON_NOM : '')
-            const libelle = nom || (typeof attrs.expression === 'string' && attrs.expression ? attrs.expression : CHOIX_BRANCHE_SINON_NOM)
-            const appliquee = idxChoisie === bi
-            return h('div', {
-              key: bi,
-              class: ['cahier-choix__branche', appliquee ? 'cahier-choix__branche--appliquee' : ''],
-              'data-branche-index': String(bi),
-              'data-branche-sinon': estSinon ? '' : undefined,
-            }, [
-              h('p', { class: 'cahier-choix__branche-entete' }, [
-                h('span', { class: 'cahier-choix__branche-nom' }, libelle),
-                appliquee ? h('span', { class: 'cahier-choix__branche-marque' }, CHOIX_BRANCHE_APPLIQUEE_LABEL) : null,
-              ]),
-              h('div', { class: 'cahier-choix__branche-contenu' }, (Array.isArray(branche?.content) ? branche.content : []).map((c: any, j: number) => block(c, j))),
-            ])
-          }))
-        }
-        case 'branche': {
-          return h('div', { key: i, class: 'cahier-choix__branche-contenu' }, (Array.isArray(n.content) ? n.content : []).map((c: any, j: number) => block(c, j)))
-        }
+        case 'choix':
+        case 'branche':
+          // Ne devrait plus arriver (contenu projeté) : rendu transparent.
+          return h('div', { key: i }, (Array.isArray(n.content) ? n.content : []).map((c: any, j: number) => block(c, j)))
         case 'image': {
           const src = typeof n.attrs?.src === 'string' ? n.attrs.src : null
           const alt = typeof n.attrs?.alt === 'string' ? n.attrs.alt : ''
