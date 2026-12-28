@@ -5,7 +5,7 @@
  * PDF ; en « Modifier » la Page reste visible, estompée et marquée. Sans
  * territoire : aucune évaluation, toutes les Pages sont là.
  */
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { flushPromises, mount } from '@vue/test-utils'
@@ -27,7 +27,7 @@ import {
 } from '../cahier/content'
 import { cleIndexCohorte } from '../cahier/figure/core/cohortes'
 import { cohortKey } from '../atelier/figureReadPlan'
-import { useLecturesEnVol } from '../cahier/regles/useReglesPages'
+import { useLecturesEnVol } from '../atelier/useLecturesEnVol'
 import PanneauConditionsPage from '../cahier/regles/PanneauConditionsPage.vue'
 import { REGISTRE_CONDITIONS, descripteurCondition } from '../cahier/regles/registreConditions'
 import type { RegleSpecData } from '../cahier/regles/types'
@@ -664,6 +664,37 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
     expect(wrapper.find('[data-page="p2"]').exists()).toBe(true)
     expect(wrapper.find('[data-page="p2"]').classes()).not.toContain('atelier-page--estompee-regle')
     expect(wrapper.find('[data-sommaire-id="p2"]').text()).not.toContain(REGLE_PAGE_MARQUE_SOMMAIRE_LABEL)
+  })
+})
+
+/* ------------------------------------------- garde : une seule clé d'index */
+
+describe('clé d’index de cohorte — cleIndexCohorte est LA construction (revue r5)', () => {
+  it('aucun source hors tests ne reconstruit `${cellKey(...)}|` à la main', () => {
+    const racine = join(process.cwd(), 'src')
+    const motif = /\$\{cellKey\([^}]*\)\}\|/
+    const coupables: string[] = []
+    const visite = (dossier: string): void => {
+      for (const entree of readdirSync(dossier, { withFileTypes: true })) {
+        const chemin = join(dossier, entree.name)
+        if (entree.isDirectory()) {
+          if (entree.name !== '__tests__') visite(chemin)
+          continue
+        }
+        if (!/\.(ts|vue)$/.test(entree.name)) continue
+        const lignes = readFileSync(chemin, 'utf8').split(/\r?\n/)
+        lignes.forEach((ligne, index) => {
+          if (!motif.test(ligne)) return
+          // Seules exceptions nommées : la définition même de l'helper dans
+          // cohortes.ts, et la clé scopée des cibles dans cellules/acquisition.ts.
+          if (chemin.endsWith(join('cohortes.ts')) && ligne.trim().startsWith('return `${cellKey(cell)}|${level}`')) return
+          if (chemin.endsWith(join('acquisition.ts')) && ligne.includes('clePortee')) return
+          coupables.push(`${chemin.slice(racine.length + 1)}:${index + 1} ${ligne.trim()}`)
+        })
+      }
+    }
+    visite(racine)
+    expect(coupables).toEqual([])
   })
 })
 

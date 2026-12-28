@@ -34,7 +34,7 @@ import {
 import { VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference } from '../referencesCouleur'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { FigureCell, FigureLevel } from '../types'
-import { resolveCohortValue, type CohortIndexMap } from './cohortes'
+import { cleIndexCohorte, resolveCohortValue, type CohortIndexMap } from './cohortes'
 import type { FigureModel } from './types'
 
 export { conditionTriFiltre }
@@ -401,7 +401,7 @@ export function lecturesFiltre(filtre: FiltreSpecData | null | undefined): Array
   const out: Array<{ cell: FigureCell; level: FigureLevel }> = []
   for (const predicat of predicatsSpecFiltre(filtre)) {
     if (predicat.source.kind !== 'cellule') continue
-    const key = `${cellKey(predicat.source.cellule)}|${predicat.source.niveau}`
+    const key = cleIndexCohorte(predicat.source.cellule, predicat.source.niveau)
     if (seen.has(key)) continue
     seen.add(key)
     out.push({ cell: predicat.source.cellule, level: predicat.source.niveau })
@@ -719,7 +719,7 @@ export function recalculerValeurSurPassants(
     return { valeur: null, raison: FIGURE_REASON_FILTRE_AUCUN_MEMBRE, eligibles: 0 }
   }
   const niveau = analyse.niveauCandidats
-  const cohort = ctx.cohorts.get(`${cellKey(cell)}|${niveau}`)
+  const cohort = ctx.cohorts.get(cleIndexCohorte(cell, niveau))
   if (!cohort) {
     const lecture = resolveCohortValue(cell, niveau, analyse.passants[0]!.territoire, ctx.cohorts)
     return { valeur: null, raison: lecture.reason, eligibles: 0 }

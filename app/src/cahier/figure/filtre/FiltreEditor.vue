@@ -35,7 +35,7 @@ import { NOMS_THEMES } from '@/fiche/onglets'
 import { THEMES_CANONIQUES, type Territoire } from '@/payload/types'
 
 import type { FigureDiscoveryResource } from '../discovery'
-import { indexCohorts } from '../core/cohortes'
+import { cleIndexCohorte, indexCohorts } from '../core/cohortes'
 import {
   ancetreAuNiveau, compterRetenusCondition, descendantsAuNiveau, effetPredicatFiltre, expressionAutomatique,
   libelleConditionFiltre, rangNiveau, resoudreFiltre,
@@ -389,7 +389,7 @@ function calculerIdentifiantsCandidats(niveau: FigureLevel): Set<string> {
 function valeursCandidates(entree: FiltreConditionEntree): number[] {
   if (entree.source.kind !== 'cellule') return []
   const { cellule, niveau } = entree.source
-  const cohort = props.cohorts.find((c) => c.key === `${cellKey(cellule)}|${niveau}`)
+  const cohort = props.cohorts.find((c) => c.key === cleIndexCohorte(cellule, niveau))
   if (!cohort) return []
   const candidats = identifiantsCandidats(niveau)
   const valeurs: number[] = []
@@ -422,7 +422,7 @@ const cacheEtendues = new WeakMap<Set<string>, Map<string, EtendueCache>>()
 function cohorteDe(entree: FiltreConditionEntree) {
   if (entree.source.kind !== 'cellule') return undefined
   const { cellule, niveau } = entree.source
-  return props.cohorts.find((c) => c.key === `${cellKey(cellule)}|${niveau}`)
+  return props.cohorts.find((c) => c.key === cleIndexCohorte(cellule, niveau))
 }
 function etenduePour(entree: FiltreConditionEntree): EtendueCache | null {
   if (!cohorteDe(entree)) return null
@@ -476,7 +476,7 @@ const texteRetenuSelection = computed<string | null>(() => {
   if (!sel || sel.entree.libre) return null
   const { source } = sel.entree
   if (source.kind === 'cellule') {
-    const cohort = indexCohortes.value.get(`${cellKey(source.cellule)}|${source.niveau}`)
+    const cohort = indexCohortes.value.get(cleIndexCohorte(source.cellule, source.niveau))
     if (!cohort || cohort.availability.status !== 'available') return null
   }
   const ids = identifiantsCandidats(source.niveau)

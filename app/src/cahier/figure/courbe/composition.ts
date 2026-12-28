@@ -1,9 +1,8 @@
-import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { CelluleRefRead } from '@/cellules'
 
 import type { DescripteurCompositionMarque } from '../core/descripteurCompositionMarque'
-import { ajouteLecturesFiltre } from '../core/cohortes'
+import { ajouteLecturesFiltre, cleIndexCohorte } from '../core/cohortes'
 import type { ComposeFigureInput, FigureModel } from '../core/types'
 import type { FigureDiscoveryResource } from '../discovery'
 import { niveauLecteurBinding } from '../core/generateur'
@@ -32,7 +31,7 @@ export const compositionCourbe: DescripteurCompositionMarque = {
     const reads: CelluleRefRead[] = []
     const cellulesRecalcul: Array<{ cell: { resource: string; coordinates: Record<string, string> }; niveauCible: FigureLevel }> = []
     for (const lecture of lecturesDesCourbes(spec, discovery ?? [], niveauDefaut)) {
-      const key = `${cellKey(lecture.cell)}|${lecture.level}`
+      const key = cleIndexCohorte(lecture.cell, lecture.level)
       if (!seen.has(key)) {
         seen.add(key)
         reads.push(lecture)
@@ -49,7 +48,7 @@ export const compositionCourbe: DescripteurCompositionMarque = {
     if (couleurCellule) {
       for (const serie of spec.courbe.series) {
         const level = niveauLecteurBinding(serie.territory, niveauDefaut)
-        const keyCouleur = `${cellKey(couleurCellule)}|${level}`
+        const keyCouleur = cleIndexCohorte(couleurCellule, level)
         if (!seen.has(keyCouleur)) {
           seen.add(keyCouleur)
           reads.push({ cell: couleurCellule, level })
@@ -59,7 +58,7 @@ export const compositionCourbe: DescripteurCompositionMarque = {
     }
     ajouteLecturesFiltre(reads, seen, [{ filtre: spec.filtre, cellulesRecalcul }])
     if (repereVariable && 'cellule' in repereVariable) {
-      const key = `${cellKey(repereVariable.cellule)}|${niveauDefaut}`
+      const key = cleIndexCohorte(repereVariable.cellule, niveauDefaut)
       if (!seen.has(key)) reads.push({ cell: repereVariable.cellule, level: niveauDefaut })
     }
     return reads
