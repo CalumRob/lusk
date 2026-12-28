@@ -768,6 +768,61 @@ export const NIVEAU_SINGULIER_LABELS: Record<FigureLevel, string> = {
 export const REGLE_CONDITION_NIVEAU_LABEL = 'Niveau'
 export const REGLE_CONDITION_ATTRIBUT_LABEL = 'Attribut'
 export const REGLE_CONDITION_VALEUR_LABEL = 'Valeur'
+
+/* --------------------------------------- Règle de Page (#1631, ADR-0059 §6–8) */
+
+/** La commande de la boîte à outils qui ouvre le panneau des Conditions de la Page. */
+export const REGLE_CONDITIONS_PAGE_LABEL = 'Conditions de la Page…'
+/** Le titre du dialogue du panneau : sans l'ellipsis de la commande d'ouverture. */
+export const REGLE_CONDITIONS_PAGE_TITRE_LABEL = 'Conditions de la Page'
+export const REGLE_INDICATEUR_LABEL = 'Indicateur'
+export const REGLE_SEUIL_LABEL = 'Seuil'
+/** Le préfixe de la Règle verbalisée sous le titre de la Page en « Modifier ». */
+export const REGLE_PAGE_PREFIXE_LABEL = 'Règle de la page'
+/** La marque du sommaire en « Modifier » pour une Page dont la Règle n’est pas Oui. */
+export const REGLE_PAGE_MARQUE_SOMMAIRE_LABEL = 'conditions non remplies'
+/** L’état vide quand aucune Page ne s’applique au territoire courant (Aperçu, Format). */
+export const REGLE_AUCUNE_PAGE_TEXT = 'Aucune page ne s’applique à ce territoire.'
+/** Les valeurs d’une Condition sur le territoire courant, dans le panneau. */
+export const REGLE_OUI_LABEL = 'Oui'
+export const REGLE_NON_LABEL = 'Non'
+export const REGLE_INCONNU_LABEL = 'Inconnu'
+export const REGLE_SANS_TERRITOIRE_LABEL = 'Sans territoire'
+/** Une Condition Valeur sans seuil encore posé (brouillon libre, comme au Filtre) : rien à juger tant qu’elle n’est pas réglée. */
+export const REGLE_VALEUR_LIBRE_LABEL = 'Choisissez un seuil'
+/** Les commandes du panneau des Conditions de la Page. */
+export const REGLE_CONDITION_AJOUTER_LABEL = 'Ajouter une condition'
+export const REGLE_CONDITION_RETIRER_LABEL = 'Retirer la condition'
+export const REGLE_CONDITION_NOM_LABEL = 'Nom (optionnel)'
+export const REGLE_CONDITION_KIND_LABEL = 'Type de condition'
+export const REGLE_NIVEAU_MESURE_LABEL = 'Mesurée sur'
+/**
+ * Le niveau mesuré d'une Condition de Règle, du territoire lui-même ou de SON
+ * ancêtre (jamais le pluriel du Filtre : « mesurée sur son EPCI »).
+ */
+export const REGLE_NIVEAU_MESURE_ARTICULE: Record<FigureLevel, string> = {
+  commune: 'le territoire', epci: 'son EPCI', departement: 'son département', region: 'sa Région',
+}
+export const REGLE_APPLIQUER_LABEL = 'Appliquer'
+export const REGLE_RETIRER_LABEL = 'Retirer la règle de cette page'
+export const REGLE_PANNEAU_AIDE_TEXT = 'La page ne paraît — sommaire, pagination, Aperçu et chaque Format — que là où sa Règle est Oui. Sans territoire, elle paraît partout.'
+export const REGLE_AUCUNE_CONDITION_TEXT = 'Aucune condition pour l’instant : ajoutez-en une pour que la Règle puisse être Oui quelque part.'
+export const REGLE_SEUIL_AU_MOINS_LABEL = 'au moins'
+export const REGLE_SEUIL_AU_PLUS_LABEL = 'au plus'
+export const REGLE_SEUIL_ENTRE_LABEL = 'entre'
+export const REGLE_SEUIL_VALEUR_LABEL = 'Valeur'
+export const REGLE_SEUIL_MINIMUM_LABEL = 'Minimum'
+export const REGLE_SEUIL_MAXIMUM_LABEL = 'Maximum'
+export const REGLE_ERREURS_TITRE_LABEL = 'À corriger avant d’appliquer'
+/** Une lettre définie mais absente de l’expression : signalée dans le panneau, jamais une erreur. */
+export function regleConditionInutiliseeLabel(lettres: readonly string[]): string {
+  return lettres.length > 1
+    ? `Conditions ${lettres.join(', ')} non utilisées dans l’expression.`
+    : `Condition ${lettres[0] ?? ''} non utilisée dans l’expression.`
+}
+export function reglePageVerbaliseeLabel(texte: string): string {
+  return `${REGLE_PAGE_PREFIXE_LABEL} : ${texte}`
+}
 const FORMAT_COMPTE_FILTRE = new Intl.NumberFormat('fr-FR')
 
 /** Le nom du niveau accordé au compte : pluriel existant, singulier quand le compte vaut 1. */

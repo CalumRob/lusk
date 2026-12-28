@@ -32,12 +32,21 @@ withDefaults(defineProps<{
   liensPublies?: boolean
   /** Classe de corps de l'Atelier (`atelier-page-body--modifier` en édition). */
   mode?: 'apercu' | 'modifier'
+  /**
+   * La Règle de Page verbalisée sous le titre, en « Modifier » seulement
+   * (#1631) : l'hôte la compose par `verbaliserRegle` — jamais ici.
+   */
+  regleTexte?: string | null
+  /** Page dont la Règle n'est pas Oui sur ce territoire : estompée en « Modifier ». */
+  estompee?: boolean
 }>(), {
   loading: false,
   erreur: null,
   territoire: null,
   liensPublies: false,
   mode: 'apercu',
+  regleTexte: null,
+  estompee: false,
 })
 </script>
 
@@ -46,6 +55,7 @@ withDefaults(defineProps<{
     :id="page.id"
     :data-page="page.id"
     class="atelier-page editorial-sheet"
+    :class="{ 'atelier-page--estompee-regle': estompee }"
     :aria-labelledby="`page-titre-${page.id}`"
   >
     <CahierPageHeader
@@ -68,6 +78,8 @@ withDefaults(defineProps<{
       </template>
     </CahierPageHeader>
 
+    <p v-if="regleTexte" class="atelier-page__regle">{{ regleTexte }}</p>
+
     <slot name="actions" />
 
     <div class="atelier-page-body" :class="`atelier-page-body--${mode}`">
@@ -88,3 +100,14 @@ withDefaults(defineProps<{
     <slot name="pagination" />
   </section>
 </template>
+
+<style scoped>
+/* En « Modifier », une Page dont la Règle n'est pas Oui reste éditable mais
+   estompée (#1631) : l'auteur voit ce que le territoire ne lira jamais. */
+.atelier-page--estompee-regle { opacity: .55; }
+.atelier-page__regle {
+  margin: 0 0 var(--space-3, 12px);
+  color: var(--editorial-muted, var(--muted, #666));
+  font-size: 13px;
+}
+</style>

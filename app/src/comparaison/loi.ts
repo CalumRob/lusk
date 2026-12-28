@@ -41,15 +41,6 @@ export type FiltreCondition =
   | { kind: 'au-plus'; valeur: number }
   | { kind: 'entre'; minimum: number; maximum: number }
 
-/**
- * La forme ÉLARGIE des conditions de seuil (#1630, revue #1635) : les kinds
- * stockés du Filtre ci-dessus, plus le strict « au-dessous » propre à la
- * Condition Valeur d'une Règle (ADR-0059 décision 2). Le type stocké du
- * Filtre reste exactement ses quatre kinds (validateur fermé du document) ;
- * une seule loi, `conditionTriFiltre`, juge les deux formes.
- */
-export type FiltreConditionElargie = FiltreCondition | { kind: 'au-dessous'; valeur: number }
-
 export interface PredicatKleeneBase {
   readonly kind: 'predicat'
   readonly neg?: boolean
@@ -116,7 +107,7 @@ export function evaluerFiltreNeutre<P extends PredicatKleeneBase>(
 }
 
 /** Le tri d'une condition sur une observation résolue ; absent ou inattendu = Inconnu. */
-export function conditionTriFiltre(condition: FiltreConditionElargie, observe: unknown): ValeurTriFiltre {
+export function conditionTriFiltre(condition: FiltreCondition, observe: unknown): ValeurTriFiltre {
   if (observe === null || observe === undefined) return 'inconnu'
   if (condition.kind === 'dans') {
     if (typeof observe !== 'string') return 'inconnu'
@@ -126,7 +117,6 @@ export function conditionTriFiltre(condition: FiltreConditionElargie, observe: u
   switch (condition.kind) {
     case 'au-moins': return observe >= condition.valeur ? 'oui' : 'non'
     case 'au-plus': return observe <= condition.valeur ? 'oui' : 'non'
-    case 'au-dessous': return observe < condition.valeur ? 'oui' : 'non'
     case 'entre': return observe >= condition.minimum && observe <= condition.maximum ? 'oui' : 'non'
   }
 }

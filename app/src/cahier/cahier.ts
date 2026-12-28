@@ -19,6 +19,8 @@ import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE } from './content'
 import { CAHIER_SCHEMA_VERSION, documentHasSources, documentFigures, documentInvalidPath, emptyDocument, type CahierDocument } from './document'
 import { convertLegacyCahier, parseLegacyV1V2, upgradeV3FigureNodes } from './conversion'
 import type { CahierFigureSpec } from './figure/types'
+import { regleSpecInvalidePath } from './regles/validation'
+import type { RegleSpecData } from './regles/types'
 
 export { CAHIER_SCHEMA_VERSION }
 export type { CahierDocument }
@@ -27,6 +29,13 @@ export interface CahierPage {
   id: string
   title: string
   document: CahierDocument
+  /**
+   * La Règle de Page (#1631, ADR-0059 §6) : absente = la Page paraît partout ;
+   * présente, la Page est absente — sommaire, pagination, Aperçu, chaque
+   * Format — là où elle n'est pas Oui pour le territoire. Forme fermée
+   * ADR-0052 (`regles/validation.ts`), même enveloppe que le Filtre.
+   */
+  regle?: RegleSpecData
 }
 
 export interface CahierTerritoire {
@@ -138,7 +147,7 @@ export function parseCahier(valeur: unknown): CahierValidation {
   const pages: CahierPage[] = []
   for (const [pageIndex, rawPage] of valeur.pages.entries()) {
     const pagePath = `pages[${pageIndex}]`
-    if (!isRecord(rawPage) || !hasOnlyKeys(rawPage, ['id', 'title', 'document'])) return invalid(pagePath)
+    if (!isRecord(rawPage) || !hasOnlyKeys(rawPage, ['id', 'title', 'document', 'regle'])) return invalid(pagePath)
     if (!isId(rawPage.id)) return invalid(`${pagePath}.id`)
     if (pageIds.has(rawPage.id)) return invalid(`${pagePath}.id`)
     pageIds.add(rawPage.id)
@@ -146,7 +155,13 @@ export function parseCahier(valeur: unknown): CahierValidation {
     const migratedDoc = upgradeV3FigureNodes(rawPage.document as CahierDocument)
     const docErr = documentInvalidPath(migratedDoc)
     if (docErr) return invalid(`${pagePath}.${docErr}`)
-    pages.push({ id: rawPage.id, title: rawPage.title, document: migratedDoc as CahierDocument })
+    let regle: RegleSpecData | undefined
+    if (rawPage.regle !== undefined) {
+      const regleErr = regleSpecInvalidePath(rawPage.regle, `${pagePath}.regle`)
+      if (regleErr) return invalid(regleErr)
+      regle = rawPage.regle as RegleSpecData
+    }
+    pages.push({ id: rawPage.id, title: rawPage.title, document: migratedDoc as CahierDocument, ...(regle ? { regle } : {}) })
   }
   const cahier: Cahier = { schemaVersion: CAHIER_SCHEMA_VERSION, id: valeur.id, title: valeur.title, pages }
   if (reference) cahier.reference = reference

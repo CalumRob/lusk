@@ -20,16 +20,19 @@ import LigneSource from '@/components/LigneSource.vue'
 import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
 import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import PresentationPage from '@/cahier/PresentationPage.vue'
-import { planifierLecturesPage } from '@/atelier/acquisition'
+import { planifierLecturesCritiques } from '@/atelier/acquisition'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
 import { acquireCelluleRefs } from '@/cellules'
 import { catalogue as chargerCatalogueV2, reference as chargerReferenceV2 } from '@/donnees'
-import { cahierFigures, cahierMontreSources, type Cahier } from '@/cahier/cahier'
+import { cahierFigures, cahierMontreSources, pageFigures, type Cahier } from '@/cahier/cahier'
 import { encodeCahierFragment } from '@/cahier/fragment'
 import { chargerCahierPublie, copieReferencePublie, estIdentiteContenu, texteRaisonChargementPublie } from '@/cahier/publication'
+import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
+import { useLecturesEnVol } from '@/atelier/useLecturesEnVol'
+import { useReglesPages } from '@/cahier/regles/useReglesPages'
 import {
   CAHIER_PUBLIE_CHARGEMENT_TEXT, FIGURE_REFERENCE_INDISPONIBLE_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
-  OUVRIR_DANS_ATELIER_LABEL, PUBLIE_ILLISIBLE_TEXT, SOURCES_LABEL,
+  OUVRIR_DANS_ATELIER_LABEL, PUBLIE_ILLISIBLE_TEXT, REGLE_AUCUNE_PAGE_TEXT, SOURCES_LABEL,
 } from '@/cahier/content'
 import { cahierSources as sourcesDesFigures } from '@/cahier/figure/grammar'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
@@ -44,6 +47,8 @@ const erreur = ref<string | null>(null)
 const reference = ref<Territoire[] | null>(null)
 const discovery = ref<FigureDiscoveryResource[] | null>(null)
 const cohorts = ref<AdmittedCohort[]>([])
+/** Le suivi des lectures en vol : en attente ≠ absente (revue r3/r4, même helper que l'Atelier). */
+const lecturesEnVol = useLecturesEnVol()
 const lecturesEnChargement = ref(false)
 const erreurLectures = ref<string | null>(null)
 
@@ -60,10 +65,30 @@ const territoire = computed<Territoire | null>(() => {
   return { territoire: t.id, type: t.type, nom: t.nom ?? t.id, departement: null, epci: null }
 })
 
+/**
+ * Règles de Page (#1631) : le Cahier publié est un Format — la même
+ * projection que le sommaire et l'Aperçu de l'Atelier (`useReglesPages`)
+ * retire les Pages dont la Règle n'est pas Oui sur le territoire du Cahier
+ * publié. Le plan de lecture ci-dessous charge d'abord les Cellules des
+ * Conditions de toutes les Pages : sans elles, une Condition Valeur serait
+ * jugée Inconnu — et la projection ne masque jamais une Page en attente.
+ */
+const reglesPages = useReglesPages({
+  pages: () => cahier.value?.pages ?? [],
+  territoire: () => territoire.value,
+  contexte: () => contexteEvaluationRegles({
+    reference: reference.value ?? [],
+    cohorts: cohorts.value,
+    discovery: discovery.value ?? [],
+    territoire: territoire.value,
+  }),
+  lecturesEnVol: () => lecturesEnVol.cles.value,
+})
+const pagesVisibles = reglesPages.pagesVisibles
 const sourcesCahier = computed(() =>
-  cahier.value ? sourcesDesFigures(cahierFigures(cahier.value), cohorts.value as never, (discovery.value ?? []) as never) : [],
+  cahier.value ? sourcesDesFigures(pagesVisibles.value.flatMap(pageFigures), cohorts.value as never, (discovery.value ?? []) as never) : [],
 )
-const montreSources = computed(() => (cahier.value ? cahierMontreSources(cahier.value) : false))
+const montreSources = computed(() => (cahier.value ? cahierMontreSources({ ...cahier.value, pages: pagesVisibles.value }) : false))
 
 async function ouvrirDansAtelier(): Promise<void> {
   if (!cahier.value) return
@@ -109,25 +134,28 @@ async function charger(gen: number): Promise<void> {
     if (active()) erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
     return
   }
-  if (!active() || !discovery.value || !cahierFigures(lu.cahier).length) return
-  const clesVues = new Set<string>()
-  const refs = lu.cahier.pages.flatMap((page) =>
-    planifierLecturesPage(page, [], lu.cahier.territoire?.type ?? null, discovery.value!).missing,
-  ).filter((refLet) => {
-    const cle = JSON.stringify(refLet)
-    if (clesVues.has(cle)) return false
-    clesVues.add(cle)
-    return true
-  })
+  if (!active() || !discovery.value || (!cahierFigures(lu.cahier).length && !lu.cahier.pages.some((p) => p.regle))) return
+  // Le même plan critique que l'Atelier (revue r3) : toutes les Pages sont
+  // critiques ici, Figures et Conditions comprises, dédupliqué une fois.
+  const { missing: refs } = planifierLecturesCritiques(
+    lu.cahier.pages, null, [], lu.cahier.territoire?.type ?? null, discovery.value!,
+  )
   if (!refs.length) return
   lecturesEnChargement.value = true
+  const jetonVol = lecturesEnVol.debuter(refs)
   try {
     const cohortsLues = await acquireCelluleRefs(refs)
     if (active()) cohorts.value = cohortsLues
   } catch {
+    // Échec réglé : plus rien en vol, les Pages sont évaluées (Inconnu ⇒
+    // absentes) et le message d'erreur existant est conservé — jamais de
+    // Page visible par défaut sur une lecture en échec.
     if (active()) erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
   } finally {
-    if (active()) lecturesEnChargement.value = false
+    if (active()) {
+      lecturesEnChargement.value = false
+      lecturesEnVol.terminer(jetonVol)
+    }
   }
 }
 
@@ -138,6 +166,7 @@ watch(() => props.identite, () => {
   reference.value = null
   discovery.value = null
   cohorts.value = []
+  lecturesEnVol.reinitialiser()
   erreurLectures.value = null
   lecturesEnChargement.value = false
   void charger(generation)
@@ -171,12 +200,13 @@ onUnmounted(() => { detruit = true; generation += 1 })
       <div class="cahier-reader cahier-reader--seule">
         <div class="cahier-main">
           <div class="cahier-pages">
+          <p v-if="pagesVisibles.length === 0" class="cahier-publie-etat">{{ REGLE_AUCUNE_PAGE_TEXT }}</p>
           <PresentationPage
-            v-for="(page, index) in cahier.pages"
+            v-for="(page, index) in pagesVisibles"
             :key="page.id"
             :page="page"
             :index="index + 1"
-            :total-pages="cahier.pages.length"
+            :total-pages="pagesVisibles.length"
             :reference="reference ?? []"
             :cohorts="cohorts"
             :discovery="discovery ?? []"

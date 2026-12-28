@@ -13,7 +13,8 @@ import type { Territoire } from '@/payload/types'
 import { celluleStatusReason } from '@/payload/celluleStatus'
 import { celluleTexte, celluleTitreAxe, resourceForCell } from './celluleLabels'
 import { ATTRIBUTE_LABELS } from './content/atelierContent'
-import { cellKey, type AtelierLevel, type AtelierState, type AttributeBinding, type Binding, type CellRef, type FigureSpec } from './state'
+import { type AtelierLevel, type AtelierState, type AttributeBinding, type Binding, type CellRef, type FigureSpec } from './state'
+import { cleIndexCohorte } from '@/cahier/figure/core/cohortes'
 import type { AdmittedCohort, CohortSource, DiscoveryResource } from './types'
 
 interface FigureTerritory {
@@ -123,7 +124,7 @@ function resolve(
   if ('formula' in binding) {
     return { reason: `${role} : Formule non évaluée (#1085)` }
   }
-  const cohort = cohorts.get(`${cellKey(binding.cell)}|${figure.level}`)
+  const cohort = cohorts.get(cleIndexCohorte(binding.cell, figure.level))
   if (!cohort) return { reason: `${role} : Cellule non acquise` }
   if (cohort.availability.status === 'publication_unavailable') {
     return { reason: `${role} : publication indisponible` }
@@ -144,7 +145,7 @@ function sourcesUsed(figure: FigureSpec, cohorts: Map<string, AdmittedCohort>): 
   const seen = new Set<string>()
   const sources: CohortSource[] = []
   for (const cell of boundRefs(figure)) {
-    const cohort = cohorts.get(`${cellKey(cell)}|${figure.level}`)
+    const cohort = cohorts.get(cleIndexCohorte(cell, figure.level))
     if (!cohort || cohort.availability.status !== 'available') continue
     for (const value of cohort.values) {
       if (value.value === null) continue

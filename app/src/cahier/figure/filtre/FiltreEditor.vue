@@ -14,37 +14,38 @@
  */
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 
-import { celluleCoordinateLabel, celluleTexte, resourceForCell } from '@/atelier/celluleLabels'
+import { celluleTexte, resourceForCell } from '@/atelier/celluleLabels'
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import {
   FIGURE_FILTRE_AJOUTER_CONDITION_LABEL, FIGURE_FILTRE_AUCUNE_CONDITION_TEXT,
-  FIGURE_FILTRE_AUCUNE_VALEUR_TEXT, FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL, FIGURE_FILTRE_CONDITIONS_LABEL,
+  FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL, FIGURE_FILTRE_CONDITIONS_LABEL,
   FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES, FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS, FIGURE_FILTRE_EXPRESSION_LABEL,
   FIGURE_FILTRE_EXPRESSION_MAX_LENGTH,
-  FIGURE_FILTRE_MAXIMUM_LABEL, FIGURE_FILTRE_MESUREE_SUR_LABEL,
   FIGURE_FILTRE_EFFET_AUCUN_TEXT, FIGURE_FILTRE_EFFET_BARRES_VARIE_TEXT, FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT,
-  FIGURE_FILTRE_EFFET_LIBRE_TEXT, FIGURE_FILTRE_LECTURE_EN_COURS_TEXT, FIGURE_FILTRE_MINIMUM_LABEL,
+  FIGURE_FILTRE_EFFET_LIBRE_TEXT,
   FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE, FIGURE_FILTRE_RETIRER_CONDITION_LABEL,
   figureFiltreEffetInclusionAutreNiveauLabel, figureFiltreEffetInclusionMemeNiveauLabel,
   figureFiltreEffetMembresBarresLabel, figureFiltreEffetMembresCourbesLabel, figureFiltreEffetRecalculLabel, figureFiltreRetientLabel,
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
-  FIGURE_FILTRE_VARIABLES_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL,
 } from '@/cahier/content'
-import { NOMS_THEMES } from '@/fiche/onglets'
-import { THEMES_CANONIQUES, type Territoire } from '@/payload/types'
+import type { Territoire } from '@/payload/types'
+import { bornesDepuisCondition, conditionDepuisBornes, etatLibre } from '@/cahier/conditions/bornes'
+import CartesConditions from '@/cahier/conditions/CartesConditions.vue'
+import ChampExpression from '@/cahier/conditions/ChampExpression.vue'
+import DetailCondition from '@/cahier/conditions/DetailCondition.vue'
+import SelecteurVariableCondition from '@/cahier/conditions/SelecteurVariableCondition.vue'
 
 import type { FigureDiscoveryResource } from '../discovery'
-import { indexCohorts } from '../core/cohortes'
+import { cleIndexCohorte, indexCohorts } from '../core/cohortes'
 import {
   ancetreAuNiveau, compterRetenusCondition, descendantsAuNiveau, effetPredicatFiltre, expressionAutomatique,
   libelleConditionFiltre, rangNiveau, resoudreFiltre,
   type FiltreCondition, type FiltreConditionEntree, type FiltreSpecData,
 } from '../core/filtre'
 import {
-  ATTRIBUTS_REFERENCE, VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference, indexReference,
+  VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference,
 } from '../referencesCouleur'
-import { matchesText } from '../search'
 import { FIGURE_LEVELS, type FigureLevel } from '../types'
 
 defineOptions({ name: 'FiltreEditor' })
@@ -130,18 +131,11 @@ function nomVariable(entree: FiltreConditionEntree): string {
     || ressource?.label?.trim()
     || FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL
 }
-/** La ligne découpée autour du nom de variable (le reste : borne/catégories + niveau), pour le clic ciblé. */
-function partiesLigne(entree: FiltreConditionEntree): { avant: string; nom: string; apres: string } {
-  const libelle = libelleConditionFiltre(entree, ctxVerbalisation.value)
-  const nomBrut = nomVariable(entree)
-  const indice = libelle.toLocaleLowerCase('fr-FR').indexOf(nomBrut.toLocaleLowerCase('fr-FR'))
-  if (indice < 0) return { avant: '', nom: libelle, apres: '' }
-  return {
-    avant: libelle.slice(0, indice),
-    nom: libelle.slice(indice, indice + nomBrut.length),
-    apres: libelle.slice(indice + nomBrut.length),
-  }
-}
+/** Les cartes partagées (`CartesConditions`) : ligne pleine + nom de variable cliquable, fournis par l'éditeur. */
+const entreesCartes = computed(() => lettres.value.map((lettre) => {
+  const entree = props.modelValue.conditions[lettre]!
+  return { lettre, ligne: ligneCondition(entree), nom: nomVariable(entree) }
+}))
 function ouvrirPourLettre(lettre: string): void {
   lettreSelectionnee.value = lettre
   ouvrirSelecteur({ mode: 'remplacement', lettre })
@@ -183,72 +177,24 @@ function retirerCondition(lettre: string): void {
   if (lettreSelectionnee.value === lettre) lettreSelectionnee.value = null
 }
 
-function surExpression(ev: Event): void {
+function surExpression(texte: string): void {
   const next = clonerSpec()
   next.auto = false
-  next.expression = (ev.target as HTMLInputElement).value
+  next.expression = texte
   emit('update:modelValue', next)
 }
 
 /* ---------------------------------------------------------- sélecteur de variable */
+/*
+ * Le sélecteur lui-même est partagé (`SelecteurVariableCondition`) : il rend
+ * le choix (référence, Cellule + coordonnées) et ce parent en fait une entrée
+ * du filtre — niveau des lignes préféré, condition fraîche inerte.
+ */
 
 const selecteurOuvert = ref<null | { mode: 'ajout' } | { mode: 'remplacement'; lettre: string }>(null)
-const recherche = ref('')
-const ressourceChoisieId = ref<string | null>(null)
-const coordsChoisies = ref<Record<string, string>>({})
-
-const attributsOffers = computed(() => {
-  const requete = recherche.value
-  return ATTRIBUTS_REFERENCE.filter((attribut) =>
-    attribut.niveaux.some((niveau) => categoriesReference(attribut, props.reference, niveau).length > 0)
-    && (!requete.trim() || matchesText(requete, attribut.label)))
-})
-
-const groupesCellules = computed(() => {
-  const requete = recherche.value
-  const parTheme = new Map<string, FigureDiscoveryResource[]>()
-  for (const ressource of props.discovery.filter((r) => r.cellule)) {
-    const hay = `${ressource.label} ${ressource.resource_id.replace(/_/g, ' ')}`
-    if (requete.trim() && !matchesText(requete, hay)) {
-      let trouve = false
-      for (const coord of ressource.cellule?.coordinates ?? []) {
-        for (const valeur of coord.values) {
-          if (matchesText(requete, `${valeur.label ?? ''} ${valeur.value}`)) { trouve = true; break }
-        }
-        if (trouve) break
-      }
-      if (!trouve) continue
-    }
-    const theme = ressource.theme_id && (THEMES_CANONIQUES as readonly string[]).includes(ressource.theme_id)
-      ? ressource.theme_id : '__autres__'
-    const liste = parTheme.get(theme) ?? []
-    liste.push(ressource)
-    parTheme.set(theme, liste)
-  }
-  const groupes: Array<{ id: string; label: string; items: FigureDiscoveryResource[] }> = []
-  for (const theme of THEMES_CANONIQUES) {
-    const items = parTheme.get(theme)
-    if (items?.length) groupes.push({ id: theme, label: NOMS_THEMES[theme], items })
-  }
-  const autres = parTheme.get('__autres__')
-  if (autres?.length) groupes.push({ id: '__autres__', label: FIGURE_FILTRE_VARIABLES_LABEL, items: autres })
-  return groupes
-})
-
-const ressourceChoisie = computed(() =>
-  ressourceChoisieId.value
-    ? props.discovery.find((r) => r.resource_id === ressourceChoisieId.value) ?? null
-    : null)
 
 function ouvrirSelecteur(cible: NonNullable<typeof selecteurOuvert.value>): void {
   selecteurOuvert.value = cible
-  recherche.value = ''
-  ressourceChoisieId.value = null
-  coordsChoisies.value = {}
-  // Le sélecteur est sa propre vue du panneau de droite : retour en haut, jamais au milieu des réglages.
-  void nextTick(() => {
-    document.querySelector('.filtre-editeur__selecteur')?.scrollIntoView?.({ block: 'start', behavior: 'auto' })
-  })
 }
 function revenirAuDetail(): void {
   void nextTick(() => {
@@ -260,27 +206,6 @@ function lettreLibre(): string | null {
     if (!props.modelValue.conditions[code]) return code
   }
   return null
-}
-function choisirRessource(ressource: FigureDiscoveryResource): void {
-  ressourceChoisieId.value = ressource.resource_id
-  const coords: Record<string, string> = {}
-  for (const coord of ressource.cellule?.coordinates ?? []) {
-    const defaut = ressource.cellule?.default_point?.[coord.name]
-    if (defaut) coords[coord.name] = defaut
-  }
-  coordsChoisies.value = coords
-  // Un clic sur la variable la commet sur-le-champ quand ses coordonnées sont complètes par défaut.
-  if (coordsCompletes()) commettreCellule()
-}
-function surCoordonneeChoisie(nom: string, valeur: string): void {
-  coordsChoisies.value = { ...coordsChoisies.value, [nom]: valeur }
-  // Le dernier détail choisi commet la condition, sans bouton supplémentaire.
-  if (coordsCompletes()) commettreCellule()
-}
-function coordsCompletes(): boolean {
-  const ressource = ressourceChoisie.value
-  if (!ressource) return false
-  return (ressource.cellule?.coordinates ?? []).every((c) => !!coordsChoisies.value[c.name])
 }
 function niveauxPublies(ressource: FigureDiscoveryResource): FigureLevel[] {
   const autorises = ressource.allowed_levels
@@ -310,14 +235,12 @@ function choisirReference(attributKey: string): void {
     condition: { kind: 'dans', valeurs: [] },
   })
 }
-function commettreCellule(): void {
-  const ressource = ressourceChoisie.value
-  if (!ressource || !coordsCompletes()) return
+function onChoisirCellule(ressource: FigureDiscoveryResource, coordinates: Record<string, string>): void {
   const publies = niveauxPublies(ressource)
   const niveau = publies.includes(props.niveauLignes) ? props.niveauLignes : publies[0]!
-  const source = { kind: 'cellule' as const, cellule: { resource: ressource.resource_id, coordinates: { ...coordsChoisies.value } }, niveau }
+  const source = { kind: 'cellule' as const, cellule: { resource: ressource.resource_id, coordinates: { ...coordinates } }, niveau }
   // Numérique fraîche : inerte tant qu'aucune borne n'est posée (slider ou saisie).
-  commettreEntree({ source, condition: { kind: 'au-moins', valeur: 0 }, libre: true })
+  commettreEntree({ source, ...etatLibre() })
 }
 
 /* ---------------------------------------------------------- valeurs candidates et étendue observée */
@@ -389,7 +312,7 @@ function calculerIdentifiantsCandidats(niveau: FigureLevel): Set<string> {
 function valeursCandidates(entree: FiltreConditionEntree): number[] {
   if (entree.source.kind !== 'cellule') return []
   const { cellule, niveau } = entree.source
-  const cohort = props.cohorts.find((c) => c.key === `${cellKey(cellule)}|${niveau}`)
+  const cohort = props.cohorts.find((c) => c.key === cleIndexCohorte(cellule, niveau))
   if (!cohort) return []
   const candidats = identifiantsCandidats(niveau)
   const valeurs: number[] = []
@@ -422,7 +345,7 @@ const cacheEtendues = new WeakMap<Set<string>, Map<string, EtendueCache>>()
 function cohorteDe(entree: FiltreConditionEntree) {
   if (entree.source.kind !== 'cellule') return undefined
   const { cellule, niveau } = entree.source
-  return props.cohorts.find((c) => c.key === `${cellKey(cellule)}|${niveau}`)
+  return props.cohorts.find((c) => c.key === cleIndexCohorte(cellule, niveau))
 }
 function etenduePour(entree: FiltreConditionEntree): EtendueCache | null {
   if (!cohorteDe(entree)) return null
@@ -458,12 +381,6 @@ const etendueSelection = computed(() => {
   const e = etendueSelectionComplete.value
   return e && e.nombre ? { minimum: e.minimum, maximum: e.maximum } : null
 })
-const FORMAT_ETENDUE = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
-const texteEtendue = computed(() => {
-  const e = etendueSelectionComplete.value
-  if (!e || !e.nombre) return ''
-  return `min ${FORMAT_ETENDUE.format(e.minimum)} · médiane ${FORMAT_ETENDUE.format(e.mediane)} · max ${FORMAT_ETENDUE.format(e.maximum)}`
-})
 const indexCohortes = computed(() => indexCohorts(props.cohorts))
 /**
  * Le compte retenu de la condition choisie SEULE (#1089 retour 5), au niveau
@@ -476,7 +393,7 @@ const texteRetenuSelection = computed<string | null>(() => {
   if (!sel || sel.entree.libre) return null
   const { source } = sel.entree
   if (source.kind === 'cellule') {
-    const cohort = indexCohortes.value.get(`${cellKey(source.cellule)}|${source.niveau}`)
+    const cohort = indexCohortes.value.get(cleIndexCohorte(source.cellule, source.niveau))
     if (!cohort || cohort.availability.status !== 'available') return null
   }
   const ids = identifiantsCandidats(source.niveau)
@@ -487,122 +404,25 @@ const texteRetenuSelection = computed<string | null>(() => {
   })
   return compte ? figureFiltreRetientLabel(compte.retenus, compte.total, source.niveau) : null
 })
-function bornesActuelles(entree: FiltreConditionEntree): { minimum: number; maximum: number } | null {
-  const etendue = etendueSelection.value
-  if (entree.libre) return etendue
-  const c = entree.condition
-  if (c.kind === 'entre') return { minimum: c.minimum, maximum: c.maximum }
-  if (c.kind === 'au-moins') return { minimum: c.valeur, maximum: etendue?.maximum ?? c.valeur }
-  if (c.kind === 'au-plus') return { minimum: etendue?.minimum ?? c.valeur, maximum: c.valeur }
-  return etendue
-}
-const bornesSelection = computed(() =>
-  selectionnee.value ? bornesActuelles(selectionnee.value.entree) : null)
-/** L'affichage saisi des bornes : deux décimales propres, jamais le flottant brut. */
-function texteBorne(valeur: number | undefined): string {
-  return valeur === undefined ? '' : String(Number(valeur.toFixed(2)))
-}
-
-/**
- * Position LOCALE des glissières pendant un déplacement : les ticks `input` ne
- * touchent que ces deux refs — rien ne remonte au parent (ni clone, ni émission,
- * ni re-planification) tant que le geste n'est pas posé. Le commit suit la même
- * temporisation que les bornes saisies : 250 ms de pause, ou immédiatement au
- * `change` (relâchement).
- */
-const glissiereMin = ref<number | null>(null)
-const glissiereMax = ref<number | null>(null)
-let delaiGlissiere: ReturnType<typeof setTimeout> | undefined
-/** Temporisation des bornes SAISIES : même garde que les glissières (S2) — lettre capturée, annulée au changement. */
-let delaiBornes: ReturnType<typeof setTimeout> | undefined
-const glissiereMinAffichee = computed(() => glissiereMin.value ?? bornesSelection.value?.minimum ?? null)
-const glissiereMaxAffichee = computed(() => glissiereMax.value ?? bornesSelection.value?.maximum ?? null)
-function annulerGlissiere(): void {
-  if (delaiGlissiere) { clearTimeout(delaiGlissiere); delaiGlissiere = undefined }
-  glissiereMin.value = null
-  glissiereMax.value = null
-}
-function commettreGlissieres(): void {
-  const minimum = glissiereMinAffichee.value
-  const maximum = glissiereMaxAffichee.value
-  glissiereMin.value = null
-  glissiereMax.value = null
-  if (minimum === null || maximum === null) return
-  appliquerBornes(minimum, maximum)
-}
-function annulerBornesSaisies(): void {
-  if (delaiBornes) { clearTimeout(delaiBornes); delaiBornes = undefined }
-}
-watch(lettreSelectionnee, () => { annulerGlissiere(); annulerBornesSaisies() })
-onUnmounted(() => {
-  if (delaiGlissiere) clearTimeout(delaiGlissiere)
-  annulerBornesSaisies()
+const bornesSelection = computed(() => {
+  const sel = selectionnee.value
+  // L'entrée elle-même est l'état d'édition partagé (`{ condition, libre? }`).
+  return sel ? bornesDepuisCondition(sel.entree, etendueSelection.value) : null
 })
-
 function appliquerBornes(minimum: number, maximum: number): void {
   const sel = selectionnee.value
-  if (!sel || !Number.isFinite(minimum) || !Number.isFinite(maximum)) return
-  const condition: FiltreCondition = {
-    kind: 'entre', minimum, maximum: Math.max(maximum, minimum),
-  }
-  const entree: FiltreConditionEntree = { ...sel.entree, condition }
-  delete entree.libre
+  const etendue = etendueSelection.value
+  if (!sel || !etendue || !Number.isFinite(minimum) || !Number.isFinite(maximum)) return
+  // Conversion partagée (`conditions/bornes.ts`) : une poignée au bout de
+  // l'étendue ne pose pas de borne de ce côté-là ; les deux aux extrémités
+  // rendent la condition libre (inerte), comme une condition fraîche. Le
+  // placeholder du format stocké ne naît que dans le helper.
+  const seuil = conditionDepuisBornes(minimum, maximum, etendue)
+  const entree: FiltreConditionEntree = { ...sel.entree, condition: seuil.condition }
+  if (seuil.libre) entree.libre = true
+  else delete entree.libre
   avecEntree(sel.lettre, entree)
 }
-function lireNombre(champ: HTMLInputElement): number | null {
-  if (!champ.value.trim()) return null
-  const valeur = Number(champ.value.replace(',', '.'))
-  return Number.isFinite(valeur) ? valeur : null
-}
-function surBorneSaisie(ev: Event, borne: 'minimum' | 'maximum'): void {
-  const valeur = lireNombre(ev.target as HTMLInputElement)
-  if (valeur === null) return
-  annulerGlissiere()
-  if (delaiBornes) clearTimeout(delaiBornes)
-  // La lettre est capturée à la frappe (S2) : si la sélection a changé avant
-  // l'échéance, le commit tombe — jamais appliqué à la mauvaise condition.
-  const lettreSaisie = selectionnee.value?.lettre
-  delaiBornes = setTimeout(() => {
-    delaiBornes = undefined
-    if (!lettreSaisie || lettreSelectionnee.value !== lettreSaisie) return
-    const bornes = bornesSelection.value
-    if (!bornes) return
-    if (borne === 'minimum') appliquerBornes(valeur, bornes.maximum)
-    else appliquerBornes(bornes.minimum, valeur)
-  }, 250)
-}
-function surBorneChangement(ev: Event, borne: 'minimum' | 'maximum'): void {
-  annulerGlissiere()
-  if (delaiBornes) { clearTimeout(delaiBornes); delaiBornes = undefined }
-  const champ = ev.target as HTMLInputElement
-  const valeur = lireNombre(champ)
-  const bornes = bornesSelection.value
-  if (valeur === null || !bornes) {
-    if (bornes) champ.value = String(borne === 'minimum' ? bornes.minimum : bornes.maximum)
-    return
-  }
-  if (borne === 'minimum') appliquerBornes(valeur, bornes.maximum)
-  else appliquerBornes(bornes.minimum, valeur)
-}
-function surGlissiere(ev: Event, borne: 'minimum' | 'maximum'): void {
-  const valeur = lireNombre(ev.target as HTMLInputElement)
-  if (valeur === null) return
-  if (delaiBornes) { clearTimeout(delaiBornes); delaiBornes = undefined }
-  if (borne === 'minimum') glissiereMin.value = valeur
-  else glissiereMax.value = valeur
-  if (delaiGlissiere) clearTimeout(delaiGlissiere)
-  delaiGlissiere = setTimeout(() => { delaiGlissiere = undefined; commettreGlissieres() }, 250)
-}
-function surGlissiereChangement(ev: Event, borne: 'minimum' | 'maximum'): void {
-  const valeur = lireNombre(ev.target as HTMLInputElement)
-  if (valeur === null) return
-  if (delaiBornes) { clearTimeout(delaiBornes); delaiBornes = undefined }
-  if (borne === 'minimum') glissiereMin.value = valeur
-  else glissiereMax.value = valeur
-  if (delaiGlissiere) { clearTimeout(delaiGlissiere); delaiGlissiere = undefined }
-  commettreGlissieres()
-}
-
 /* ---------------------------------------------------------- « mesurée sur » et catégories */
 
 function niveauxOptions(entree: FiltreConditionEntree): FigureLevel[] {
@@ -618,10 +438,9 @@ function niveauxOptions(entree: FiltreConditionEntree): FigureLevel[] {
   }
   return options.includes(entree.source.niveau) ? options : [entree.source.niveau, ...options]
 }
-function surNiveau(ev: Event): void {
+function surNiveau(niveau: FigureLevel): void {
   const sel = selectionnee.value
   if (!sel) return
-  const niveau = (ev.target as HTMLSelectElement).value as FigureLevel
   const entree: FiltreConditionEntree = JSON.parse(JSON.stringify(sel.entree)) as FiltreConditionEntree
   entree.source = { ...entree.source, niveau }
   if (entree.source.kind === 'reference' && entree.condition.kind === 'dans') {
@@ -638,256 +457,77 @@ function surNiveau(ev: Event): void {
   avecEntree(sel.lettre, entree)
 }
 
-const categoriesSelection = computed(() => {
-  const sel = selectionnee.value
-  if (!sel || sel.entree.source.kind !== 'reference') return []
-  const attribut = attributReference(sel.entree.source.attribut)
-  if (!attribut) return []
-  const niveau = sel.entree.source.niveau
-  const parId = indexReference(props.reference)
-  const comptes = new Map<string, number>()
-  for (const territoire of props.reference) {
-    if (territoire.type !== niveau) continue
-    const resolue = attribut.resolve(territoire, parId)
-    if (resolue) comptes.set(resolue.key, (comptes.get(resolue.key) ?? 0) + 1)
-  }
-  return categoriesReference(attribut, props.reference, niveau)
-    .map((categorie) => ({ ...categorie, compte: comptes.get(categorie.key) ?? 0 }))
-})
-
-/**
- * L'entrée relative de la condition choisie (#1463) : présente seulement quand
- * le territoire focal résout l'attribut via le registre (même résolveur que
- * l'évaluation) — commune sans EPCI ou lecteur ouvert : absente, sans repli.
- * Son compte est celui de la catégorie du focal, comme les autres lignes.
- */
-const relatifSelection = computed(() => {
-  const sel = selectionnee.value
-  if (!sel || sel.entree.source.kind !== 'reference' || !props.territoire) return null
-  const attribut = attributReference(sel.entree.source.attribut)
-  if (!attribut) return null
-  const focale = attribut.resolve(props.territoire, indexReference(props.reference))
-  if (!focale) return null
-  const compte = categoriesSelection.value.find((c) => c.key === focale.key)?.compte ?? 0
-  return { cle: VALEUR_RELATIVE_TERRITOIRE, label: attribut.libelleRelatif, compte }
-})
-function basculerCategorie(cle: string, ev: Event): void {
+function basculerCategorie(cle: string, coche: boolean): void {
   const sel = selectionnee.value
   if (!sel || sel.entree.condition.kind !== 'dans') return
-  const coche = (ev.target as HTMLInputElement).checked
   const valeurs = coche
     ? [...sel.entree.condition.valeurs, cle]
     : sel.entree.condition.valeurs.filter((v) => v !== cle)
   avecEntree(sel.lettre, { ...sel.entree, condition: { kind: 'dans', valeurs } })
-}
-
-function libelleRessource(ressource: FigureDiscoveryResource): string {
-  return celluleTexte(ressource, { resource: ressource.resource_id, coordinates: ressource.cellule?.default_point ?? {} })
-    || ressource.label?.trim()
-    || FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL
 }
 </script>
 
 <template>
   <div class="filtre-editeur">
     <div class="filtre-editeur__colonnes">
-      <section class="filtre-editeur__gauche" :aria-label="FIGURE_FILTRE_CONDITIONS_LABEL">
-        <p class="filtre-editeur__label">{{ FIGURE_FILTRE_CONDITIONS_LABEL }}</p>
-        <ul v-if="lettres.length" class="filtre-editeur__conditions">
-          <li v-for="lettre in lettres" :key="lettre" class="filtre-editeur__condition-ligne">
-            <div
-              class="filtre-editeur__condition-carte"
-              :class="{ 'filtre-editeur__condition-carte--active': lettre === lettreSelectionnee }"
-            >
-              <button
-                type="button"
-                class="filtre-editeur__condition"
-                :data-filtre-condition-lettre="lettre"
-                :aria-pressed="lettre === lettreSelectionnee"
-                :aria-label="ligneCondition(modelValue.conditions[lettre]!)"
-                @click="lettreSelectionnee = lettre"
-              >
-                <span class="filtre-editeur__lettre">{{ lettre }}</span>
-              </button>
-              <span class="filtre-editeur__condition-texte">
-                {{ partiesLigne(modelValue.conditions[lettre]!).avant }}<button
-                  type="button"
-                  class="filtre-editeur__variable"
-                  :data-filtre-choisir-variable="lettre"
-                  :aria-label="`${FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL} (${lettre})`"
-                  @click.stop="ouvrirPourLettre(lettre)"
-                >{{ partiesLigne(modelValue.conditions[lettre]!).nom }}</button>{{ partiesLigne(modelValue.conditions[lettre]!).apres }} — mesurée sur {{ FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE[modelValue.conditions[lettre]!.source.niveau] }}
-              </span>
-              <button
-                type="button" class="filtre-editeur__retirer-croix"
-                :data-filtre-retirer-condition="lettre"
-                :aria-label="`${FIGURE_FILTRE_RETIRER_CONDITION_LABEL} ${lettre}`"
-                @click.stop="retirerCondition(lettre)"
-              >×</button>
-            </div>
-          </li>
-        </ul>
-        <p v-else class="filtre-editeur__vide">{{ FIGURE_FILTRE_AUCUNE_CONDITION_TEXT }}</p>
-        <button
-          type="button" class="filtre-editeur__ajout" data-filtre-ajouter-condition
-          @click="ouvrirSelecteur({ mode: 'ajout' })"
-        >{{ FIGURE_FILTRE_AJOUTER_CONDITION_LABEL }}</button>
-      </section>
+      <CartesConditions
+        :entrees="entreesCartes"
+        :selectionnee="lettreSelectionnee"
+        :label="FIGURE_FILTRE_CONDITIONS_LABEL"
+        :vide-texte="FIGURE_FILTRE_AUCUNE_CONDITION_TEXT"
+        :ajouter-label="FIGURE_FILTRE_AJOUTER_CONDITION_LABEL"
+        :retirer-label="FIGURE_FILTRE_RETIRER_CONDITION_LABEL"
+        :choisir-variable-label="FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL"
+        @selectionner="(lettre) => (lettreSelectionnee = lettre)"
+        @choisir-variable="ouvrirPourLettre"
+        @retirer="retirerCondition"
+        @ajouter="ouvrirSelecteur({ mode: 'ajout' })"
+      />
 
       <section v-if="selectionnee || selecteurOuvert" class="filtre-editeur__droite" data-filtre-detail>
-        <template v-if="selectionnee && !selecteurOuvert">
-        <p class="filtre-editeur__detail-titre">
-          <span class="filtre-editeur__lettre">{{ selectionnee.lettre }}</span>
-          {{ ligneCondition(selectionnee.entree) }}
-        </p>
-        <p class="filtre-editeur__effet" data-filtre-effet>{{ phraseEffet }}</p>
+        <DetailCondition
+          v-if="selectionnee && !selecteurOuvert"
+          :lettre="selectionnee.lettre"
+          :titre-ligne="ligneCondition(selectionnee.entree)"
+          :mode-detail="selectionnee.entree.source.kind === 'reference' ? 'categories' : 'numerique'"
+          :niveau="selectionnee.entree.source.niveau"
+          :niveaux-options="niveauxOptions(selectionnee.entree)"
+          :attribut-key="selectionnee.entree.source.kind === 'reference' ? selectionnee.entree.source.attribut : null"
+          :reference="reference"
+          :valeurs="selectionnee.entree.condition.kind === 'dans' ? selectionnee.entree.condition.valeurs : []"
+          :territoire-focal="territoire"
+          :etat-numerique="chargement && !cohorteSelection ? 'chargement' : !etendueSelection ? 'aucune-valeur' : 'pret'"
+          :etendue-complete="etendueSelectionComplete"
+          :bornes="bornesSelection"
+          :texte-retenus="texteRetenuSelection"
+          @niveau-change="surNiveau"
+          @basculer-categorie="basculerCategorie"
+          @commit-bornes="appliquerBornes"
+        >
+          <template #effet>{{ phraseEffet }}</template>
+        </DetailCondition>
 
-        <label class="filtre-editeur__champ filtre-editeur__champ--inline">
-          <span>{{ FIGURE_FILTRE_MESUREE_SUR_LABEL }}</span>
-          <select class="filtre-editeur__input" data-filtre-niveau :value="selectionnee.entree.source.niveau" @change="surNiveau">
-            <option v-for="niveau in niveauxOptions(selectionnee.entree)" :key="niveau" :value="niveau">
-              {{ FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE[niveau] }}
-            </option>
-          </select>
-        </label>
-        <div v-if="selectionnee.entree.source.kind === 'reference'" class="filtre-editeur__categories" role="group">
-          <label v-if="relatifSelection" class="filtre-editeur__categorie">
-            <input
-              type="checkbox"
-              :data-filtre-categorie="relatifSelection.cle"
-              :checked="selectionnee.entree.condition.kind === 'dans' && selectionnee.entree.condition.valeurs.includes(relatifSelection.cle)"
-              @change="basculerCategorie(relatifSelection.cle, $event)"
-            />
-            <span>{{ relatifSelection.label }}</span>
-            <span class="filtre-editeur__compte">{{ relatifSelection.compte }}</span>
-          </label>
-          <label v-for="categorie in categoriesSelection" :key="categorie.key" class="filtre-editeur__categorie">
-            <input
-              type="checkbox"
-              :data-filtre-categorie="categorie.key"
-              :checked="selectionnee.entree.condition.kind === 'dans' && selectionnee.entree.condition.valeurs.includes(categorie.key)"
-              @change="basculerCategorie(categorie.key, $event)"
-            />
-            <span>{{ categorie.label }}</span>
-            <span class="filtre-editeur__compte">{{ categorie.compte }}</span>
-          </label>
-          <p v-if="texteRetenuSelection" class="filtre-editeur__etendue" data-filtre-retenus>{{ texteRetenuSelection }}</p>
-        </div>
-
-        <div v-else class="filtre-editeur__numerique">
-          <p v-if="chargement && !cohorteSelection" class="filtre-editeur__vide" data-filtre-lecture>{{ FIGURE_FILTRE_LECTURE_EN_COURS_TEXT }}</p>
-          <p v-else-if="!etendueSelection" class="filtre-editeur__vide">{{ FIGURE_FILTRE_AUCUNE_VALEUR_TEXT }}</p>
-          <template v-else>
-            <p class="filtre-editeur__etendue" data-filtre-etendue>{{ texteEtendue }}</p>
-            <p v-if="texteRetenuSelection" class="filtre-editeur__etendue" data-filtre-retenus>{{ texteRetenuSelection }}</p>
-            <div class="filtre-editeur__glissieres">
-              <label class="filtre-editeur__champ">
-                <span>{{ FIGURE_FILTRE_MINIMUM_LABEL }}</span>
-                <input
-                  type="range" class="filtre-editeur__glissiere" data-filtre-borne-min-glissiere
-                  :min="etendueSelection!.minimum" :max="etendueSelection!.maximum"
-                  :step="(etendueSelection!.maximum - etendueSelection!.minimum) / 100 || 1"
-                  :value="glissiereMinAffichee ?? etendueSelection!.minimum"
-                  @input="surGlissiere($event, 'minimum')" @change="surGlissiereChangement($event, 'minimum')"
-                />
-              </label>
-              <label class="filtre-editeur__champ">
-                <span>{{ FIGURE_FILTRE_MAXIMUM_LABEL }}</span>
-                <input
-                  type="range" class="filtre-editeur__glissiere" data-filtre-borne-max-glissiere
-                  :min="etendueSelection!.minimum" :max="etendueSelection!.maximum"
-                  :step="(etendueSelection!.maximum - etendueSelection!.minimum) / 100 || 1"
-                  :value="glissiereMaxAffichee ?? etendueSelection!.maximum"
-                  @input="surGlissiere($event, 'maximum')" @change="surGlissiereChangement($event, 'maximum')"
-                />
-              </label>
-            </div>
-            <div class="filtre-editeur__bornes">
-              <label class="filtre-editeur__champ">
-                <span>{{ FIGURE_FILTRE_MINIMUM_LABEL }}</span>
-                <input
-                  type="number" step="any" class="filtre-editeur__input" data-filtre-borne-min
-                  :value="texteBorne(bornesSelection?.minimum)"
-                  @input="surBorneSaisie($event, 'minimum')" @change="surBorneChangement($event, 'minimum')"
-                />
-              </label>
-              <label class="filtre-editeur__champ">
-                <span>{{ FIGURE_FILTRE_MAXIMUM_LABEL }}</span>
-                <input
-                  type="number" step="any" class="filtre-editeur__input" data-filtre-borne-max
-                  :value="texteBorne(bornesSelection?.maximum)"
-                  @input="surBorneSaisie($event, 'maximum')" @change="surBorneChangement($event, 'maximum')"
-                />
-              </label>
-            </div>
-          </template>
-        </div>
-        </template>
-
-        <div v-if="selecteurOuvert" class="filtre-editeur__selecteur">
-          <p class="filtre-editeur__label">{{ FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL }}</p>
-          <label class="filtre-editeur__champ">
-            <span>{{ FIGURE_RECHERCHER_INDICATEUR_LABEL }}</span>
-            <input
-              v-model="recherche" class="filtre-editeur__input" type="search" autocomplete="off"
-              :placeholder="FIGURE_RECHERCHER_INDICATEUR_LABEL"
-            />
-          </label>
-          <div v-if="attributsOffers.length" class="filtre-editeur__references">
-            <button
-              v-for="attribut in attributsOffers" :key="attribut.key" type="button"
-              class="filtre-editeur__choix"
-              :data-filtre-choix-reference="attribut.key"
-              @click="choisirReference(attribut.key)"
-            >{{ attribut.label }}</button>
-          </div>
-          <div class="filtre-editeur__liste" :aria-label="FIGURE_FILTRE_VARIABLES_LABEL">
-            <div v-for="groupe in groupesCellules" :key="groupe.id">
-              <p class="filtre-editeur__theme">{{ groupe.label }}</p>
-              <button
-                v-for="ressource in groupe.items" :key="ressource.resource_id" type="button"
-                class="filtre-editeur__choix"
-                :data-filtre-choix-cellule="ressource.resource_id"
-                :aria-pressed="ressourceChoisieId === ressource.resource_id"
-                @click="choisirRessource(ressource)"
-              >{{ libelleRessource(ressource) }}</button>
-            </div>
-          </div>
-          <template v-if="ressourceChoisie">
-            <div v-for="coord in (ressourceChoisie.cellule?.coordinates ?? [])" :key="coord.name" class="filtre-editeur__champ">
-              <span>{{ coord.name }}</span>
-              <select
-                class="filtre-editeur__input" :data-filtre-coordonnee="coord.name"
-                :value="coordsChoisies[coord.name] ?? ''"
-                @change="surCoordonneeChoisie(coord.name, ($event.target as HTMLSelectElement).value)"
-              >
-                <option value="" disabled>Choisir…</option>
-                <option v-for="valeur in coord.values" :key="valeur.value" :value="valeur.value">
-                  {{ celluleCoordinateLabel(ressourceChoisie, coord.name, valeur.value) }}
-                </option>
-              </select>
-            </div>
-          </template>
-        </div>
+        <SelecteurVariableCondition
+          v-if="selecteurOuvert"
+          :discovery="discovery"
+          :reference="reference"
+          @choisir-reference="choisirReference"
+          @choisir-cellule="onChoisirCellule"
+        />
       </section>
     </div>
 
     <div class="filtre-editeur__expression">
-      <label class="filtre-editeur__champ">
-        <span>{{ FIGURE_FILTRE_EXPRESSION_LABEL }}</span>
-        <input
-          class="filtre-editeur__input filtre-editeur__input--expression" type="text"
-          data-filtre-expression autocomplete="off" spellcheck="false"
-          :maxlength="FIGURE_FILTRE_EXPRESSION_MAX_LENGTH"
-          :value="expressionAffichee" @input="surExpression"
-        />
-      </label>
-      <p v-if="erreurExpression" class="filtre-editeur__erreur" data-filtre-erreur role="alert">
-        {{ erreurExpression.message }} (position {{ erreurExpression.position + 1 }})
-      </p>
-      <p v-else-if="apercu" class="filtre-editeur__apercu" data-filtre-apercu role="status">{{ apercu }}</p>
-      <p class="filtre-editeur__aide">{{ FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS }}</p>
-      <p class="filtre-editeur__aide">{{ FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES }}</p>
+      <ChampExpression
+        :label="FIGURE_FILTRE_EXPRESSION_LABEL"
+        :texte="expressionAffichee"
+        :erreur="erreurExpression"
+        :apercu="apercu"
+        :aide-operateurs="FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS"
+        :aide-exemples="FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES"
+        :maxlength="FIGURE_FILTRE_EXPRESSION_MAX_LENGTH"
+        @update:texte="surExpression"
+      />
     </div>
   </div>
 </template>
@@ -896,50 +536,10 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
 .filtre-editeur { display: grid; gap: var(--space-3); min-width: 0; max-width: 100%; color: var(--editorial-ink, var(--ink)); }
 .filtre-editeur__colonnes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); min-width: 0; max-width: 100%; align-items: start; }
 .filtre-editeur__colonnes > * { min-width: 0; }
-.filtre-editeur__gauche, .filtre-editeur__droite { display: grid; gap: var(--space-3); min-width: 0; }
-.filtre-editeur__label { display: block; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); margin: 0 0 4px; }
-.filtre-editeur__conditions { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.filtre-editeur__condition-ligne { display: grid; gap: 2px; }
-.filtre-editeur__condition-carte { display: flex; align-items: flex-start; gap: 2px; border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); min-width: 0; }
-.filtre-editeur__condition-carte--active { outline: 2px solid var(--red); outline-offset: 1px; background: color-mix(in srgb, var(--red) 8%, transparent); }
-.filtre-editeur__condition { flex: 0 0 auto; padding: 0.4rem 0.2rem 0.4rem 0.5rem; border: 0; background: transparent; cursor: pointer; }
-.filtre-editeur__lettre { flex: 0 0 auto; font: 700 0.95rem/1.2 var(--font-body); color: var(--red); }
-.filtre-editeur__condition-texte { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; padding: 0.4rem 0; font: 400 0.9rem/1.35 var(--font-body); }
-.filtre-editeur__variable { padding: 0; border: 0; background: transparent; font: inherit; color: var(--red); text-decoration: underline; cursor: pointer; }
-.filtre-editeur__variable:hover, .filtre-editeur__variable:focus-visible { outline: none; font-weight: 600; }
-.filtre-editeur__retirer-croix { flex: 0 0 auto; padding: 0.3rem 0.5rem; border: 0; background: transparent; color: var(--text-secondary); font: 400 1rem/1 var(--font-body); cursor: pointer; }
-.filtre-editeur__retirer-croix:hover { color: var(--red); }
-.filtre-editeur__vide { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
-.filtre-editeur__ajout, .filtre-editeur__btn { justify-self: start; min-height: 2.2rem; padding: 0.35rem 0.8rem; border: 1px solid var(--red); background: transparent; color: var(--red); font: 600 0.9rem/1.3 var(--font-body); cursor: pointer; }
-.filtre-editeur__ajout:hover, .filtre-editeur__btn:hover:not(:disabled) { background: var(--red); color: var(--paper); }
-.filtre-editeur__btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.filtre-editeur__selecteur { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--red-soft); max-height: 420px; overflow: auto; min-width: 0; }
-.filtre-editeur__references { display: grid; gap: 4px; }
-.filtre-editeur__liste { display: grid; gap: 2px; }
-.filtre-editeur__theme { margin: 8px 0 4px; font: 700 0.8rem/1.3 var(--font-body); color: var(--red); }
-.filtre-editeur__choix { width: 100%; min-width: 0; overflow-wrap: anywhere; text-align: left; padding: 0.35rem 0.25rem; border: 0; border-bottom: 1px solid var(--red-soft); background: transparent; color: inherit; font: 500 0.9rem/1.3 var(--font-body); cursor: pointer; }
-.filtre-editeur__choix:hover, .filtre-editeur__choix:focus-visible { background: color-mix(in srgb, var(--ink) 5%, transparent); outline: none; }
-.filtre-editeur__choix[aria-pressed="true"] { background: color-mix(in srgb, var(--red) 8%, transparent); }
-.filtre-editeur__champ { display: grid; gap: 2px; font: var(--type-figure-label); color: var(--text-secondary); min-width: 0; }
-.filtre-editeur__champ--inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
-.filtre-editeur__input { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 2.2rem; padding: 0.4rem 0.55rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 400 0.95rem/1.35 var(--font-body); }
-.filtre-editeur__input--expression { font-family: ui-monospace, monospace; }
-.filtre-editeur__detail-titre { display: flex; align-items: flex-start; gap: 8px; margin: 0; font: 600 0.95rem/1.4 var(--font-body); min-width: 0; overflow-wrap: anywhere; }
-.filtre-editeur__effet { margin: 0; color: var(--text-secondary); font: italic 400 0.88rem/1.4 var(--font-body); }
-.filtre-editeur__categories { display: grid; gap: 2px; }
-.filtre-editeur__categorie { display: flex; align-items: center; gap: 8px; font: 400 0.9rem/1.35 var(--font-body); cursor: pointer; }
-.filtre-editeur__compte { margin-left: auto; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.filtre-editeur__numerique { display: grid; gap: var(--space-3); }
-.filtre-editeur__etendue { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); font-variant-numeric: tabular-nums; }
-.filtre-editeur__glissieres, .filtre-editeur__bornes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); }
-.filtre-editeur__glissiere { width: 100%; min-width: 0; max-width: 100%; accent-color: var(--red); }
+.filtre-editeur__droite { display: grid; gap: var(--space-3); min-width: 0; }
 .filtre-editeur__expression { position: sticky; bottom: 0; z-index: 1; background: var(--paper); display: grid; gap: 6px; padding-top: var(--space-2); padding-bottom: var(--space-2); border-top: 1px solid var(--red-soft); }
-.filtre-editeur__erreur { margin: 0; color: var(--red); font: var(--type-figure-legend); }
-.filtre-editeur__apercu { margin: 0; font: 600 0.9rem/1.35 var(--font-body); white-space: pre-line; }
-.filtre-editeur__aide { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
 
 @media (max-width: 760px) {
   .filtre-editeur__colonnes { grid-template-columns: 1fr; }
-  .filtre-editeur__selecteur { max-height: none; }
 }
 </style>

@@ -22,8 +22,8 @@ import PresentationPage from '@/cahier/PresentationPage.vue'
 import BoutonTerritoire from '@/cahier/BoutonTerritoire.vue'
 
 import { catalogue as chargerCatalogueV2, etatSession, reference as chargerReferenceV2 } from '@/donnees'
-import { acquireCelluleRefs, prefetchCelluleRefs } from '@/cellules'
-import { planifierLecturesPage } from '@/atelier/acquisition'
+import { acquireCelluleRefs, prefetchCelluleRefs, type CelluleRefRead } from '@/cellules'
+import { lecturesReglePage, planifierLecturesCritiques, planifierLecturesPage } from '@/atelier/acquisition'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
 import { MISE_A_JOUR_REQUISE_TEXT } from '@/contenu/etatSession'
 
@@ -64,11 +64,17 @@ import {
   FIGURE_REFERENCE_INDISPONIBLE_TEXT,
   FORMATS, FORMAT_BIENTOT_LABEL, FORMAT_LABEL,
   LIEN_COPIE_LABEL, MES_CAHIERS_LABEL, MES_CAHIERS_VIDE_TEXT, NOUVEAU_CAHIER_LABEL, PARTAGER_LABEL,
+  REGLE_AUCUNE_PAGE_TEXT,
   SOMMAIRE_LABEL, SOURCES_LABEL, SOURCES_VIDE_TEXT, SUPPRIMER_LABEL, ANNULER_LABEL,
   detailSuppressionCahier, retirerPageLabel, supprimerCahierLabel, titreSuppressionCahier, titreSuppressionPage,
 } from '@/cahier/content'
 import { chargerCahierPublie, materialiserCopie, texteRaisonChargementPublie } from '@/cahier/publication'
 import { composantEnregistrerDepot } from '@/cahier/chargerComposantDepot'
+import ConditionsPage from '@/atelier/ConditionsPage.vue'
+import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
+import { useLecturesEnVol } from '@/atelier/useLecturesEnVol'
+import { useReglesPages } from '@/cahier/regles/useReglesPages'
+import type { RegleSpecData } from '@/cahier/regles/types'
 import { cahierFigures, cahierMontreSources, pageFigures } from '@/cahier/cahier'
 import LigneSource from '@/components/LigneSource.vue'
 
@@ -122,13 +128,70 @@ const pages = computed(() => cahierAffiche.value.pages)
 const pageCourante = computed(() => pages.value.find((p) => p.id === pageSelectionnee.value) ?? pages.value[0]!)
 const sourcesAffichees = computed(() => pageSelectionnee.value === CAHIER_SOURCES_ENTRY_ID)
 const figuresDuCahier = computed(() => cahierFigures(cahierAffiche.value))
-const montreSources = computed(() => cahierMontreSources(cahierAffiche.value))
+
+/**
+ * Règles de Page (#1631) : l'état de visibilité vit dans `useReglesPages`
+ * (UNE évaluation `evaluerRegle` #1630, attente de lecture comprise) ; cette
+ * vue ne fait que le consommer pour le sommaire, la pagination et l'Aperçu.
+ * En « Modifier » les Pages masquées restent listées, marquées et estompées ;
+ * en Aperçu elles disparaissent du sommaire (donc de la pagination, qui lit
+ * le sommaire). Sans territoire : rien n'est masqué.
+ */
+const reglesPages = useReglesPages({
+  pages: () => pages.value,
+  territoire: () => territoire.value,
+  contexte: () => contexteEvaluationRegles({
+    reference: reference.value ?? [],
+    cohorts: cohorts.value,
+    discovery: discovery.value ?? [],
+    territoire: territoire.value,
+  }),
+  lecturesEnVol: () => lecturesEnVol.cles.value,
+})
+const pagesMasquees = reglesPages.pagesMasquees
+const pagesPourApercu = computed(() => (mode.value === 'apercu' ? reglesPages.pagesVisibles.value : pages.value))
+const montreSources = computed(() => cahierMontreSources({ ...cahierAffiche.value, pages: pagesPourApercu.value }))
 
 const entreesSommaire = computed<EntreeSommaireBrute[]>(() => {
-  const base: EntreeSommaireBrute[] = pages.value.map((p, i) => ({ id: p.id, label: p.title || DEFAULT_PAGE_TITLE, numero: i + 1, page: true }))
+  const base: EntreeSommaireBrute[] = pagesPourApercu.value.map((p, i) => ({
+    id: p.id,
+    label: p.title || DEFAULT_PAGE_TITLE,
+    numero: i + 1,
+    page: true,
+    regleNonSatisfaite: mode.value === 'modifier' && pagesMasquees.value.has(p.id),
+  }))
   if (montreSources.value) base.push({ id: CAHIER_SOURCES_ENTRY_ID, label: SOURCES_LABEL, numero: null, page: false })
   return base
 })
+
+/** La Page rendue : en Aperçu, la sélection masquée retombe sur la première Page du Format. */
+const pageAffichee = computed(() => {
+  if (mode.value === 'modifier') return pageCourante.value
+  return pagesPourApercu.value.find((p) => p.id === pageSelectionnee.value) ?? pagesPourApercu.value[0] ?? pageCourante.value
+})
+const indexPageAffichee = computed(() => (mode.value === 'apercu'
+  ? Math.max(1, pagesPourApercu.value.findIndex((p) => p.id === pageAffichee.value.id) + 1)
+  : indexPageCourante.value))
+const totalPagesAffichees = computed(() => (mode.value === 'apercu' ? pagesPourApercu.value.length : pages.value.length))
+const regleTextePageAffichee = computed(() => (mode.value === 'modifier' ? reglesPages.regleTexte(pageAffichee.value) : null))
+
+function appliquerReglePage(regle: RegleSpecData | undefined): void {
+  const pageId = pageCourante.value.id
+  modifierCahier((c) => ({
+    ...c,
+    pages: c.pages.map((p) => {
+      if (p.id !== pageId) return p
+      if (regle) return { ...p, regle }
+      const copie = { ...p }
+      delete copie.regle
+      return copie
+    }),
+  }))
+  void assurerDonneesFigures()
+}
+/** Le contexte du wrapper « Conditions de la Page » (`ConditionsPage.vue`, revue #1636). */
+provide('reglePageCourante', pageCourante)
+provide('appliquerReglePage', appliquerReglePage)
 const sommaire = computed(() => construireSommaire(entreesSommaire.value, pageSelectionnee.value))
 const entreePrecedente = computed(() => sommaire.value.precedente)
 const entreeSuivante = computed(() => sommaire.value.suivante)
@@ -314,10 +377,30 @@ const discovery = ref<FigureDiscoveryResource[] | null>(null)
 const catalogueChargement = ref(false)
 const catalogueErreur = ref<string | null>(null)
 const cohorts = ref<AdmittedCohort[]>([])
+/**
+ * Le suivi des lectures critiques en vol (« en attente » ≠ absente, revue
+ * r3/r4) : une Page dont la Règle lit une Cellule en vol n'est jamais
+ * masquée ; lecture terminée — même en échec — elle est évaluée.
+ */
+const lecturesEnVol = useLecturesEnVol()
 const lecturesEnChargement = ref(false)
 const erreurLectures = ref<string | null>(null)
-let controleurFigures: AbortController | null = null
-let sequenceFigures = 0
+/**
+ * L'état des lectures de brouillon (panneau des Conditions, revue round 10) :
+ * PROPRE au panneau — jamais le chargement ni l'erreur de la Page, qu'une
+ * lecture de brouillon ne doit ni poser, ni effacer, ni terminer.
+ */
+const lecturesBrouillonEnChargement = ref(false)
+const erreurLecturesBrouillon = ref<string | null>(null)
+/**
+ * Une voie de l'orchestration de lecture partagée (`lancerLectures`) : son
+ * contrôleur d'annulation et sa séquence de fraîcheur. La voie critique
+ * (page visible + Règles stockées) et la voie brouillon ne se périment jamais
+ * mutuellement.
+ */
+interface VoieLecture { controleur: AbortController | null; sequence: number }
+const voieCritique: VoieLecture = { controleur: null, sequence: 0 }
+const voieBrouillon: VoieLecture = { controleur: null, sequence: 0 }
 let signatureFigureEnCours = ''
 let signatureFigurePrete = ''
 let detruit = false
@@ -327,7 +410,7 @@ const figureEditable = computed(() => mode.value === 'modifier')
 provide('cahierTerritoire', territoire)
 
 
-provide('cahierFigureContext', { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures, editable: figureEditable })
+provide('cahierFigureContext', { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures, editable: figureEditable, demanderLectures: demanderLecturesComplementaires, loadingBrouillon: lecturesBrouillonEnChargement, erreurBrouillon: erreurLecturesBrouillon })
 
 async function chargerLaReference(): Promise<void> {
   if (reference.value || referenceErreur.value) return
@@ -356,6 +439,74 @@ function fusionnerCohorts(nouveaux: readonly AdmittedCohort[]): void {
 }
 
 /**
+ * L'orchestration UNIQUE des lectures acquises (revue round 10) : annulation
+ * de la voie, garde de séquence, fusion des cohortes — et, pour la voie
+ * critique seulement, le jeton du suivi en vol (`useLecturesEnVol`) dont la
+ * clôture rend les Pages à l'évaluation. `lireFigures` et les lectures de
+ * brouillon passent par ici ; aucun des deux ne garde sa propre copie.
+ * Retourne l'issue pour que chaque appelant pose SON chargement/erreur.
+ */
+async function lancerLectures(
+  voie: VoieLecture,
+  manquantes: readonly CelluleRefRead[],
+  suivreEnVol: boolean,
+): Promise<'appliquee' | 'echec' | 'perimee'> {
+  voie.controleur?.abort()
+  const controleur = new AbortController()
+  voie.controleur = controleur
+  const sequence = ++voie.sequence
+  const jetonVol = suivreEnVol ? lecturesEnVol.debuter(manquantes) : null
+  try {
+    const nouveaux = await acquireCelluleRefs(manquantes, { signal: controleur.signal })
+    if (detruit || sequence !== voie.sequence) return 'perimee'
+    fusionnerCohorts(nouveaux)
+    return 'appliquee'
+  } catch {
+    if (detruit || sequence !== voie.sequence || controleur.signal.aborted) return 'perimee'
+    return 'echec'
+  } finally {
+    if (!detruit && sequence === voie.sequence && jetonVol) {
+      // Lecture terminée — réussie ou en échec : plus rien en attente, les
+      // Pages sont évaluées sur les données (ou leur absence) désormais là.
+      lecturesEnVol.terminer(jetonVol)
+    }
+  }
+}
+
+/**
+ * Lectures complémentaires des brouillons (revues rounds 9–10) : les Cellules
+ * des Conditions pas encore stockées (panneau des Conditions de la Page)
+ * entrent dans le MÊME plan critique (`planifierLecturesCritiques`, lectures
+ * supplémentaires dédupliquées contre les cohortes acquises) et la même
+ * orchestration (`lancerLectures`, voie brouillon) — aucun second chemin.
+ * Leur chargement/erreur sont ceux du panneau seulement
+ * (`lecturesBrouillonEnChargement` / `erreurLecturesBrouillon`) : jamais
+ * l'état de chargement ni d'erreur de la Page. Seuls les manques demandés
+ * ici sont lus (les critiques de la page relèvent de `lireFigures`).
+ */
+async function demanderLecturesComplementaires(reads: readonly CelluleRefRead[]): Promise<void> {
+  if (!reads.length || detruit) return
+  // La référence ne charge à la demande que si rien d'autre ne l'a fait
+  // (Cahier sans Figure ni Règle stockée) : même chargeur que la vue.
+  if (!reference.value) await chargerLaReference()
+  if (!discovery.value) await chargerCatalogue()
+  if (detruit || !reference.value || !discovery.value) return
+  const { missing } = planifierLecturesCritiques(
+    pages.value, pageCourante.value?.id ?? null, cohorts.value,
+    territoireNiveau.value, discovery.value, reads,
+  )
+  const clesDemandees = new Set(reads.map((r) => cohortKey(r.cell, r.level)))
+  const aLire = missing.filter((r) => clesDemandees.has(cohortKey(r.cell, r.level)))
+  if (!aLire.length) return
+  lecturesBrouillonEnChargement.value = true
+  erreurLecturesBrouillon.value = null
+  const issue = await lancerLectures(voieBrouillon, aLire, false)
+  if (issue === 'perimee') return
+  lecturesBrouillonEnChargement.value = false
+  if (issue === 'echec') erreurLecturesBrouillon.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
+}
+
+/**
  * La page visible est dessinée ; les Cellules manquantes des autres pages
  * partent en précharge dans le cache de l'acquisition partagée (#1544).
  * Silencieuse par construction : un échec de précharge ne se voit que quand
@@ -373,13 +524,14 @@ function prefetcherAutresPages(pageVisibleId: string): void {
 }
 
 async function lireFigures(): Promise<void> {
-  if (!figuresDuCahier.value.length) {
-    controleurFigures?.abort()
-    controleurFigures = null
+  if (!figuresDuCahier.value.length && !pages.value.some((p) => p.regle)) {
+    voieCritique.controleur?.abort()
+    voieCritique.controleur = null
     signatureFigureEnCours = ''
     signatureFigurePrete = ''
-    sequenceFigures += 1
+    voieCritique.sequence += 1
     cohorts.value = []
+    lecturesEnVol.reinitialiser()
     erreurLectures.value = null
     lecturesEnChargement.value = false
     return
@@ -388,54 +540,55 @@ async function lireFigures(): Promise<void> {
   const page = pageCourante.value
   if (!page) return
   // Le niveau fait partie de l'identité de lecture : changer de territoire relit les Cellules à son niveau.
+  // La signature couvre aussi les lectures des Règles de toutes les Pages :
+  // elles partent en critique avec la page visible (un seul plan, revue r3).
   const niveau = territoireNiveau.value
-  const signature = JSON.stringify([page.id, pageFiguresDuCahier(page.id), niveau])
+  const lecturesRegles = pages.value.flatMap((p) => lecturesReglePage(p))
+  const signature = JSON.stringify([page.id, pageFiguresDuCahier(page.id), lecturesRegles, niveau])
   if (signature === signatureFigureEnCours) return
-  // Ne lit que les Cellules manquantes de la page visible (#1327, #1544).
-  const { missing } = planifierLecturesPage(page, cohorts.value, niveau, discovery.value)
+  // Un seul plan critique : Figures de la page visible + Conditions de toutes
+  // les Pages (#1327, #1544, #1631 revue r3) — l'échec n'y marque rien comme
+  // fait, la tentative suivante replanifie les mêmes manques.
+  const { missing } = planifierLecturesCritiques(pages.value, page.id, cohorts.value, niveau, discovery.value)
   if (signature === signatureFigurePrete && missing.length === 0 && !erreurLectures.value) {
     void prefetcherAutresPages(page.id)
     return
   }
   if (missing.length === 0) {
-    controleurFigures?.abort()
-    controleurFigures = null
-    sequenceFigures += 1
+    voieCritique.controleur?.abort()
+    voieCritique.controleur = null
+    voieCritique.sequence += 1
     signatureFigureEnCours = ''
     signatureFigurePrete = signature
+    lecturesEnVol.reinitialiser()
     erreurLectures.value = null
     lecturesEnChargement.value = false
     void prefetcherAutresPages(page.id)
     return
   }
-  controleurFigures?.abort()
-  const controleur = new AbortController()
-  controleurFigures = controleur
-  const sequence = ++sequenceFigures
   signatureFigureEnCours = signature
   signatureFigurePrete = ''
   lecturesEnChargement.value = true
   erreurLectures.value = null
-  try {
-    const nouveaux = await acquireCelluleRefs(missing, { signal: controleur.signal })
-    if (detruit || sequence !== sequenceFigures) return
-    fusionnerCohorts(nouveaux)
-    signatureFigureEnCours = ''
-    signatureFigurePrete = signature
-    lecturesEnChargement.value = false
-    // Dessine la page visible avant de commencer la précharge des autres pages.
-    await nextTick()
-    if (detruit || sequence !== sequenceFigures) return
-    prefetcherAutresPages(page.id)
-  } catch {
-    if (detruit || sequence !== sequenceFigures || controleur.signal.aborted) return
+  // Orchestration partagée (`lancerLectures`, voie critique) : jeton en vol,
+  // garde de séquence et fusion y vivent une fois ; ici ne restent que la
+  // signature du plan et l'état de chargement/erreur de la Page.
+  const issue = await lancerLectures(voieCritique, missing, true)
+  if (issue === 'perimee') return
+  lecturesEnChargement.value = false
+  if (issue === 'echec') {
     signatureFigureEnCours = ''
     signatureFigurePrete = ''
     // keep existing cohorts on partial failure
     erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
-  } finally {
-    if (!detruit && sequence === sequenceFigures) lecturesEnChargement.value = false
+    return
   }
+  signatureFigureEnCours = ''
+  signatureFigurePrete = signature
+  // Dessine la page visible avant de commencer la précharge des autres pages.
+  await nextTick()
+  if (detruit || signatureFigurePrete !== signature) return
+  prefetcherAutresPages(page.id)
 }
 
 function pageFiguresDuCahier(pageId: string): CahierFigureSpec[] {
@@ -445,7 +598,7 @@ function pageFiguresDuCahier(pageId: string): CahierFigureSpec[] {
 
 async function assurerDonneesFigures(): Promise<void> {
   if (detruit) return
-  if (!figuresDuCahier.value.length) { await lireFigures(); return }
+  if (!figuresDuCahier.value.length && !pages.value.some((p) => p.regle)) { await lireFigures(); return }
   if (!reference.value) await chargerLaReference()
   if (detruit) return
   if (!discovery.value) await chargerCatalogue()
@@ -454,10 +607,10 @@ async function assurerDonneesFigures(): Promise<void> {
 
 }
 
-const signatureFigures = computed(() => JSON.stringify(figuresDuCahier.value))
+const signatureFigures = computed(() => JSON.stringify([figuresDuCahier.value, pages.value.map((p) => p.regle ?? null)]))
 watch([signatureFigures, pageSelectionnee, territoireNiveau, () => territoire.value?.territoire], () => { void assurerDonneesFigures() })
 
-const sourcesCahier = computed(() => sourcesDesFigures(figuresDuCahier.value, cohorts.value as any, (discovery.value ?? []) as any))
+const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.flatMap(pageFigures), cohorts.value as any, (discovery.value ?? []) as any))
 
 /* -------------------------------------------------------- figure builder */
 
@@ -667,7 +820,7 @@ async function restaurer() {
 }
 
 onMounted(() => { void restaurer(); window.addEventListener('pagehide', surPagehide); document.addEventListener('visibilitychange', surVisibilite) })
-onBeforeUnmount(() => { detruit = true; controleurFigures?.abort(); window.removeEventListener('pagehide', surPagehide); document.removeEventListener('visibilitychange', surVisibilite); clearTimeout(minuteur); clearTimeout(minuteurCopie) })
+onBeforeUnmount(() => { detruit = true; voieCritique.controleur?.abort(); voieBrouillon.controleur?.abort(); window.removeEventListener('pagehide', surPagehide); document.removeEventListener('visibilitychange', surVisibilite); clearTimeout(minuteur); clearTimeout(minuteurCopie) })
 onBeforeRouteLeave(async () => { await flush() })
 </script>
 
@@ -802,18 +955,22 @@ onBeforeRouteLeave(async () => { await flush() })
                 @set-figure-courbe="(change: ChangementCourbe) => editorRef!.toolbarActions.setFigureCourbe(change)"
                 @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => editorRef!.toolbarActions.setFigureRepere(axe, repere)"
                 @choisir-variable-repere="(axe: FigureRepereAxis) => ouvrirChoixVariableRepere(axe)"
-              />
+              >
+                <template #conditions-page>
+                  <ConditionsPage />
+                </template>
+              </EditorToolbar>
             </div>
           </aside>
 
           <div class="cahier-main">
             <div class="cahier-pages">
               <PresentationPage
-                v-if="!sourcesAffichees"
-                :key="pageCourante.id"
-                :page="pageCourante"
-                :index="indexPageCourante"
-                :total-pages="pages.length"
+                v-if="!sourcesAffichees && !(mode === 'apercu' && pagesPourApercu.length === 0)"
+                :key="pageAffichee.id"
+                :page="pageAffichee"
+                :index="indexPageAffichee"
+                :total-pages="totalPagesAffichees"
                 :reference="reference ?? []"
                 :cohorts="cohorts"
                 :discovery="discovery ?? []"
@@ -821,9 +978,11 @@ onBeforeRouteLeave(async () => { await flush() })
                 :erreur="erreurLectures"
                 :territoire="territoire"
                 :mode="mode"
+                :regle-texte="regleTextePageAffichee"
+                :estompee="mode === 'modifier' && pagesMasquees.has(pageAffichee.id)"
               >
                 <template #titre>
-                  <EditableText :id="`page-titre-${pageCourante.id}`" class="atelier-page-titre editorial-page-title" tag="h2" :label="'Titre de la page'" :model-value="pageCourante.title" @commit="titrerPage(pageCourante.id, $event)" />
+                  <EditableText :id="`page-titre-${pageAffichee.id}`" class="atelier-page-titre editorial-page-title" tag="h2" :label="'Titre de la page'" :model-value="pageAffichee.title" @commit="titrerPage(pageAffichee.id, $event)" />
                 </template>
                 <template v-if="mode === 'modifier'" #territoire>
                   <BoutonTerritoire
@@ -839,7 +998,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 </template>
                 <template #actions>
                   <div class="atelier-page__actions">
-                    <IconButton :icon="Trash2" :label="retirerPageLabel(pageCourante.title || DEFAULT_PAGE_TITLE)" :disabled="pages.length === 1" @click="demanderSuppressionPage(pageCourante)" />
+                    <IconButton :icon="Trash2" :label="retirerPageLabel(pageAffichee.title || DEFAULT_PAGE_TITLE)" :disabled="pages.length === 1" @click="demanderSuppressionPage(pageAffichee)" />
                   </div>
                 </template>
                 <template v-if="mode === 'modifier'" #corps>
@@ -852,12 +1011,21 @@ onBeforeRouteLeave(async () => { await flush() })
                     @edit-figure-request="(enc: any) => ouvrirEditeurFigure(enc)"
                     @choisir-variable-repere-request="(axe: FigureRepereAxis) => ouvrirChoixVariableRepere(axe)"
                     @presentation-request="ouvrirPresentation"
-                  />
+                  >
+                    <template #conditions-page>
+                      <ConditionsPage />
+                    </template>
+                  </DocumentEditor>
                 </template>
                 <template #pagination>
                   <PaginationPages :precedente="entreePrecedente" :suivante="entreeSuivante" @selectionner="choisirPage" />
                 </template>
               </PresentationPage>
+
+              <section v-else-if="mode === 'apercu' && pagesPourApercu.length === 0" class="atelier-page editorial-sheet">
+                <p class="atelier-page__regle-vide">{{ REGLE_AUCUNE_PAGE_TEXT }}</p>
+                <PaginationPages :precedente="entreePrecedente" :suivante="entreeSuivante" @selectionner="choisirPage" />
+              </section>
 
               <section v-else :id="CAHIER_SOURCES_ENTRY_ID" class="atelier-page atelier-sources editorial-sheet" aria-labelledby="atelier-sources-titre">
                 <header class="page-heading editorial-rule">
@@ -1011,6 +1179,7 @@ onBeforeRouteLeave(async () => { await flush() })
   .atelier-toolbox-slot--desktop { display: none; }
 }
 .atelier-page-body { min-width: 0; }
+.atelier-page__regle-vide { margin: 0; color: var(--editorial-muted, var(--muted, #666)); }
 /* La modale du choix de données porte la toile, le panneau Territoire(s) et
    l'éditeur de filtre côte à côte : elle prend la largeur bureau disponible
    (#1489 ronde 2) ; sous 760px elle reste pleine largeur (palier plus bas). */

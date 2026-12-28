@@ -6,11 +6,12 @@
 
 import { acquireCelluleRefs, planCelluleRefs } from '@/cellules'
 import type { AcquisitionOptions, CelluleRefRead } from '@/cellules'
-import { acquireFigureCohorts } from '@/cahier/figure/read'
 import { cahierFigures, pageFigures, type Cahier, type CahierPage } from '@/cahier/cahier'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import { acquireFigureCohorts } from '@/cahier/figure/read'
 import type { FigureLevel } from '@/cahier/figure/types'
-import { planifierLecturesFigures } from './figureReadPlan'
+import { cellulesLuesConditions } from '@/cahier/regles/registreConditions'
+import { cohortKey, planifierLecturesFigures } from './figureReadPlan'
 import type { AtelierState, CellRef, FigureSpec } from './state'
 import type { AdmittedCohort, CelluleDemand } from './types'
 
@@ -65,6 +66,18 @@ export async function acquireCellules(state: AtelierState, options: AcquisitionO
  * (`planifierLecturesFigures`, reading `figureReads`). The visible page plans
  * with this first; the other pages prefetch from the same plan.
  */
+/**
+ * Les Cellules lues par la Règle de Page (#1631) : l'évaluation d'une Page ne
+ * peut être Oui/Non/Inconnu que si ses Conditions Valeur sont acquises — elles
+ * entrent donc dans le plan de la Page au même titre que ses Figures, et un
+ * contrôleur de lecture qui ne les chargerait pas jugerait sur du vent.
+ * Exporté pour le chargement d'emblée de toutes les Pages (revue #1636).
+ */
+export function lecturesReglePage(page: CahierPage): CelluleRefRead[] {
+  if (!page.regle) return []
+  return cellulesLuesConditions(page.regle.conditions).map((lecture) => ({ cell: lecture.cell, level: lecture.level }))
+}
+
 export function planifierLecturesPage(
   page: CahierPage,
   cohorts: readonly AdmittedCohort[],
@@ -72,6 +85,57 @@ export function planifierLecturesPage(
   discovery?: readonly FigureDiscoveryResource[],
 ): { missing: CelluleRefRead[] } {
   const { missing } = planifierLecturesFigures(pageFigures(page), cohorts, niveauCahier, discovery)
+  const have = new Set(cohorts.map((c) => cohortKey(c.cell, c.level)))
+  const vues = new Set(missing.map((r) => cohortKey(r.cell, r.level)))
+  const regleManquantes = lecturesReglePage(page).filter((r) => {
+    const cle = cohortKey(r.cell, r.level)
+    if (have.has(cle) || vues.has(cle)) return false
+    vues.add(cle)
+    return true
+  })
+  return { missing: [...missing, ...regleManquantes] }
+}
+
+/**
+ * LE plan de lecture critique d'un Cahier (revue round 3 — un seul chemin) :
+ * les Figures de la Page critique (ou de toutes les Pages sans id critique,
+ * vue publiée) PLUS les lectures des Règles de TOUTES les Pages — une
+ * évaluation de Règle ne peut pas attendre la précharge de fond. Dédupliqué
+ * une fois, par Cellule et niveau, contre les cohortes déjà acquises ; un
+ * échec d'acquisition ne marque rien comme fait (la cohorte absente reste
+ * manquante au plan suivant, donc retentée à la tentative suivante).
+ */
+export function planifierLecturesCritiques(
+  pages: readonly CahierPage[],
+  pageCritiqueId: string | null,
+  cohorts: readonly AdmittedCohort[],
+  niveauCahier?: FigureLevel | null,
+  discovery?: readonly FigureDiscoveryResource[],
+  lecturesSupplementaires: readonly CelluleRefRead[] = [],
+): { missing: CelluleRefRead[] } {
+  const have = new Set(cohorts.map((c) => cohortKey(c.cell, c.level)))
+  const vues = new Set<string>()
+  const missing: CelluleRefRead[] = []
+  const ajoute = (reads: readonly CelluleRefRead[]): void => {
+    for (const read of reads) {
+      const cle = cohortKey(read.cell, read.level)
+      if (have.has(cle) || vues.has(cle)) continue
+      vues.add(cle)
+      missing.push(read)
+    }
+  }
+  for (const page of pages) {
+    if (pageCritiqueId === null || page.id === pageCritiqueId) {
+      ajoute(planifierLecturesPage(page, cohorts, niveauCahier, discovery).missing)
+    } else {
+      ajoute(lecturesReglePage(page))
+    }
+  }
+  // Lectures supplémentaires du MÊME plan (revue round 9) : les Cellules des
+  // Conditions en brouillon dans le panneau des Conditions de la Page, pas
+  // encore dans une Page stockée — dédupliquées contre les cohortes acquises
+  // et entre elles exactement comme les lectures critiques.
+  ajoute(lecturesSupplementaires)
   return { missing }
 }
 

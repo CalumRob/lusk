@@ -18,7 +18,7 @@ import IconButton from '@/atelier/IconButton.vue'
 import { useGlisserDeposer } from '@/atelier/deplacement'
 import type { EntreeSommaire } from '@/cahier/sommaire'
 import {
-  AJOUTER_PAGE_LABEL, descendrePageLabel, monterPageLabel,
+  AJOUTER_PAGE_LABEL, REGLE_PAGE_MARQUE_SOMMAIRE_LABEL, descendrePageLabel, monterPageLabel,
 } from '@/cahier/content'
 
 withDefaults(defineProps<{
@@ -60,7 +60,9 @@ function deposer(cibleId: string, event: Event): void {
         v-for="entree in entrees"
         :key="entree.id"
         class="atelier-sommaire__entree"
+        :class="{ 'atelier-sommaire__entree--regle-non-satisfaite': entree.regleNonSatisfaite }"
         :data-sommaire-id="entree.id"
+        :data-regle-non-satisfaite="entree.regleNonSatisfaite || undefined"
         :draggable="gestionnaire && entree.page ? 'true' : undefined"
         @dragstart="gestionnaire && entree.page && commencerGlisser(entree.id, $event)"
         @dragend="glisser.terminer"
@@ -74,6 +76,9 @@ function deposer(cibleId: string, event: Event): void {
         >
           <span class="spine-number">{{ entree.numero }}</span>
           <span>{{ entree.label }}</span>
+          <span v-if="entree.regleNonSatisfaite" class="atelier-sommaire__marque-regle">
+            {{ REGLE_PAGE_MARQUE_SOMMAIRE_LABEL }}
+          </span>
         </a>
 
         <!-- Les commandes appartiennent à l'entrée qu'elles déplacent. -->
@@ -113,6 +118,17 @@ function deposer(cibleId: string, event: Event): void {
 
 .atelier-sommaire__entree {
   min-width: 0;
+}
+
+/* Règle de Page non Oui sur ce territoire (#1631) : en « Modifier » l'entrée
+   reste sélectionnable, estompée et nommément marquée ; en Aperçu elle n'est
+   pas fournie du tout. */
+.atelier-sommaire__entree--regle-non-satisfaite { opacity: .55; }
+.atelier-sommaire__entree a > span.atelier-sommaire__marque-regle {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: normal;
 }
 
 .atelier-sommaire__deplacer {

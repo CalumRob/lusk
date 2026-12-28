@@ -21,7 +21,7 @@ import { cellKey } from '@/atelier/state'
 import {
   combinerValeurs, conditionTriFiltre, evaluerFiltre as evaluerFiltreKleene,
   evaluerFiltreNeutre as evaluerFiltreNeutreKleene, moyennePoolee,
-  type ExpressionKleene, type FiltreCondition, type FiltreConditionElargie, type PredicatKleeneBase, type ValeurFiltreCible, type ValeurTriFiltre,
+  type ExpressionKleene, type FiltreCondition, type PredicatKleeneBase, type ValeurFiltreCible, type ValeurTriFiltre,
 } from '@/comparaison/loi'
 import { developperMembresNiveau } from '@/fiche/comparisonContext'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
@@ -34,11 +34,11 @@ import {
 import { VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference } from '../referencesCouleur'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { FigureCell, FigureLevel } from '../types'
-import { resolveCohortValue, type CohortIndexMap } from './cohortes'
+import { cleIndexCohorte, resolveCohortValue, type CohortIndexMap } from './cohortes'
 import type { FigureModel } from './types'
 
 export { conditionTriFiltre }
-export type { FiltreCondition, FiltreConditionElargie, ValeurFiltreCible, ValeurTriFiltre }
+export type { FiltreCondition, ValeurFiltreCible, ValeurTriFiltre }
 
 /** L'enveloppe typée du noyau Kleene partagé (`comparaison/loi.ts`) pour l'arbre du Cahier. */
 export function evaluerFiltre(
@@ -71,15 +71,6 @@ export interface FiltrePredicat {
   /** Condition numérique fraîche, sans borne encore posée : inerte (neutre), jamais verbalisée. */
   libre?: boolean
 }
-
-/**
- * Le prédicat TRANSITOIRE élargi du noyau partagé (#1630, revue #1635) :
- * même source, condition en forme élargie (`FiltreConditionElargie` — le
- * strict « au-dessous » d'une Condition Valeur de Règle). Le prédicat
- * stocké du Filtre (`FiltrePredicat`) reste exact ; un `FiltrePredicat` est
- * toujours assignable ici, jamais l'inverse.
- */
-export type FiltrePredicatElargi = Omit<FiltrePredicat, 'condition'> & { condition: FiltreConditionElargie }
 
 export interface FiltreGroupe {
   kind: 'groupe'
@@ -401,7 +392,7 @@ export function lecturesFiltre(filtre: FiltreSpecData | null | undefined): Array
   const out: Array<{ cell: FigureCell; level: FigureLevel }> = []
   for (const predicat of predicatsSpecFiltre(filtre)) {
     if (predicat.source.kind !== 'cellule') continue
-    const key = `${cellKey(predicat.source.cellule)}|${predicat.source.niveau}`
+    const key = cleIndexCohorte(predicat.source.cellule, predicat.source.niveau)
     if (seen.has(key)) continue
     seen.add(key)
     out.push({ cell: predicat.source.cellule, level: predicat.source.niveau })
@@ -589,7 +580,7 @@ export function descendantsAuNiveau(cible: Territoire, niveau: FigureLevel, refe
 }
 
 export function resoudrePredicatSurTerritoire(
-  predicat: FiltrePredicatElargi,
+  predicat: FiltrePredicat,
   territoire: Territoire,
   ctx: ContexteFiltre,
   parId: ReadonlyMap<string, Territoire>,
@@ -719,7 +710,7 @@ export function recalculerValeurSurPassants(
     return { valeur: null, raison: FIGURE_REASON_FILTRE_AUCUN_MEMBRE, eligibles: 0 }
   }
   const niveau = analyse.niveauCandidats
-  const cohort = ctx.cohorts.get(`${cellKey(cell)}|${niveau}`)
+  const cohort = ctx.cohorts.get(cleIndexCohorte(cell, niveau))
   if (!cohort) {
     const lecture = resolveCohortValue(cell, niveau, analyse.passants[0]!.territoire, ctx.cohorts)
     return { valeur: null, raison: lecture.reason, eligibles: 0 }
@@ -794,7 +785,7 @@ export interface ContexteVerbalisationFiltre {
 const FORMAT_NOMBRE = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
 function nombreTexte(valeur: number): string { return FORMAT_NOMBRE.format(valeur) }
 
-function libellePredicatFiltre(predicat: FiltrePredicatElargi, ctx: ContexteVerbalisationFiltre): string {
+function libellePredicatFiltre(predicat: FiltrePredicat, ctx: ContexteVerbalisationFiltre): string {
   const { source, condition } = predicat
   if (source.kind === 'reference') {
     const attribut = attributReference(source.attribut)
@@ -828,7 +819,6 @@ function libellePredicatFiltre(predicat: FiltrePredicatElargi, ctx: ContexteVerb
   switch (condition.kind) {
     case 'au-moins': return `${minuscule(nom)} ≥ ${nombreTexte(condition.valeur)}${suffixe}`
     case 'au-plus': return `${minuscule(nom)} ≤ ${nombreTexte(condition.valeur)}${suffixe}`
-    case 'au-dessous': return `${minuscule(nom)} < ${nombreTexte(condition.valeur)}${suffixe}`
     case 'entre': return `${minuscule(nom)} entre ${nombreTexte(condition.minimum)} et ${nombreTexte(condition.maximum)}${suffixe}`
     case 'dans': return `${minuscule(nom)} : ${FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL}`
   }
@@ -856,7 +846,7 @@ function verbaliserNoeud(expr: FiltreExpression, imbrique: boolean, ctx: Context
 
 /** La ligne pleine d'une condition pour l'auteur : son libellé, sans lettre. */
 export function libelleConditionFiltre(
-  entree: { source: FiltreSource; condition: FiltreConditionElargie; libre?: boolean },
+  entree: { source: FiltreSource; condition: FiltreCondition; libre?: boolean },
   ctx: ContexteVerbalisationFiltre,
 ): string {
   return libellePredicatFiltre(

@@ -25,7 +25,7 @@ import {
 import { alphaModele, cleLegendeAlpha, couleurAvecAlpha, dedupliquerEntreesLegende } from '../core/alpha'
 import { estChoixSourceCouleur, estReferenceCouleur } from '../core/source'
 import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../core/types'
-import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfReads } from '../core/cohortes'
+import { cleIndexCohorte, domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfReads } from '../core/cohortes'
 import { composerCouleur, couleurChoixSource, type CibleCouleur } from '../core/couleurComposition'
 import {
   analyserFiltrePourCible, lecturesFiltre, niveauxMembresFiltre, recalculerValeurSurPassants,
@@ -273,7 +273,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
           reason = lecture.reason
           if (lecture.value !== null) { value = lecture.value; reason = null }
         }
-        const cohort = parCle.get(`${cellKey(cell)}|${resolu.niveau}`)
+        const cohort = parCle.get(cleIndexCohorte(cell, resolu.niveau))
         if (cohort && cohort.availability.status === 'available') {
           for (const ligne of cohort.values) {
             for (const source of ligne.sources) {

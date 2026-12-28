@@ -1,9 +1,8 @@
-import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { CelluleRefRead } from '@/cellules'
 
 import type { DescripteurCompositionMarque } from '../core/descripteurCompositionMarque'
-import { ajouteLecturesFiltre, cellulesLieesDepuisComposition, sourcesOfReads } from '../core/cohortes'
+import { ajouteLecturesFiltre, cellulesLieesDepuisComposition, cleIndexCohorte, sourcesOfReads } from '../core/cohortes'
 import { lecturesFiltre, niveauxMembresFiltre } from '../core/filtreNotions'
 import type { ComposeFigureInput, FigureModel } from '../core/types'
 import type { FigureDiscoveryResource } from '../discovery'
@@ -39,15 +38,15 @@ export const compositionNuage: DescripteurCompositionMarque = {
     }
     ajouteLecturesFiltre(
       reads,
-      new Set(reads.map((r) => `${cellKey(r.cell)}|${r.level}`)),
+      new Set(reads.map((r) => cleIndexCohorte(r.cell, r.level))),
       [{ filtre: spec.filtre, cellulesRecalcul }],
     )
     // Repères variables (#1369 r16) : lus au niveau du territoire focal.
     if (niveauCahier) {
-      const vus = new Set(reads.map((r) => `${cellKey(r.cell)}|${r.level}`))
+      const vus = new Set(reads.map((r) => cleIndexCohorte(r.cell, r.level)))
       for (const repere of [spec.reperes?.x, spec.reperes?.y]) {
         if (!repere || !('cellule' in repere)) continue
-        const key = `${cellKey(repere.cellule)}|${niveauCahier}`
+        const key = cleIndexCohorte(repere.cellule, niveauCahier)
         if (vus.has(key)) continue
         vus.add(key)
         reads.push({ cell: repere.cellule, level: niveauCahier })
