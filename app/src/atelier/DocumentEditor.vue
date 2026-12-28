@@ -43,6 +43,7 @@ import {
   planNomsGroupesDialogue, reconcilierNomsGroupes, sansLibellesGroupesAnneau,
   specDialogueAvecNomsGroupes, type GroupeNomModele, type NomGroupeDocument,
 } from '@/cahier/figure/anneau/noms'
+import { nouveauChoixDoc } from '@/cahier/regles/projectionChoix'
 import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
 import type { CahierFigureSpec, FigureDisplay, FigureEncoding, FigureSpacing, OptionsInsertionFigure } from '@/cahier/figure/types'
 import {

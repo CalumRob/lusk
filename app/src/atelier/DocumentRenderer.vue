@@ -443,11 +443,4 @@ const CahierDocNodes = defineComponent({
 
 <style scoped>
 .cahier-doc-root { min-width: 0; }
-.cahier-choix { display: grid; gap: 12px; margin: 12px 0; }
-.cahier-choix__branche { border-left: 2px solid var(--editorial-page-border-color, #ddd); padding-left: 12px; }
-.cahier-choix__branche--appliquee { border-left-color: var(--accent-primary, #b3261e); }
-.cahier-choix__branche-entete { margin: 0 0 8px; font-size: 13px; color: var(--editorial-muted, var(--muted, #666)); display: flex; gap: 8px; align-items: baseline; }
-.cahier-choix__branche-nom { font-weight: 600; }
-.cahier-choix__branche-marque { font-size: 12px; color: var(--accent-primary, #b3261e); }
-.cahier-choix__branche-contenu { min-width: 0; }
 </style>

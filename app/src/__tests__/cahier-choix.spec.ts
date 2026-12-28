@@ -298,3 +298,21 @@ describe('Choix (#1632) - marquage (meme evaluation que la projection)', () => {
     expect(indexBrancheChoisie(node, commune, ctxAttente, new Set([cle]))).toBeNull()
   })
 })
+
+
+describe('Choix (#1632) - vue publiee / plan critique', () => {
+  it('ne lit pas une figure de branche non correspondante (plan critique, toutes pages, comme CahierPublieView)', () => {
+    const page: any = {
+      id: 'p1', title: 'P',
+      document: docAvecChoix(choixNode([
+        branche('A', [figure('fig-commune')]),
+        branche(undefined, [figure('fig-sinon')]),
+      ])),
+    }
+    const projection = { territoire: commune, ctx }
+    const plan = planifierLecturesCritiques([page], null, [], 'commune', [], [], projection)
+    const resources = plan.missing.map((r) => r.cell.resource)
+    expect(resources).toContain('fig-commune')
+    expect(resources).not.toContain('fig-sinon')
+  })
+})

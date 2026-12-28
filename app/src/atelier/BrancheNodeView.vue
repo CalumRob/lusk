@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, inject } from 'vue'
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
+import type { ComputedRef } from 'vue'
 
-import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
 import {
@@ -10,12 +10,13 @@ import {
   CHOIX_BRANCHE_SINON_NOM,
   choixBrancheRetenueLabel,
 } from '@/cahier/content'
-import { choixEnAttente, indexBrancheChoisie } from '@/cahier/regles/projectionChoix'
-import { contexteEvaluationRegles, verbaliserRegle } from '@/cahier/regles/visibilitePage'
+import { verbaliserRegle } from '@/cahier/regles/visibilitePage'
 import type { FigureContext } from './FigureNodeView.vue'
+import { CHOIX_EVAL_KEY, type ChoixEvaluation } from './ChoixNodeView.vue'
 
 const props = defineProps(nodeViewProps)
 const ctx = inject<FigureContext | null>('cahierFigureContext', null)
+const evaluation = inject<ComputedRef<ChoixEvaluation> | null>(CHOIX_EVAL_KEY, null)
 
 const info = computed(() => {
   const pos = typeof props.getPos === 'function' ? props.getPos() : null
@@ -24,13 +25,11 @@ const info = computed(() => {
   const depth = $pos.depth
   const parent = $pos.node(depth)
   if (!parent || parent.type.name !== 'choix') return null
-  const index = $pos.index(depth)
-  const total = parent.childCount
-  const conditions = ((parent.attrs as any)?.conditions ?? {}) as Record<string, any>
-  const branches: any[] = []
-  parent.forEach((child: any) => branches.push({ type: 'branche', attrs: child.attrs, content: [] }))
-  const choixNode = { type: 'choix', attrs: { conditions }, content: branches } as any
-  return { index, total, conditions, choixNode }
+  return {
+    index: $pos.index(depth),
+    total: parent.childCount,
+    conditions: ((parent.attrs as any)?.conditions ?? {}) as Record<string, any>,
+  }
 })
 
 const estSinon = computed(() => {
@@ -41,29 +40,11 @@ const estSinon = computed(() => {
 
 const territoire = computed<Territoire | null>(() => (ctx?.territoire?.value ?? null) as Territoire | null)
 
-const contexte = computed(() => contexteEvaluationRegles({
-  reference: (ctx?.reference?.value ?? []) as readonly Territoire[],
-  cohorts: (ctx?.cohorts?.value ?? []) as readonly AdmittedCohort[],
-  discovery: (ctx?.discovery?.value ?? []) as readonly FigureDiscoveryResource[],
-  territoire: territoire.value,
-}))
-
-const enAttente = computed(() => {
-  const i = info.value
-  if (!i) return false
-  return choixEnAttente(i.choixNode, contexte.value, ctx?.clesEnVol?.value)
-})
-
-const idxChoisie = computed(() => {
-  const i = info.value
-  if (!i) return null
-  return indexBrancheChoisie(i.choixNode, territoire.value, contexte.value, ctx?.clesEnVol?.value)
-})
-
 const appliquee = computed(() => {
   const i = info.value
-  if (!i || !territoire.value || enAttente.value) return false
-  return idxChoisie.value === i.index
+  const ev = evaluation?.value
+  if (!i || !ev || !territoire.value || ev.enAttente) return false
+  return ev.indexChoisie === i.index
 })
 
 const libelle = computed(() => {
@@ -73,13 +54,16 @@ const libelle = computed(() => {
   const i = info.value
   const expr = typeof props.node.attrs?.expression === 'string' ? props.node.attrs.expression : ''
   if (!expr || !i) return expr || CHOIX_BRANCHE_SINON_NOM
-  const texte = verbaliserRegle({ conditions: i.conditions, expression: expr, auto: false } as any, { discovery: (ctx?.discovery?.value ?? []) as readonly FigureDiscoveryResource[], reference: (ctx?.reference?.value ?? []) as readonly Territoire[] })
+  const texte = verbaliserRegle(
+    { conditions: i.conditions, expression: expr, auto: false } as any,
+    { discovery: (ctx?.discovery?.value ?? []) as readonly FigureDiscoveryResource[], reference: (ctx?.reference?.value ?? []) as readonly Territoire[] },
+  )
   return texte || expr
 })
 
 const marque = computed(() => {
   if (!territoire.value) return null
-  if (enAttente.value) return CHOIX_BRANCHE_EN_ATTENTE_LABEL
+  if (evaluation?.value.enAttente) return CHOIX_BRANCHE_EN_ATTENTE_LABEL
   if (appliquee.value) return choixBrancheRetenueLabel(territoire.value.nom)
   return null
 })
@@ -88,7 +72,7 @@ const marque = computed(() => {
 <template>
   <NodeViewWrapper
     class="cahier-branche"
-    :class="{ 'cahier-branche--appliquee': appliquee, 'cahier-branche--en-attente': enAttente }"
+    :class="{ 'cahier-branche--appliquee': appliquee, 'cahier-branche--en-attente': evaluation?.value.enAttente }"
     :data-branche-sinon="estSinon ? '' : undefined"
     :data-branche-appliquee="appliquee ? '' : undefined"
   >

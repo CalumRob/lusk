@@ -73,6 +73,7 @@ const props = withDefaults(defineProps<{
   titre?: string
   libelleOuvrir?: string
   libelleRetirer?: string
+  aideTexte?: string | null
   territoire?: Territoire | null
   reference?: readonly Territoire[]
   cohorts?: readonly AdmittedCohort[]

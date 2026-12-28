@@ -16,6 +16,7 @@ import {
   CHOIX_INSERER_LABEL,
   CHOIX_METTRE_SOUS_CONDITION_LABEL,
   CHOIX_MONTER_BRANCHE_LABEL,
+  CHOIX_REFUS_IMBRIQUE_LABEL,
   CHOIX_RETIRER_BRANCHE_LABEL,
   FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES,
   FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS,
@@ -87,13 +88,13 @@ const brancheCourante = computed(() => {
 
 function insertChoix(): void {
   const ed = props.editor
-  if (!ed) return
+  if (!ed || choixCourant.value) return
   ed.chain().focus().insertContent(nouveauChoixDoc() as any).run()
 }
 
 function mettreSousCondition(): void {
   const ed = props.editor
-  if (!ed) return
+  if (!ed || choixCourant.value) return
   const { from, to, empty } = ed.state.selection
   const json = empty ? [{ type: 'paragraph' }] : (ed.state.doc.slice(from, to).content.toJSON() as any[])
   const contenu = Array.isArray(json) && json.length ? json : [{ type: 'paragraph' }]
@@ -135,8 +136,7 @@ function retirerBranche(): void {
   const b = brancheCourante.value
   if (!ed || !b) return
   const choix = b.choix
-  const estSinon = b.index === (choix.node.childCount - 1)
-  if (estSinon || choix.node.childCount <= 2) return
+  if (estBrancheSinon(b.index, choix.node.childCount) || choix.node.childCount <= 2) return
   ed.view.dispatch(ed.state.tr.delete(b.pos, b.pos + b.node.nodeSize))
 }
 
@@ -145,8 +145,7 @@ function deplacerBranche(delta: -1 | 1): void {
   const b = brancheCourante.value
   if (!ed || !b) return
   const choix = b.choix
-  const estSinon = b.index === (choix.node.childCount - 1)
-  if (estSinon) return
+  if (estBrancheSinon(b.index, choix.node.childCount)) return
   const targetIndex = b.index + delta
   if (targetIndex < 0 || targetIndex >= choix.node.childCount - 1) return
   const branches: any[] = []
@@ -168,15 +167,14 @@ function modifierExpression(expr: string): void {
   const ed = props.editor
   const b = brancheCourante.value
   if (!ed || !b) return
-  const estSinon = b.index === (b.choix.node.childCount - 1)
-  if (estSinon) return
+  if (estBrancheSinon(b.index, b.choix.node.childCount)) return
   ed.view.dispatch(ed.state.tr.setNodeMarkup(b.pos, undefined, { ...b.node.attrs, expression: expr }))
 }
 
-const estBrancheSinon = computed(() => {
+const estSinonSelection = computed(() => {
   const b = brancheCourante.value
   if (!b) return false
-  return b.index === (b.choix.node.childCount - 1)
+  return estBrancheSinon(b.index, b.choix.node.childCount)
 })
 
 const nomBranche = computed(() => (brancheCourante.value?.node.attrs?.nom ?? '') as string)
@@ -185,7 +183,7 @@ const conditionsChoix = computed(() => (choixCourant.value?.node.attrs?.conditio
 
 const erreurExpression = computed(() => {
   const b = brancheCourante.value
-  if (!b || estBrancheSinon.value) return null
+  if (!b || estSinonSelection.value) return null
   const texte = expressionBranche.value
   const resolu = parserExpressionLettres<ConditionRegleEntree, { kind: 'predicat'; lettre: string }>(
     texte,
@@ -199,8 +197,8 @@ const erreurExpression = computed(() => {
 
 <template>
   <template v-if="dev">
-    <button type="button" class="ed-btn" data-choix-inserer @click="insertChoix">{{ CHOIX_INSERER_LABEL }}</button>
-    <button type="button" class="ed-btn" data-choix-mettre-sous-condition @click="mettreSousCondition">{{ CHOIX_METTRE_SOUS_CONDITION_LABEL }}</button>
+    <button type="button" class="ed-btn" data-choix-inserer :disabled="!!choixCourant" :title="choixCourant ? CHOIX_REFUS_IMBRIQUE_LABEL : undefined" @click="insertChoix">{{ CHOIX_INSERER_LABEL }}</button>
+    <button type="button" class="ed-btn" data-choix-mettre-sous-condition :disabled="!!choixCourant" :title="choixCourant ? CHOIX_REFUS_IMBRIQUE_LABEL : undefined" @click="mettreSousCondition">{{ CHOIX_METTRE_SOUS_CONDITION_LABEL }}</button>
     <template v-if="choixCourant">
       <span class="ed-sep" aria-hidden="true"></span>
       <span class="ed-label">{{ CHOIX_GROUPE_LABEL }}</span>
@@ -228,7 +226,7 @@ const erreurExpression = computed(() => {
           @input="renommerBranche(($event.target as HTMLInputElement).value)"
         />
       </label>
-      <div v-if="brancheCourante && !estBrancheSinon" class="choix-outils__expression" data-choix-expression-branche>
+      <div v-if="brancheCourante && !estSinonSelection" class="choix-outils__expression" data-choix-expression-branche>
         <ChampExpression
           :label="FIGURE_FILTRE_EXPRESSION_LABEL"
           :texte="expressionBranche"
@@ -239,9 +237,9 @@ const erreurExpression = computed(() => {
           @update:texte="modifierExpression"
         />
       </div>
-      <button type="button" class="ed-btn" data-choix-monter-branche :disabled="!brancheCourante || brancheCourante.index === 0 || estBrancheSinon" @click="deplacerBranche(-1)">{{ CHOIX_MONTER_BRANCHE_LABEL }}</button>
+      <button type="button" class="ed-btn" data-choix-monter-branche :disabled="!brancheCourante || brancheCourante.index === 0 || estSinonSelection" @click="deplacerBranche(-1)">{{ CHOIX_MONTER_BRANCHE_LABEL }}</button>
       <button type="button" class="ed-btn" data-choix-descendre-branche :disabled="!brancheCourante || !choixCourant || brancheCourante.index >= choixCourant.node.childCount - 2" @click="deplacerBranche(1)">{{ CHOIX_DESCENDRE_BRANCHE_LABEL }}</button>
-      <button type="button" class="ed-btn" data-choix-retirer-branche :disabled="!brancheCourante || estBrancheSinon || (choixCourant ? choixCourant.node.childCount <= 2 : true)" @click="retirerBranche">{{ CHOIX_RETIRER_BRANCHE_LABEL }}</button>
+      <button type="button" class="ed-btn" data-choix-retirer-branche :disabled="!brancheCourante || estSinonSelection || (choixCourant ? choixCourant.node.childCount <= 2 : true)" @click="retirerBranche">{{ CHOIX_RETIRER_BRANCHE_LABEL }}</button>
     </template>
   </template>
 </template>

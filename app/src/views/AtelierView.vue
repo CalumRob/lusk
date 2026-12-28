@@ -396,7 +396,7 @@ const cohorts = ref<AdmittedCohort[]>([])
  * masquée ; lecture terminée — même en échec — elle est évaluée.
  */
 const orchestration = useLectureOrchestration({ cohorts, detruit: () => detruit })
-const { lecturesEnVol, voieCritique, voieBrouillon, lancerLectures } = orchestration
+const { lecturesEnVol, voieCritique, voieBrouillon, versionLecture, lancerLectures } = orchestration
 const lecturesEnChargement = ref(false)
 const erreurLectures = ref<string | null>(null)
 /**
@@ -573,7 +573,7 @@ async function assurerDonneesFigures(): Promise<void> {
 }
 
 const signatureFigures = computed(() => JSON.stringify([figuresDuCahier.value, pages.value.map((p) => p.regle ?? null)]))
-watch([signatureFigures, pageSelectionnee, territoireNiveau, () => territoire.value?.territoire], () => { void assurerDonneesFigures() })
+watch([signatureFigures, pageSelectionnee, territoireNiveau, () => territoire.value?.territoire, versionLecture], () => { void assurerDonneesFigures() })
 
 const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.flatMap(pageFigures), cohorts.value as any, (discovery.value ?? []) as any))
 

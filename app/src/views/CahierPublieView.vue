@@ -47,7 +47,7 @@ const reference = ref<Territoire[] | null>(null)
 const discovery = ref<FigureDiscoveryResource[] | null>(null)
 const cohorts = ref<AdmittedCohort[]>([])
 let detruit = false
-const { lecturesEnVol, voieCritique, lancerLectures, annulerTout } = useLectureOrchestration({
+const { lecturesEnVol, voieCritique, versionLecture, lancerLectures, annulerTout } = useLectureOrchestration({
   cohorts,
   detruit: () => detruit,
 })
@@ -122,6 +122,11 @@ async function charger(gen: number): Promise<void> {
     return
   }
   if (!active() || !discovery.value || (!cahierFigures(lu.cahier).length && !lu.cahier.pages.some((p) => p.regle || p.document))) return
+  await planifierFigures(lu.cahier, active)
+}
+
+async function planifierFigures(c: Cahier, active: () => boolean = () => !detruit): Promise<void> {
+  if (!active() || !discovery.value) return
   const projection = {
     territoire: territoire.value,
     ctx: contexteEvaluationRegles({
@@ -133,7 +138,7 @@ async function charger(gen: number): Promise<void> {
     clesEnVol: lecturesEnVol.cles.value,
   }
   const { missing: refs } = planifierLecturesCritiques(
-    lu.cahier.pages, null, [], lu.cahier.territoire?.type ?? null, discovery.value!, [], projection,
+    c.pages, null, [], c.territoire?.type ?? null, discovery.value!, [], projection,
   )
   if (!refs.length || !active()) return
   lecturesEnChargement.value = true
@@ -156,6 +161,7 @@ watch(() => props.identite, () => {
   void charger(generation)
 })
 
+watch(versionLecture, () => { if (cahier.value) void planifierFigures(cahier.value) })
 onMounted(() => { void charger(generation) })
 onUnmounted(() => { detruit = true; generation += 1; annulerTout() })
 </script>

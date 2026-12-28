@@ -1,4 +1,4 @@
-import type { Ref } from 'vue'
+import { ref, type Ref } from 'vue'
 
 import { acquireCelluleRefs } from '@/cellules'
 import type { CelluleRefRead } from '@/cellules'
@@ -24,6 +24,8 @@ export function useLectureOrchestration(opts: {
   const lecturesEnVol = useLecturesEnVol()
   const voieCritique = creerVoieLecture()
   const voieBrouillon = creerVoieLecture()
+  /** Incrémente à chaque settle non périmé : les vues replanifient (Choix #1632). */
+  const versionLecture = ref(0)
 
   function fusionnerCohorts(nouveaux: readonly AdmittedCohort[]): void {
     const merged = [...opts.cohorts.value]
@@ -55,8 +57,9 @@ export function useLectureOrchestration(opts: {
       if (opts.detruit() || sequence !== voie.sequence || controleur.signal.aborted) return 'perimee'
       return 'echec'
     } finally {
-      if (!opts.detruit() && sequence === voie.sequence && jetonVol) {
-        lecturesEnVol.terminer(jetonVol)
+      if (!opts.detruit() && sequence === voie.sequence) {
+        if (jetonVol) lecturesEnVol.terminer(jetonVol)
+        versionLecture.value += 1
       }
     }
   }
@@ -68,5 +71,5 @@ export function useLectureOrchestration(opts: {
     voieBrouillon.controleur = null
   }
 
-  return { lecturesEnVol, voieCritique, voieBrouillon, lancerLectures, fusionnerCohorts, annulerTout }
+  return { lecturesEnVol, voieCritique, voieBrouillon, versionLecture, lancerLectures, fusionnerCohorts, annulerTout }
 }

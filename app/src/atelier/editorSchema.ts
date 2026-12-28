@@ -589,6 +589,7 @@ const BrancheNode = Node.create({
   renderHTML({ HTMLAttributes }) {
     return ['div', mergeAttributes(HTMLAttributes, { 'data-branche': '', class: 'cahier-branche' }), 0]
   },
+  addNodeView() { return VueNodeViewRenderer(BrancheNodeView) },
 })
 
 const ChoixNode = Node.create({
@@ -606,6 +607,7 @@ const ChoixNode = Node.create({
   renderHTML({ HTMLAttributes }) {
     return ['section', mergeAttributes(HTMLAttributes, { 'data-choix': '', class: 'cahier-choix' }), 0]
   },
+  addNodeView() { return VueNodeViewRenderer(ChoixNodeView) },
 })
 
 export function extensionsCahier(): Extensions {
