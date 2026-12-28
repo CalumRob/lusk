@@ -293,7 +293,12 @@ const entreeValeur: EntreeRegistreCondition<ConditionValeur> = {
   cellulesLues: (condition) => [{ cell: condition.cellule, level: condition.niveauMesure }],
   verbaliser: (condition, ctx) => {
     const predicat = predicatValeur(condition)
-    return libelleConditionFiltre({ source: predicat.source, condition: predicat.condition }, ctx)
+    // Le `libre` du prédicat traverse jusqu'à la verbalisation du Filtre (nom
+    // de la Cellule seul) — pour un brouillon libre comme pour un seuil posé.
+    return libelleConditionFiltre(
+      { source: predicat.source, condition: predicat.condition, ...(predicat.libre ? { libre: true } : {}) },
+      ctx,
+    )
   },
 }
 

@@ -317,6 +317,13 @@ describe('règles — Condition Valeur', () => {
     const auPlus = verbaliserCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-plus', valeur: 5_000 } }, ctx)
     expect(auPlus).toContain('≤')
     expect(auPlus).not.toContain('≥')
+    // Brouillon libre : le nom de la Cellule seul (verbalisation libre du
+    // Filtre), jamais « undefined » ni un seuil inventé.
+    const libre = verbaliserCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'libre' } }, ctx)
+    expect(libre).toContain('population')
+    expect(libre).not.toContain('undefined')
+    expect(libre).not.toContain('≥')
+    expect(libre).not.toContain('≤')
   })
 
   it('Cellules lues : la Cellule au niveau mesuré, une seule fois', () => {
