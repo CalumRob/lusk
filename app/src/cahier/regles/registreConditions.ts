@@ -68,8 +68,8 @@ export interface EditeurCondition<C extends ConditionRegleStockee> {
   /**
    * Remplace la Cellule (et son niveau mesuré) sur une condition qui en porte une.
    * Les kinds qui réinitialisent d'autres champs au changement de variable (ex. Valeur
-   * remet le seuil) l'encodent ici ; les autres conservent le reste (ex. Rang garde
-   * groupe/comparaison). Absent = non concerné.
+   * remet le seuil) l'encodent ici. Défaut (absent) : conserver le kind et tous les
+   * autres champs, ne mettre à jour que cellule + niveauMesure.
    */
   avecCellule?: (condition: C, cellule: FigureCell, niveauMesure: FigureLevel) => C
 }
@@ -407,7 +407,6 @@ const entreeRang: EntreeRegistreCondition<ConditionRang> = {
     }),
     entreeSelecteur: 'kind',
     modeDetail: 'personnalise',
-    avecCellule: (condition, cellule, niveauMesure) => ({ ...condition, cellule, niveauMesure }),
     valeurLue: (condition, territoire, ctx) => {
       const info = rangDuTerritoire(condition, territoire, ctx)
       if (!info || !info.rang) return null
@@ -543,24 +542,22 @@ export function porteUneCellule(
 
 /**
  * Remplace la Cellule d'une condition qui en porte une, en déléguant au
- * descripteur du registre (une Valeur repart à zéro, un Rang garde son
- * groupe/comparaison). Retourne null si la condition ne porte pas de Cellule.
+ * descripteur du registre. Si le descripteur déclare `avecCellule`, il décide
+ * (ex. Valeur repart à zéro) ; sinon défaut structurel : même kind, mêmes
+ * autres champs, seule cellule + niveauMesure changent. Retourne null si la
+ * condition ne porte pas de Cellule.
  */
 export function remplaceCelluleCondition(
   condition: ConditionRegleStockee,
   cellule: FigureCell,
   niveauMesure: FigureLevel,
+  registre: RegistreConditions = REGISTRE_CONDITIONS,
 ): ConditionRegleStockee | null {
   if (!porteUneCellule(condition)) return null
-  if (condition.kind === 'valeur') {
-    const avec = REGISTRE_CONDITIONS.valeur.editeur.avecCellule
-    return avec ? avec(condition, cellule, niveauMesure) : { ...condition, cellule, niveauMesure }
-  }
-  if (condition.kind === 'rang') {
-    const avec = REGISTRE_CONDITIONS.rang.editeur.avecCellule
-    return avec ? avec(condition, cellule, niveauMesure) : { ...condition, cellule, niveauMesure }
-  }
-  return null
+  const desc = descripteurCondition(condition.kind, registre)
+  const avec = desc?.editeur.avecCellule
+  if (avec) return avec(condition, cellule, niveauMesure)
+  return { ...condition, cellule, niveauMesure }
 }
 
 /** Les Cellules lues par les Conditions d'une Règle, sans doublon, par lettre. */

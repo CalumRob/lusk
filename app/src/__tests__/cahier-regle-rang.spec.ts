@@ -6,7 +6,7 @@ import type { Territoire } from '@/payload/types'
 import { rangMembre, rangs } from '../comparaison/loi'
 import type { ValeursAlignees } from '../comparaison/loi'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
-import { cellulesLuesConditions, descripteurCondition, evaluerCondition, verbaliserCondition, validerCondition, cellulesLuesCondition } from '../cahier/regles/registreConditions'
+import { cellulesLuesConditions, descripteurCondition, evaluerCondition, porteUneCellule, remplaceCelluleCondition, verbaliserCondition, validerCondition, cellulesLuesCondition } from '../cahier/regles/registreConditions'
 import { CONDITION_KINDS } from '../cahier/regles/types'
 import type { ConditionRang } from '../cahier/regles/types'
 
@@ -185,6 +185,29 @@ describe('Condition Rang - groupe inparsable => Inconnu', () => {
       auto: false,
     } as any)
     expect(evaluerCondition(cond, sur('22001'), ctx)).toBe('inconnu')
+  })
+})
+
+describe('remplacement de cellule (registre)', () => {
+  it('valeur : hook du registre -> seuil r?initialis? (frais)', () => {
+    const cond: ConditionRang | { kind: 'valeur'; cellule: { resource: string; coordinates: Record<string, string> }; niveauMesure: 'commune'; condition: { kind: 'au-moins'; valeur: number } } = {
+      kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1000 },
+    }
+    const r = remplaceCelluleCondition(cond as never, { resource: 'revenu', coordinates: {} }, 'epci')
+    expect(r).toMatchObject({ kind: 'valeur', cellule: { resource: 'revenu', coordinates: {} }, niveauMesure: 'epci' })
+    expect(r && 'libre' in r ? r.libre : undefined).toBe(true)
+  })
+
+  it('rang (sans hook, d?faut structurel) : conserve groupe/comparaison', () => {
+    const cond = rangBase({ kind: 'top-pourcent', pourcentage: 10 })
+    const r = remplaceCelluleCondition(cond, { resource: 'revenu', coordinates: {} }, 'epci')
+    expect(r).toMatchObject({ kind: 'rang', cellule: { resource: 'revenu', coordinates: {} }, niveauMesure: 'epci', comparaison: { kind: 'top-pourcent', pourcentage: 10 } })
+    expect(r && r.kind === 'rang' ? r.groupe : undefined).toEqual(cond.groupe)
+  })
+
+  it('condition sans cellule : null', () => {
+    expect(porteUneCellule({ kind: 'niveau', niveaux: ['commune'] })).toBe(false)
+    expect(remplaceCelluleCondition({ kind: 'niveau', niveaux: ['commune'] }, { resource: 'x', coordinates: {} }, 'commune')).toBeNull()
   })
 })
 
