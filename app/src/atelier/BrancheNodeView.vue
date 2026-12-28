@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, inject } from 'vue'
+import { computed, inject, onBeforeUnmount, ref } from 'vue'
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
-import type { ComputedRef } from 'vue'
 
+import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
 import {
@@ -10,16 +10,32 @@ import {
   CHOIX_BRANCHE_SINON_NOM,
   choixBrancheRetenueLabel,
 } from '@/cahier/content'
-import { verbaliserRegle } from '@/cahier/regles/visibilitePage'
+import { evaluationChoix } from './choixEvaluation'
+import { estBrancheSinon } from '@/cahier/regles/projectionChoix'
+import { contexteEvaluationRegles, verbaliserRegle } from '@/cahier/regles/visibilitePage'
 import type { FigureContext } from './FigureNodeView.vue'
-import { CHOIX_EVAL_KEY, type ChoixEvaluation } from './choixEvaluation'
 
 const props = defineProps(nodeViewProps)
 const ctx = inject<FigureContext | null>('cahierFigureContext', null) ?? ((props.editor as any)?.storage?.cahierFigureContext ?? null)
 const territoireDirect = inject<{ value: Territoire | null } | null>('cahierTerritoire', null)
-const evaluation = inject<ComputedRef<ChoixEvaluation> | null>(CHOIX_EVAL_KEY, null)
 
-const info = computed(() => {
+// Tick réactif : mise à jour quand le document change (attrs du Choix parent, etc.)
+const tick = ref(0)
+const onTransaction = () => { tick.value++ }
+props.editor.on('transaction', onTransaction)
+onBeforeUnmount(() => { props.editor.off('transaction', onTransaction) })
+
+const territoire = computed<Territoire | null>(() => ((ctx?.territoire?.value ?? territoireDirect?.value) ?? null) as Territoire | null)
+
+const contexte = computed(() => contexteEvaluationRegles({
+  reference: (ctx?.reference?.value ?? []) as readonly Territoire[],
+  cohorts: (ctx?.cohorts?.value ?? []) as readonly AdmittedCohort[],
+  discovery: (ctx?.discovery?.value ?? []) as readonly FigureDiscoveryResource[],
+  territoire: territoire.value,
+}))
+
+const parentInfo = computed(() => {
+  void tick.value
   const pos = typeof props.getPos === 'function' ? props.getPos() : null
   if (typeof pos !== 'number') return null
   const $pos = props.editor.state.doc.resolve(pos)
@@ -30,29 +46,35 @@ const info = computed(() => {
     index: $pos.index(depth),
     total: parent.childCount,
     conditions: ((parent.attrs as any)?.conditions ?? {}) as Record<string, any>,
+    parentNode: parent,
   }
 })
 
-const estSinon = computed(() => {
-  const i = info.value
-  if (!i) return false
-  return i.index === i.total - 1
+const evaluation = computed(() => {
+  const i = parentInfo.value
+  if (!i) return null
+  return evaluationChoix(i.parentNode as any, territoire.value, contexte.value, ctx?.clesEnVol?.value)
 })
 
-const territoire = computed<Territoire | null>(() => ((ctx?.territoire?.value ?? territoireDirect?.value) ?? null) as Territoire | null)
+const estSinon = computed(() => {
+  const i = parentInfo.value
+  if (!i) return false
+  return estBrancheSinon(i.index, i.total)
+})
 
 const appliquee = computed(() => {
-  const i = info.value
-  const ev = evaluation?.value
+  const i = parentInfo.value
+  const ev = evaluation.value
   if (!i || !ev || !territoire.value || ev.enAttente) return false
   return ev.indexChoisie === i.index
 })
 
 const libelle = computed(() => {
+  void tick.value
   const nom = typeof props.node.attrs?.nom === 'string' ? props.node.attrs.nom.trim() : ''
   if (nom) return nom
   if (estSinon.value) return CHOIX_BRANCHE_SINON_NOM
-  const i = info.value
+  const i = parentInfo.value
   const expr = typeof props.node.attrs?.expression === 'string' ? props.node.attrs.expression : ''
   if (!expr || !i) return expr || CHOIX_BRANCHE_SINON_NOM
   const texte = verbaliserRegle(
@@ -64,7 +86,7 @@ const libelle = computed(() => {
 
 const marque = computed(() => {
   if (!territoire.value) return null
-  if (evaluation?.value.enAttente) return CHOIX_BRANCHE_EN_ATTENTE_LABEL
+  if (evaluation.value?.enAttente) return CHOIX_BRANCHE_EN_ATTENTE_LABEL
   if (appliquee.value) return choixBrancheRetenueLabel(territoire.value.nom)
   return null
 })
@@ -73,7 +95,7 @@ const marque = computed(() => {
 <template>
   <NodeViewWrapper
     class="cahier-branche"
-    :class="{ 'cahier-branche--appliquee': appliquee, 'cahier-branche--en-attente': evaluation?.value.enAttente }"
+    :class="{ 'cahier-branche--appliquee': appliquee, 'cahier-branche--en-attente': evaluation?.enAttente }"
     :data-branche-sinon="estSinon ? '' : undefined"
     :data-branche-appliquee="appliquee ? '' : undefined"
   >
