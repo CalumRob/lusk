@@ -321,7 +321,6 @@ function surGlissiereChangement(ev: Event, borne: 'minimum' | 'maximum'): void {
 
 <style scoped>
 .filtre-editeur__champ { display: grid; gap: 2px; font: var(--type-figure-label); color: var(--text-secondary); min-width: 0; }
-.filtre-editeur__champ--inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
 .filtre-editeur__input { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 2.2rem; padding: 0.4rem 0.55rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 400 0.95rem/1.35 var(--font-body); }
 .filtre-editeur__detail-titre { display: flex; align-items: flex-start; gap: 8px; margin: 0; font: 600 0.95rem/1.4 var(--font-body); min-width: 0; overflow-wrap: anywhere; }
 .filtre-editeur__lettre { flex: 0 0 auto; font: 700 0.95rem/1.2 var(--font-body); color: var(--red); }

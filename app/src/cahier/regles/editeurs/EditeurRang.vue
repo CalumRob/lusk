@@ -15,6 +15,7 @@ import type { FigureDiscoveryResource } from '../../figure/discovery'
 import { filtrerTerritoiresParFiltre, resoudreFiltre } from '../../figure/core/filtreNotions'
 import { indexCohorts } from '../../figure/core/cohortes'
 import ChampNiveauMesure from '../../conditions/ChampNiveauMesure.vue'
+import '../dialogue-conditions.css'
 import type { FigureLevel } from '../../figure/types'
 import {
   FIGURE_FILTRE_LECTURE_EN_COURS_TEXT,
@@ -80,8 +81,9 @@ function surGroupeRang(groupe: ConditionRang['groupe']): void {
 const cohortsIndex = computed(() => indexCohorts(props.cohorts))
 
 const resumeGroupe = computed(() => {
+  const { arbre, erreur } = resoudreFiltre(props.condition.groupe)
+  if (erreur) return erreur.message
   const candidats = props.reference.filter((t) => t.type === props.condition.niveauMesure)
-  const { arbre } = resoudreFiltre(props.condition.groupe)
   const passants = filtrerTerritoiresParFiltre(candidats, arbre, {
     reference: props.reference,
     cohorts: cohortsIndex.value,
@@ -174,7 +176,6 @@ const valeurComparaison = computed(() => {
 .regle-panneau__ouvrir:hover,
 .regle-panneau__ouvrir:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .regle-panneau__dialogue { max-width: min(1020px, 96vw); width: min(1020px, 96vw); }
-.regle-panneau__dialogue :deep(.cahier-dialog__content) { max-height: calc(100dvh - 48px); overflow-y: auto; }
 .regle-panneau__corps { display: grid; gap: var(--space-4, 16px); min-width: 0; }
 @media (max-width: 760px) {
   .regle-panneau__ouvrir { min-height: 44px; }

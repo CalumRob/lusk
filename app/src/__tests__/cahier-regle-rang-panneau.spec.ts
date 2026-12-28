@@ -14,6 +14,7 @@ import PanneauConditionsPage from '../cahier/regles/PanneauConditionsPage.vue'
 import { EDITEURS_CONDITION } from '../cahier/regles/editeurs/registre'
 import { REGISTRE_CONDITIONS } from '../cahier/regles/registreConditions'
 import { CONDITION_KINDS, type RegleSpecData } from '../cahier/regles/types'
+import { resoudreFiltre } from '../cahier/figure/core/filtreNotions'
 import { planifierLecturesCritiques } from '@/atelier/acquisition'
 
 const population = { resource: 'population', coordinates: {} }
@@ -188,6 +189,12 @@ describe('rang — groupe inparsable', () => {
     const carteA = wrapper.findAll('li').find((li) => li.find('[data-filtre-condition-lettre="A"]').exists())!
     expect(carteA.text()).toContain('Inconnu')
     expect(carteA.text()).not.toMatch(/rang\s+\d+\s+sur/i)
+
+    // Le résumé du groupe montre l'erreur de parse du Filtre (pas un compte élargi).
+    const { erreur } = resoudreFiltre((regleInparsable.conditions.A as any).condition.groupe)
+    expect(erreur).not.toBeNull()
+    expect(wrapper.text()).toContain(erreur!.message)
+    expect(wrapper.text()).not.toMatch(/Retient \d+/)
   })
 })
 
