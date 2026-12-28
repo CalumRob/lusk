@@ -84,7 +84,7 @@ const libelle = computed(() => {
   if (!expr || !i) return expr || CHOIX_BRANCHE_SINON_NOM
   const texte = verbaliserRegle(
     { conditions: i.conditions, expression: expr, auto: false } as any,
-    { discovery: (ctxFigure()?.discovery?.value ?? []) as readonly FigureDiscoveryResource[], reference: (ctx?.reference?.value ?? []) as readonly Territoire[] },
+    { discovery: (ctxFigure()?.discovery?.value ?? []) as readonly FigureDiscoveryResource[], reference: (ctxFigure()?.reference?.value ?? []) as readonly Territoire[] },
   )
   return texte || expr
 })
