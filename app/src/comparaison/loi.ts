@@ -1184,3 +1184,30 @@ export function rangMembre(
   }
   return { position: meilleurs + 1, exAequo: egaux, eligibles }
 }
+
+/**
+ * Rang de competition depuis le bas (1 = valeur la plus basse), ex aequo partagent
+ * le meilleur rang. Meme loi que rangMembre, sens inverse. Territoires sans valeur
+ * non comptes.
+ */
+export function rangMembreDepuisBas(
+  valeurs: ValeursAlignees,
+  groupe: Groupe,
+  indexMembre: number,
+): { position: number; exAequo: number; eligibles: number } | null {
+  verifierAlignement([valeurs.valeurs, valeurs.statuts])
+  verifierGroupe(groupe, valeurs.valeurs.length)
+  const focal = valeurs.valeurs[indexMembre]
+  if (!aValeur(valeurs.statuts[indexMembre], focal)) return null
+  let pires = 0
+  let egaux = 0
+  let eligibles = 0
+  for (const index of groupe) {
+    const valeur = valeurs.valeurs[index]
+    if (!aValeur(valeurs.statuts[index], valeur)) continue
+    eligibles += 1
+    if (valeur < focal) pires += 1
+    else if (valeur === focal) egaux += 1
+  }
+  return { position: pires + 1, exAequo: egaux, eligibles }
+}

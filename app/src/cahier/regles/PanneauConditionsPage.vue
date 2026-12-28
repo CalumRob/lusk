@@ -36,14 +36,15 @@ import DetailCondition, { type EtendueComplete, type ModeDetailCondition } from 
 import SelecteurVariableCondition, { type KindSupplementaire } from '../conditions/SelecteurVariableCondition.vue'
 import {
   ANNULER_LABEL,
-  FIGURE_FILTRE_AJOUTER_CONDITION_LABEL, FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL,
+  FIGURE_FILTRE_AJOUTER_CONDITION_LABEL, FIGURE_FILTRE_AUCUNE_CONDITION_TEXT, FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL,
+  FIGURE_FILTRE_LECTURE_EN_COURS_TEXT,
   FIGURE_FILTRE_CONDITIONS_LABEL, FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES, FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS,
   FIGURE_FILTRE_EXPRESSION_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH,
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
   NIVEAU_SINGULIER_LABELS,
   REGLE_NIVEAU_MESURE_ARTICULE, REGLE_VALEUR_LIBRE_LABEL,
-  REGLE_RANG_BOTTOM_POURCENT_LABEL, REGLE_RANG_COMPARAISON_LABEL, REGLE_RANG_GROUPE_LABEL,
-  REGLE_RANG_MAX_LABEL, REGLE_RANG_MIN_LABEL, REGLE_RANG_POURCENTAGE_LABEL, REGLE_RANG_TOP_POURCENT_LABEL, REGLE_RANG_VALEUR_LABEL,
+  REGLE_RANG_BOTTOM_POURCENT_LABEL, REGLE_RANG_COMPARAISON_LABEL, REGLE_RANG_GROUPE_DIALOGUE_LABEL, REGLE_RANG_GROUPE_LABEL,
+  REGLE_RANG_MAX_LABEL, REGLE_RANG_MIN_LABEL, REGLE_RANG_MODIFIER_GROUPE_LABEL, REGLE_RANG_POURCENTAGE_LABEL, REGLE_RANG_TOP_POURCENT_LABEL, REGLE_RANG_VALEUR_LABEL,
   REGLE_APPLIQUER_LABEL,
   REGLE_AUCUNE_CONDITION_TEXT,
   REGLE_CONDITION_NOM_LABEL,
@@ -61,11 +62,12 @@ import {
 } from '../content'
 import { cleIndexCohorte } from '../figure/core/cohortes'
 import type { FigureDiscoveryResource } from '../figure/discovery'
+import { filtrerTerritoiresParFiltre, resoudreFiltre, verbaliserFiltre } from '../figure/core/filtreNotions'
 import { VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference } from '../figure/referencesCouleur'
 import { FIGURE_LEVELS, type FigureLevel } from '../figure/types'
 import { evaluerRegle, expressionAutomatiqueRegle, resoudreRegle } from './evaluer'
 import {
-  cellulesLuesConditions, descripteurCondition, validerCondition, valeurLueCondition, verbaliserCondition,
+  cellulesLuesCondition, cellulesLuesConditions, descripteurCondition, validerCondition, valeurLueCondition, verbaliserCondition,
 } from './registreConditions'
 import { contexteEvaluationRegles, lettresInutiliseesRegle } from './visibilitePage'
 import { CONDITION_KINDS, type ConditionComparaisonRang, type ConditionRang, type ConditionRegleStockee, type RegleSpecData } from './types'
@@ -348,6 +350,19 @@ function surGroupeRang(groupe: import('../figure/core/filtreNotions').FiltreSpec
   remplacerCondition(sel.lettre, { ...sel.entree.condition, groupe })
 }
 
+const groupeOuvert = ref(false)
+function resumeGroupeRang(): string {
+  const sel = selectionnee.value
+  if (!sel || sel.entree.condition.kind !== 'rang') return ''
+  const condition = sel.entree.condition as ConditionRang
+  const texte = verbaliserFiltre(condition.groupe, { discovery: props.discovery, reference: props.reference })
+  const candidats = props.reference.filter((t) => t.type === condition.niveauMesure)
+  const { arbre } = resoudreFiltre(condition.groupe)
+  const passants = filtrerTerritoiresParFiltre(candidats, arbre, { reference: props.reference, cohorts: ctxFiltre.value.cohorts, discovery: props.discovery, territoireFocal: props.territoire ?? undefined })
+  const compte = passants.length + ' / ' + candidats.length
+  return (texte || REGLE_AUCUNE_CONDITION_TEXT) + ' (' + compte + ')'
+}
+
 function basculerNiveau(lettre: string, niveau: string): void {
   const condition = brouillon.value.conditions[lettre]!.condition
   if (condition.kind !== 'niveau') return
@@ -388,8 +403,10 @@ const etendueSelection = computed<EtendueComplete | null>(() => {
 })
 const cohortesPresente = computed(() => {
   const condition = selectionnee.value?.entree.condition
-  if (!condition || condition.kind !== 'valeur') return false
-  return props.cohorts.some((c) => c.key === cleIndexCohorte(condition.cellule, condition.niveauMesure))
+  if (!condition) return false
+  const lues = cellulesLuesCondition(condition)
+  if (!lues.length) return false
+  return lues.every((l) => props.cohorts.some((c) => c.key === cleIndexCohorte(l.cell, l.level)))
 })
 
 /**
@@ -428,8 +445,10 @@ watch(
 )
 const lectureBrouillonSelectionEnCours = computed(() => {
   const condition = selectionnee.value?.entree.condition
-  if (!condition || condition.kind !== 'valeur') return false
-  return lecturesBrouillonEnCours.value.includes(cleIndexCohorte(condition.cellule, condition.niveauMesure))
+  if (!condition) return false
+  const lues = cellulesLuesCondition(condition)
+  if (!lues.length) return false
+  return lues.some((l) => lecturesBrouillonEnCours.value.includes(cleIndexCohorte(l.cell, l.level)))
 })
 /** L'état numérique du détail : lecture de brouillon en vol, en échec, ou prête — jamais l'état de la Page. */
 const etatDetailNumerique = computed<'pret' | 'chargement' | 'aucune-valeur' | 'erreur'>(() => {
@@ -608,29 +627,35 @@ function retirerRegle(): void {
                   </label>
                   <label class="regle-panneau__nom">
                     <span>{{ ((selectionnee.entree.condition as ConditionRang).comparaison.kind === 'top-pourcent' || (selectionnee.entree.condition as ConditionRang).comparaison.kind === 'bottom-pourcent') ? REGLE_RANG_POURCENTAGE_LABEL : REGLE_RANG_VALEUR_LABEL }}</span>
-                    <input
-                      class="regle-panneau__nom-input"
-                      type="number"
-                      min="1"
-                      :step="((selectionnee.entree.condition as ConditionRang).comparaison.kind === 'top-pourcent' || (selectionnee.entree.condition as ConditionRang).comparaison.kind === 'bottom-pourcent') ? 1 : 1"
-                      :max="((selectionnee.entree.condition as ConditionRang).comparaison.kind === 'top-pourcent' || (selectionnee.entree.condition as ConditionRang).comparaison.kind === 'bottom-pourcent') ? 100 : undefined"
-                      :value="((selectionnee.entree.condition as ConditionRang).comparaison.kind === 'top-pourcent' || (selectionnee.entree.condition as ConditionRang).comparaison.kind === 'bottom-pourcent') ? (selectionnee.entree.condition as any).comparaison.pourcentage : (selectionnee.entree.condition as any).comparaison.rang"
-                      @input="((selectionnee.entree.condition as ConditionRang).comparaison.kind === 'top-pourcent' || (selectionnee.entree.condition as ConditionRang).comparaison.kind === 'bottom-pourcent') ? surComparaisonRang({ pourcentage: Number(($event.target as HTMLInputElement).value) }) : surComparaisonRang({ rang: Number(($event.target as HTMLInputElement).value) })"
-                    />
+                    <input class="regle-panneau__nom-input" type="number" min="1" :step="1" :max="((selectionnee.entree.condition as ConditionRang).comparaison.kind === 'top-pourcent' || (selectionnee.entree.condition as ConditionRang).comparaison.kind === 'bottom-pourcent') ? 100 : undefined" :value="((selectionnee.entree.condition as ConditionRang).comparaison.kind === 'top-pourcent' || (selectionnee.entree.condition as ConditionRang).comparaison.kind === 'bottom-pourcent') ? (selectionnee.entree.condition as any).comparaison.pourcentage : (selectionnee.entree.condition as any).comparaison.rang" @input="((selectionnee.entree.condition as ConditionRang).comparaison.kind === 'top-pourcent' || (selectionnee.entree.condition as ConditionRang).comparaison.kind === 'bottom-pourcent') ? surComparaisonRang({ pourcentage: Number(($event.target as HTMLInputElement).value) }) : surComparaisonRang({ rang: Number(($event.target as HTMLInputElement).value) })" />
                   </label>
+                  <p v-if="lectureBrouillonSelectionEnCours" class="regle-panneau__aide">{{ FIGURE_FILTRE_LECTURE_EN_COURS_TEXT }}</p>
                   <div class="regle-panneau__rang-groupe">
                     <p class="regle-panneau__nom"><span>{{ REGLE_RANG_GROUPE_LABEL }}</span></p>
-                    <FiltreEditor
-                      :model-value="(selectionnee.entree.condition as ConditionRang).groupe"
-                      :niveau-lignes="(selectionnee.entree.condition as ConditionRang).niveauMesure"
-                      mode="nuage"
-                      :discovery="discovery"
-                      :reference="reference"
-                      :cohorts="cohorts"
-                      :territoire="territoire"
-                      @update:model-value="surGroupeRang"
-                    />
+                    <p class="regle-panneau__aide">{{ resumeGroupeRang() }}</p>
+                    <button type="button" class="regle-panneau__ouvrir" data-rang-modifier-groupe @click="groupeOuvert = true">{{ REGLE_RANG_MODIFIER_GROUPE_LABEL }}</button>
                   </div>
+                  <CahierDialog
+                    v-if="groupeOuvert"
+                    class="regle-panneau__dialogue"
+                    :open="groupeOuvert"
+                    :title="REGLE_RANG_GROUPE_DIALOGUE_LABEL"
+                    labelled-by="regle-rang-groupe-titre"
+                    @close="groupeOuvert = false"
+                  >
+                    <div class="regle-panneau__corps">
+                      <FiltreEditor
+                        :model-value="(selectionnee.entree.condition as ConditionRang).groupe"
+                        :niveau-lignes="(selectionnee.entree.condition as ConditionRang).niveauMesure"
+                        mode="nuage"
+                        :discovery="discovery"
+                        :reference="reference"
+                        :cohorts="cohorts"
+                        :territoire="territoire"
+                        @update:model-value="surGroupeRang"
+                      />
+                    </div>
+                  </CahierDialog>
                 </div>
               </template>
             </DetailCondition>

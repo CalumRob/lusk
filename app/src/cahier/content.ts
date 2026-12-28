@@ -803,6 +803,8 @@ export const REGLE_RANG_MAX_LABEL = 'Rang au plus'
 export const REGLE_RANG_MIN_LABEL = 'Rang au moins'
 export const REGLE_RANG_POURCENTAGE_LABEL = 'Pourcentage'
 export const REGLE_RANG_VALEUR_LABEL = 'Rang'
+export const REGLE_RANG_MODIFIER_GROUPE_LABEL = 'Modifier le groupe…'
+export const REGLE_RANG_GROUPE_DIALOGUE_LABEL = 'Groupe du rang'
 export function regleRangSurLabel(rang: number, total: number): string {
   return 'rang ' + rang + ' sur ' + total
 }

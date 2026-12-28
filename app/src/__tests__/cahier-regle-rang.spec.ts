@@ -5,7 +5,8 @@ import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 import { rangMembre, rangs } from '../comparaison/loi'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
-import { evaluerCondition, verbaliserCondition, validerCondition, cellulesLuesCondition } from '../cahier/regles/registreConditions'
+import { cellulesLuesConditions, descripteurCondition, evaluerCondition, verbaliserCondition, validerCondition, cellulesLuesCondition } from '../cahier/regles/registreConditions'
+import { CONDITION_KINDS } from '../cahier/regles/types'
 import type { ConditionRang } from '../cahier/regles/types'
 
 const population = { resource: 'population', coordinates: {} }
@@ -171,5 +172,44 @@ describe('Condition Rang - validation/verbalisation/cellules', () => {
     const cond = rangBase({ kind:'top-pourcent', pourcentage:10 })
     expect(verbaliserCondition(cond, ctx)).toContain('10')
     expect(cellulesLuesCondition(cond)).toEqual([{ cell: population, level: 'commune' }])
+  })
+})
+
+
+describe('Condition Rang - revue', () => {
+  it('kind rang dans CONDITION_KINDS et offert comme kind selector', () => {
+    expect(CONDITION_KINDS).toContain('rang')
+    const d = descripteurCondition('rang')
+    expect(d?.libelleKind).toContain('Rang')
+    expect(d?.editeur.entreeSelecteur).toBe('kind')
+    expect(d?.editeur.defaut().kind).toBe('rang')
+  })
+
+  it('refuse groupe invalide, comparaison avec cle extra, groupe auto=false expression mauvaise', () => {
+    const base = rangBase({ kind:'top-pourcent', pourcentage:10 })
+    // groupe mal forme (condition invalide)
+    expect(validerCondition({ ...base, groupe: { conditions: { A: { source: { kind:'reference', attribut:'nope', niveau:'commune' }, condition: { kind:'dans', valeurs:['x'] } } }, expression:'A', auto:true } as any }).length).toBeGreaterThan(0)
+    // cle extra sur comparaison
+    expect(validerCondition({ ...base, comparaison: { kind:'top-pourcent', pourcentage:10, extra:1 } as any }).length).toBeGreaterThan(0)
+    // auto=false avec expression mauvaise
+    expect(validerCondition({ ...base, groupe: { conditions: { A: { source: { kind:'reference', attribut:'epci', niveau:'commune' }, condition: { kind:'dans', valeurs:['200000001'] } } }, expression:'A ET', auto:false } as any }).length).toBeGreaterThan(0)
+  })
+
+  it('cellulesLues inclut la cellule classee et les cellules du filtre de groupe (planification)', () => {
+    const pop2 = { resource: 'revenu', coordinates: {} }
+    const cond: ConditionRang = {
+      kind:'rang', cellule: population, niveauMesure:'commune',
+      groupe: { conditions: { A: { source: { kind:'cellule', cellule: pop2, niveau:'commune' }, condition: { kind:'au-moins', valeur: 1 } } }, expression:'A', auto:true } as any,
+      comparaison: { kind:'top-pourcent', pourcentage:10 },
+    }
+    const lues = cellulesLuesCondition(cond)
+    expect(lues).toEqual(expect.arrayContaining([
+      { cell: population, level: 'commune' },
+      { cell: pop2, level: 'commune' },
+    ]))
+    // via cellulesLuesConditions (plan de regle)
+    const toutes = cellulesLuesConditions({ A: { condition: cond } })
+    expect(toutes.find(l=>l.cell.resource==='population')).toBeTruthy()
+    expect(toutes.find(l=>l.cell.resource==='revenu')).toBeTruthy()
   })
 })

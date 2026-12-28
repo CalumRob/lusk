@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The Cahier document (ADR-0052): a Page body is the editor's document JSON
  * under a closed Lusk schema. Pure module: no Tiptap import, no Vue, no I/O.
  *
@@ -382,7 +382,7 @@ const validateFiltreSource = (value: unknown, path: string): string | null => {
  * se charge et la Figure montre son erreur, jamais des données non filtrées.
  * L'ancien arbre sérialisé (`kind: 'predicat' | 'groupe'`) est refusé ici.
  */
-const validateFiltreSpec = (value: unknown, path: string): string | null => {
+export const validateFiltreSpec = (value: unknown, path: string): string | null => {
   if (!isRecord(value)) return path
   if (!hasOnlyKeys(value, ['conditions', 'expression', 'auto'])) return path
   if (!isRecord(value.conditions)) return `${path}.conditions`

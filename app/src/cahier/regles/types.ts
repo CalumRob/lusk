@@ -11,7 +11,7 @@ import type { FiltreSpecData } from '../figure/core/filtreNotions'
  */
 
 /** Les kinds de Conditions du registre (#1630) : un ajout = une entrée de registre. */
-export const CONDITION_KINDS = ['niveau', 'attribut', 'valeur'] as const
+export const CONDITION_KINDS = ['niveau', 'attribut', 'valeur', 'rang'] as const
 export type ConditionKind = (typeof CONDITION_KINDS)[number]
 
 /** Condition Niveau : le territoire est de l'un des niveaux nommés. */
@@ -58,7 +58,31 @@ export interface ConditionValeur {
   libre?: boolean
 }
 
-export type ConditionRegleStockee = ConditionNiveau | ConditionAttribut | ConditionValeur
+/**
+ * Comparaison d'une Condition Rang : top/bottom X % du groupe, ou rang <= n / >= n.
+ * Rang 1 = valeur la plus haute (loi ADR-0053). Top X % = rang <= X % * effectif eligible.
+ * Bottom X % compte depuis la valeur la plus basse.
+ */
+export type ConditionComparaisonRang =
+  | { kind: 'top-pourcent'; pourcentage: number }
+  | { kind: 'bottom-pourcent'; pourcentage: number }
+  | { kind: 'rang-max'; rang: number }
+  | { kind: 'rang-min'; rang: number }
+
+/**
+ * Condition Rang : rang du territoire mesure (lui-meme ou un ancetre) pour une Cellule
+ * publiee, au sein d'un groupe defini comme une population de figure (Filtre de population).
+ * Le rang suit la loi ADR-0053 (rangMembre/rangs).
+ */
+export interface ConditionRang {
+  kind: 'rang'
+  cellule: FigureCell
+  niveauMesure: FigureLevel
+  groupe: FiltreSpecData
+  comparaison: ConditionComparaisonRang
+}
+
+export type ConditionRegleStockee = ConditionNiveau | ConditionAttribut | ConditionValeur | ConditionRang
 
 /** Une Condition lettrée d'une Règle, avec son nom optionnel. */
 export interface ConditionRegleEntree {

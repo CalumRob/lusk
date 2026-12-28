@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { moyenneDesValeurs, moyennePoolee, rangs, valeurComposante, valeursDesComposantes, type ComposantesAlignees, type RangMembre } from '@/comparaison/loi'
+import { moyenneDesValeurs, moyennePoolee, rangMembreDepuisBas, rangs, valeurComposante, valeursDesComposantes, type ComposantesAlignees, type RangMembre } from '@/comparaison/loi'
 import { CELLULE_STATUSES, porteValeur, type CelluleStatus } from '@/payload/celluleStatus'
 
 const M: CelluleStatus = 'measured'
@@ -461,5 +461,23 @@ describe('propriétés', () => {
       expect(moyennePoolee(ligne, [index]).valeur as number, `cas ${cas}`).toBeCloseTo(attendu, 12)
       expect(rangs(valeursDesComposantes(ligne), [index]).rangs[0]).toEqual({ position: 1, exAequo: 1 })
     }
+  })
+})
+
+
+describe('rangMembreDepuisBas (rang depuis la valeur la plus basse)', () => {
+  it('classement competition ascendant avec ex aequo', () => {
+    // valeurs 10,10,5,1 => rangs depuis bas: 1->pos1(ex2), 5->pos2(ex1), 10->pos3(ex2)
+    const v = { valeurs: [10, 10, 5, 1], statuts: ['measured','measured','measured','measured'] as any }
+    const g = [0,1,2,3]
+    expect(rangMembreDepuisBas(v, g, 3)).toEqual({ position: 1, exAequo: 1, eligibles: 4 })
+    expect(rangMembreDepuisBas(v, g, 2)).toEqual({ position: 2, exAequo: 1, eligibles: 4 })
+    expect(rangMembreDepuisBas(v, g, 0)).toEqual({ position: 3, exAequo: 2, eligibles: 4 })
+    expect(rangMembreDepuisBas(v, g, 1)).toEqual({ position: 3, exAequo: 2, eligibles: 4 })
+  })
+  it('ignore les valeurs sans statut mesuré', () => {
+    const v = { valeurs: [10, null, 1], statuts: ['measured','not_available','measured'] as any }
+    expect(rangMembreDepuisBas(v, [0,1,2], 2)).toEqual({ position: 1, exAequo: 1, eligibles: 2 })
+    expect(rangMembreDepuisBas(v, [0,1,2], 0)).toEqual({ position: 2, exAequo: 1, eligibles: 2 })
   })
 })
