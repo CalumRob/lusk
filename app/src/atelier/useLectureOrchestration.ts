@@ -48,18 +48,21 @@ export function useLectureOrchestration(opts: {
     voie.controleur = controleur
     const sequence = ++voie.sequence
     const jetonVol: JetonLectureEnVol | null = suivreEnVol ? lecturesEnVol.debuter(manquantes) : null
+    let issue: 'appliquee' | 'echec' | 'perimee' = 'echec'
     try {
       const nouveaux = await acquireCelluleRefs(manquantes, { signal: controleur.signal })
-      if (opts.detruit() || sequence !== voie.sequence) return 'perimee'
+      if (opts.detruit() || sequence !== voie.sequence) { issue = 'perimee'; return issue }
       fusionnerCohorts(nouveaux)
-      return 'appliquee'
+      issue = 'appliquee'
+      return issue
     } catch {
-      if (opts.detruit() || sequence !== voie.sequence || controleur.signal.aborted) return 'perimee'
-      return 'echec'
+      if (opts.detruit() || sequence !== voie.sequence || controleur.signal.aborted) { issue = 'perimee'; return issue }
+      issue = 'echec'
+      return issue
     } finally {
       if (!opts.detruit() && sequence === voie.sequence) {
         if (jetonVol) lecturesEnVol.terminer(jetonVol)
-        versionLecture.value += 1
+        if (suivreEnVol && issue === 'appliquee') versionLecture.value += 1
       }
     }
   }
