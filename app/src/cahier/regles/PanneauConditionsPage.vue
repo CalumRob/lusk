@@ -20,7 +20,7 @@
  * 2026-12-05) : ici, sur le bouton du panneau ; rien n'est dessiné sur le
  * contenu de la Page.
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 
 import { celluleTexte, resourceForCell } from '@/atelier/celluleLabels'
 import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
@@ -80,9 +80,15 @@ const props = withDefaults(defineProps<{
    * quelles (montages de test sans acquisition).
    */
   demanderLectures?: (reads: readonly CelluleRefRead[]) => Promise<void> | void
-}>(), { regle: null, territoire: null, reference: () => [], cohorts: () => [], discovery: () => [], chargement: false })
+  /** L'erreur des lectures de brouillon, propre au panneau (jamais celle de la Page). */
+  erreurLecture?: string | null
+}>(), { regle: null, territoire: null, reference: () => [], cohorts: () => [], discovery: () => [], chargement: false, erreurLecture: null })
 
 const emit = defineEmits<{ appliquer: [regle: RegleSpecData | undefined] }>()
+
+/** Ids propres à cette instance du panneau (le bouton « Appliquer » décrit par le bloc d'erreurs). */
+const erreursId = `regle-erreurs-${useId()}`
+const erreursTitreId = `regle-erreurs-titre-${useId()}`
 
 const ouvert = ref(false)
 const brouillon = ref<RegleSpecData>({ conditions: {}, expression: '', auto: true })
@@ -393,6 +399,12 @@ const lectureBrouillonSelectionEnCours = computed(() => {
   if (!condition || condition.kind !== 'valeur') return false
   return lecturesBrouillonEnCours.value.includes(cleIndexCohorte(condition.cellule, condition.niveauMesure))
 })
+/** L'état numérique du détail : lecture de brouillon en vol, en échec, ou prête — jamais l'état de la Page. */
+const etatDetailNumerique = computed<'pret' | 'chargement' | 'aucune-valeur' | 'erreur'>(() => {
+  if (lectureBrouillonSelectionEnCours.value || (props.chargement && !cohortesPresente.value)) return 'chargement'
+  if (props.erreurLecture && !cohortesPresente.value) return 'erreur'
+  return etendueSelection.value ? 'pret' : 'aucune-valeur'
+})
 const bornesSelection = computed(() => {
   const condition = selectionnee.value?.entree.condition
   if (!condition || condition.kind !== 'valeur') return null
@@ -511,7 +523,7 @@ function retirerRegle(): void {
               :reference="reference"
               :valeurs="selectionnee.entree.condition.kind === 'attribut' ? selectionnee.entree.condition.valeurs : []"
               :territoire-focal="territoire"
-              :etat-numerique="lectureBrouillonSelectionEnCours || (chargement && !cohortesPresente) ? 'chargement' : !etendueSelection ? 'aucune-valeur' : 'pret'"
+              :etat-numerique="etatDetailNumerique"
               :etendue-complete="etendueSelection"
               :bornes="bornesSelection"
               @niveau-change="surNiveau"
@@ -577,8 +589,8 @@ function retirerRegle(): void {
           </ChampExpression>
         </div>
 
-        <section v-if="erreurs.length" id="regle-erreurs" class="regle-panneau__erreurs" aria-labelledby="regle-erreurs-titre">
-          <h3 id="regle-erreurs-titre" class="regle-panneau__sous-titre">{{ REGLE_ERREURS_TITRE_LABEL }}</h3>
+        <section v-if="erreurs.length" :id="erreursId" class="regle-panneau__erreurs" :aria-labelledby="erreursTitreId">
+          <h3 :id="erreursTitreId" class="regle-panneau__sous-titre">{{ REGLE_ERREURS_TITRE_LABEL }}</h3>
           <ul>
             <li v-for="(erreur, indexErreur) in erreurs" :key="indexErreur">{{ erreur }}</li>
           </ul>
@@ -594,7 +606,7 @@ function retirerRegle(): void {
             class="regle-panneau__appliquer"
             data-conditions-page-appliquer
             :disabled="erreurs.length > 0"
-            :aria-describedby="erreurs.length ? 'regle-erreurs' : undefined"
+            :aria-describedby="erreurs.length ? erreursId : undefined"
             @click="appliquer"
           >{{ REGLE_APPLIQUER_LABEL }}</button>
         </div>

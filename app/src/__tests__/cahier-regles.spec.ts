@@ -336,6 +336,11 @@ describe('règles — Condition Valeur', () => {
   it('Cellules lues : la Cellule au niveau mesuré, une seule fois', () => {
     expect(cellulesLuesCondition({ kind: 'valeur', cellule: population, niveauMesure: 'epci', condition: { kind: 'au-moins', valeur: 1 } }))
       .toEqual([{ cell: population, level: 'epci' }])
+    // Aucune Cellule choisie encore (défaut frais du brouillon) : rien à lire — jamais de clé creuse.
+    expect(cellulesLuesCondition({
+      kind: 'valeur', cellule: { resource: '', coordinates: {} }, niveauMesure: 'commune',
+      condition: { kind: 'au-moins', valeur: 0 }, libre: true,
+    })).toEqual([])
   })
 })
 

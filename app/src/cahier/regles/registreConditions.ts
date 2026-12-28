@@ -291,7 +291,10 @@ const entreeValeur: EntreeRegistreCondition<ConditionValeur> = {
       predicatValeur(condition), mesure, ctx, indexDe(ctx.reference).parTypeId, new Map(),
     )
   },
-  cellulesLues: (condition) => [{ cell: condition.cellule, level: condition.niveauMesure }],
+  // Aucune Cellule choisie encore (brouillon frais) : rien à lire, jamais de clé creuse.
+  cellulesLues: (condition) => (condition.cellule.resource
+    ? [{ cell: condition.cellule, level: condition.niveauMesure }]
+    : []),
   verbaliser: (condition, ctx) => {
     const predicat = predicatValeur(condition)
     // Le `libre` du prédicat traverse jusqu'à la verbalisation du Filtre (nom

@@ -44,6 +44,10 @@ export interface FigureContext {
    * (revue round 9) ; absente = l'appelant garde ses cohortes courantes.
    */
   demanderLectures?: (reads: readonly CelluleRefRead[]) => Promise<void>
+  /** Chargement propre aux lectures de brouillon du panneau — jamais celui de la Page (round 10). */
+  loadingBrouillon?: { value: boolean }
+  /** Erreur propre aux lectures de brouillon, montrée dans le panneau seulement. */
+  erreurBrouillon?: { value: string | null }
 }
 
 const props = defineProps(nodeViewProps)

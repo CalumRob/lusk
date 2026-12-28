@@ -317,6 +317,25 @@ describe('règle de Page — les Cellules des Conditions entrent dans le plan de
       'fig-critique-x|commune', 'fig-critique-y|commune', 'population|commune',
     ])
   })
+
+  it('planifierLecturesCritiques : lectures supplémentaires du brouillon planifiées pour (Cellule, niveau), dédupliquées, exclues si acquises (round 10)', () => {
+    const page = figurePage('p1', 'Page visible')
+    const supplementaires = [
+      { cell: population, level: 'epci' as const },
+      { cell: population, level: 'epci' as const },
+      { cell: population, level: 'commune' as const },
+    ]
+    // La demande de niveau EPCI sort du planificateur une seule fois, même si
+    // la couche d'acquisition peut ensuite servir la ressource en cache.
+    const plan = planifierLecturesCritiques([page], 'p1', [], 'commune', [], supplementaires)
+    expect(plan.missing).toEqual([
+      { cell: population, level: 'epci' },
+      { cell: population, level: 'commune' },
+    ])
+    const acquise = [{ cell: population, level: 'epci' }] as never
+    const planApres = planifierLecturesCritiques([page], 'p1', acquise, 'commune', [], supplementaires)
+    expect(planApres.missing).toEqual([{ cell: population, level: 'commune' }])
+  })
 })
 
 /* ---------------------------------------------- clé d'index & suivi en vol */
@@ -470,9 +489,11 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     await champ('[data-filtre-borne-min]', '5000')
     expect(wrapper.text()).toContain('Choisissez un seuil')
     expect(boutonAppliquer().disabled).toBe(true)
-    // A11y (round 9) : le bouton désactivé est décrit par le bloc d'erreurs relié.
-    expect(wrapper.get('[data-conditions-page-appliquer]').attributes('aria-describedby')).toBe('regle-erreurs')
-    expect(wrapper.get('#regle-erreurs').text()).toContain('Choisissez un seuil')
+    // A11y (rounds 9–10) : le bouton désactivé est décrit par le bloc d'erreurs
+    // relié, dont l'id est propre à cette instance du panneau (useId).
+    const decritPar = wrapper.get('[data-conditions-page-appliquer]').attributes('aria-describedby')
+    expect(decritPar).toBeTruthy()
+    expect(wrapper.get(`#${decritPar}`).text()).toContain('Choisissez un seuil')
     expect(wrapper.emitted('appliquer')).toBeUndefined()
     // Une borne haute posée : au-plus, Appliquer se réactive.
     await champ('[data-filtre-borne-max]', '20000')
@@ -551,6 +572,66 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     await flushPromises()
     expect(wrapper.find('[data-filtre-borne-min]').exists()).toBe(true)
     expect(wrapper.find('[data-filtre-etendue]').text()).toMatch(/154\s167/)
+  })
+
+  it('brouillon en échec : le détail montre « valeurs indisponibles » dans le panneau seulement (round 10)', async () => {
+    const regleValeur: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1_000 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const wrapper = mount(PanneauConditionsPage, {
+      props: {
+        regle: regleValeur,
+        territoire: territoireCommune,
+        reference: atelierReferenceFixture,
+        cohorts: [],
+        discovery: atelierDiscoveryFixture,
+        erreurLecture: FIGURE_VALEURS_INDISPONIBLES_TEXT,
+      },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    expect(wrapper.find('[data-filtre-erreur]').text()).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(wrapper.find('[data-filtre-borne-min]').exists()).toBe(false)
+  })
+
+  it('sans territoire : le brouillon lit quand même sa Cellule (lire ≠ évaluer), la carte reste « Sans territoire » seuil posé (round 10)', async () => {
+    const celluleDensite = { resource: 'densite', coordinates: { annee: '2022' } }
+    const cohorteCommune = [{
+      key: cleIndexCohorte(celluleDensite, 'commune'), cell: celluleDensite, level: 'commune',
+      availability: { status: 'available' },
+      values: [
+        { territory: '22001', type: 'commune', nom: 'A', value: 5_000, status: 'measured', sources: [] },
+        { territory: '22002', type: 'commune', nom: 'B', value: 30_000, status: 'measured', sources: [] },
+      ],
+    }] as never
+    const demanderLectures = vi.fn(async () => undefined)
+    const wrapper = mount(PanneauConditionsPage, {
+      props: {
+        regle: undefined, territoire: null, reference: atelierReferenceFixture,
+        cohorts: [], discovery: atelierDiscoveryFixture, demanderLectures,
+      },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    await wrapper.get('[data-filtre-choix-cellule="densite"]').trigger('click')
+    await flushPromises()
+    // Lire n'est pas évaluer : la lecture part même sans territoire courant.
+    expect(demanderLectures).toHaveBeenCalledTimes(1)
+    await wrapper.setProps({ cohorts: cohorteCommune })
+    await flushPromises()
+    expect(wrapper.find('[data-filtre-borne-min]').exists()).toBe(true)
+    // Seuil posé : toujours aucune évaluation sans territoire, rien d'émis.
+    const min = wrapper.get('[data-filtre-borne-min]') as never as { element: HTMLInputElement }
+    ;(min.element as HTMLInputElement).value = '10000'
+    await wrapper.get('[data-filtre-borne-min]').trigger('change')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Sans territoire')
+    expect(wrapper.text()).not.toContain('Oui ·')
+    expect(wrapper.text()).not.toContain('Non ·')
+    expect(wrapper.emitted('appliquer')).toBeUndefined()
   })
 
   it('mesure sur un ancêtre : « son EPCI » sur la carte et dans « Mesurée sur », jamais le pluriel du Filtre', async () => {
@@ -859,6 +940,87 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
     await resoudreEnAttente()
     expect(wrapper.find('[data-filtre-borne-min]').exists()).toBe(true)
     expect(wrapper.find('[data-filtre-etendue]').text()).toMatch(/154\s167/)
+  })
+
+  it('brouillon en échec pendant une lecture critique en vol : l’erreur du brouillon reste dans le panneau, l’état de la Page est intact (round 10)', { timeout: 30_000 }, async () => {
+    const base = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [
+        {
+          id: 'population', unit: 'hab.', composable: true,
+          parNiveau: { commune: [['22001', 5_000], ['22002', 30_000]] },
+        },
+        {
+          id: 'densite', unit: 'hab/km²', composable: false,
+          parNiveau: { commune: [['22001', 100], ['22002', 200]] },
+        },
+      ],
+    })
+    const enAttente: Array<{ url: string; resoudre: (reponse: Response) => void }> = []
+    const fetchMock = vi.fn((url: string | URL | Request) => {
+      const texte = String(url)
+      if (texte.startsWith('/api/v2/values/population') || texte.startsWith('/api/v2/values/densite')) {
+        return new Promise<Response>((resoudre) => { enAttente.push({ url: texte, resoudre }) })
+      }
+      return base(texte)
+    }) as never
+    vi.stubGlobal('fetch', fetchMock)
+    const repondre = async (fragment: string, reponse?: Response) => {
+      for (let tour = 0; tour < 3; tour += 1) {
+        const cibles = enAttente.filter((a) => a.url.includes(fragment))
+        for (const attente of cibles.splice(0)) {
+          attente.resoudre(reponse ? reponse.clone() : await base(attente.url))
+          enAttente.splice(enAttente.indexOf(attente), 1)
+        }
+        await stabiliser(wrapper)
+      }
+    }
+    const erreur500 = () => new Response(JSON.stringify({ detail: { message: 'boom lecture' } }), { status: 500 })
+
+    const regleCritique: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const cahier = {
+      ...cahierIntegre(),
+      id: 'cahier-regle-brouillon-echec',
+      pages: [figurePage('p1', 'Page critique', regleCritique), figurePage('p2', 'Page à régler')],
+    } as unknown as Cahier
+    const wrapper = await monterAtelier(cahier)
+    // Lecture critique (Règle stockée de p1) en vol, différée par le faux client.
+    await vi.waitFor(() => {
+      expect(enAttente.some((a) => a.url.includes('population'))).toBe(true)
+    }, { timeout: 10_000, interval: 50 })
+    expect(wrapper.findComponent(PresentationPage).props('erreur')).toBeFalsy()
+
+    const versP2 = wrapper.findAll('[data-sommaire-id="p2"] a')
+    await versP2[versP2.length - 1]!.trigger('click')
+    await stabiliser(wrapper)
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-conditions-page-ouvrir]').exists()).toBe(true)
+    }, { timeout: 15_000, interval: 50 })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-choix-cellule="densite"]').trigger('click')
+    await vi.waitFor(() => {
+      expect(enAttente.some((a) => a.url.includes('densite'))).toBe(true)
+    }, { timeout: 10_000, interval: 50 })
+
+    // Le brouillon échoue pendant que la critique est toujours en vol : son
+    // erreur ne vit que dans le panneau, jamais sur la Page.
+    await repondre('densite', erreur500())
+    expect(wrapper.find('[data-filtre-erreur]').text()).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(wrapper.findComponent(PresentationPage).props('erreur')).toBeFalsy()
+
+    // La critique échoue à son tour : l'erreur de la Page apparaît alors, et
+    // seulement alors (l'échec du brouillon ne l'a ni posée ni effacée).
+    await repondre('population', erreur500())
+    expect(wrapper.findComponent(PresentationPage).props('erreur')).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
   })
 
   it('Aperçu : lecture de Condition en échec — Page évaluée et absente après règlement, reprise à la tentative suivante (faux client)', async () => {

@@ -16,7 +16,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 
 import {
-  FIGURE_FILTRE_AUCUNE_VALEUR_TEXT, FIGURE_FILTRE_LECTURE_EN_COURS_TEXT,
+  FIGURE_FILTRE_AUCUNE_VALEUR_TEXT, FIGURE_FILTRE_LECTURE_EN_COURS_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
   FIGURE_FILTRE_MAXIMUM_LABEL, FIGURE_FILTRE_MESUREE_SUR_LABEL, FIGURE_FILTRE_MINIMUM_LABEL,
   FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE,
 } from '@/cahier/content'
@@ -55,8 +55,8 @@ const props = withDefaults(defineProps<{
   valeurs?: readonly string[]
   /** Le territoire focal, pour l'entrée relative « même … que le territoire ». */
   territoireFocal?: Territoire | null
-  /** Mode numérique : chargement en cours sans cohorte, ou aucune valeur lue. */
-  etatNumerique?: 'pret' | 'chargement' | 'aucune-valeur'
+  /** Mode numérique : chargement en cours sans cohorte, aucune valeur lue, ou lecture en échec. */
+  etatNumerique?: 'pret' | 'chargement' | 'aucune-valeur' | 'erreur'
   etendueComplete?: EtendueComplete | null
   bornes?: { minimum: number; maximum: number } | null
   /** Le compte/formule propre à l'éditeur (Filtre : retenus) ; null = rien. */
@@ -274,6 +274,7 @@ function surGlissiereChangement(ev: Event, borne: 'minimum' | 'maximum'): void {
 
   <div v-else class="filtre-editeur__numerique">
     <p v-if="etatNumerique === 'chargement'" class="filtre-editeur__vide" data-filtre-lecture>{{ FIGURE_FILTRE_LECTURE_EN_COURS_TEXT }}</p>
+    <p v-else-if="etatNumerique === 'erreur'" class="filtre-editeur__vide" data-filtre-erreur>{{ FIGURE_VALEURS_INDISPONIBLES_TEXT }}</p>
     <p v-else-if="etatNumerique === 'aucune-valeur' || !etendueSelection" class="filtre-editeur__vide">{{ FIGURE_FILTRE_AUCUNE_VALEUR_TEXT }}</p>
     <template v-else>
       <p class="filtre-editeur__etendue" data-filtre-etendue>{{ texteEtendue }}</p>

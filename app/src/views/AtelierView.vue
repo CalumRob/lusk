@@ -385,8 +385,22 @@ const cohorts = ref<AdmittedCohort[]>([])
 const lecturesEnVol = useLecturesEnVol()
 const lecturesEnChargement = ref(false)
 const erreurLectures = ref<string | null>(null)
-let controleurFigures: AbortController | null = null
-let sequenceFigures = 0
+/**
+ * L'état des lectures de brouillon (panneau des Conditions, revue round 10) :
+ * PROPRE au panneau — jamais le chargement ni l'erreur de la Page, qu'une
+ * lecture de brouillon ne doit ni poser, ni effacer, ni terminer.
+ */
+const lecturesBrouillonEnChargement = ref(false)
+const erreurLecturesBrouillon = ref<string | null>(null)
+/**
+ * Une voie de l'orchestration de lecture partagée (`lancerLectures`) : son
+ * contrôleur d'annulation et sa séquence de fraîcheur. La voie critique
+ * (page visible + Règles stockées) et la voie brouillon ne se périment jamais
+ * mutuellement.
+ */
+interface VoieLecture { controleur: AbortController | null; sequence: number }
+const voieCritique: VoieLecture = { controleur: null, sequence: 0 }
+const voieBrouillon: VoieLecture = { controleur: null, sequence: 0 }
 let signatureFigureEnCours = ''
 let signatureFigurePrete = ''
 let detruit = false
@@ -396,7 +410,7 @@ const figureEditable = computed(() => mode.value === 'modifier')
 provide('cahierTerritoire', territoire)
 
 
-provide('cahierFigureContext', { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures, editable: figureEditable, demanderLectures: demanderLecturesComplementaires })
+provide('cahierFigureContext', { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures, editable: figureEditable, demanderLectures: demanderLecturesComplementaires, loadingBrouillon: lecturesBrouillonEnChargement, erreurBrouillon: erreurLecturesBrouillon })
 
 async function chargerLaReference(): Promise<void> {
   if (reference.value || referenceErreur.value) return
@@ -425,13 +439,50 @@ function fusionnerCohorts(nouveaux: readonly AdmittedCohort[]): void {
 }
 
 /**
- * Lectures complémentaires des brouillons (revue round 9) : les Cellules des
- * Conditions pas encore stockées (panneau des Conditions de la Page) entrent
- * dans le MÊME plan critique (`planifierLecturesCritiques`, lectures
+ * L'orchestration UNIQUE des lectures acquises (revue round 10) : annulation
+ * de la voie, garde de séquence, fusion des cohortes — et, pour la voie
+ * critique seulement, le jeton du suivi en vol (`useLecturesEnVol`) dont la
+ * clôture rend les Pages à l'évaluation. `lireFigures` et les lectures de
+ * brouillon passent par ici ; aucun des deux ne garde sa propre copie.
+ * Retourne l'issue pour que chaque appelant pose SON chargement/erreur.
+ */
+async function lancerLectures(
+  voie: VoieLecture,
+  manquantes: readonly CelluleRefRead[],
+  suivreEnVol: boolean,
+): Promise<'appliquee' | 'echec' | 'perimee'> {
+  voie.controleur?.abort()
+  const controleur = new AbortController()
+  voie.controleur = controleur
+  const sequence = ++voie.sequence
+  const jetonVol = suivreEnVol ? lecturesEnVol.debuter(manquantes) : null
+  try {
+    const nouveaux = await acquireCelluleRefs(manquantes, { signal: controleur.signal })
+    if (detruit || sequence !== voie.sequence) return 'perimee'
+    fusionnerCohorts(nouveaux)
+    return 'appliquee'
+  } catch {
+    if (detruit || sequence !== voie.sequence || controleur.signal.aborted) return 'perimee'
+    return 'echec'
+  } finally {
+    if (!detruit && sequence === voie.sequence && jetonVol) {
+      // Lecture terminée — réussie ou en échec : plus rien en attente, les
+      // Pages sont évaluées sur les données (ou leur absence) désormais là.
+      lecturesEnVol.terminer(jetonVol)
+    }
+  }
+}
+
+/**
+ * Lectures complémentaires des brouillons (revues rounds 9–10) : les Cellules
+ * des Conditions pas encore stockées (panneau des Conditions de la Page)
+ * entrent dans le MÊME plan critique (`planifierLecturesCritiques`, lectures
  * supplémentaires dédupliquées contre les cohortes acquises) et la même
- * acquisition (`acquireCelluleRefs`), puis fusionnent dans les cohortes du
- * contexte — aucun second chemin de lecture. Seuls les manques demandés ici
- * sont lus (les critiques de la page relèvent de `lireFigures`).
+ * orchestration (`lancerLectures`, voie brouillon) — aucun second chemin.
+ * Leur chargement/erreur sont ceux du panneau seulement
+ * (`lecturesBrouillonEnChargement` / `erreurLecturesBrouillon`) : jamais
+ * l'état de chargement ni d'erreur de la Page. Seuls les manques demandés
+ * ici sont lus (les critiques de la page relèvent de `lireFigures`).
  */
 async function demanderLecturesComplementaires(reads: readonly CelluleRefRead[]): Promise<void> {
   if (!reads.length || detruit) return
@@ -447,17 +498,12 @@ async function demanderLecturesComplementaires(reads: readonly CelluleRefRead[])
   const clesDemandees = new Set(reads.map((r) => cohortKey(r.cell, r.level)))
   const aLire = missing.filter((r) => clesDemandees.has(cohortKey(r.cell, r.level)))
   if (!aLire.length) return
-  lecturesEnChargement.value = true
-  erreurLectures.value = null
-  try {
-    const nouveaux = await acquireCelluleRefs(aLire)
-    if (detruit) return
-    fusionnerCohorts(nouveaux)
-  } catch {
-    if (!detruit) erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
-  } finally {
-    if (!detruit) lecturesEnChargement.value = false
-  }
+  lecturesBrouillonEnChargement.value = true
+  erreurLecturesBrouillon.value = null
+  const issue = await lancerLectures(voieBrouillon, aLire, false)
+  if (issue === 'perimee') return
+  lecturesBrouillonEnChargement.value = false
+  if (issue === 'echec') erreurLecturesBrouillon.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
 }
 
 /**
@@ -479,11 +525,11 @@ function prefetcherAutresPages(pageVisibleId: string): void {
 
 async function lireFigures(): Promise<void> {
   if (!figuresDuCahier.value.length && !pages.value.some((p) => p.regle)) {
-    controleurFigures?.abort()
-    controleurFigures = null
+    voieCritique.controleur?.abort()
+    voieCritique.controleur = null
     signatureFigureEnCours = ''
     signatureFigurePrete = ''
-    sequenceFigures += 1
+    voieCritique.sequence += 1
     cohorts.value = []
     lecturesEnVol.reinitialiser()
     erreurLectures.value = null
@@ -509,9 +555,9 @@ async function lireFigures(): Promise<void> {
     return
   }
   if (missing.length === 0) {
-    controleurFigures?.abort()
-    controleurFigures = null
-    sequenceFigures += 1
+    voieCritique.controleur?.abort()
+    voieCritique.controleur = null
+    voieCritique.sequence += 1
     signatureFigureEnCours = ''
     signatureFigurePrete = signature
     lecturesEnVol.reinitialiser()
@@ -520,40 +566,29 @@ async function lireFigures(): Promise<void> {
     void prefetcherAutresPages(page.id)
     return
   }
-  controleurFigures?.abort()
-  const controleur = new AbortController()
-  controleurFigures = controleur
-  const sequence = ++sequenceFigures
   signatureFigureEnCours = signature
   signatureFigurePrete = ''
-  const jetonVol = lecturesEnVol.debuter(missing)
   lecturesEnChargement.value = true
   erreurLectures.value = null
-  try {
-    const nouveaux = await acquireCelluleRefs(missing, { signal: controleur.signal })
-    if (detruit || sequence !== sequenceFigures) return
-    fusionnerCohorts(nouveaux)
-    signatureFigureEnCours = ''
-    signatureFigurePrete = signature
-    lecturesEnChargement.value = false
-    // Dessine la page visible avant de commencer la précharge des autres pages.
-    await nextTick()
-    if (detruit || sequence !== sequenceFigures) return
-    prefetcherAutresPages(page.id)
-  } catch {
-    if (detruit || sequence !== sequenceFigures || controleur.signal.aborted) return
+  // Orchestration partagée (`lancerLectures`, voie critique) : jeton en vol,
+  // garde de séquence et fusion y vivent une fois ; ici ne restent que la
+  // signature du plan et l'état de chargement/erreur de la Page.
+  const issue = await lancerLectures(voieCritique, missing, true)
+  if (issue === 'perimee') return
+  lecturesEnChargement.value = false
+  if (issue === 'echec') {
     signatureFigureEnCours = ''
     signatureFigurePrete = ''
     // keep existing cohorts on partial failure
     erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
-  } finally {
-    if (!detruit && sequence === sequenceFigures) {
-      lecturesEnChargement.value = false
-      // Lecture terminée — réussie ou en échec : plus rien en attente, les
-      // Pages sont évaluées sur les données (ou leur absence) désormais là.
-      lecturesEnVol.terminer(jetonVol)
-    }
+    return
   }
+  signatureFigureEnCours = ''
+  signatureFigurePrete = signature
+  // Dessine la page visible avant de commencer la précharge des autres pages.
+  await nextTick()
+  if (detruit || signatureFigurePrete !== signature) return
+  prefetcherAutresPages(page.id)
 }
 
 function pageFiguresDuCahier(pageId: string): CahierFigureSpec[] {
@@ -785,7 +820,7 @@ async function restaurer() {
 }
 
 onMounted(() => { void restaurer(); window.addEventListener('pagehide', surPagehide); document.addEventListener('visibilitychange', surVisibilite) })
-onBeforeUnmount(() => { detruit = true; controleurFigures?.abort(); window.removeEventListener('pagehide', surPagehide); document.removeEventListener('visibilitychange', surVisibilite); clearTimeout(minuteur); clearTimeout(minuteurCopie) })
+onBeforeUnmount(() => { detruit = true; voieCritique.controleur?.abort(); voieBrouillon.controleur?.abort(); window.removeEventListener('pagehide', surPagehide); document.removeEventListener('visibilitychange', surVisibilite); clearTimeout(minuteur); clearTimeout(minuteurCopie) })
 onBeforeRouteLeave(async () => { await flush() })
 </script>
 
