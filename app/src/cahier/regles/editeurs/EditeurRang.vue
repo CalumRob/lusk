@@ -60,9 +60,11 @@ function surNiveau(niveau: FigureLevel): void {
   emit('update:condition', { ...props.condition, niveauMesure: niveau })
 }
 
-function surComparaisonRang(patch: Partial<{ kind: ConditionComparaisonRang['kind']; pourcentage: number; rang: number }>): void {
+function surComparaisonRang(patch: { kind?: string; pourcentage?: number; rang?: number }): void {
   const actuel = props.condition.comparaison
-  const kind = patch.kind ?? actuel.kind
+  const kind = (patch.kind === 'top-pourcent' || patch.kind === 'bottom-pourcent' || patch.kind === 'rang-max' || patch.kind === 'rang-min')
+    ? patch.kind
+    : actuel.kind
   let comparaison: ConditionComparaisonRang
   if (kind === 'top-pourcent' || kind === 'bottom-pourcent') {
     const pourcentage = patch.pourcentage ?? ('pourcentage' in actuel ? actuel.pourcentage : 10)
@@ -116,7 +118,7 @@ const valeurComparaison = computed(() => {
     />
     <div class="regle-panneau__nom">
       <label :for="idComparaison">{{ REGLE_RANG_COMPARAISON_LABEL }}</label>
-      <select :id="idComparaison" class="regle-panneau__nom-input" :value="condition.comparaison.kind" @change="surComparaisonRang({ kind: ($event.target as HTMLSelectElement).value as ConditionComparaisonRang['kind'] })">
+      <select :id="idComparaison" class="regle-panneau__nom-input" :value="condition.comparaison.kind" @change="surComparaisonRang({ kind: ($event.target as HTMLSelectElement).value })">
         <option value="top-pourcent">{{ REGLE_RANG_TOP_POURCENT_LABEL }}</option>
         <option value="bottom-pourcent">{{ REGLE_RANG_BOTTOM_POURCENT_LABEL }}</option>
         <option value="rang-max">{{ REGLE_RANG_MAX_LABEL }}</option>

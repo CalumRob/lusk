@@ -3,7 +3,7 @@
  * Éditeur du kind « niveau » (#1633), facette dev-only enregistrée dans
  * `editeurs/registre.ts`. Même mécanisme que les autres kinds à éditeur custom.
  */
-import { TYPES_TERRITOIRE } from '@/payload/types'
+import { TYPES_TERRITOIRE, type TerritoireType } from '@/payload/types'
 
 import { NIVEAU_SINGULIER_LABELS } from '../../content'
 import type { ConditionNiveau } from '../types'
@@ -16,12 +16,11 @@ const emit = defineEmits<{
   'update:condition': [condition: ConditionNiveau]
 }>()
 
-function basculer(niveau: string): void {
-  const arbre = TYPES_TERRITOIRE as unknown as string[]
-  const suivants = props.condition.niveaux.includes(niveau as never)
+function basculer(niveau: TerritoireType): void {
+  const suivants = props.condition.niveaux.includes(niveau)
     ? props.condition.niveaux.filter((n) => n !== niveau)
-    : [...props.condition.niveaux, ...(arbre.includes(niveau) ? [niveau as never] : [])]
-  const ordonnes = arbre.flatMap((n) => (suivants.includes(n as never) ? [n as never] : []))
+    : [...props.condition.niveaux, ...(TYPES_TERRITOIRE.includes(niveau) ? [niveau] : [])]
+  const ordonnes = TYPES_TERRITOIRE.flatMap((n) => (suivants.includes(n) ? [n] : []))
   emit('update:condition', { kind: 'niveau', niveaux: ordonnes })
 }
 </script>
@@ -35,7 +34,7 @@ function basculer(niveau: string): void {
     >
       <input
         type="checkbox"
-        :checked="condition.niveaux.includes(niveau as never)"
+        :checked="condition.niveaux.includes(niveau)"
         @change="basculer(niveau)"
       />
       {{ NIVEAU_SINGULIER_LABELS[niveau] }}

@@ -263,8 +263,8 @@ function onChoisirCellule(ressource: FigureDiscoveryResource, coordinates: Recor
   // sa Cellule, pas son kind (garde groupe/comparaison).
   const cible = selecteurOuvert.value
   const existante = cible?.mode === 'remplacement' ? brouillon.value.conditions[cible.lettre]?.condition : null
-  if (existante && 'cellule' in existante && existante.kind !== 'valeur') {
-    commettreCondition({ ...existante, cellule, niveauMesure } as ConditionRegleStockee)
+  if (existante && existante.kind !== 'valeur' && existante.kind !== 'niveau' && existante.kind !== 'attribut') {
+    commettreCondition({ ...existante, cellule, niveauMesure })
     return
   }
   commettreCondition({
