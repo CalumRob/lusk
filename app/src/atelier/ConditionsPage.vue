@@ -22,6 +22,7 @@ interface ContexteFigureAtelier {
   reference: Ref<readonly Territoire[] | null>
   cohorts: Ref<readonly AdmittedCohort[]>
   discovery: Ref<readonly FigureDiscoveryResource[] | null>
+  loading?: Ref<boolean>
 }
 
 const page = inject<Ref<CahierPage> | null>('reglePageCourante', null)
@@ -42,6 +43,7 @@ const appliquer = inject<((regle: RegleSpecData | undefined) => void) | null>('a
     :reference="contexte?.reference.value ?? []"
     :cohorts="contexte?.cohorts.value ?? []"
     :discovery="contexte?.discovery.value ?? []"
+    :chargement="contexte?.loading?.value ?? false"
     @appliquer="(regle: RegleSpecData | undefined) => appliquer?.(regle)"
   />
 </template>

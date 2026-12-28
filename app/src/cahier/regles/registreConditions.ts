@@ -24,22 +24,17 @@ export type { ContexteFiltre, ContexteVerbalisationFiltre }
 export type { ValeurTriFiltre }
 
 /**
- * Le contrat d'éditeur d'un kind (#1631) : le panneau des Conditions est un
- * rendu GÉNÉRIQUE de ces champs — il ne connaît aucun kind, seulement les
- * `type` de champ. Un nouvel éditeur de kind = une entrée ici (défaut +
- * champs + valeur lue) et sa forme dans `types.ts` ; le panneau, l'évaluation
- * et le validateur fermé ne changent pas. Aucun composant Vue ne vit ici :
- * l'entrée du registre reste importable par le bundle de production (qui
- * évalue les Règles), pendant que le panneau lui-même n'existe que derrière
- * le chargeur dev-only (`chargerComposantConditionsPage.ts`).
+ * Le contrat d'éditeur d'un kind (#1631, amendé 2026-12-28) : le panneau des
+ * Conditions rend les composants PARTAGÉS avec le Filtre de population
+ * (`cahier/conditions/`) ; ce contrat déclare seulement comment le kind
+ * s'offre dans le sélecteur partagé, sa Condition par défaut et sa valeur
+ * lue. Un nouvel éditeur de kind = une entrée ici et sa forme dans
+ * `types.ts` ; l'évaluation et le validateur fermé ne changent pas. Aucun
+ * composant Vue ne vit ici : l'entrée du registre reste importable par le
+ * bundle de production (qui évalue les Règles), pendant que le panneau
+ * lui-même n'existe que derrière le chargeur dev-only
+ * (`chargerComposantConditionsPage.ts`).
  */
-export type ChampEditeurCondition =
-  | { type: 'niveaux' }
-  | { type: 'niveau-mesure' }
-  | { type: 'attribut' }
-  | { type: 'valeurs-attribut' }
-  | { type: 'cellule' }
-  | { type: 'seuil' }
 
 /**
  * Comment le kind s'offre dans le sélecteur de variable PARTAGÉ avec le
@@ -54,8 +49,6 @@ export interface EditeurCondition<C extends ConditionRegleStockee> {
   defaut: () => C
   /** L'entrée du sélecteur de variable partagé par laquelle ce kind se choisit. */
   entreeSelecteur: EntreeSelecteurCondition
-  /** Les champs réglés par le panneau, dans l'ordre d'affichage. */
-  champs: readonly ChampEditeurCondition[]
   /**
    * La valeur lue sur le territoire mesuré, pour le panneau (« Commune »,
    * « Rural dispersé », « 5 000 hab. ») ; null quand rien n'a pu être lu —
@@ -118,7 +111,6 @@ const entreeNiveau: EntreeRegistreCondition<ConditionNiveau> = {
   editeur: {
     defaut: () => ({ kind: 'niveau', niveaux: ['commune'] }),
     entreeSelecteur: 'kind',
-    champs: [{ type: 'niveaux' }],
     valeurLue: (_condition, territoire) => {
       const texte = NIVEAU_SINGULIER_LABELS[territoire.type as FigureLevel] ?? null
       return texte ? texte.charAt(0).toLocaleUpperCase('fr-FR') + texte.slice(1) : null
@@ -186,7 +178,6 @@ const entreeAttribut: EntreeRegistreCondition<ConditionAttribut> = {
   editeur: {
     defaut: () => ({ kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: [] }),
     entreeSelecteur: 'attribut-reference',
-    champs: [{ type: 'niveau-mesure' }, { type: 'attribut' }, { type: 'valeurs-attribut' }],
     valeurLue: (condition, territoire, ctx) => {
       const mesure = territoireMesure(territoire, condition.niveauMesure, ctx)
       if (!mesure) return null
@@ -265,7 +256,6 @@ const entreeValeur: EntreeRegistreCondition<ConditionValeur> = {
       condition: { kind: 'au-moins', valeur: 0 },
     }),
     entreeSelecteur: 'cellule',
-    champs: [{ type: 'cellule' }, { type: 'niveau-mesure' }, { type: 'seuil' }],
     valeurLue: (condition, territoire, ctx) => {
       const mesure = territoireMesure(territoire, condition.niveauMesure, ctx)
       if (!mesure) return null

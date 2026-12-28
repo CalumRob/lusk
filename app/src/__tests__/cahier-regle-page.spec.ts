@@ -369,19 +369,22 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     expect(texte).toContain(REGLE_CONDITIONS_PAGE_LABEL)
     // Le titre du dialogue ne porte pas l'ellipsis du bouton d'ouverture.
     expect(wrapper.get('.cahier-dialog__title').text()).toBe('Conditions de la Page')
-    // Le nom accessible de la section se résout : aria-labelledby lié, cible présente.
-    const sectionA = wrapper.get('[data-condition-lettre="A"]')
-    const nomAccessible = sectionA.attributes('aria-labelledby')
-    expect(nomAccessible).toBeTruthy()
-    expect(wrapper.get(`#${nomAccessible}`).text()).toContain('A')
-    // Densité non acquise (aucune cohorte) : Inconnu, jamais Non inventé.
-    const ligneA = wrapper.get('[data-condition-lettre="A"]')
-    expect(ligneA.text()).toContain('Inconnu')
-    expect(ligneA.text()).not.toContain('Oui ·')
+    // Cartes partagées avec le Filtre : bouton de lettre nommé par la ligne,
+    // sélection par défaut sur la première lettre.
+    const boutonA = wrapper.get('[data-filtre-condition-lettre="A"]')
+    expect(boutonA.attributes('aria-label')).toContain('densité')
+    expect(boutonA.attributes('aria-pressed')).toBe('true')
+    const carteDe = (lettre: string) => wrapper.findAll('li')
+      .find((li) => li.find(`[data-filtre-condition-lettre="${lettre}"]`).exists())!
+    // Densité non acquise (aucune cohorte) : Inconnu sur la carte, jamais Non inventé.
+    expect(carteDe('A').text()).toContain('Inconnu')
+    expect(carteDe('A').text()).not.toContain('Oui ·')
     // B : Niveau Région sur une commune = Non, valeur lue « Commune ».
-    const ligneB = wrapper.get('[data-condition-lettre="B"]')
-    expect(ligneB.text()).toContain('Non · Commune')
-    expect((ligneA.get('input[type="text"]').element as HTMLInputElement).value).toBe('Petite commune')
+    expect(carteDe('B').text()).toContain('Non · Commune')
+    // Le nom optionnel de A est éditable dans le détail partagé (slot extra).
+    const champNom = wrapper.findAll('input[type="text"]')
+      .find((champ) => (champ.element as HTMLInputElement).value === 'Petite commune')
+    expect(champNom).toBeDefined()
     // B n’est pas dans l’expression « A » : signalée, pas une erreur.
     expect(texte).toContain(regleConditionInutiliseeLabel(['B']))
   })
@@ -391,10 +394,12 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
       props: { regle: undefined, territoire: territoireCommune, reference: atelierReferenceFixture, cohorts: [], discovery: atelierDiscoveryFixture },
     })
     await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
-    const ajouter = wrapper.findAll('button').find((b) => b.text().includes('Ajouter une condition'))
-    expect(ajouter).toBeDefined()
-    await ajouter!.trigger('click')
+    // « Ajouter une condition » ouvre le sélecteur PARTAGÉ ; le kind Niveau y
+    // est offert en entrée propre (depuis le registre, jamais en dur).
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    await wrapper.get('[data-condition-kind="niveau"]').trigger('click')
     // Rien n’est émis avant l’application : le brouillon local protège le fichier.
+    expect(wrapper.find('[data-filtre-condition-lettre="A"]').exists()).toBe(true)
     expect(wrapper.emitted('appliquer')).toBeUndefined()
     await wrapper.get('[data-conditions-page-appliquer]').trigger('click')
     const emis = wrapper.emitted('appliquer')
@@ -513,9 +518,10 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
     }
     await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
     await flushPromises()
-    const section = wrapper.get('[data-condition-lettre="A"]')
-    expect(section.text()).toContain('Non')
-    expect(section.text()).not.toContain('Sans territoire')
+    const carteA = wrapper.findAll('li')
+      .find((li) => li.find('[data-filtre-condition-lettre="A"]').exists())!
+    expect(carteA.text()).toContain('Non')
+    expect(carteA.text()).not.toContain('Sans territoire')
   })
 
   it('Aperçu : la Page Région est absente du sommaire, de la pagination et du corps', async () => {

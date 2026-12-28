@@ -1,34 +1,44 @@
 <script setup lang="ts">
 /**
- * Le panneau « Conditions de la Page… » (#1631, ADR-0059 §7), serveur de
- * développement seulement : ce composant n'est chargé que par
- * `chargerComposantConditionsPage.ts` derrière `import.meta.env.DEV` — le
- * bundle de production ne contient ni ce panneau, ni ses éditeurs.
+ * Le panneau « Conditions de la Page… » (#1631, reconstruit sur l'éditeur
+ * partagé — amendement ADR-0059 du 2026-12-28) : l'Atelier écrit une
+ * condition d'une seule façon. Ce panneau ne possède que ce qui est propre à
+ * la Règle — les kinds du registre (Niveau offert dans le sélecteur partagé,
+ * défauts du registre), la valeur de chaque Condition pour le territoire
+ * courant sur sa carte, la mesure sur le territoire ou un ancêtre, le nom
+ * optionnel et le signalement des lettres inutilisées — et rend les
+ * composants PARTAGÉS avec le Filtre de population (`cahier/conditions/` :
+ * cartes lettrées, sélecteur de variable, détail, expression). Le registre
+ * des Conditions reste la source des kinds ; les composants partagés ne
+ * connaissent aucun kind.
  *
- * Le panneau est un rendu GÉNÉRIQUE du contrat éditeur du registre
- * (`EditeurCondition` : défaut, champs, valeur lue) : il ne connaît aucun
- * kind, seulement les `type` de champ. Il travaille sur un brouillon local
- * et n'émet la Règle qu'à l'application — une expression à moitié tapée ne
- * peut donc jamais écrire un fichier que le validateur fermé refuserait.
- * Toutes les actions vivent dans la boîte à outils (ADR-0051 amend.
+ * Serveur de développement seulement : chargé par
+ * `chargerComposantConditionsPage.ts` derrière `import.meta.env.DEV`.
+ * Brouillon local : rien n'est émis avant l'application, donc une expression
+ * à moitié tapée ne peut jamais écrire un fichier refusé par le validateur
+ * fermé. Toutes les actions vivent dans la boîte à outils (ADR-0051 amend.
  * 2026-12-05) : ici, sur le bouton du panneau ; rien n'est dessiné sur le
  * contenu de la Page.
  */
-import { computed, ref, useId } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
+import { celluleTexte, resourceForCell } from '@/atelier/celluleLabels'
 import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 
 import type { AdmittedCohort } from '@/atelier/types'
+import CartesConditions, { type CarteCondition } from '../conditions/CartesConditions.vue'
+import ChampExpression from '../conditions/ChampExpression.vue'
+import DetailCondition, { type EtendueComplete, type ModeDetailCondition } from '../conditions/DetailCondition.vue'
+import SelecteurVariableCondition, { type KindSupplementaire } from '../conditions/SelecteurVariableCondition.vue'
 import {
   ANNULER_LABEL,
-  FIGURE_CHOISIR_LABEL,
+  FIGURE_FILTRE_AJOUTER_CONDITION_LABEL, FIGURE_FILTRE_AUCUNE_CONDITION_TEXT, FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL,
+  FIGURE_FILTRE_CONDITIONS_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH, FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE,
+  FIGURE_FILTRE_RETIRER_CONDITION_LABEL, FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
   NIVEAU_SINGULIER_LABELS,
   REGLE_APPLIQUER_LABEL,
   REGLE_AUCUNE_CONDITION_TEXT,
-  REGLE_CONDITION_ATTRIBUT_LABEL,
-  REGLE_CONDITION_AJOUTER_LABEL,
-  REGLE_CONDITION_KIND_LABEL,
   REGLE_CONDITION_NOM_LABEL,
   REGLE_CONDITION_RETIRER_LABEL,
   REGLE_CONDITIONS_PAGE_LABEL,
@@ -38,32 +48,23 @@ import {
   REGLE_EXPRESSION_AUTO_LABEL,
   REGLE_EXPRESSION_LABEL,
   REGLE_INCONNU_LABEL,
-  REGLE_INDICATEUR_LABEL,
-  REGLE_NIVEAU_MESURE_LABEL,
   REGLE_NON_LABEL,
   REGLE_OUI_LABEL,
   REGLE_PANNEAU_AIDE_TEXT,
   REGLE_RETIRER_LABEL,
   REGLE_SANS_TERRITOIRE_LABEL,
-  REGLE_SEUIL_AU_PLUS_LABEL,
-  REGLE_SEUIL_AU_MOINS_LABEL,
-  REGLE_SEUIL_ENTRE_LABEL,
-  REGLE_SEUIL_LABEL,
-  REGLE_SEUIL_MAXIMUM_LABEL,
-  REGLE_SEUIL_MINIMUM_LABEL,
-  REGLE_SEUIL_VALEUR_LABEL,
   regleConditionInutiliseeLabel,
 } from '../content'
+import { cleIndexCohorte } from '../figure/core/cohortes'
 import type { FigureDiscoveryResource } from '../figure/discovery'
-import { ATTRIBUTS_REFERENCE, attributReference, attributsDisponibles, categoriesReference } from '../figure/referencesCouleur'
-import type { FigureCell, FigureLevel } from '../figure/types'
+import { VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference } from '../figure/referencesCouleur'
+import { FIGURE_LEVELS, type FigureLevel } from '../figure/types'
 import { evaluerRegle, expressionAutomatiqueRegle, resoudreRegle } from './evaluer'
 import {
-  REGISTRE_CONDITIONS, descripteurCondition, validerCondition, valeurLueCondition,
-  type ChampEditeurCondition,
+  descripteurCondition, validerCondition, valeurLueCondition, verbaliserCondition,
 } from './registreConditions'
-import { CONDITION_KINDS, type ConditionRegleStockee, type RegleSpecData } from './types'
 import { contexteEvaluationRegles, lettresInutiliseesRegle } from './visibilitePage'
+import { CONDITION_KINDS, type ConditionRegleStockee, type RegleSpecData } from './types'
 
 const props = withDefaults(defineProps<{
   regle?: RegleSpecData | null
@@ -71,21 +72,32 @@ const props = withDefaults(defineProps<{
   reference?: readonly Territoire[]
   cohorts?: readonly AdmittedCohort[]
   discovery?: readonly FigureDiscoveryResource[]
-}>(), { regle: null, territoire: null, reference: () => [], cohorts: () => [], discovery: () => [] })
+  chargement?: boolean
+}>(), { regle: null, territoire: null, reference: () => [], cohorts: () => [], discovery: () => [], chargement: false })
 
 const emit = defineEmits<{ appliquer: [regle: RegleSpecData | undefined] }>()
 
 const ouvert = ref(false)
-const kindChoisi = ref<ConditionRegleStockee['kind']>('niveau')
 const brouillon = ref<RegleSpecData>({ conditions: {}, expression: '', auto: true })
+const lettreSelectionnee = ref<string | null>(null)
+const selecteurOuvert = ref<null | { mode: 'ajout' } | { mode: 'remplacement'; lettre: string }>(null)
 
 const cloner = (regle: RegleSpecData): RegleSpecData => JSON.parse(JSON.stringify(regle)) as RegleSpecData
 
 function ouvrir(): void {
   brouillon.value = props.regle ? cloner(props.regle) : { conditions: {}, expression: '', auto: true }
+  selecteurOuvert.value = null
+  lettreSelectionnee.value = Object.keys(brouillon.value.conditions).sort()[0] ?? null
   ouvert.value = true
 }
 function fermer(): void { ouvert.value = false }
+
+const lettres = computed(() => Object.keys(brouillon.value.conditions).sort())
+watch(lettres, (nouvelles) => {
+  if (!lettreSelectionnee.value || !nouvelles.includes(lettreSelectionnee.value)) {
+    lettreSelectionnee.value = nouvelles[0] ?? null
+  }
+})
 
 const ctxFiltre = computed(() => contexteEvaluationRegles({
   reference: props.reference,
@@ -93,28 +105,17 @@ const ctxFiltre = computed(() => contexteEvaluationRegles({
   discovery: props.discovery,
   territoire: props.territoire,
 }))
+const ctxVerbalisation = computed(() => ({ discovery: props.discovery, reference: props.reference }))
 
-/** Des identifiants uniques par instance montée (le panneau peut exister deux fois : bureau + téléphone). */
-const uid = useId().replace(/[^A-Za-z0-9_-]/g, '')
-
-const lettres = computed(() => Object.keys(brouillon.value.conditions).sort())
-
-const erreurs = computed<string[]>(() => {
-  const liste: string[] = []
-  if (!lettres.value.length) liste.push(REGLE_AUCUNE_CONDITION_TEXT)
-  for (const lettre of lettres.value) {
-    liste.push(...validerCondition(brouillon.value.conditions[lettre]!.condition))
-  }
-  if (!brouillon.value.auto && lettres.value.length) {
-    const { erreur } = resoudreRegle(brouillon.value)
-    if (erreur) liste.push(erreur.message)
-  }
-  return liste
+const selectionnee = computed(() => {
+  const lettre = lettreSelectionnee.value
+  if (!lettre) return null
+  const entree = brouillon.value.conditions[lettre]
+  return entree ? { lettre, entree } : null
 })
 
-const lettresInutilisees = computed(() => lettresInutiliseesRegle(brouillon.value))
+/* ------------------------------------------------------------ cartes */
 
-/** La valeur de chaque Condition du brouillon sur le territoire courant. */
 const valeursLettres = computed<Record<string, 'oui' | 'non' | 'inconnu'>>(() => {
   if (!props.territoire) return {}
   const resultat = evaluerRegle(brouillon.value, props.territoire, ctxFiltre.value)
@@ -129,64 +130,39 @@ function libelleValeur(lettre: string): string {
   return lue ? `${libelle} · ${lue}` : libelle
 }
 
+/** La ligne d'une Condition de Règle, dans le même vocabulaire que le Filtre. */
+function ligneCondition(lettre: string): { ligne: string; nom: string } {
+  const condition = brouillon.value.conditions[lettre]!.condition
+  const base = verbaliserCondition(condition, ctxVerbalisation.value)
+  if (condition.kind === 'niveau') return { ligne: base, nom: base }
+  const suffixe = ` — mesurée sur ${FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE[condition.niveauMesure]}`
+  if (condition.kind === 'attribut') {
+    return {
+      ligne: `${base}${suffixe}`,
+      nom: attributReference(condition.attribut)?.label ?? FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
+    }
+  }
+  const ressource = resourceForCell(props.discovery, condition.cellule.resource)
+  const nom = (ressource ? celluleTexte(ressource, condition.cellule) : '')
+    || ressource?.label?.trim()
+    || FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL
+  return { ligne: `${base}${suffixe}`, nom }
+}
+
+const entreesCartes = computed<CarteCondition[]>(() => lettres.value.map((lettre) => ({
+  lettre,
+  ...ligneCondition(lettre),
+  valeurTexte: libelleValeur(lettre),
+})))
+
+/* ------------------------------------------------------------ mutations */
+
 function remplacerCondition(lettre: string, condition: ConditionRegleStockee): void {
   brouillon.value = {
     ...brouillon.value,
     conditions: { ...brouillon.value.conditions, [lettre]: { ...brouillon.value.conditions[lettre], condition } },
   }
 }
-
-function basculerDansListe(lettre: string, cle: 'niveaux' | 'valeurs', valeur: string): void {
-  const condition = brouillon.value.conditions[lettre]!.condition as unknown as Record<string, unknown>
-  const actuelle = (condition[cle] as string[] | undefined) ?? []
-  const suivante = actuelle.includes(valeur) ? actuelle.filter((v) => v !== valeur) : [...actuelle, valeur]
-  remplacerCondition(lettre, { ...condition, [cle]: suivante } as unknown as ConditionRegleStockee)
-}
-
-function celluleDeDefaut(resourceId: string): FigureCell {
-  const ressource = props.discovery.find((r) => r.resource_id === resourceId)
-  const declaration = ressource?.cellule
-  const coordinates = declaration?.default_point
-    ?? declaration?.valid_combinations?.[0]
-    ?? Object.fromEntries((declaration?.coordinates ?? []).map((axe) => [axe.name, axe.values[0]?.value ?? '']))
-  return { resource: resourceId, coordinates: { ...coordinates } }
-}
-
-function fixerCellule(lettre: string, cellule: FigureCell): void {
-  const condition = brouillon.value.conditions[lettre]!.condition
-  if (condition.kind !== 'valeur') return
-  remplacerCondition(lettre, { ...condition, cellule })
-}
-
-function fixerCondition(lettre: string, patch: Partial<ConditionRegleStockee>): void {
-  const condition = brouillon.value.conditions[lettre]!.condition as unknown as Record<string, unknown>
-  // Changer le niveau mesuré invalide les valeurs d'attribut déjà choisies
-  // (catégories d'un autre niveau) : on les repart de zéro, jamais mélangées.
-  const resetValeurs = 'niveauMesure' in patch && 'valeurs' in condition
-  remplacerCondition(lettre, { ...condition, ...patch, ...(resetValeurs ? { valeurs: [] } : {}) } as unknown as ConditionRegleStockee)
-}
-
-function ajouterCondition(): void {
-  const lettre = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').find((l) => !(l in brouillon.value.conditions))
-  if (!lettre) return
-  const entree = descripteurCondition(kindChoisi.value)
-  if (!entree) return
-  let condition = entree.editeur.defaut()
-  if (condition.kind === 'valeur' && props.discovery[0]) {
-    condition = { ...condition, cellule: celluleDeDefaut(props.discovery[0].resource_id) }
-  }
-  brouillon.value = {
-    ...brouillon.value,
-    conditions: { ...brouillon.value.conditions, [lettre]: { condition } },
-  }
-}
-
-function retirerCondition(lettre: string): void {
-  const conditions = { ...brouillon.value.conditions }
-  delete conditions[lettre]
-  brouillon.value = { ...brouillon.value, conditions }
-}
-
 function fixerNom(lettre: string, nom: string): void {
   const entree = brouillon.value.conditions[lettre]!
   const sansNom = nom.trim() === ''
@@ -198,9 +174,216 @@ function fixerNom(lettre: string, nom: string): void {
     },
   }
 }
+function retirerCondition(lettre: string): void {
+  const conditions = { ...brouillon.value.conditions }
+  delete conditions[lettre]
+  brouillon.value = { ...brouillon.value, conditions }
+  if (lettreSelectionnee.value === lettre) lettreSelectionnee.value = null
+}
+function lettreLibre(): string | null {
+  for (const code of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+    if (!brouillon.value.conditions[code]) return code
+  }
+  return null
+}
+function revenirAuDetail(): void {
+  void nextTick(() => {
+    document.querySelector('[data-regle-detail]')?.scrollIntoView?.({ block: 'start', behavior: 'auto' })
+  })
+}
+/** Communique la condition choisie dans le sélecteur partagé (ajout ou remplacement, nom conservé). */
+function commettreCondition(condition: ConditionRegleStockee): void {
+  const cible = selecteurOuvert.value
+  if (!cible) return
+  const lettre = cible.mode === 'remplacement' ? cible.lettre : lettreLibre()
+  if (!lettre) return
+  const nomExistant = cible.mode === 'remplacement' ? brouillon.value.conditions[lettre]?.nom : undefined
+  brouillon.value = {
+    ...brouillon.value,
+    conditions: {
+      ...brouillon.value.conditions,
+      [lettre]: { condition, ...(nomExistant ? { nom: nomExistant } : {}) },
+    },
+  }
+  lettreSelectionnee.value = lettre
+  selecteurOuvert.value = null
+  revenirAuDetail()
+}
+function ouvrirPourLettre(lettre: string): void {
+  lettreSelectionnee.value = lettre
+  selecteurOuvert.value = { mode: 'remplacement', lettre }
+}
+function niveauPourAttribut(attributKey: string): FigureLevel {
+  const attribut = attributReference(attributKey)
+  if (!attribut) return 'commune'
+  const niveaux = attribut.niveaux.filter((n) => categoriesReference(attribut, props.reference, n).length > 0)
+  const typeTerritoire = props.territoire?.type as FigureLevel | undefined
+  return (typeTerritoire && niveaux.includes(typeTerritoire) ? typeTerritoire : niveaux[0] ?? attribut.niveaux[0]) ?? 'commune'
+}
+function niveauxPublies(ressource: FigureDiscoveryResource): FigureLevel[] {
+  const autorises = ressource.allowed_levels
+    ? FIGURE_LEVELS.filter((niveau) => ressource.allowed_levels!.includes(niveau))
+    : [...FIGURE_LEVELS]
+  return autorises.length ? autorises : [...FIGURE_LEVELS]
+}
+function onChoisirKind(id: string): void {
+  const entree = descripteurCondition(id)
+  if (!entree) return
+  commettreCondition(entree.editeur.defaut())
+}
+function onChoisirReference(attributKey: string): void {
+  if (!attributReference(attributKey)) return
+  commettreCondition({ kind: 'attribut', attribut: attributKey, niveauMesure: niveauPourAttribut(attributKey), valeurs: [] })
+}
+function onChoisirCellule(ressource: FigureDiscoveryResource, coordinates: Record<string, string>): void {
+  const publies = niveauxPublies(ressource)
+  const typeTerritoire = props.territoire?.type as FigureLevel | undefined
+  const niveauMesure = (typeTerritoire && publies.includes(typeTerritoire) ? typeTerritoire : publies[0]) ?? 'commune'
+  commettreCondition({
+    kind: 'valeur',
+    cellule: { resource: ressource.resource_id, coordinates: { ...coordinates } },
+    niveauMesure,
+    condition: { kind: 'au-moins', valeur: 0 },
+  })
+}
+/** Les kinds sans variable publiée, offerts dans le sélecteur partagé (source : le registre). */
+const kindsSupplementaires = computed<KindSupplementaire[]>(() =>
+  CONDITION_KINDS
+    .filter((kind) => descripteurCondition(kind)?.editeur.entreeSelecteur === 'kind')
+    .map((kind) => ({ id: kind, label: descripteurCondition(kind)!.libelleKind })))
+
+/* ------------------------------------------------------------ détail */
+
+const modeDetail = computed<ModeDetailCondition>(() => {
+  const kind = selectionnee.value?.entree.condition.kind
+  if (kind === 'attribut') return 'categories'
+  if (kind === 'valeur') return 'numerique'
+  return 'personnalise'
+})
+
+function niveauxOptions(condition: ConditionRegleStockee): FigureLevel[] {
+  if (condition.kind === 'niveau') return []
+  let options: FigureLevel[]
+  if (condition.kind === 'attribut') {
+    const attribut = attributReference(condition.attribut)
+    options = attribut
+      ? attribut.niveaux.filter((n) => categoriesReference(attribut, props.reference, n).length > 0)
+      : []
+  } else {
+    const ressource = resourceForCell(props.discovery, condition.cellule.resource)
+    options = ressource ? niveauxPublies(ressource) : [...FIGURE_LEVELS]
+  }
+  return options.includes(condition.niveauMesure) ? options : [condition.niveauMesure, ...options]
+}
+
+function surNiveau(niveau: FigureLevel): void {
+  const sel = selectionnee.value
+  if (!sel || sel.entree.condition.kind === 'niveau') return
+  const condition = sel.entree.condition
+  if (condition.kind === 'attribut') {
+    const attribut = attributReference(condition.attribut)
+    const cles = attribut
+      ? new Set(categoriesReference(attribut, props.reference, niveau).map((c) => c.key))
+      : new Set<string>()
+    // Le sentinelle relatif survit au changement, comme dans le Filtre.
+    remplacerCondition(sel.lettre, {
+      ...condition,
+      niveauMesure: niveau,
+      valeurs: condition.valeurs.filter((v) => v === VALEUR_RELATIVE_TERRITOIRE || cles.has(v)),
+    })
+    return
+  }
+  remplacerCondition(sel.lettre, { ...condition, niveauMesure: niveau })
+}
+
+function basculerNiveau(lettre: string, niveau: string): void {
+  const condition = brouillon.value.conditions[lettre]!.condition
+  if (condition.kind !== 'niveau') return
+  const arbre = TYPES_TERRITOIRE as unknown as string[]
+  const suivants = condition.niveaux.includes(niveau as never)
+    ? condition.niveaux.filter((n) => n !== niveau)
+    : [...condition.niveaux, ...(arbre.includes(niveau) ? [niveau as never] : [])]
+  // Ordre territorial stable, jamais l'ordre de clic.
+  const ordonnes = arbre.flatMap((n) => (suivants.includes(n as never) ? [n as never] : []))
+  remplacerCondition(lettre, { kind: 'niveau', niveaux: ordonnes })
+}
+
+function basculerCategorie(cle: string, coche: boolean): void {
+  const sel = selectionnee.value
+  if (!sel || sel.entree.condition.kind !== 'attribut') return
+  const valeurs = coche
+    ? [...sel.entree.condition.valeurs, cle]
+    : sel.entree.condition.valeurs.filter((v) => v !== cle)
+  remplacerCondition(sel.lettre, { ...sel.entree.condition, valeurs })
+}
+
+/** L'étendue observée de la Cellule de la Condition Valeur choisie, sur son niveau mesuré. */
+const etendueSelection = computed<EtendueComplete | null>(() => {
+  const condition = selectionnee.value?.entree.condition
+  if (!condition || condition.kind !== 'valeur') return null
+  const cohort = props.cohorts.find((c) => c.key === cleIndexCohorte(condition.cellule, condition.niveauMesure))
+  const valeurs = (cohort?.values ?? [])
+    .filter((ligne) => ligne.type === condition.niveauMesure && ligne.value !== null && Number.isFinite(ligne.value))
+    .map((ligne) => ligne.value as number)
+    .sort((a, b) => a - b)
+  if (!valeurs.length) return null
+  return {
+    minimum: valeurs[0]!,
+    maximum: valeurs[valeurs.length - 1]!,
+    mediane: valeurs[Math.floor(valeurs.length / 2)]!,
+    nombre: valeurs.length,
+  }
+})
+const cohortesPresente = computed(() => {
+  const condition = selectionnee.value?.entree.condition
+  if (!condition || condition.kind !== 'valeur') return false
+  return props.cohorts.some((c) => c.key === cleIndexCohorte(condition.cellule, condition.niveauMesure))
+})
+const bornesSelection = computed(() => {
+  const condition = selectionnee.value?.entree.condition
+  if (!condition || condition.kind !== 'valeur') return null
+  const etendue = etendueSelection.value
+  const c = condition.condition
+  if (c.kind === 'entre') return { minimum: c.minimum, maximum: c.maximum }
+  if (c.kind === 'au-moins') return { minimum: c.valeur, maximum: etendue?.maximum ?? c.valeur }
+  return { minimum: etendue?.minimum ?? c.valeur, maximum: c.valeur }
+})
+function appliquerBornes(minimum: number, maximum: number): void {
+  const sel = selectionnee.value
+  if (!sel || sel.entree.condition.kind !== 'valeur') return
+  remplacerCondition(sel.lettre, {
+    ...sel.entree.condition,
+    condition: { kind: 'entre', minimum, maximum: Math.max(maximum, minimum) },
+  })
+}
+
+/* ------------------------------------------------------------ expression */
+
+const erreurs = computed<string[]>(() => {
+  const liste: string[] = []
+  if (!lettres.value.length) liste.push(REGLE_AUCUNE_CONDITION_TEXT)
+  for (const lettre of lettres.value) {
+    liste.push(...validerCondition(brouillon.value.conditions[lettre]!.condition))
+  }
+  if (!brouillon.value.auto && lettres.value.length) {
+    const { erreur } = resoudreRegle(brouillon.value)
+    if (erreur) liste.push(erreur.message)
+  }
+  return liste
+})
+const erreurExpression = computed(() => {
+  if (brouillon.value.auto || !lettres.value.length) return null
+  return resoudreRegle(brouillon.value).erreur
+})
+const lettresInutilisees = computed(() => lettresInutiliseesRegle(brouillon.value))
+const texteExpression = computed(() =>
+  brouillon.value.auto ? expressionAutomatiqueRegle(brouillon.value.conditions) : brouillon.value.expression)
 
 function fixerExpression(texte: string): void {
   brouillon.value = { ...brouillon.value, expression: texte, auto: false }
+}
+function fixerAuto(auto: boolean): void {
+  brouillon.value = { ...brouillon.value, auto }
 }
 
 function appliquer(): void {
@@ -216,69 +399,10 @@ function appliquer(): void {
   emit('appliquer', regle)
   fermer()
 }
-
 function retirerRegle(): void {
   emit('appliquer', undefined)
   fermer()
 }
-
-function champsDe(lettre: string): readonly ChampEditeurCondition[] {
-  const condition = brouillon.value.conditions[lettre]!.condition
-  return descripteurCondition(condition.kind)?.editeur.champs ?? []
-}
-
-function libelleKind(lettre: string): string {
-  const condition = brouillon.value.conditions[lettre]!.condition
-  return descripteurCondition(condition.kind)?.libelleKind ?? condition.kind
-}
-
-/* --------------------------------------------------------- champs génériques */
-
-const niveauxTerritoriaux = [...TYPES_TERRITOIRE] as FigureLevel[]
-
-function optionsAttribut(lettre: string) {
-  const condition = brouillon.value.conditions[lettre]!.condition as { niveauMesure?: FigureLevel }
-  const niveau = condition.niveauMesure ?? 'commune'
-  if (!props.reference.length) return ATTRIBUTS_REFERENCE.filter((a) => a.niveaux.includes(niveau))
-  return attributsDisponibles(props.reference, niveau)
-}
-
-function optionsValeursAttribut(lettre: string) {
-  const condition = brouillon.value.conditions[lettre]!.condition as { attribut?: string; niveauMesure?: FigureLevel }
-  const attribut = condition.attribut ? attributReference(condition.attribut) : undefined
-  if (!attribut) return []
-  return categoriesReference(attribut, props.reference, condition.niveauMesure ?? 'commune')
-}
-
-function ressourceDe(lettre: string): FigureDiscoveryResource | undefined {
-  const condition = brouillon.value.conditions[lettre]!.condition as { cellule?: FigureCell }
-  return props.discovery.find((r) => r.resource_id === condition.cellule?.resource)
-}
-
-function fixerCoordonnee(lettre: string, axe: string, valeur: string): void {
-  const condition = brouillon.value.conditions[lettre]!.condition
-  if (condition.kind !== 'valeur') return
-  let coordinates = { ...condition.cellule.coordinates, [axe]: valeur }
-  const declaration = ressourceDe(lettre)?.cellule
-  const combinaisons = declaration?.valid_combinations
-  if (combinaisons?.length && !combinaisons.some((c) => Object.entries(coordinates).every(([k, v]) => c[k] === v))) {
-    const compatible = combinaisons.find((c) => c[axe] === valeur)
-    if (compatible) coordinates = { ...compatible }
-  }
-  fixerCellule(lettre, { ...condition.cellule, coordinates })
-}
-
-function fixerSeuil(lettre: string, patch: Record<string, unknown>): void {
-  const condition = brouillon.value.conditions[lettre]!.condition
-  if (condition.kind !== 'valeur') return
-  remplacerCondition(lettre, { ...condition, condition: { ...condition.condition, ...patch } as never })
-}
-
-const OPERATEURS_SEUIL = [
-  { kind: 'au-moins', libelle: REGLE_SEUIL_AU_MOINS_LABEL },
-  { kind: 'au-plus', libelle: REGLE_SEUIL_AU_PLUS_LABEL },
-  { kind: 'entre', libelle: REGLE_SEUIL_ENTRE_LABEL },
-] as const
 </script>
 
 <template>
@@ -295,193 +419,106 @@ const OPERATEURS_SEUIL = [
       class="regle-panneau__dialogue"
       :open="ouvert"
       :title="REGLE_CONDITIONS_PAGE_TITRE_LABEL"
-      :labelled-by="`${uid}-regle-panneau-titre`"
+      labelled-by="regle-panneau-titre"
       @close="fermer"
     >
       <div class="regle-panneau__corps">
         <p class="regle-panneau__aide">{{ REGLE_PANNEAU_AIDE_TEXT }}</p>
 
-        <p v-if="!lettres.length" class="regle-panneau__vide">{{ REGLE_AUCUNE_CONDITION_TEXT }}</p>
+        <div class="regle-panneau__colonnes">
+          <CartesConditions
+            :entrees="entreesCartes"
+            :selectionnee="lettreSelectionnee"
+            :label="FIGURE_FILTRE_CONDITIONS_LABEL"
+            :vide-texte="REGLE_AUCUNE_CONDITION_TEXT"
+            :ajouter-label="FIGURE_FILTRE_AJOUTER_CONDITION_LABEL"
+            :retirer-label="REGLE_CONDITION_RETIRER_LABEL"
+            :choisir-variable-label="FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL"
+            @selectionner="(lettre) => (lettreSelectionnee = lettre)"
+            @choisir-variable="ouvrirPourLettre"
+            @retirer="retirerCondition"
+            @ajouter="selecteurOuvert = { mode: 'ajout' }"
+          />
 
-        <section
-          v-for="lettre in lettres"
-          :key="lettre"
-          class="regle-panneau__condition"
-          :data-condition-lettre="lettre"
-          :aria-labelledby="`${uid}-regle-condition-${lettre}`"
-        >
-          <header class="regle-panneau__condition-entete">
-            <span :id="`${uid}-regle-condition-${lettre}`" class="regle-panneau__lettre">{{ lettre }}</span>
-            <span class="regle-panneau__kind">{{ libelleKind(lettre) }}</span>
-            <span class="regle-panneau__valeur">{{ libelleValeur(lettre) }}</span>
-            <button type="button" class="regle-panneau__retirer" @click="retirerCondition(lettre)">
-              {{ REGLE_CONDITION_RETIRER_LABEL }}
-            </button>
-          </header>
-
-          <label class="regle-panneau__ligne">
-            <span>{{ REGLE_CONDITION_NOM_LABEL }}</span>
-            <input
-              type="text"
-              :value="brouillon.conditions[lettre]?.nom ?? ''"
-              @input="fixerNom(lettre, ($event.target as HTMLInputElement).value)"
-            />
-          </label>
-
-          <template v-for="(champ, indexChamp) in champsDe(lettre)" :key="indexChamp">
-            <div v-if="champ.type === 'niveaux'" class="regle-panneau__ligne regle-panneau__cases">
-              <label
-                v-for="niveau in niveauxTerritoriaux"
-                :key="niveau"
-                class="regle-panneau__case"
-              >
-                <input
-                  type="checkbox"
-                  :checked="((brouillon.conditions[lettre]?.condition as { niveaux?: string[] }).niveaux ?? []).includes(niveau)"
-                  @change="basculerDansListe(lettre, 'niveaux', niveau)"
-                />
-                {{ NIVEAU_SINGULIER_LABELS[niveau] }}
-              </label>
-            </div>
-
-            <label v-else-if="champ.type === 'niveau-mesure'" class="regle-panneau__ligne">
-              <span>{{ REGLE_NIVEAU_MESURE_LABEL }}</span>
-              <select
-                :value="(brouillon.conditions[lettre]?.condition as { niveauMesure?: string }).niveauMesure ?? 'commune'"
-                @change="fixerCondition(lettre, { niveauMesure: ($event.target as HTMLSelectElement).value } as never)"
-              >
-                <option v-for="niveau in niveauxTerritoriaux" :key="niveau" :value="niveau">
-                  {{ NIVEAU_SINGULIER_LABELS[niveau] }}
-                </option>
-              </select>
-            </label>
-
-            <label v-else-if="champ.type === 'attribut'" class="regle-panneau__ligne">
-              <span>{{ REGLE_CONDITION_ATTRIBUT_LABEL }}</span>
-              <select
-                :value="(brouillon.conditions[lettre]?.condition as { attribut?: string }).attribut ?? ''"
-                @change="fixerCondition(lettre, { attribut: ($event.target as HTMLSelectElement).value, valeurs: [] } as never)"
-              >
-                <option v-for="attribut in optionsAttribut(lettre)" :key="attribut.key" :value="attribut.key">
-                  {{ attribut.label }}
-                </option>
-              </select>
-            </label>
-
-            <div v-else-if="champ.type === 'valeurs-attribut'" class="regle-panneau__ligne regle-panneau__cases">
-              <label
-                v-for="categorie in optionsValeursAttribut(lettre)"
-                :key="categorie.key"
-                class="regle-panneau__case"
-              >
-                <input
-                  type="checkbox"
-                  :checked="((brouillon.conditions[lettre]?.condition as { valeurs?: string[] }).valeurs ?? []).includes(categorie.key)"
-                  @change="basculerDansListe(lettre, 'valeurs', categorie.key)"
-                />
-                {{ categorie.label }}
-              </label>
-            </div>
-
-            <div v-else-if="champ.type === 'cellule'" class="regle-panneau__cellule">
-              <label class="regle-panneau__ligne">
-                <span>{{ REGLE_INDICATEUR_LABEL }}</span>
-                <select
-                  :value="(brouillon.conditions[lettre]?.condition as { cellule?: FigureCell }).cellule?.resource ?? ''"
-                  @change="fixerCellule(lettre, celluleDeDefaut(($event.target as HTMLSelectElement).value))"
-                >
-                  <option value="" disabled>{{ FIGURE_CHOISIR_LABEL }}</option>
-                  <option v-for="ressource in discovery" :key="ressource.resource_id" :value="ressource.resource_id">
-                    {{ ressource.label }}
-                  </option>
-                </select>
-              </label>
-              <label
-                v-for="axe in (ressourceDe(lettre)?.cellule?.coordinates ?? [])"
-                :key="axe.name"
-                class="regle-panneau__ligne"
-              >
-                <span>{{ axe.label ?? axe.name }}</span>
-                <select
-                  :value="(brouillon.conditions[lettre]?.condition as { cellule?: FigureCell }).cellule?.coordinates[axe.name] ?? axe.values[0]?.value ?? ''"
-                  @change="fixerCoordonnee(lettre, axe.name, ($event.target as HTMLSelectElement).value)"
-                >
-                  <option v-for="valeur in axe.values" :key="valeur.value" :value="valeur.value">
-                    {{ valeur.label }}
-                  </option>
-                </select>
-              </label>
-            </div>
-
-            <div v-else-if="champ.type === 'seuil'" class="regle-panneau__seuil">
-              <label class="regle-panneau__ligne">
-                <span>{{ REGLE_SEUIL_LABEL }}</span>
-                <select
-                  :value="(brouillon.conditions[lettre]?.condition as { condition?: { kind: string } }).condition?.kind ?? 'au-moins'"
-                  @change="fixerCondition(lettre, { condition: ($event.target as HTMLSelectElement).value === 'entre' ? { kind: 'entre', minimum: 0, maximum: 0 } : { kind: ($event.target as HTMLSelectElement).value, valeur: 0 } } as never)"
-                >
-                  <option v-for="operateur in OPERATEURS_SEUIL" :key="operateur.kind" :value="operateur.kind">
-                    {{ operateur.libelle }}
-                  </option>
-                </select>
-              </label>
-              <template v-if="((brouillon.conditions[lettre]?.condition as { condition?: { kind: string } }).condition?.kind ?? 'au-moins') === 'entre'">
-                <label class="regle-panneau__ligne">
-                  <span>{{ REGLE_SEUIL_MINIMUM_LABEL }}</span>
+          <section v-if="selectionnee || selecteurOuvert" class="regle-panneau__droite" data-regle-detail>
+            <DetailCondition
+              v-if="selectionnee && !selecteurOuvert"
+              :lettre="selectionnee.lettre"
+              :titre-ligne="ligneCondition(selectionnee.lettre).ligne"
+              :mode-detail="modeDetail"
+              :niveau="selectionnee.entree.condition.kind === 'niveau' ? undefined : selectionnee.entree.condition.niveauMesure"
+              :niveaux-options="niveauxOptions(selectionnee.entree.condition)"
+              :attribut-key="selectionnee.entree.condition.kind === 'attribut' ? selectionnee.entree.condition.attribut : null"
+              :reference="reference"
+              :valeurs="selectionnee.entree.condition.kind === 'attribut' ? selectionnee.entree.condition.valeurs : []"
+              :territoire-focal="territoire"
+              :etat-numerique="chargement && !cohortesPresente ? 'chargement' : !etendueSelection ? 'aucune-valeur' : 'pret'"
+              :etendue-complete="etendueSelection"
+              :bornes="bornesSelection"
+              @niveau-change="surNiveau"
+              @basculer-categorie="basculerCategorie"
+              @commit-bornes="appliquerBornes"
+            >
+              <template #extra>
+                <label class="regle-panneau__nom">
+                  <span>{{ REGLE_CONDITION_NOM_LABEL }}</span>
                   <input
-                    type="number"
-                    step="any"
-                    :value="((brouillon.conditions[lettre]?.condition as { condition?: { minimum?: number } }).condition?.minimum ?? 0)"
-                    @change="fixerSeuil(lettre, { minimum: Number(($event.target as HTMLInputElement).value) })"
-                  />
-                </label>
-                <label class="regle-panneau__ligne">
-                  <span>{{ REGLE_SEUIL_MAXIMUM_LABEL }}</span>
-                  <input
-                    type="number"
-                    step="any"
-                    :value="((brouillon.conditions[lettre]?.condition as { condition?: { maximum?: number } }).condition?.maximum ?? 0)"
-                    @change="fixerSeuil(lettre, { maximum: Number(($event.target as HTMLInputElement).value) })"
+                    type="text"
+                    class="regle-panneau__nom-input"
+                    :value="selectionnee.entree.nom ?? ''"
+                    @input="fixerNom(selectionnee.lettre, ($event.target as HTMLInputElement).value)"
                   />
                 </label>
               </template>
-              <label v-else class="regle-panneau__ligne">
-                <span>{{ REGLE_SEUIL_VALEUR_LABEL }}</span>
-                <input
-                  type="number"
-                  step="any"
-                  :value="((brouillon.conditions[lettre]?.condition as { condition?: { valeur?: number } }).condition?.valeur ?? 0)"
-                  @change="fixerSeuil(lettre, { valeur: Number(($event.target as HTMLInputElement).value) })"
-                />
-              </label>
-            </div>
-          </template>
-        </section>
+              <template v-if="selectionnee.entree.condition.kind === 'niveau'" #personnalise>
+                <div class="regle-panneau__cases" role="group">
+                  <label
+                    v-for="niveau in TYPES_TERRITOIRE"
+                    :key="niveau"
+                    class="regle-panneau__case"
+                  >
+                    <input
+                      type="checkbox"
+                      :checked="(selectionnee.entree.condition as { niveaux: string[] }).niveaux.includes(niveau)"
+                      @change="basculerNiveau(selectionnee.lettre, niveau)"
+                    />
+                    {{ NIVEAU_SINGULIER_LABELS[niveau] }}
+                  </label>
+                </div>
+              </template>
+            </DetailCondition>
 
-        <section class="regle-panneau__expression" aria-labelledby="regle-expression-titre">
-          <h3 id="regle-expression-titre" class="regle-panneau__sous-titre">{{ REGLE_EXPRESSION_LABEL }}</h3>
-          <label class="regle-panneau__ligne">
-            <span>{{ REGLE_EXPRESSION_LABEL }}</span>
-            <input
-              type="text"
-              :value="brouillon.auto ? expressionAutomatiqueRegle(brouillon.conditions) : brouillon.expression"
-              :disabled="brouillon.auto"
-              @input="fixerExpression(($event.target as HTMLInputElement).value)"
+            <SelecteurVariableCondition
+              v-if="selecteurOuvert"
+              :discovery="discovery"
+              :reference="reference"
+              :kinds-supplementaires="kindsSupplementaires"
+              @choisir-reference="onChoisirReference"
+              @choisir-cellule="onChoisirCellule"
+              @choisir-kind="onChoisirKind"
             />
-          </label>
-          <p class="regle-panneau__aide">{{ REGLE_EXPRESSION_AIDE_TEXT }}</p>
-          <label class="regle-panneau__case">
-            <input
-              type="checkbox"
-              :checked="brouillon.auto"
-              @change="brouillon = { ...brouillon, auto: ($event.target as HTMLInputElement).checked }"
-            />
-            {{ REGLE_EXPRESSION_AUTO_LABEL }}
-          </label>
-          <p v-if="lettresInutilisees.length" class="regle-panneau__inutilisee" role="status">
-            {{ regleConditionInutiliseeLabel(lettresInutilisees) }}
-          </p>
-        </section>
+          </section>
+        </div>
+
+        <div class="regle-panneau__expression">
+          <ChampExpression
+            :label="REGLE_EXPRESSION_LABEL"
+            :texte="texteExpression"
+            :erreur="erreurExpression"
+            :aide-operateurs="REGLE_EXPRESSION_AIDE_TEXT"
+            :auto="brouillon.auto"
+            :auto-label="REGLE_EXPRESSION_AUTO_LABEL"
+            :maxlength="FIGURE_FILTRE_EXPRESSION_MAX_LENGTH"
+            @update:texte="fixerExpression"
+            @update:auto="fixerAuto"
+          >
+            <template #apres>
+              <p v-if="lettresInutilisees.length" class="regle-panneau__inutilisee" role="status">
+                {{ regleConditionInutiliseeLabel(lettresInutilisees) }}
+              </p>
+            </template>
+          </ChampExpression>
+        </div>
 
         <section v-if="erreurs.length" class="regle-panneau__erreurs" aria-labelledby="regle-erreurs-titre">
           <h3 id="regle-erreurs-titre" class="regle-panneau__sous-titre">{{ REGLE_ERREURS_TITRE_LABEL }}</h3>
@@ -489,20 +526,6 @@ const OPERATEURS_SEUIL = [
             <li v-for="(erreur, indexErreur) in erreurs" :key="indexErreur">{{ erreur }}</li>
           </ul>
         </section>
-
-        <div class="regle-panneau__ajout">
-          <label class="regle-panneau__ligne">
-            <span>{{ REGLE_CONDITION_KIND_LABEL }}</span>
-            <select v-model="kindChoisi">
-              <option v-for="kind in CONDITION_KINDS" :key="kind" :value="kind">
-                {{ REGISTRE_CONDITIONS[kind].libelleKind }}
-              </option>
-            </select>
-          </label>
-          <button type="button" class="regle-panneau__ajouter" @click="ajouterCondition">
-            {{ REGLE_CONDITION_AJOUTER_LABEL }}
-          </button>
-        </div>
 
         <div class="regle-panneau__actions">
           <button v-if="props.regle" type="button" class="regle-panneau__retirer-regle" @click="retirerRegle">
@@ -536,24 +559,23 @@ const OPERATEURS_SEUIL = [
 }
 .regle-panneau__ouvrir:hover,
 .regle-panneau__ouvrir:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
-.regle-panneau__dialogue { max-width: min(720px, 96vw); width: min(720px, 96vw); }
+.regle-panneau__dialogue { max-width: min(1020px, 96vw); width: min(1020px, 96vw); }
 .regle-panneau__dialogue :deep(.cahier-dialog__content) { max-height: calc(100dvh - 48px); overflow-y: auto; }
 .regle-panneau__corps { display: grid; gap: var(--space-4, 16px); min-width: 0; }
 .regle-panneau__aide { margin: 0; color: var(--editorial-muted, var(--muted, #666)); font-size: 13px; }
-.regle-panneau__vide { margin: 0; font-size: 13px; }
-.regle-panneau__condition {
-  display: grid;
-  gap: 8px;
-  padding: var(--space-3, 12px) 0;
-  border-top: 1px solid var(--editorial-page-border-color, #ddd);
-  min-width: 0;
-}
-.regle-panneau__condition-entete { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
-.regle-panneau__lettre { font-weight: 700; font-size: 15px; }
-.regle-panneau__kind { color: var(--editorial-muted, var(--muted, #666)); font-size: 13px; }
-.regle-panneau__valeur { font-size: 13px; font-variant-numeric: tabular-nums; }
-.regle-panneau__retirer,
-.regle-panneau__ajouter,
+.regle-panneau__colonnes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); min-width: 0; max-width: 100%; align-items: start; }
+.regle-panneau__colonnes > * { min-width: 0; }
+.regle-panneau__droite { display: grid; gap: var(--space-3); min-width: 0; }
+.regle-panneau__nom { display: grid; gap: 2px; font: var(--type-figure-label); color: var(--text-secondary); min-width: 0; }
+.regle-panneau__nom-input { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 2.2rem; padding: 0.4rem 0.55rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 400 0.95rem/1.35 var(--font-body); }
+.regle-panneau__cases { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.regle-panneau__case { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.regle-panneau__expression { display: grid; gap: 6px; border-top: 1px solid var(--red-soft); padding-top: var(--space-2); }
+.regle-panneau__inutilisee { margin: 0; font: var(--type-figure-legend); color: var(--text-secondary); }
+.regle-panneau__erreurs { display: grid; gap: 8px; }
+.regle-panneau__erreurs ul { margin: 0; padding-inline-start: 18px; font-size: 13px; }
+.regle-panneau__sous-titre { margin: 0; font-size: 14px; }
+.regle-panneau__actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .regle-panneau__annuler,
 .regle-panneau__appliquer,
 .regle-panneau__retirer-regle {
@@ -568,35 +590,9 @@ const OPERATEURS_SEUIL = [
 }
 .regle-panneau__appliquer { background: var(--editorial-paper-deep, #e6e1d7); }
 .regle-panneau__appliquer:disabled { opacity: .5; cursor: not-allowed; }
-.regle-panneau__ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
-.regle-panneau__ligne > span { flex: 0 0 auto; color: var(--editorial-muted, var(--muted, #666)); }
-.regle-panneau__ligne input[type="text"],
-.regle-panneau__ligne input[type="number"],
-.regle-panneau__ligne select {
-  padding: 6px 8px;
-  border: 1px solid var(--editorial-page-border-color, #ddd);
-  border-radius: 0;
-  background: var(--editorial-paper, #f5f2eb);
-  color: inherit;
-  font: inherit;
-  min-width: 0;
-}
-.regle-panneau__cases { display: flex; flex-wrap: wrap; gap: 6px 14px; }
-.regle-panneau__case { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
-.regle-panneau__cellule,
-.regle-panneau__seuil { display: grid; gap: 8px; min-width: 0; }
-.regle-panneau__expression,
-.regle-panneau__erreurs { display: grid; gap: 8px; border-top: 1px solid var(--editorial-page-border-color, #ddd); padding-top: var(--space-3, 12px); min-width: 0; }
-.regle-panneau__sous-titre { margin: 0; font-size: 14px; }
-.regle-panneau__erreurs ul { margin: 0; padding-inline-start: 18px; font-size: 13px; }
-.regle-panneau__inutilisee { margin: 0; font-size: 13px; color: var(--editorial-muted, var(--muted, #666)); }
-.regle-panneau__ajout { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.regle-panneau__actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .regle-panneau__retirer-regle { margin-inline-end: auto; color: var(--red, #b3261e); }
 @media (max-width: 760px) {
+  .regle-panneau__colonnes { grid-template-columns: 1fr; }
   .regle-panneau__ouvrir { min-height: 44px; }
-  .regle-panneau__ligne input[type="text"],
-  .regle-panneau__ligne input[type="number"],
-  .regle-panneau__ligne select { min-height: 44px; }
 }
 </style>
