@@ -14,6 +14,7 @@ import FiltreEditor from '../../figure/filtre/FiltreEditor.vue'
 import type { FigureDiscoveryResource } from '../../figure/discovery'
 import { filtrerTerritoiresParFiltre, resoudreFiltre } from '../../figure/core/filtreNotions'
 import { indexCohorts } from '../../figure/core/cohortes'
+import ChampNiveauMesure from '../../conditions/ChampNiveauMesure.vue'
 import type { FigureLevel } from '../../figure/types'
 import {
   FIGURE_FILTRE_LECTURE_EN_COURS_TEXT,
@@ -102,12 +103,15 @@ const valeurComparaison = computed(() => {
 
 <template>
   <div class="regle-panneau__rang">
-    <div class="regle-panneau__nom">
-      <label :for="idNiveau">{{ REGLE_NIVEAU_MESURE_LABEL }}</label>
-      <select :id="idNiveau" class="regle-panneau__nom-input" :value="condition.niveauMesure" @change="surNiveau(($event.target as HTMLSelectElement).value as FigureLevel)">
-        <option v-for="n in niveauxOptions" :key="n" :value="n">{{ REGLE_NIVEAU_MESURE_ARTICULE[n] }}</option>
-      </select>
-    </div>
+    <ChampNiveauMesure
+      :id-select="idNiveau"
+      :niveau="condition.niveauMesure"
+      :niveaux-options="niveauxOptions"
+      :label="REGLE_NIVEAU_MESURE_LABEL"
+      :libelles-niveaux="REGLE_NIVEAU_MESURE_ARTICULE"
+      disposition="bloc"
+      @change="surNiveau($event)"
+    />
     <div class="regle-panneau__nom">
       <label :for="idComparaison">{{ REGLE_RANG_COMPARAISON_LABEL }}</label>
       <select :id="idComparaison" class="regle-panneau__nom-input" :value="condition.comparaison.kind" @change="surComparaisonRang({ kind: ($event.target as HTMLSelectElement).value as ConditionComparaisonRang['kind'] })">

@@ -176,6 +176,17 @@ describe('Condition Rang - validation/verbalisation/cellules', () => {
 })
 
 
+describe('Condition Rang - groupe inparsable => Inconnu', () => {
+  it("expression de groupe non parsable (auto=false) => Inconnu, jamais un groupe ?largi", () => {
+    const cond = rangBase({ kind: 'rang-max', rang: 1 }, {
+      conditions: { A: { source: { kind: 'reference', attribut: 'epci', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['200000001'] } } },
+      expression: 'A ET',
+      auto: false,
+    } as any)
+    expect(evaluerCondition(cond, sur('22001'), ctx)).toBe('inconnu')
+  })
+})
+
 describe('Condition Rang - revue', () => {
   it('kind rang dans CONDITION_KINDS et offert comme kind selector', () => {
     expect(CONDITION_KINDS).toContain('rang')

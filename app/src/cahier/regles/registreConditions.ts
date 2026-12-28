@@ -56,6 +56,11 @@ export interface EditeurCondition<C extends ConditionRegleStockee> {
   /** L'entrée du sélecteur de variable partagé par laquelle ce kind se choisit. */
   entreeSelecteur: EntreeSelecteurCondition
   /**
+   * Le mode de d?tail du panneau partag? : categories/num?rique (rendu par
+   * DetailCondition) ou personnalis? (facette ?diteur dev-only dans `editeurs/`).
+   */
+  modeDetail: 'categories' | 'numerique' | 'personnalise'
+  /**
    * La valeur lue sur le territoire mesuré, pour le panneau (« Commune »,
    * « Rural dispersé », « 5 000 hab. ») ; null quand rien n'a pu être lu —
    * le panneau montre alors Oui/Non/Inconnu sans valeur inventée.
@@ -117,6 +122,7 @@ const entreeNiveau: EntreeRegistreCondition<ConditionNiveau> = {
   editeur: {
     defaut: () => ({ kind: 'niveau', niveaux: ['commune'] }),
     entreeSelecteur: 'kind',
+    modeDetail: 'personnalise',
     valeurLue: (_condition, territoire) => {
       const texte = NIVEAU_SINGULIER_LABELS[territoire.type as FigureLevel] ?? null
       return texte ? texte.charAt(0).toLocaleUpperCase('fr-FR') + texte.slice(1) : null
@@ -184,6 +190,7 @@ const entreeAttribut: EntreeRegistreCondition<ConditionAttribut> = {
   editeur: {
     defaut: () => ({ kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: [] }),
     entreeSelecteur: 'attribut-reference',
+    modeDetail: 'categories',
     valeurLue: (condition, territoire, ctx) => {
       const mesure = territoireMesure(territoire, condition.niveauMesure, ctx)
       if (!mesure) return null
@@ -272,6 +279,7 @@ const entreeValeur: EntreeRegistreCondition<ConditionValeur> = {
       ...etatLibre(),
     }),
     entreeSelecteur: 'cellule',
+    modeDetail: 'numerique',
     valeurLue: (condition, territoire, ctx) => {
       const mesure = territoireMesure(territoire, condition.niveauMesure, ctx)
       if (!mesure) return null
@@ -310,16 +318,14 @@ const entreeValeur: EntreeRegistreCondition<ConditionValeur> = {
   },
 }
 
-function passantsGroupe(condition: ConditionRang, ctx: ContexteFiltre): Territoire[] {
-  const candidats = ctx.reference.filter((t) => t.type === condition.niveauMesure)
-  const { arbre } = resoudreFiltre(condition.groupe)
-  return filtrerTerritoiresParFiltre(candidats, arbre, ctx)
-}
-
 function rangDuTerritoire(condition: ConditionRang, territoire: Territoire, ctx: ContexteFiltre) {
   const mesure = territoireMesure(territoire, condition.niveauMesure, ctx)
   if (!mesure) return null
-  const passants = passantsGroupe(condition, ctx)
+  const candidats = ctx.reference.filter((t) => t.type === condition.niveauMesure)
+  const { arbre, erreur } = resoudreFiltre(condition.groupe)
+  // Expression de groupe inparsable : Inconnu, jamais un groupe ?largi au niveau entier.
+  if (erreur) return null
+  const passants = filtrerTerritoiresParFiltre(candidats, arbre, ctx)
   const indexMesure = passants.findIndex((t) => t.territoire === mesure.territoire)
   if (indexMesure < 0) return { mesure, passants, rang: null as null, rangBas: null as null }
   const cohort = ctx.cohorts.get(cleIndexCohorte(condition.cellule, condition.niveauMesure))
@@ -387,6 +393,7 @@ const entreeRang: EntreeRegistreCondition<ConditionRang> = {
       comparaison: { kind: 'top-pourcent', pourcentage: 10 },
     }),
     entreeSelecteur: 'kind',
+    modeDetail: 'personnalise',
     valeurLue: (condition, territoire, ctx) => {
       const info = rangDuTerritoire(condition, territoire, ctx)
       if (!info || !info.rang) return null

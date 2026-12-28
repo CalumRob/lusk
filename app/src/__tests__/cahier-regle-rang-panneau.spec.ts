@@ -12,7 +12,8 @@ import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 import PanneauConditionsPage from '../cahier/regles/PanneauConditionsPage.vue'
 import { EDITEURS_CONDITION } from '../cahier/regles/editeurs/registre'
-import type { RegleSpecData } from '../cahier/regles/types'
+import { REGISTRE_CONDITIONS } from '../cahier/regles/registreConditions'
+import { CONDITION_KINDS, type RegleSpecData } from '../cahier/regles/types'
 import { planifierLecturesCritiques } from '@/atelier/acquisition'
 
 const population = { resource: 'population', coordinates: {} }
@@ -127,19 +128,66 @@ describe('rang — garde-fous éditeur', () => {
     const panneau = readFileSync(join(process.cwd(), 'src/cahier/regles/PanneauConditionsPage.vue'), 'utf8')
     expect(panneau).not.toMatch(/\brang\b/)
 
-    // chaque kind avec un éditeur custom est enregistré dans la facette
-    expect(EDITEURS_CONDITION.niveau).toBeTruthy()
-    expect(EDITEURS_CONDITION.rang).toBeTruthy()
-
-    const kindsAvecEditeur = Object.keys(EDITEURS_CONDITION).sort()
-    expect(kindsAvecEditeur).toEqual(['niveau', 'rang'])
+    // Contrat de facette (style figure): les kinds qui demandent un éditeur
+    // personnalisé sont dérivés du registre (descripteur modeDetail), pas listés ici.
+    const kindsCustom = CONDITION_KINDS.filter((k) => REGISTRE_CONDITIONS[k].editeur.modeDetail === 'personnalise')
+    for (const kind of kindsCustom) {
+      expect(EDITEURS_CONDITION[kind], `facette éditeur manquante pour le kind « ${kind} »`).toBeTruthy()
+    }
+    // Pas de facette orpheline pour un kind inconnu.
+    for (const kind of Object.keys(EDITEURS_CONDITION)) {
+      expect((CONDITION_KINDS as readonly string[]).includes(kind), `facette éditeur pour kind inconnu « ${kind} »`).toBe(true)
+    }
   })
 
-  it('le sélecteur de niveau mesuré du rang a un label associé (for/id)', () => {
-    const src = readFileSync(join(process.cwd(), 'src/cahier/regles/editeurs/EditeurRang.vue'), 'utf8')
-    expect(src).toMatch(/<label\s+:for="idNiveau"/)
-    expect(src).toMatch(/<select\s+:id="idNiveau"/)
-    expect(src).toMatch(/useId/)
+  it('le sélecteur de niveau mesuré du rang a un label associé (for/id) via le champ partagé', () => {
+    const editeur = readFileSync(join(process.cwd(), 'src/cahier/regles/editeurs/EditeurRang.vue'), 'utf8')
+    expect(editeur).toMatch(/useId/)
+    expect(editeur).toMatch(/ChampNiveauMesure/)
+    expect(editeur).toMatch(/id-select="idNiveau"|:id-select="idNiveau"/)
+    const champ = readFileSync(join(process.cwd(), 'src/cahier/conditions/ChampNiveauMesure.vue'), 'utf8')
+    expect(champ).toMatch(/:for="idSelect"/)
+    expect(champ).toMatch(/:id="idSelect"/)
+  })
+})
+
+describe('rang — groupe inparsable', () => {
+  it("affiche Inconnu quand l'expression du groupe est inparsable (jamais un groupe élargi)", async () => {
+    const regleInparsable: RegleSpecData = {
+      conditions: {
+        A: {
+          condition: {
+            kind: 'rang',
+            cellule: population,
+            niveauMesure: 'commune',
+            groupe: {
+              conditions: { A: { source: { kind: 'reference', attribut: 'epci', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['200000001'] } } },
+              expression: 'A ET',
+              auto: false,
+            } as any,
+            comparaison: { kind: 'rang-max', rang: 1 },
+          },
+        },
+      },
+      expression: 'A',
+      auto: true,
+    }
+    const wrapper = mount(PanneauConditionsPage, {
+      props: {
+        regle: regleInparsable,
+        territoire: reference[0],
+        reference,
+        cohorts: [
+          cohorte(population, 'commune', [['22001', 100], ['22002', 50], ['22003', 10], ['29001', 5]]),
+        ] as any,
+        discovery,
+      },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    await flushPromises()
+    const carteA = wrapper.findAll('li').find((li) => li.find('[data-filtre-condition-lettre="A"]').exists())!
+    expect(carteA.text()).toContain('Inconnu')
+    expect(carteA.text()).not.toMatch(/rang\s+\d+\s+sur/i)
   })
 })
 

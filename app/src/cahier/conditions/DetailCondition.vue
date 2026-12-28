@@ -17,12 +17,12 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 
 import {
   FIGURE_FILTRE_AUCUNE_VALEUR_TEXT, FIGURE_FILTRE_LECTURE_EN_COURS_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
-  FIGURE_FILTRE_MAXIMUM_LABEL, FIGURE_FILTRE_MESUREE_SUR_LABEL, FIGURE_FILTRE_MINIMUM_LABEL,
-  FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE,
+  FIGURE_FILTRE_MAXIMUM_LABEL, FIGURE_FILTRE_MINIMUM_LABEL,
 } from '@/cahier/content'
 import type { Territoire } from '@/payload/types'
 
 import { pasGlissiere } from './bornes'
+import ChampNiveauMesure from './ChampNiveauMesure.vue'
 import { VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference, indexReference } from '../figure/referencesCouleur'
 import type { FigureLevel } from '../figure/types'
 
@@ -234,17 +234,13 @@ function surGlissiereChangement(ev: Event, borne: 'minimum' | 'maximum'): void {
   <p v-if="$slots.effet" class="filtre-editeur__effet" data-filtre-effet><slot name="effet" /></p>
   <slot name="extra" />
 
-  <label v-if="modeDetail !== 'personnalise'" class="filtre-editeur__champ filtre-editeur__champ--inline">
-    <span>{{ FIGURE_FILTRE_MESUREE_SUR_LABEL }}</span>
-    <select
-      class="filtre-editeur__input" data-filtre-niveau :value="niveau"
-      @change="emit('niveauChange', ($event.target as HTMLSelectElement).value as FigureLevel)"
-    >
-      <option v-for="option in niveauxOptions" :key="option" :value="option">
-        {{ libellesNiveaux?.[option] ?? FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE[option] }}
-      </option>
-    </select>
-  </label>
+  <ChampNiveauMesure
+    v-if="modeDetail !== 'personnalise' && niveau !== undefined"
+    :niveau="niveau"
+    :niveaux-options="niveauxOptions"
+    :libelles-niveaux="libellesNiveaux"
+    @change="emit('niveauChange', $event)"
+  />
 
   <slot v-if="modeDetail === 'personnalise'" name="personnalise" />
 

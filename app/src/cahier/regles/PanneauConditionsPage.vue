@@ -38,8 +38,7 @@ import {
   FIGURE_FILTRE_AJOUTER_CONDITION_LABEL, FIGURE_FILTRE_AUCUNE_CONDITION_TEXT, FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL,
   FIGURE_FILTRE_CONDITIONS_LABEL, FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES, FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS,
   FIGURE_FILTRE_EXPRESSION_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH,
-  FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
-  NIVEAU_SINGULIER_LABELS,
+  FIGURE_FILTRE_RETIRER_CONDITION_LABEL, FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
   REGLE_NIVEAU_MESURE_ARTICULE, REGLE_VALEUR_LIBRE_LABEL,
   REGLE_APPLIQUER_LABEL,
   REGLE_AUCUNE_CONDITION_TEXT,
@@ -286,9 +285,8 @@ const kindsSupplementaires = computed<KindSupplementaire[]>(() =>
 
 const modeDetail = computed<ModeDetailCondition>(() => {
   const kind = selectionnee.value?.entree.condition.kind
-  if (kind === 'attribut') return 'categories'
-  if (kind === 'valeur') return 'numerique'
-  return 'personnalise'
+  if (!kind) return 'personnalise'
+  return (descripteurCondition(kind)?.editeur.modeDetail ?? 'personnalise') as ModeDetailCondition
 })
 
 function niveauxOptions(condition: ConditionRegleStockee): FigureLevel[] {
