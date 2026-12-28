@@ -270,16 +270,13 @@ const entreeValeur: EntreeRegistreCondition<ConditionValeur> = {
   kind: 'valeur',
   libelleKind: REGLE_CONDITION_VALEUR_LABEL,
   editeur: {
-    defaut: (): ConditionValeur => {
-      const libre = etatLibre()
-      return {
-        kind: 'valeur',
-        cellule: { resource: '', coordinates: {} },
-        niveauMesure: 'commune',
-        condition: libre.condition as ConditionValeur['condition'],
-        libre: libre.libre,
-      }
-    },
+    defaut: () => ({
+      kind: 'valeur',
+      cellule: { resource: '', coordinates: {} },
+      niveauMesure: 'commune',
+      // Aucun seuil encore posé : l'état libre partagé (placeholder du helper seul).
+      ...etatLibre(),
+    }),
     entreeSelecteur: 'cellule',
     modeDetail: 'numerique',
     valeurLue: (condition, territoire, ctx) => {
