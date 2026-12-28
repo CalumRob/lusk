@@ -1,5 +1,5 @@
 import { celluleTexte, celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
-import type { FiltreCondition, ValeurTriFiltre } from '@/comparaison/loi'
+import type { FiltreCondition, ValeursAlignees, ValeurTriFiltre } from '@/comparaison/loi'
 import { rangMembre, rangMembreDepuisBas } from '@/comparaison/loi'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 
@@ -329,14 +329,14 @@ function rangDuTerritoire(condition: ConditionRang, territoire: Territoire, ctx:
   if (indexMesure < 0) return { mesure, passants, rang: null as null, rangBas: null as null }
   const cohort = ctx.cohorts.get(cleIndexCohorte(condition.cellule, condition.niveauMesure))
   const valeurs: (number | null)[] = []
-  const statuts: string[] = []
+  const statuts: ValeursAlignees['statuts'][number][] = []
   for (const t of passants) {
     const row = cohort?.rows.get(t.territoire)
     valeurs.push(row?.value ?? null)
     statuts.push(row?.status ?? 'not_available')
   }
   const groupe = passants.map((_, i) => i)
-  const alignees = { valeurs, statuts: statuts as any }
+  const alignees = { valeurs, statuts }
   const rang = rangMembre(alignees, groupe, indexMesure)
   const rangBas = rangMembreDepuisBas(alignees, groupe, indexMesure)
   return { mesure, passants, rang, rangBas, indexMesure }
@@ -361,20 +361,21 @@ function verbaliserComparaisonRang(condition: ConditionRang): string {
 }
 
 function validerComparaisonRang(condition: ConditionRang): string[] {
-  const c = condition.comparaison as any
+  const c: unknown = condition.comparaison
   if (!c || typeof c !== 'object' || Array.isArray(c)) return ['Une Condition Rang nomme une comparaison.']
-  if (c.kind === 'top-pourcent' || c.kind === 'bottom-pourcent') {
-    const keys = Object.keys(c).sort().join(',')
+  const o = c as Record<string, unknown>
+  if (o.kind === 'top-pourcent' || o.kind === 'bottom-pourcent') {
+    const keys = Object.keys(o).sort().join(',')
     if (keys !== 'kind,pourcentage') return ['La comparaison de rang a une forme fermee (kind, pourcentage).']
-    if (!Number.isFinite(c.pourcentage) || c.pourcentage <= 0 || c.pourcentage > 100) {
+    if (typeof o.pourcentage !== 'number' || !Number.isFinite(o.pourcentage) || o.pourcentage <= 0 || o.pourcentage > 100) {
       return ['Le pourcentage d une Condition Rang est un nombre entre 0 (exclu) et 100.']
     }
     return []
   }
-  if (c.kind === 'rang-max' || c.kind === 'rang-min') {
-    const keys = Object.keys(c).sort().join(',')
+  if (o.kind === 'rang-max' || o.kind === 'rang-min') {
+    const keys = Object.keys(o).sort().join(',')
     if (keys !== 'kind,rang') return ['La comparaison de rang a une forme fermee (kind, rang).']
-    if (!Number.isInteger(c.rang) || c.rang < 1) return ['Le rang d une Condition Rang est un entier >= 1.']
+    if (typeof o.rang !== 'number' || !Number.isInteger(o.rang) || o.rang < 1) return ['Le rang d une Condition Rang est un entier >= 1.']
     return []
   }
   return ['Comparaison de rang inconnue.']
@@ -426,7 +427,7 @@ const entreeRang: EntreeRegistreCondition<ConditionRang> = {
     const info = rangDuTerritoire(condition, territoire, ctx)
     if (!info || !info.rang) return 'inconnu'
     if (info.rang.eligibles < 2) return 'inconnu'
-    return comparaisonRangOk(condition, info as any) ? 'oui' : 'non'
+    return comparaisonRangOk(condition, { rang: info.rang, rangBas: info.rangBas }) ? 'oui' : 'non'
   },
   cellulesLues: (condition) => {
     const out: Array<{ cell: FigureCell; level: FigureLevel }> = []

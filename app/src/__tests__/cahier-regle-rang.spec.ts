@@ -4,6 +4,7 @@ import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 import { rangMembre, rangs } from '../comparaison/loi'
+import type { ValeursAlignees } from '../comparaison/loi'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
 import { cellulesLuesConditions, descripteurCondition, evaluerCondition, verbaliserCondition, validerCondition, cellulesLuesCondition } from '../cahier/regles/registreConditions'
 import { CONDITION_KINDS } from '../cahier/regles/types'
@@ -24,7 +25,7 @@ const reference: Territoire[] = [
   { territoire: '29', type: 'departement', nom: 'D29', epci: null, departement: null },
 ] as Territoire[]
 
-const discovery = [{ resource_id: 'population', label: 'Population', unit: 'hab.', theme_id: 'demographie', indicator_id: 'population', sources: [], allowed_levels: ['commune', 'epci'] }] as any
+const discovery = [{ resource_id: 'population', label: 'Population', unit: 'hab.', theme_id: 'demographie', indicator_id: 'population', sources: [], allowed_levels: ['commune' as const, 'epci' as const] }]
 
 function cohorte(cell: { resource: string; coordinates: Record<string, string> }, level: string, rows: Array<[string, number | null]>): AdmittedCohort {
   return {
@@ -53,7 +54,7 @@ describe('Condition Rang - loi ADR-0053', () => {
   it('utilise rangMembre (pas de second calcul)', () => {
     // preuve indirecte: rangs 1,1,3,4 pour 100,100,50,10
     const g = [0,1,2,3]
-    const vals = { valeurs: [100,100,50,10], statuts: ['measured','measured','measured','measured'] as any }
+    const vals: ValeursAlignees = { valeurs: [100,100,50,10], statuts: ['measured','measured','measured','measured'] }
     expect(rangs(vals, g).rangs.map(r=>r.position)).toEqual([1,1,3,4])
     expect(rangMembre(vals, g, 2)).toMatchObject({ position: 3, exAequo: 1, eligibles: 4 })
   })

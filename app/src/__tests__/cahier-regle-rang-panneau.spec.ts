@@ -30,9 +30,9 @@ const reference: Territoire[] = [
 ] as Territoire[]
 
 const discovery = [
-  { resource_id: 'population', label: 'Population', unit: 'hab.', theme_id: 'demo', indicator_id: 'population', sources: [], allowed_levels: ['commune', 'epci'] },
-  { resource_id: 'revenu', label: 'Revenu', unit: 'EUR', theme_id: 'demo', indicator_id: 'revenu', sources: [], allowed_levels: ['commune'] },
-] as any
+  { resource_id: 'population', label: 'Population', unit: 'hab.', theme_id: 'demo', indicator_id: 'population', sources: [], allowed_levels: ['commune' as const, 'epci' as const] },
+  { resource_id: 'revenu', label: 'Revenu', unit: 'EUR', theme_id: 'demo', indicator_id: 'revenu', sources: [], allowed_levels: ['commune' as const] },
+]
 
 function cohorte(cell: { resource: string; coordinates: Record<string, string> }, level: string, rows: Array<[string, number | null]>): AdmittedCohort {
   return {
@@ -102,7 +102,7 @@ describe('rang — panneau (lecture + affichage)', () => {
       cohorts: [
         cohorte(population, 'commune', [['22001', 100], ['22002', 50], ['22003', 10], ['29001', 5]]),
         cohorte(revenu, 'commune', [['22001', 10], ['22002', 10], ['22003', 10], ['29001', 10]]),
-      ] as any,
+      ] ,
     })
     await flushPromises()
 
@@ -180,7 +180,7 @@ describe('rang — groupe inparsable', () => {
         reference,
         cohorts: [
           cohorte(population, 'commune', [['22001', 100], ['22002', 50], ['22003', 10], ['29001', 5]]),
-        ] as any,
+        ],
         discovery,
       },
     })
@@ -191,7 +191,9 @@ describe('rang — groupe inparsable', () => {
     expect(carteA.text()).not.toMatch(/rang\s+\d+\s+sur/i)
 
     // Le résumé du groupe montre l'erreur de parse du Filtre (pas un compte élargi).
-    const { erreur } = resoudreFiltre((regleInparsable.conditions.A as any).condition.groupe)
+    const conditionA = regleInparsable.conditions.A!.condition
+    if (conditionA.kind !== 'rang') throw new Error('attendu rang')
+    const { erreur } = resoudreFiltre(conditionA.groupe)
     expect(erreur).not.toBeNull()
     expect(wrapper.text()).toContain(erreur!.message)
     expect(wrapper.text()).not.toMatch(/Retient \d+/)
@@ -202,7 +204,7 @@ describe('rang — groupeOuvert se réinitialise au changement de condition', ()
   it('ferme le dialogue de groupe quand on change de condition sélectionnée', async () => {
     const regleDeuxRangs: RegleSpecData = {
       conditions: {
-        A: (regleRang.conditions.A as any),
+        A: regleRang.conditions.A!,
         B: {
           condition: {
             kind: 'rang',
@@ -225,7 +227,7 @@ describe('rang — groupeOuvert se réinitialise au changement de condition', ()
         cohorts: [
           cohorte(population, 'commune', [['22001', 100], ['22002', 50], ['22003', 10], ['29001', 5]]),
           cohorte(revenu, 'commune', [['22001', 10], ['22002', 10], ['22003', 10], ['29001', 10]]),
-        ] as any,
+        ],
         discovery,
       },
     })
