@@ -1,7 +1,7 @@
 import { ref, type Ref } from 'vue'
 
 import { cleIndexCohorte } from '@/cahier/figure/core/cohortes'
-import type { FigureCell, FigureLevel } from '@/cahier/figure/types'
+import type { CelluleRefRead } from '@/cellules'
 
 /**
  * Le suivi des lectures en vol (revue #1636/#1638) : UNE implémentation du
@@ -22,7 +22,7 @@ export interface LecturesEnVol {
   /** Les clés d'index (`cleIndexCohorte`) des lectures encore en vol. */
   cles: Ref<ReadonlySet<string>>
   /** Déclare un lot de lectures en vol (remplace le lot précédent) ; rend son jeton. */
-  debuter: (lectures: readonly Array<{ cell: FigureCell; level: FigureLevel }>) => JetonLectureEnVol
+  debuter: (lectures: readonly CelluleRefRead[]) => JetonLectureEnVol
   /** Termine le lot du jeton — sans effet si un chargement plus récent l'a remplacé. */
   terminer: (jeton: JetonLectureEnVol) => void
   /** Vide le suivi (changement de Cahier, fin sans chargement). */

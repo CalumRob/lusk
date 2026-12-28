@@ -15,8 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { planifierLecturesCritiques, planifierLecturesPage } from '@/atelier/acquisition'
 import { cellKey } from '@/atelier/state'
-import type { Territoire } from '@/payload/types'
-import { CAHIER_SCHEMA_VERSION, parseCahier, type Cahier } from '../cahier/cahier'
+import { CAHIER_SCHEMA_VERSION, parseCahier, type Cahier, type CahierPage } from '../cahier/cahier'
 import { encodeCahierFragment } from '../cahier/fragment'
 import { createDeviceCahierStore } from '../cahier/deviceStore'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
@@ -703,7 +702,7 @@ describe('règle de Page — l’édition n’existe que sur le serveur de déve
 
 class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
 
-const figurePage = (id: string, titre: string, regle?: RegleSpecData) => ({
+const figurePage = (id: string, titre: string, regle?: RegleSpecData): CahierPage => ({
   id,
   title: titre,
   document: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: titre }] }] },

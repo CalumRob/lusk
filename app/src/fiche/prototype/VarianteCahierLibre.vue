@@ -222,6 +222,7 @@ const entreesTelephone = computed<readonly EntreeSommaire[]>(() => {
     page: entry.page !== null,
     premiere: false,
     derniere: false,
+    regleNonSatisfaite: false,
   }))
 })
 const selectionTelephone = computed(() =>
