@@ -29,6 +29,7 @@ import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { CelluleRefRead } from '@/cellules'
 import { bornesDepuisCondition, conditionDepuisBornes, etatLibre } from '../conditions/bornes'
+import FiltreEditor from '../figure/filtre/FiltreEditor.vue'
 import CartesConditions, { type CarteCondition } from '../conditions/CartesConditions.vue'
 import ChampExpression from '../conditions/ChampExpression.vue'
 import DetailCondition, { type EtendueComplete, type ModeDetailCondition } from '../conditions/DetailCondition.vue'
@@ -41,6 +42,8 @@ import {
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
   NIVEAU_SINGULIER_LABELS,
   REGLE_NIVEAU_MESURE_ARTICULE, REGLE_VALEUR_LIBRE_LABEL,
+  REGLE_RANG_BOTTOM_POURCENT_LABEL, REGLE_RANG_COMPARAISON_LABEL, REGLE_RANG_GROUPE_LABEL,
+  REGLE_RANG_MAX_LABEL, REGLE_RANG_MIN_LABEL, REGLE_RANG_POURCENTAGE_LABEL, REGLE_RANG_TOP_POURCENT_LABEL, REGLE_RANG_VALEUR_LABEL,
   REGLE_APPLIQUER_LABEL,
   REGLE_AUCUNE_CONDITION_TEXT,
   REGLE_CONDITION_NOM_LABEL,
@@ -65,7 +68,7 @@ import {
   cellulesLuesConditions, descripteurCondition, validerCondition, valeurLueCondition, verbaliserCondition,
 } from './registreConditions'
 import { contexteEvaluationRegles, lettresInutiliseesRegle } from './visibilitePage'
-import { CONDITION_KINDS, type ConditionRegleStockee, type RegleSpecData } from './types'
+import { CONDITION_KINDS, type ConditionComparaisonRang, type ConditionRang, type ConditionRegleStockee, type RegleSpecData } from './types'
 
 const props = withDefaults(defineProps<{
   regle?: RegleSpecData | null
@@ -257,9 +260,17 @@ function onChoisirCellule(ressource: FigureDiscoveryResource, coordinates: Recor
   const publies = niveauxPublies(ressource)
   const typeTerritoire = props.territoire?.type as FigureLevel | undefined
   const niveauMesure = (typeTerritoire && publies.includes(typeTerritoire) ? typeTerritoire : publies[0]) ?? 'commune'
+  const cellule = { resource: ressource.resource_id, coordinates: { ...coordinates } }
+  // Remplacement d'une Condition rang : on change sa Cellule, pas son kind.
+  const cible = selecteurOuvert.value
+  const existante = cible?.mode === 'remplacement' ? brouillon.value.conditions[cible.lettre]?.condition : null
+  if (existante?.kind === 'rang') {
+    commettreCondition({ ...existante, cellule, niveauMesure })
+    return
+  }
   commettreCondition({
     kind: 'valeur',
-    cellule: { resource: ressource.resource_id, coordinates: { ...coordinates } },
+    cellule,
     niveauMesure,
     // Valeur neuve = libre (aucun seuil encore posé), comme une condition
     // fraîche du Filtre — l'état partagé du helper seul.
@@ -290,7 +301,7 @@ function niveauxOptions(condition: ConditionRegleStockee): FigureLevel[] {
       ? attribut.niveaux.filter((n) => categoriesReference(attribut, props.reference, n).length > 0)
       : []
   } else {
-    const ressource = resourceForCell(props.discovery, condition.cellule.resource)
+    const ressource = resourceForCell(props.discovery, (condition as { cellule: { resource: string } }).cellule.resource)
     options = ressource ? niveauxPublies(ressource) : [...FIGURE_LEVELS]
   }
   return options.includes(condition.niveauMesure) ? options : [condition.niveauMesure, ...options]
@@ -314,6 +325,27 @@ function surNiveau(niveau: FigureLevel): void {
     return
   }
   remplacerCondition(sel.lettre, { ...condition, niveauMesure: niveau })
+}
+
+function surComparaisonRang(patch: Partial<{ kind: ConditionComparaisonRang['kind']; pourcentage: number; rang: number }>): void {
+  const sel = selectionnee.value
+  if (!sel || sel.entree.condition.kind !== 'rang') return
+  const actuel = sel.entree.condition.comparaison
+  const kind = patch.kind ?? actuel.kind
+  let comparaison: ConditionComparaisonRang
+  if (kind === 'top-pourcent' || kind === 'bottom-pourcent') {
+    const pourcentage = patch.pourcentage ?? ('pourcentage' in actuel ? actuel.pourcentage : 10)
+    comparaison = { kind, pourcentage }
+  } else {
+    const rang = patch.rang ?? ('rang' in actuel ? actuel.rang : 1)
+    comparaison = { kind, rang }
+  }
+  remplacerCondition(sel.lettre, { ...sel.entree.condition, comparaison })
+}
+function surGroupeRang(groupe: import('../figure/core/filtreNotions').FiltreSpecData): void {
+  const sel = selectionnee.value
+  if (!sel || sel.entree.condition.kind !== 'rang') return
+  remplacerCondition(sel.lettre, { ...sel.entree.condition, groupe })
 }
 
 function basculerNiveau(lettre: string, niveau: string): void {
@@ -555,6 +587,50 @@ function retirerRegle(): void {
                     />
                     {{ NIVEAU_SINGULIER_LABELS[niveau] }}
                   </label>
+                </div>
+              </template>
+              <template v-else-if="selectionnee.entree.condition.kind === 'rang'" #personnalise>
+                <div class="regle-panneau__rang">
+                  <label class="regle-panneau__nom">
+                    <span>{{ REGLE_NIVEAU_MESURE_LABEL }}</span>
+                    <select class="regle-panneau__nom-input" :value="(selectionnee.entree.condition as ConditionRang).niveauMesure" @change="surNiveau(($event.target as HTMLSelectElement).value as FigureLevel)">
+                      <option v-for="n in niveauxOptions(selectionnee.entree.condition)" :key="n" :value="n">{{ REGLE_NIVEAU_MESURE_ARTICULE[n] }}</option>
+                    </select>
+                  </label>
+                  <label class="regle-panneau__nom">
+                    <span>{{ REGLE_RANG_COMPARAISON_LABEL }}</span>
+                    <select class="regle-panneau__nom-input" :value="(selectionnee.entree.condition as ConditionRang).comparaison.kind" @change="surComparaisonRang({ kind: ($event.target as HTMLSelectElement).value as ConditionComparaisonRang['kind'] })">
+                      <option value="top-pourcent">{{ REGLE_RANG_TOP_POURCENT_LABEL }}</option>
+                      <option value="bottom-pourcent">{{ REGLE_RANG_BOTTOM_POURCENT_LABEL }}</option>
+                      <option value="rang-max">{{ REGLE_RANG_MAX_LABEL }}</option>
+                      <option value="rang-min">{{ REGLE_RANG_MIN_LABEL }}</option>
+                    </select>
+                  </label>
+                  <label class="regle-panneau__nom">
+                    <span>{{ ((selectionnee.entree.condition as ConditionRang).comparaison.kind === 'top-pourcent' || (selectionnee.entree.condition as ConditionRang).comparaison.kind === 'bottom-pourcent') ? REGLE_RANG_POURCENTAGE_LABEL : REGLE_RANG_VALEUR_LABEL }}</span>
+                    <input
+                      class="regle-panneau__nom-input"
+                      type="number"
+                      min="1"
+                      :step="((selectionnee.entree.condition as ConditionRang).comparaison.kind === 'top-pourcent' || (selectionnee.entree.condition as ConditionRang).comparaison.kind === 'bottom-pourcent') ? 1 : 1"
+                      :max="((selectionnee.entree.condition as ConditionRang).comparaison.kind === 'top-pourcent' || (selectionnee.entree.condition as ConditionRang).comparaison.kind === 'bottom-pourcent') ? 100 : undefined"
+                      :value="((selectionnee.entree.condition as ConditionRang).comparaison.kind === 'top-pourcent' || (selectionnee.entree.condition as ConditionRang).comparaison.kind === 'bottom-pourcent') ? (selectionnee.entree.condition as any).comparaison.pourcentage : (selectionnee.entree.condition as any).comparaison.rang"
+                      @input="((selectionnee.entree.condition as ConditionRang).comparaison.kind === 'top-pourcent' || (selectionnee.entree.condition as ConditionRang).comparaison.kind === 'bottom-pourcent') ? surComparaisonRang({ pourcentage: Number(($event.target as HTMLInputElement).value) }) : surComparaisonRang({ rang: Number(($event.target as HTMLInputElement).value) })"
+                    />
+                  </label>
+                  <div class="regle-panneau__rang-groupe">
+                    <p class="regle-panneau__nom"><span>{{ REGLE_RANG_GROUPE_LABEL }}</span></p>
+                    <FiltreEditor
+                      :model-value="(selectionnee.entree.condition as ConditionRang).groupe"
+                      :niveau-lignes="(selectionnee.entree.condition as ConditionRang).niveauMesure"
+                      mode="nuage"
+                      :discovery="discovery"
+                      :reference="reference"
+                      :cohorts="cohorts"
+                      :territoire="territoire"
+                      @update:model-value="surGroupeRang"
+                    />
+                  </div>
                 </div>
               </template>
             </DetailCondition>

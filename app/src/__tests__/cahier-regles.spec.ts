@@ -662,15 +662,15 @@ describe('règles — le registre est le seul endroit qui regarde les kinds', ()
     expect(evaluer).toContain('parserExpressionLettres')
     // Et le registre est bien l’endroit qui déclare les trois kinds.
     const registre = readFileSync(join(process.cwd(), 'src/cahier/regles/registreConditions.ts'), 'utf8')
-    for (const kind of ['niveau', 'attribut', 'valeur']) {
+    for (const kind of ['niveau', 'attribut', 'valeur', 'rang']) {
       expect(registre).toContain(`kind: '${kind}'`)
     }
   })
 })
 
 describe('règles — registre des Conditions (structure)', () => {
-  it('trois entrées, chacune avec validateur, évaluateur, Cellules lues, verbalisation et éditeur', () => {
-    expect(Object.keys(REGISTRE_CONDITIONS).sort()).toEqual(['attribut', 'niveau', 'valeur'])
+  it('quatre entrées, chacune avec validateur, évaluateur, Cellules lues, verbalisation et éditeur', () => {
+    expect(Object.keys(REGISTRE_CONDITIONS).sort()).toEqual(['attribut', 'niveau', 'rang', 'valeur'])
     for (const entree of Object.values(REGISTRE_CONDITIONS)) {
       expect(typeof entree.valider).toBe('function')
       expect(typeof entree.evaluer).toBe('function')

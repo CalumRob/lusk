@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest'
+
+import { cellKey } from '@/atelier/state'
+import type { AdmittedCohort } from '@/atelier/types'
+import type { Territoire } from '@/payload/types'
+import { rangMembre, rangs } from '../comparaison/loi'
+import { indexCohorts } from '../cahier/figure/core/cohortes'
+import { evaluerCondition, verbaliserCondition, validerCondition, cellulesLuesCondition } from '../cahier/regles/registreConditions'
+import type { ConditionRang } from '../cahier/regles/types'
+
+const population = { resource: 'population', coordinates: {} }
+
+const reference: Territoire[] = [
+  { territoire: '22001', type: 'commune', nom: 'A', epci: '200000001', departement: '22' },
+  { territoire: '22002', type: 'commune', nom: 'B', epci: '200000001', departement: '22' },
+  { territoire: '22003', type: 'commune', nom: 'C', epci: '200000001', departement: '22' },
+  { territoire: '22004', type: 'commune', nom: 'D', epci: '200000001', departement: '22' },
+  { territoire: '29001', type: 'commune', nom: 'E', epci: '200000002', departement: '29' },
+  { territoire: '29002', type: 'commune', nom: 'F', epci: '200000002', departement: '29' },
+  { territoire: '200000001', type: 'epci', nom: 'EPCI X', epci: null, departement: '22' },
+  { territoire: '200000002', type: 'epci', nom: 'EPCI Y', epci: null, departement: '29' },
+  { territoire: '22', type: 'departement', nom: 'D22', epci: null, departement: null },
+  { territoire: '29', type: 'departement', nom: 'D29', epci: null, departement: null },
+] as Territoire[]
+
+const discovery = [{ resource_id: 'population', label: 'Population', unit: 'hab.', theme_id: 'demographie', indicator_id: 'population', sources: [], allowed_levels: ['commune', 'epci'] }] as any
+
+function cohorte(cell: { resource: string; coordinates: Record<string, string> }, level: string, rows: Array<[string, number | null]>): AdmittedCohort {
+  return {
+    key: `${cellKey(cell)}|${level}`, cell, level: level as AdmittedCohort['level'],
+    availability: { status: 'available' },
+    values: rows.map(([territory, value]) => ({ territory, type: level, nom: territory, value, status: value === null ? 'not_available' : 'measured', sources: [] })),
+  } as AdmittedCohort
+}
+
+const baseCohorts = indexCohorts([
+  cohorte(population, 'commune', [['22001', 100], ['22002', 100], ['22003', 50], ['22004', 10], ['29001', 5], ['29002', 1]]),
+  cohorte(population, 'epci', [['200000001', 260], ['200000002', 6]]),
+])
+const ctx = { reference, cohorts: baseCohorts, discovery }
+const sur = (id: string): Territoire => reference.find((t) => t.territoire === id)!
+
+const rangBase = (comparaison: ConditionRang['comparaison'], groupe?: ConditionRang['groupe']): ConditionRang => ({
+  kind: 'rang',
+  cellule: population,
+  niveauMesure: 'commune',
+  groupe: groupe ?? { conditions: {}, expression: '', auto: true },
+  comparaison,
+})
+
+describe('Condition Rang - loi ADR-0053', () => {
+  it('utilise rangMembre (pas de second calcul)', () => {
+    // preuve indirecte: rangs 1,1,3,4 pour 100,100,50,10
+    const g = [0,1,2,3]
+    const vals = { valeurs: [100,100,50,10], statuts: ['measured','measured','measured','measured'] as any }
+    expect(rangs(vals, g).rangs.map(r=>r.position)).toEqual([1,1,3,4])
+    expect(rangMembre(vals, g, 2)).toMatchObject({ position: 3, exAequo: 1, eligibles: 4 })
+  })
+})
+
+describe('Condition Rang - top/bottom pourcent et rang n', () => {
+  it('top 10% sur 43 eligibles => rangs 1-4 (seuil 4.3)', () => {
+    // 43 communes, valeurs 43..1
+    const ref: Territoire[] = Array.from({length:43}, (_,i)=>({ territoire: String(100+i), type:'commune', nom:'c'+i, epci:null, departement:null } as Territoire))
+    const rows = ref.map((t,i)=>[t.territoire, 43-i] as [string,number])
+    const c = { reference: ref, cohorts: indexCohorts([cohorte(population,'commune', rows)]), discovery }
+    const cond = { ...rangBase({ kind:'top-pourcent', pourcentage: 10 }), niveauMesure:'commune' as const }
+    expect(evaluerCondition(cond, ref[3]!, c)).toBe('oui')  // rang 4
+    expect(evaluerCondition(cond, ref[4]!, c)).toBe('non')  // rang 5
+  })
+
+  it('bottom 10% sur 43 eligibles => 4 derniers (rangs depuis le bas)', () => {
+    const ref: Territoire[] = Array.from({length:43}, (_,i)=>({ territoire: String(100+i), type:'commune', nom:'c'+i, epci:null, departement:null } as Territoire))
+    const rows = ref.map((t,i)=>[t.territoire, 43-i] as [string,number])
+    const c = { reference: ref, cohorts: indexCohorts([cohorte(population,'commune', rows)]), discovery }
+    const cond = { ...rangBase({ kind:'bottom-pourcent', pourcentage: 10 }), niveauMesure:'commune' as const }
+    expect(evaluerCondition(cond, ref[42]!, c)).toBe('oui') // valeur 1, dernier
+    expect(evaluerCondition(cond, ref[39]!, c)).toBe('oui') // 4e depuis le bas
+    expect(evaluerCondition(cond, ref[38]!, c)).toBe('non')
+  })
+
+  it('ex aequo: top n inclut les ex aequo au meilleur rang', () => {
+    // 22001=100 rang1,22002=100 rang1,22003=50 rang3,22004=10 rang4
+    expect(evaluerCondition(rangBase({ kind:'rang-max', rang: 1 }), sur('22001'), ctx)).toBe('oui')
+    expect(evaluerCondition(rangBase({ kind:'rang-max', rang: 1 }), sur('22002'), ctx)).toBe('oui')
+    expect(evaluerCondition(rangBase({ kind:'rang-max', rang: 1 }), sur('22003'), ctx)).toBe('non') // rang 3
+    expect(evaluerCondition(rangBase({ kind:'rang-max', rang: 3 }), sur('22003'), ctx)).toBe('oui')
+  })
+
+  it('rang-min (>= n)', () => {
+    expect(evaluerCondition(rangBase({ kind:'rang-min', rang: 3 }), sur('22003'), ctx)).toBe('oui')
+    expect(evaluerCondition(rangBase({ kind:'rang-min', rang: 3 }), sur('22001'), ctx)).toBe('non')
+  })
+
+  it('bottom pourcent avec ex aequo en bas', () => {
+    // 10,5,1,1 => rangs 1,2,3,3 ; bottom 50% = 2 derniers => les deux 1
+    const ref: Territoire[] = ['a','b','c','d'].map((id)=>({ territoire:id,type:'commune',nom:id,epci:null,departement:null } as Territoire))
+    const c = { reference: ref, cohorts: indexCohorts([cohorte(population,'commune',[['a',10],['b',5],['c',1],['d',1]])]), discovery }
+    const cond = { ...rangBase({ kind:'bottom-pourcent', pourcentage: 50 }), niveauMesure:'commune' as const }
+    expect(evaluerCondition(cond, ref[2]!, c)).toBe('oui')
+    expect(evaluerCondition(cond, ref[3]!, c)).toBe('oui')
+    expect(evaluerCondition(cond, ref[1]!, c)).toBe('non')
+  })
+})
+
+describe('Condition Rang - groupe relatif et ancetres', () => {
+  it('groupe relatif: communes du meme EPCI que le territoire', () => {
+    const groupe = {
+      conditions: { A: { source: { kind: 'reference', attribut: 'epci', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['@territoire'] } } },
+      expression: 'A', auto: true,
+    } as any
+    // EPCI X: 22001=100(r1),22002=100(r1),22003=50(r3),22004=10(r4) => top 25% = rang <= 1 => 22001 oui
+    const cond = rangBase({ kind: 'top-pourcent', pourcentage: 25 }, groupe)
+    expect(evaluerCondition(cond, sur('22001'), { ...ctx, territoireFocal: sur('22001') })).toBe('oui')
+    expect(evaluerCondition(cond, sur('22003'), { ...ctx, territoireFocal: sur('22003') })).toBe('non')
+    // 29001 est dans EPCI Y (5,1) => top 50% dans EPCI Y = rang 1 sur 2
+    const cond50 = rangBase({ kind: 'top-pourcent', pourcentage: 50 }, groupe)
+    expect(evaluerCondition(cond50, sur('29001'), { ...ctx, territoireFocal: sur('29001') })).toBe('oui')
+  })
+
+  it('mesure sur un ancetre (EPCI) dans un groupe d EPCI', () => {
+    const cond: ConditionRang = {
+      kind: 'rang', cellule: population, niveauMesure: 'epci',
+      groupe: { conditions: {}, expression: '', auto: true },
+      comparaison: { kind: 'rang-max', rang: 1 },
+    }
+    // EPCI X = 260 (rang 1 sur 2), EPCI Y = 6 (rang 2)
+    expect(evaluerCondition(cond, sur('22001'), ctx)).toBe('oui') // ancetre EPCI X
+    expect(evaluerCondition(cond, sur('29001'), ctx)).toBe('non') // ancetre EPCI Y
+  })
+})
+
+describe('Condition Rang - Inconnu', () => {
+  it('territoire sans valeur => Inconnu', () => {
+    const c = { ...ctx, cohorts: indexCohorts([cohorte(population,'commune',[['22001',null],['22002',10],['22003',20]])]) }
+    expect(evaluerCondition(rangBase({ kind:'rang-max', rang:1 }), sur('22001'), c)).toBe('inconnu')
+  })
+  it('territoire pas dans le groupe => Inconnu', () => {
+    const groupe = { conditions: { A: { source: { kind:'reference', attribut:'epci', niveau:'commune' }, condition: { kind:'dans', valeurs:['200000001'] } } }, expression:'A', auto:true } as any
+    expect(evaluerCondition(rangBase({ kind:'rang-max', rang:1 }, groupe), sur('29001'), ctx)).toBe('inconnu')
+  })
+  it('moins de 2 territoires du groupe avec valeur => Inconnu', () => {
+    const c = { ...ctx, cohorts: indexCohorts([cohorte(population,'commune',[['22001',100],['22002',null],['22003',null],['22004',null],['29001',5],['29002',1]])]) }
+    const groupe = { conditions: { A: { source: { kind:'reference', attribut:'epci', niveau:'commune' }, condition: { kind:'dans', valeurs:['200000001'] } } }, expression:'A', auto:true } as any
+    expect(evaluerCondition(rangBase({ kind:'rang-max', rang:1 }, groupe), sur('22001'), c)).toBe('inconnu')
+  })
+  it('ancetre introuvable => Inconnu', () => {
+    const orphelin = { territoire:'99999', type:'commune', nom:'X', epci:'nope', departement:null } as Territoire
+    const c = { ...ctx, reference: [...reference, orphelin] }
+    const cond: ConditionRang = { kind:'rang', cellule: population, niveauMesure:'epci', groupe:{conditions:{},expression:'',auto:true}, comparaison:{kind:'rang-max',rang:1} }
+    expect(evaluerCondition(cond, orphelin, c)).toBe('inconnu')
+  })
+  it('cellule sans resource => Inconnu', () => {
+    const cond = { ...rangBase({ kind:'rang-max', rang:1 }), cellule: { resource:'', coordinates:{} } }
+    expect(evaluerCondition(cond, sur('22001'), ctx)).toBe('inconnu')
+  })
+})
+
+describe('Condition Rang - validation/verbalisation/cellules', () => {
+  it('valide une condition saine', () => {
+    expect(validerCondition(rangBase({ kind:'top-pourcent', pourcentage:10 }))).toEqual([])
+    expect(validerCondition(rangBase({ kind:'rang-min', rang:3 }))).toEqual([])
+  })
+  it('refuse formes invalides', () => {
+    expect(validerCondition(rangBase({ kind:'top-pourcent', pourcentage:0 })).length).toBeGreaterThan(0)
+    expect(validerCondition(rangBase({ kind:'top-pourcent', pourcentage:101 })).length).toBeGreaterThan(0)
+    expect(validerCondition(rangBase({ kind:'rang-max', rang:0 })).length).toBeGreaterThan(0)
+    expect(validerCondition({ ...rangBase({ kind:'rang-max', rang:1 }), niveauMesure: 'nimporte' as any }).length).toBeGreaterThan(0)
+  })
+  it('verbalise et expose les cellules lues', () => {
+    const cond = rangBase({ kind:'top-pourcent', pourcentage:10 })
+    expect(verbaliserCondition(cond, ctx)).toContain('10')
+    expect(cellulesLuesCondition(cond)).toEqual([{ cell: population, level: 'commune' }])
+  })
+})

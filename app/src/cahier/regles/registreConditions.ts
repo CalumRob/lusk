@@ -1,11 +1,14 @@
-import { celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
+import { celluleTexte, celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
 import type { FiltreCondition, ValeurTriFiltre } from '@/comparaison/loi'
+import { rangMembre } from '@/comparaison/loi'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 
 import {
   NIVEAU_SINGULIER_LABELS,
-  REGLE_CONDITION_ATTRIBUT_LABEL, REGLE_CONDITION_NIVEAU_LABEL, REGLE_CONDITION_VALEUR_LABEL,
+  REGLE_CONDITION_ATTRIBUT_LABEL, REGLE_CONDITION_NIVEAU_LABEL, REGLE_CONDITION_RANG_LABEL, REGLE_CONDITION_VALEUR_LABEL,
+  REGLE_RANG_BOTTOM_POURCENT_LABEL, REGLE_RANG_MAX_LABEL, REGLE_RANG_MIN_LABEL, REGLE_RANG_TOP_POURCENT_LABEL,
   REGLE_VALEUR_LIBRE_LABEL,
+  regleRangSurLabel,
 } from '../content'
 import { etatLibre } from '../conditions/bornes'
 import type { FigureCell, FigureLevel } from '../figure/types'
@@ -16,7 +19,7 @@ import type {
 
 import type { ContexteVerbalisationFiltre } from '../figure/core/filtreNotions'
 import {
-  contrepartieAuNiveau, indexDe, libelleConditionFiltre, resoudrePredicatSurTerritoire,
+  contrepartieAuNiveau, filtrerTerritoiresParFiltre, indexDe, lecturesFiltre, libelleConditionFiltre, resoudreFiltre, resoudrePredicatSurTerritoire,
   type ContexteFiltre, type FiltrePredicat,
 } from '../figure/core/filtreNotions'
 import { cleIndexCohorte, resolveCohortValue } from '../figure/core/cohortes'
@@ -306,10 +309,136 @@ const entreeValeur: EntreeRegistreCondition<ConditionValeur> = {
   },
 }
 
+function passantsGroupe(condition: ConditionRang, ctx: ContexteFiltre): Territoire[] {
+  const candidats = ctx.reference.filter((t) => t.type === condition.niveauMesure)
+  const { arbre } = resoudreFiltre(condition.groupe)
+  return filtrerTerritoiresParFiltre(candidats, arbre, ctx)
+}
+
+function rangDuTerritoire(condition: ConditionRang, territoire: Territoire, ctx: ContexteFiltre) {
+  const mesure = territoireMesure(territoire, condition.niveauMesure, ctx)
+  if (!mesure) return null
+  const passants = passantsGroupe(condition, ctx)
+  const indexMesure = passants.findIndex((t) => t.territoire === mesure.territoire)
+  if (indexMesure < 0) return { mesure, passants, rang: null as null }
+  const cohort = ctx.cohorts.get(cleIndexCohorte(condition.cellule, condition.niveauMesure))
+  const valeurs: (number | null)[] = []
+  const statuts: string[] = []
+  for (const t of passants) {
+    const row = cohort?.rows.get(t.territoire)
+    valeurs.push(row?.value ?? null)
+    statuts.push(row?.status ?? 'not_available')
+  }
+  const groupe = passants.map((_, i) => i)
+  const rang = rangMembre({ valeurs, statuts: statuts as any }, groupe, indexMesure)
+  return { mesure, passants, rang, indexMesure }
+}
+
+function comparaisonRangOk(condition: ConditionRang, rang: { position: number; exAequo: number; eligibles: number }): boolean {
+  const c = condition.comparaison
+  if (c.kind === 'top-pourcent') return rang.position <= (c.pourcentage / 100) * rang.eligibles
+  if (c.kind === 'bottom-pourcent') {
+    const rangDepuisBas = rang.eligibles - rang.position - rang.exAequo + 2
+    return rangDepuisBas <= (c.pourcentage / 100) * rang.eligibles
+  }
+  if (c.kind === 'rang-max') return rang.position <= c.rang
+  if (c.kind === 'rang-min') return rang.position >= c.rang
+  return false
+}
+
+function verbaliserComparaisonRang(condition: ConditionRang): string {
+  const c = condition.comparaison
+  if (c.kind === 'top-pourcent') return 'dans les ' + c.pourcentage + ' premiers %'
+  if (c.kind === 'bottom-pourcent') return 'dans les ' + c.pourcentage + ' derniers %'
+  if (c.kind === 'rang-max') return 'rang <= ' + c.rang
+  if (c.kind === 'rang-min') return 'rang >= ' + c.rang
+  return ''
+}
+
+function validerComparaisonRang(condition: ConditionRang): string[] {
+  const c = condition.comparaison as any
+  if (!c || typeof c !== 'object') return ['Une Condition Rang nomme une comparaison.']
+  if (c.kind === 'top-pourcent' || c.kind === 'bottom-pourcent') {
+    if (!Number.isFinite(c.pourcentage) || c.pourcentage <= 0 || c.pourcentage > 100) {
+      return ['Le pourcentage d une Condition Rang est un nombre entre 0 (exclu) et 100.']
+    }
+    return []
+  }
+  if (c.kind === 'rang-max' || c.kind === 'rang-min') {
+    if (!Number.isInteger(c.rang) || c.rang < 1) return ['Le rang d une Condition Rang est un entier >= 1.']
+    return []
+  }
+  return ['Comparaison de rang inconnue.']
+}
+
+const entreeRang: EntreeRegistreCondition<ConditionRang> = {
+  kind: 'rang',
+  libelleKind: REGLE_CONDITION_RANG_LABEL,
+  editeur: {
+    defaut: () => ({
+      kind: 'rang',
+      cellule: { resource: '', coordinates: {} },
+      niveauMesure: 'commune',
+      groupe: { conditions: {}, expression: '', auto: true },
+      comparaison: { kind: 'top-pourcent', pourcentage: 10 },
+    }),
+    entreeSelecteur: 'kind',
+    valeurLue: (condition, territoire, ctx) => {
+      const info = rangDuTerritoire(condition, territoire, ctx)
+      if (!info || !info.rang) return null
+      return regleRangSurLabel(info.rang.position, info.rang.eligibles)
+    },
+  },
+  clesAutorisees: ['kind', 'cellule', 'niveauMesure', 'groupe', 'comparaison'],
+  valider: (condition) => {
+    const erreurs: string[] = []
+    const cellule = condition.cellule as { resource?: unknown; coordinates?: unknown } | undefined
+    if (!cellule || typeof cellule.resource !== 'string' || !cellule.resource) {
+      erreurs.push('Une Condition Rang nomme une Cellule publiee (ressource).')
+    }
+    if (!cellule || typeof cellule.coordinates !== 'object' || cellule.coordinates === null
+      || Array.isArray(cellule.coordinates)
+      || Object.values(cellule.coordinates as Record<string, unknown>).some((v) => typeof v !== 'string')) {
+      erreurs.push('Les coordonnees de la Cellule d une Condition Rang sont toutes textuelles.')
+    }
+    if (!estNiveauTerritorial(condition.niveauMesure)) {
+      erreurs.push('Niveau mesure inconnu : "' + String(condition.niveauMesure) + '".')
+    }
+    const groupe = condition.groupe as any
+    if (!groupe || typeof groupe !== 'object' || typeof groupe.auto !== 'boolean' || typeof groupe.expression !== 'string' || !groupe.conditions || typeof groupe.conditions !== 'object') {
+      erreurs.push('Le groupe d une Condition Rang est un Filtre de population.')
+    }
+    erreurs.push(...validerComparaisonRang(condition))
+    return erreurs
+  },
+  evaluer: (condition, territoire, ctx) => {
+    if (!condition.cellule?.resource) return 'inconnu'
+    const info = rangDuTerritoire(condition, territoire, ctx)
+    if (!info || !info.rang) return 'inconnu'
+    if (info.rang.eligibles < 2) return 'inconnu'
+    return comparaisonRangOk(condition, info.rang) ? 'oui' : 'non'
+  },
+  cellulesLues: (condition) => {
+    const out: Array<{ cell: FigureCell; level: FigureLevel }> = []
+    if (condition.cellule?.resource) out.push({ cell: condition.cellule, level: condition.niveauMesure })
+    for (const lecture of lecturesFiltre(condition.groupe)) {
+      out.push({ cell: lecture.cell, level: lecture.level })
+    }
+    return out
+  },
+  verbaliser: (condition, ctx) => {
+    const ressource = resourceForCell(ctx.discovery, condition.cellule.resource)
+    const nom = (ressource ? celluleTexte(ressource, condition.cellule) : '') || ressource?.label?.trim() || condition.cellule.resource || ''
+    const comp = verbaliserComparaisonRang(condition)
+    return (nom + ' : ' + comp).trim()
+  },
+}
+
 export const REGISTRE_CONDITIONS: RegistreConditions = {
   niveau: entreeNiveau,
   attribut: entreeAttribut,
   valeur: entreeValeur,
+  rang: entreeRang,
 }
 
 /* ------------------------------------------------------------ dispatch */

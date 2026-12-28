@@ -794,6 +794,18 @@ export const REGLE_VALEUR_LIBRE_LABEL = 'Choisissez un seuil'
 export const REGLE_CONDITION_AJOUTER_LABEL = 'Ajouter une condition'
 export const REGLE_CONDITION_RETIRER_LABEL = 'Retirer la condition'
 export const REGLE_CONDITION_NOM_LABEL = 'Nom (optionnel)'
+export const REGLE_CONDITION_RANG_LABEL = 'Rang dans un groupe'
+export const REGLE_RANG_GROUPE_LABEL = 'Groupe'
+export const REGLE_RANG_COMPARAISON_LABEL = 'Condition de rang'
+export const REGLE_RANG_TOP_POURCENT_LABEL = 'Dans les premiers %'
+export const REGLE_RANG_BOTTOM_POURCENT_LABEL = 'Dans les derniers %'
+export const REGLE_RANG_MAX_LABEL = 'Rang au plus'
+export const REGLE_RANG_MIN_LABEL = 'Rang au moins'
+export const REGLE_RANG_POURCENTAGE_LABEL = 'Pourcentage'
+export const REGLE_RANG_VALEUR_LABEL = 'Rang'
+export function regleRangSurLabel(rang: number, total: number): string {
+  return 'rang ' + rang + ' sur ' + total
+}
 export const REGLE_CONDITION_KIND_LABEL = 'Type de condition'
 export const REGLE_NIVEAU_MESURE_LABEL = 'Mesurée sur'
 /**

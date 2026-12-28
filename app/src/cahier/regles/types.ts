@@ -1,6 +1,7 @@
 import type { FiltreCondition } from '@/comparaison/loi'
 
 import type { FigureCell, FigureLevel } from '../figure/types'
+import type { FiltreSpecData } from '../figure/core/filtreNotions'
 
 /**
  * Les formes stockées des Conditions d'une Règle (#1630, ADR-0059 décisions

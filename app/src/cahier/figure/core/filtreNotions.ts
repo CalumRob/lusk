@@ -660,14 +660,18 @@ export interface AnalyseFiltreCible {
   exclus: boolean
 }
 
-export function membresAuNiveau(
+/**
+ * Filtre une liste de candidats par un arbre de Filtre de population.
+ * Meme evaluation que le Filtre de figure : Kleene/neutre, predicats relatifs
+ * resolus sur le territoire focal du contexte, ancetre unique. Un predicat
+ * libre ou "dans" vide est neutre. Seuls Oui ou neutre passent.
+ */
+export function filtrerTerritoiresParFiltre(
+  candidats: readonly Territoire[],
   filtre: FiltreExpression | null | undefined,
-  cible: Territoire,
-  niveau: FigureLevel,
   ctx: ContexteFiltre,
-): { candidats: Territoire[]; passants: Territoire[] } {
-  const candidats = descendantsAuNiveau(cible, niveau, ctx.reference)
-  if (!filtre || filtreVide(filtre)) return { candidats, passants: candidats }
+): Territoire[] {
+  if (!filtre || filtreVide(filtre)) return [...candidats]
   const parId = indexDe(ctx.reference).parTypeId
   const cacheRelatif = new Map<string, string | null>()
   const applicable = (predicat: FiltrePredicat) => !predicat.libre && !predicatDansVide(predicat)
@@ -686,11 +690,20 @@ export function membresAuNiveau(
     // Plus fin que le membre : aucun effet d'appartenance, jamais une exclusion.
     return 'neutre'
   }
-  const passants = candidats.filter((candidat) => {
+  return candidats.filter((candidat) => {
     const evaluation = evaluerFiltreNeutre(filtre, resoudrePour(candidat))
     return evaluation === 'oui' || evaluation === 'neutre'
   })
-  return { candidats, passants }
+}
+
+export function membresAuNiveau(
+  filtre: FiltreExpression | null | undefined,
+  cible: Territoire,
+  niveau: FigureLevel,
+  ctx: ContexteFiltre,
+): { candidats: Territoire[]; passants: Territoire[] } {
+  const candidats = descendantsAuNiveau(cible, niveau, ctx.reference)
+  return { candidats, passants: filtrerTerritoiresParFiltre(candidats, filtre, ctx) }
 }
 
 /**
