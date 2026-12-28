@@ -31,7 +31,7 @@ const emit = defineEmits<{ change: [niveau: FigureLevel] }>()
 
 <style scoped>
 .filtre-editeur__champ { display: grid; gap: 2px; font: var(--type-figure-label); color: var(--text-secondary); min-width: 0; }
-.filtre-editeur__champ--inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
-.filtre-editeur__champ--bloc { display: grid; gap: 2px; }
+.filtre-editeur__champ.filtre-editeur__champ--inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
+.filtre-editeur__champ.filtre-editeur__champ--bloc { display: grid; gap: 2px; }
 .filtre-editeur__input { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 2.2rem; padding: 0.4rem 0.55rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 400 0.95rem/1.35 var(--font-body); }
 </style>
