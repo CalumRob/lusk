@@ -56,8 +56,8 @@ export interface EditeurCondition<C extends ConditionRegleStockee> {
   /** L'entrée du sélecteur de variable partagé par laquelle ce kind se choisit. */
   entreeSelecteur: EntreeSelecteurCondition
   /**
-   * Le mode de d?tail du panneau partag? : categories/num?rique (rendu par
-   * DetailCondition) ou personnalis? (facette ?diteur dev-only dans `editeurs/`).
+   * Le mode de détail du panneau partagé : categories/numérique (rendu par
+   * DetailCondition) ou personnalisé (facette éditeur dev-only dans `editeurs/`).
    */
   modeDetail: 'categories' | 'numerique' | 'personnalise'
   /**
@@ -323,7 +323,7 @@ function rangDuTerritoire(condition: ConditionRang, territoire: Territoire, ctx:
   if (!mesure) return null
   const candidats = ctx.reference.filter((t) => t.type === condition.niveauMesure)
   const { arbre, erreur } = resoudreFiltre(condition.groupe)
-  // Expression de groupe inparsable : Inconnu, jamais un groupe ?largi au niveau entier.
+  // Expression de groupe inparsable : Inconnu, jamais un groupe élargi au niveau entier.
   if (erreur) return null
   const passants = filtrerTerritoiresParFiltre(candidats, arbre, ctx)
   const indexMesure = passants.findIndex((t) => t.territoire === mesure.territoire)

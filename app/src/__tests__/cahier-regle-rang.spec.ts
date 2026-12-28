@@ -177,7 +177,7 @@ describe('Condition Rang - validation/verbalisation/cellules', () => {
 
 
 describe('Condition Rang - groupe inparsable => Inconnu', () => {
-  it("expression de groupe non parsable (auto=false) => Inconnu, jamais un groupe ?largi", () => {
+  it("expression de groupe non parsable (auto=false) => Inconnu, jamais un groupe élargi", () => {
     const cond = rangBase({ kind: 'rang-max', rang: 1 }, {
       conditions: { A: { source: { kind: 'reference', attribut: 'epci', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['200000001'] } } },
       expression: 'A ET',

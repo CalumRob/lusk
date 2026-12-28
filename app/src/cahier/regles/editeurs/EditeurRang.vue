@@ -135,7 +135,7 @@ const valeurComparaison = computed(() => {
     </div>
     <CahierDialog
       v-if="groupeOuvert"
-      class="regle-panneau__dialogue"
+      class="regle-panneau__dialogue regle-panneau__dialogue--groupe"
       :open="groupeOuvert"
       :title="REGLE_RANG_GROUPE_DIALOGUE_LABEL"
       labelled-by="regle-rang-groupe-titre"

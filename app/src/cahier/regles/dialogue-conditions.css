@@ -1,6 +1,13 @@
 /* Corps scrollable des dialogues Conditions de la Page / groupe de rang.
-   Ne pas d?passer le max-height de CahierDialog (qui g?re 88dvh/900px et 94dvh mobile). */
+   Ne pas dépasser le max-height de CahierDialog (qui gère 88dvh/900px et 94dvh mobile). */
 .regle-panneau__dialogue .cahier-dialog__content {
   overflow-y: auto;
   min-height: 0;
+}
+
+/* Groupe de rang : le FiltreEditor a une barre d'expression sticky (bottom:0).
+   Sans ce padding-bottom nul, le bas de la barre flotte 24px au-dessus du bord
+   du scrollport (padding du content CahierDialog) et la liste passe dessous. */
+.regle-panneau__dialogue--groupe .cahier-dialog__content {
+  padding-bottom: 0;
 }
