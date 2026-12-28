@@ -583,6 +583,8 @@ type EditorHandle = {
   toolbarActions: Record<string, (...args: unknown[]) => void>
 }
 const editorRef = ref<EditorHandle | null>(null)
+// Typed at declaration; cast needed because Vue template-ref inference exposes a
+// structurally wider Editor type than @tiptap/core's Editor on this SFC ref.
 const editeurActif = computed<Editor | null>(() => (editorRef.value?.editor ?? null) as Editor | null)
 function ouvrirConstructeur() { constructeurOuvert.value = true; if (!discovery.value) void chargerCatalogue(); void chargerLaReference() }
 function ouvrirEditeurFigure(encoding?: string) {
