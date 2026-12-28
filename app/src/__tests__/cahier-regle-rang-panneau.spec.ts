@@ -1,0 +1,202 @@
+/**
+ * Rang (#1633) — panneau / planification / garde-fous structurels.
+ */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { flushPromises, mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
+
+import { cellKey } from '@/atelier/state'
+import type { AdmittedCohort } from '@/atelier/types'
+import type { Territoire } from '@/payload/types'
+import PanneauConditionsPage from '../cahier/regles/PanneauConditionsPage.vue'
+import { EDITEURS_CONDITION } from '../cahier/regles/editeurs/registre'
+import type { RegleSpecData } from '../cahier/regles/types'
+import { planifierLecturesCritiques } from '@/atelier/acquisition'
+
+const population = { resource: 'population', coordinates: {} }
+const revenu = { resource: 'revenu', coordinates: {} }
+
+const reference: Territoire[] = [
+  { territoire: '22001', type: 'commune', nom: 'A', epci: '200000001', departement: '22' },
+  { territoire: '22002', type: 'commune', nom: 'B', epci: '200000001', departement: '22' },
+  { territoire: '22003', type: 'commune', nom: 'C', epci: '200000001', departement: '22' },
+  { territoire: '29001', type: 'commune', nom: 'D', epci: '200000002', departement: '29' },
+  { territoire: '200000001', type: 'epci', nom: 'EPCI X', epci: null, departement: '22' },
+  { territoire: '200000002', type: 'epci', nom: 'EPCI Y', epci: null, departement: '29' },
+] as Territoire[]
+
+const discovery = [
+  { resource_id: 'population', label: 'Population', unit: 'hab.', theme_id: 'demo', indicator_id: 'population', sources: [], allowed_levels: ['commune', 'epci'] },
+  { resource_id: 'revenu', label: 'Revenu', unit: 'EUR', theme_id: 'demo', indicator_id: 'revenu', sources: [], allowed_levels: ['commune'] },
+] as any
+
+function cohorte(cell: { resource: string; coordinates: Record<string, string> }, level: string, rows: Array<[string, number | null]>): AdmittedCohort {
+  return {
+    key: `${cellKey(cell)}|${level}`, cell, level: level as AdmittedCohort['level'],
+    availability: { status: 'available' },
+    values: rows.map(([territory, value]) => ({ territory, type: level, nom: territory, value, status: value === null ? 'not_available' : 'measured', sources: [] })),
+  } as AdmittedCohort
+}
+
+const regleRang: RegleSpecData = {
+  conditions: {
+    A: {
+      condition: {
+        kind: 'rang',
+        cellule: population,
+        niveauMesure: 'commune',
+        groupe: {
+          conditions: { A: { source: { kind: 'cellule', cellule: revenu, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 } } },
+          expression: 'A',
+          auto: true,
+        } as any,
+        comparaison: { kind: 'top-pourcent', pourcentage: 50 },
+      },
+    },
+  },
+  expression: 'A',
+  auto: true,
+}
+
+describe('rang — panneau (lecture + affichage)', () => {
+  it('demande la cellule rangée ET les cellules du groupe, affiche « lecture en cours » puis « rang r sur n »', async () => {
+    const demandes: Array<readonly { cell: { resource: string }; level: string }[]> = []
+    let resoudre = () => {}
+    const demanderLectures = vi.fn((reads: readonly { cell: { resource: string }; level: string }[]) => {
+      demandes.push(reads)
+      return new Promise<void>((r) => { resoudre = r })
+    })
+
+    const wrapper = mount(PanneauConditionsPage, {
+      props: {
+        regle: regleRang,
+        territoire: reference[0],
+        reference,
+        cohorts: [],
+        discovery,
+        demanderLectures,
+      },
+    })
+
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    await flushPromises()
+
+    // Les deux lectures demandées : la cellule classée + la cellule du filtre de groupe.
+    expect(demanderLectures).toHaveBeenCalled()
+    const toutes = demandes.flat()
+    expect(toutes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ cell: expect.objectContaining({ resource: 'population' }), level: 'commune' }),
+      expect.objectContaining({ cell: expect.objectContaining({ resource: 'revenu' }), level: 'commune' }),
+    ]))
+
+    // Lecture en cours affichée.
+    expect(wrapper.text()).toContain('Lecture en cours')
+
+    // Résoudre la lecture puis fournir les cohortes.
+    resoudre()
+    await wrapper.setProps({
+      cohorts: [
+        cohorte(population, 'commune', [['22001', 100], ['22002', 50], ['22003', 10], ['29001', 5]]),
+        cohorte(revenu, 'commune', [['22001', 10], ['22002', 10], ['22003', 10], ['29001', 10]]),
+      ] as any,
+    })
+    await flushPromises()
+
+    // Le rang est affiché sur la carte.
+    expect(wrapper.text()).toMatch(/rang\s+1\s+sur\s+4/i)
+  })
+})
+
+describe('rang — planification', () => {
+  it("planifie les Cellules d'une Règle rang stockée (classée + groupe)", () => {
+    const page = {
+      id: 'p1', title: 'P', regle: regleRang,
+      document: { type: 'doc', content: [] },
+    } as any
+    const plan = planifierLecturesCritiques([page], 'p1', [], 'commune', [])
+    const cles = plan.missing.map((r: any) => `${r.cell.resource}|${r.level}`).sort()
+    expect(cles).toContain('population|commune')
+    expect(cles).toContain('revenu|commune')
+  })
+})
+
+describe('rang — garde-fous éditeur', () => {
+  it("le panneau n'a pas de littéral rang et le registre d'éditeurs couvre les kinds custom", () => {
+    const panneau = readFileSync(join(process.cwd(), 'src/cahier/regles/PanneauConditionsPage.vue'), 'utf8')
+    expect(panneau).not.toMatch(/\brang\b/)
+
+    // chaque kind avec un éditeur custom est enregistré dans la facette
+    expect(EDITEURS_CONDITION.niveau).toBeTruthy()
+    expect(EDITEURS_CONDITION.rang).toBeTruthy()
+
+    const kindsAvecEditeur = Object.keys(EDITEURS_CONDITION).sort()
+    expect(kindsAvecEditeur).toEqual(['niveau', 'rang'])
+  })
+
+  it('le sélecteur de niveau mesuré du rang a un label associé (for/id)', () => {
+    const src = readFileSync(join(process.cwd(), 'src/cahier/regles/editeurs/EditeurRang.vue'), 'utf8')
+    expect(src).toMatch(/<label\s+:for="idNiveau"/)
+    expect(src).toMatch(/<select\s+:id="idNiveau"/)
+    expect(src).toMatch(/useId/)
+  })
+})
+
+describe('rang — groupeOuvert se réinitialise au changement de condition', () => {
+  it('ferme le dialogue de groupe quand on change de condition sélectionnée', async () => {
+    const regleDeuxRangs: RegleSpecData = {
+      conditions: {
+        A: (regleRang.conditions.A as any),
+        B: {
+          condition: {
+            kind: 'rang',
+            cellule: { resource: 'revenu', coordinates: {} },
+            niveauMesure: 'commune',
+            groupe: { conditions: {}, expression: '', auto: true },
+            comparaison: { kind: 'rang-max', rang: 1 },
+          },
+        },
+      },
+      expression: 'A ET B',
+      auto: true,
+    }
+
+    const wrapper = mount(PanneauConditionsPage, {
+      props: {
+        regle: regleDeuxRangs,
+        territoire: reference[0],
+        reference,
+        cohorts: [
+          cohorte(population, 'commune', [['22001', 100], ['22002', 50], ['22003', 10], ['29001', 5]]),
+          cohorte(revenu, 'commune', [['22001', 10], ['22002', 10], ['22003', 10], ['29001', 10]]),
+        ] as any,
+        discovery,
+      },
+    })
+
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    await flushPromises()
+
+    // Ouvrir le groupe de A.
+    const btn = wrapper.find('[data-rang-modifier-groupe]')
+    expect(btn.exists()).toBe(true)
+    await btn.trigger('click')
+    await flushPromises()
+    expect(wrapper.html()).toContain('Groupe du rang')
+
+    // Changer de condition sélectionnée -> B.
+    const lettres = wrapper.findAll('[data-filtre-condition-lettre]')
+    const btnB = lettres.find((l) => l.attributes('data-filtre-condition-lettre') === 'B')
+    expect(btnB).toBeTruthy()
+    await btnB!.trigger('click')
+    await flushPromises()
+
+    // Revenir sur A : le groupe ne doit pas être rouvert automatiquement.
+    const btnA = wrapper.findAll('[data-filtre-condition-lettre]').find((l) => l.attributes('data-filtre-condition-lettre') === 'A')
+    await btnA!.trigger('click')
+    await flushPromises()
+    const dialoguesGroupe = wrapper.findAll('.regle-panneau__dialogue').filter((d) => d.text().includes('Groupe du rang'))
+    expect(dialoguesGroupe.length).toBe(0)
+  })
+})
