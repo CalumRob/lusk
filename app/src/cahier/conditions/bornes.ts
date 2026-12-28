@@ -24,11 +24,19 @@ export interface EtendueBornes {
   maximum: number
 }
 
-/** L'état d'édition partagé d'une Condition numérique : seuil + drapeau libre du Filtre. */
+
+
+/** Seuil numérique du Filtre (au-moins / au-plus / entre), jamais la condition catégorielle « dans ». */
+export type ConditionSeuil = Extract<FiltreCondition, { kind: 'au-moins' | 'au-plus' | 'entre' }>
+
+/** L'état d'édition partagé d'un seuil numérique : condition seuil + drapeau libre du Filtre. */
 export interface SeuilEditeur {
-  condition: FiltreCondition
+  condition: ConditionSeuil
   libre?: boolean
 }
+
+/** État d'édition lu depuis une entrée (la condition peut aussi être catégorielle « dans »). */
+export type EtatConditionEditeur = { condition: FiltreCondition; libre?: boolean }
 
 /**
  * L'état libre (aucune borne posée), produit en UN seul endroit : le
@@ -59,7 +67,7 @@ export function pasGlissiere(etendue: EtendueBornes): number {
  * aucun appelant ne passe un `libre` séparé.
  */
 export function bornesDepuisCondition(
-  editeur: SeuilEditeur | undefined,
+  editeur: EtatConditionEditeur | undefined,
   etendue: EtendueBornes | null,
 ): EtendueBornes | null {
   if (!editeur || editeur.libre) return etendue

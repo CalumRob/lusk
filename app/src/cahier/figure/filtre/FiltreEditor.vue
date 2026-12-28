@@ -12,7 +12,7 @@
  * et les cohortes déjà lues, et rend chaque changement au parent. Rien
  * n'entre dans le document avant le « Valider » du dialogue.
  */
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
 import { celluleTexte, resourceForCell } from '@/atelier/celluleLabels'
 import { cellKey } from '@/atelier/state'
@@ -41,7 +41,7 @@ import { cleIndexCohorte, indexCohorts } from '../core/cohortes'
 import {
   ancetreAuNiveau, compterRetenusCondition, descendantsAuNiveau, effetPredicatFiltre, expressionAutomatique,
   libelleConditionFiltre, rangNiveau, resoudreFiltre,
-  type FiltreCondition, type FiltreConditionEntree, type FiltreSpecData,
+  type FiltreConditionEntree, type FiltreSpecData,
 } from '../core/filtre'
 import {
   VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference,
