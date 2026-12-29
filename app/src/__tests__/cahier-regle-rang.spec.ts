@@ -7,7 +7,7 @@ import { rangMembre, rangs } from '../comparaison/loi'
 import type { ValeursAlignees } from '../comparaison/loi'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
 import { resoudreFiltre } from '../cahier/figure/core/filtreNotions'
-import { cellulesLuesConditions, descripteurCondition, evaluerCondition, porteUneCellule, remplaceCelluleCondition, verbaliserCondition, validerCondition, cellulesLuesCondition } from '../cahier/regles/registreConditions'
+import { cellulesLuesConditions, descripteurCondition, evaluerCondition, porteUneCellule, remplaceCelluleCondition, resoudreGroupeRang, verbaliserCondition, validerCondition, cellulesLuesCondition } from '../cahier/regles/registreConditions'
 import { CONDITION_KINDS } from '../cahier/regles/types'
 import type { ConditionRang } from '../cahier/regles/types'
 
@@ -202,6 +202,31 @@ describe('Condition Rang - groupe inparsable => Inconnu', () => {
       auto: false,
     } as any)
     expect(evaluerCondition(cond, sur('22001'), ctx)).toBe('inconnu')
+  })
+})
+
+describe('Condition Rang - résolution du groupe partagée évaluateur/éditeur', () => {
+  it('candidats au niveau mesuré, passants par le filtre du groupe (absolu puis relatif au focal)', () => {
+    const groupeAbsolu = { conditions: { A: { source: { kind:'reference', attribut:'epci', niveau:'commune' }, condition: { kind:'dans', valeurs:['200000001'] } } }, expression:'A', auto:true } as any
+    const absolu = resoudreGroupeRang(rangBase({ kind:'rang-max', rang:1 }, groupeAbsolu), ctx)
+    expect(absolu.erreur).toBeNull()
+    expect(absolu.candidats.map((t) => t.territoire)).toEqual(['22001', '22002', '22003', '22004', '29001', '29002'])
+    expect(absolu.passants.map((t) => t.territoire)).toEqual(['22001', '22002', '22003', '22004'])
+
+    const groupeRelatif = { conditions: { A: { source: { kind:'reference', attribut:'epci', niveau:'commune' }, condition: { kind:'dans', valeurs:['@territoire'] } } }, expression:'A', auto:true } as any
+    const relatif = resoudreGroupeRang(
+      rangBase({ kind:'rang-max', rang:1 }, groupeRelatif),
+      { ...ctx, territoireFocal: sur('29001') },
+    )
+    expect(relatif.passants.map((t) => t.territoire)).toEqual(['29001', '29002'])
+  })
+
+  it('expression de groupe inparsable : erreur du parseur partagé, aucun passant élargi', () => {
+    const groupe = { conditions: { A: { source: { kind:'reference', attribut:'epci', niveau:'commune' }, condition: { kind:'dans', valeurs:['200000001'] } } }, expression:'A ET', auto:false } as any
+    const resolu = resoudreGroupeRang(rangBase({ kind:'rang-max', rang:1 }, groupe), ctx)
+    expect(resolu.erreur).toBe(resoudreFiltre(groupe).erreur!.message)
+    expect(resolu.passants).toEqual([])
+    expect(resolu.candidats).toHaveLength(6)
   })
 })
 

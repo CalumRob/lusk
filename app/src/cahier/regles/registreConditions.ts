@@ -336,14 +336,35 @@ const entreeValeur: EntreeRegistreCondition<ConditionValeur> = {
   },
 }
 
+/** Le groupe d’un Rang résolu : candidats au niveau mesuré, passants du Filtre, erreur de parse. */
+export interface GroupeRangResolu {
+  candidats: Territoire[]
+  passants: Territoire[]
+  /** Le message du parseur partagé si l’expression du groupe est inparsable, sinon null. */
+  erreur: string | null
+}
+
+/**
+ * L’UNIQUE résolution du groupe d’un Rang — candidats (tous les territoires au
+ * niveau mesuré) filtrés par le Filtre de population du groupe — partagée par
+ * l’évaluateur (`rangDuTerritoire`) et le résumé de l’éditeur (`EditeurRang`),
+ * jamais deux copies qui divergeraient sur un prédicat relatif ou plus fin.
+ * Expression inparsable : erreur nommée et aucun passant, jamais le niveau entier.
+ */
+export function resoudreGroupeRang(condition: ConditionRang, ctx: ContexteFiltre): GroupeRangResolu {
+  const candidats = ctx.reference.filter((t) => t.type === condition.niveauMesure)
+  const { arbre, erreur } = resoudreFiltre(condition.groupe)
+  if (erreur) return { candidats, passants: [], erreur: erreur.message }
+  return { candidats, passants: filtrerTerritoiresParFiltre(candidats, arbre, ctx), erreur: null }
+}
+
 function rangDuTerritoire(condition: ConditionRang, territoire: Territoire, ctx: ContexteFiltre) {
   const mesure = territoireMesure(territoire, condition.niveauMesure, ctx)
   if (!mesure) return null
-  const candidats = ctx.reference.filter((t) => t.type === condition.niveauMesure)
-  const { arbre, erreur } = resoudreFiltre(condition.groupe)
+  const resolu = resoudreGroupeRang(condition, ctx)
   // Expression de groupe inparsable : Inconnu, jamais un groupe élargi au niveau entier.
-  if (erreur) return null
-  const passants = filtrerTerritoiresParFiltre(candidats, arbre, ctx)
+  if (resolu.erreur) return null
+  const passants = resolu.passants
   const indexMesure = passants.findIndex((t) => t.territoire === mesure.territoire)
   if (indexMesure < 0) return { mesure, passants, rang: null, rangBas: null }
   const cohort = ctx.cohorts.get(cleIndexCohorte(condition.cellule, condition.niveauMesure))

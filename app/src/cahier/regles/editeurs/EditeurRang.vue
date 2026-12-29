@@ -12,8 +12,8 @@ import type { Territoire } from '@/payload/types'
 
 import FiltreEditor from '../../figure/filtre/FiltreEditor.vue'
 import type { FigureDiscoveryResource } from '../../figure/discovery'
-import { filtrerTerritoiresParFiltre, resoudreFiltre } from '../../figure/core/filtreNotions'
 import { indexCohorts } from '../../figure/core/cohortes'
+import { resoudreGroupeRang } from '../registreConditions'
 import ChampNiveauMesure from '../../conditions/ChampNiveauMesure.vue'
 import '../dialogue-conditions.css'
 import type { FigureLevel } from '../../figure/types'
@@ -83,16 +83,17 @@ function surGroupeRang(groupe: ConditionRang['groupe']): void {
 const cohortsIndex = computed(() => indexCohorts(props.cohorts))
 
 const resumeGroupe = computed(() => {
-  const { arbre, erreur } = resoudreFiltre(props.condition.groupe)
-  if (erreur) return erreur.message
-  const candidats = props.reference.filter((t) => t.type === props.condition.niveauMesure)
-  const passants = filtrerTerritoiresParFiltre(candidats, arbre, {
+  // Lectures en vol : le résumé dit l’attente, jamais un compte sur des Cellules absentes.
+  if (props.lectureEnCours) return FIGURE_FILTRE_LECTURE_EN_COURS_TEXT
+  // La résolution du groupe de l’évaluateur (resoudreGroupeRang), jamais une seconde copie.
+  const groupe = resoudreGroupeRang(props.condition, {
     reference: props.reference,
     cohorts: cohortsIndex.value,
     discovery: props.discovery,
     territoireFocal: props.territoire ?? undefined,
   })
-  return figureFiltreRetientLabel(passants.length, candidats.length, props.condition.niveauMesure)
+  if (groupe.erreur) return groupe.erreur
+  return figureFiltreRetientLabel(groupe.passants.length, groupe.candidats.length, props.condition.niveauMesure)
 })
 
 const estPourcentage = computed(() =>
@@ -129,7 +130,6 @@ const valeurComparaison = computed(() => {
       <label :for="idValeur">{{ estPourcentage ? REGLE_RANG_POURCENTAGE_LABEL : REGLE_RANG_VALEUR_LABEL }}</label>
       <input :id="idValeur" class="regle-panneau__nom-input" type="number" min="1" :step="1" :max="estPourcentage ? 100 : undefined" :value="valeurComparaison" @input="estPourcentage ? surComparaisonRang({ pourcentage: Number(($event.target as HTMLInputElement).value) }) : surComparaisonRang({ rang: Number(($event.target as HTMLInputElement).value) })" />
     </div>
-    <p v-if="lectureEnCours" class="regle-panneau__aide">{{ FIGURE_FILTRE_LECTURE_EN_COURS_TEXT }}</p>
     <div class="regle-panneau__rang-groupe">
       <p class="regle-panneau__nom"><span>{{ REGLE_RANG_GROUPE_LABEL }}</span></p>
       <p class="regle-panneau__aide">{{ resumeGroupe }}</p>

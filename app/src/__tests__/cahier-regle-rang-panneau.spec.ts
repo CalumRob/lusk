@@ -93,8 +93,10 @@ describe('rang — panneau (lecture + affichage)', () => {
       expect.objectContaining({ cell: expect.objectContaining({ resource: 'revenu' }), level: 'commune' }),
     ]))
 
-    // Lecture en cours affichée.
+    // Lecture en cours affichée — et le résumé du groupe dit l’attente, jamais un compte
+    // calculé sur des Cellules encore absentes (« Retient 0 … » serait un Inconnu déguisé).
     expect(wrapper.text()).toContain('Lecture en cours')
+    expect(wrapper.text()).not.toMatch(/Retient \d+/)
 
     // Résoudre la lecture puis fournir les cohortes.
     resoudre()
@@ -106,8 +108,10 @@ describe('rang — panneau (lecture + affichage)', () => {
     })
     await flushPromises()
 
-    // Le rang est affiché sur la carte.
+    // Le rang est affiché sur la carte, et le résumé du groupe compte les passants
+    // de la résolution partagée avec l’évaluateur (revenu ≥ 1 partout : 4 sur 4).
     expect(wrapper.text()).toMatch(/rang\s+1\s+sur\s+4/i)
+    expect(wrapper.text()).toContain('Retient 4 communes sur 4')
   })
 })
 
