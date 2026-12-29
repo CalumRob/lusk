@@ -1,6 +1,8 @@
 # ADR-0059: Règles — conditional content in a Modèle (Choix and Règle de Page)
 
-- **Status:** accepted — owner decision 2026-12-27 (grilling session).
+- **Status:** accepted — owner decision 2026-12-27 (grilling session). **Superseded in part by
+  ADR-0060** (2026-12-29): decisions 1, 5 and 7, the Rang group of decision 2, and the rejected
+  option « Branches as tabs ».
 - **Amends:** ADR-0051 decision 4 (« Text is static; numbers are bound »): an owner-written
   Modèle may now choose what it shows from published facts about the territory, through a
   closed rule language. Text inside each branch stays static.
