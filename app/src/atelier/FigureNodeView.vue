@@ -98,41 +98,24 @@ function onFigurePointerDown(event: PointerEvent): void {
 function onFigureMouseDown(event: MouseEvent): void {
   if (!shouldSelectFigure(event)) return
   selectFigureNode(event)
-  // Ni preventDefault ni arrêt de propagation (#1646) : le mousedown doit
-  // atteindre ProseMirror intact. Le nœud Figure est draggable au schéma :
-  // sur un mousedown en zone graphique, ProseMirror amorce alors son propre
-  // glisser de nœud (il rend le domaine glissable, puis le navigateur émet
-  // dragstart) et ne démarre aucune sélection de texte — c'est sa frontière
-  // native, celle que #1452 voulait protéger. Tout preventDefault ici annule
-  // le dragstart du navigateur ; ProseMirror convertit alors le geste en
-  // sélection de texte après quelques pixels (le symptôme #1452 lui-même),
-  // et tout stopPropagation le laisse aveugle au geste (b8a95b1d) : le bloc
-  // devenait impossible à déplacer.
-}
-
-function onFigureDragStart(event: DragEvent): void {
-  // Un drag né dans la Figure déplace la Figure entière, quelle que soit la
-  // région visée (#1646, retour propriétaire) : zone graphique, textes
-  // éditables (titre, légende, source, noms de groupe…) ou étiquettes. Sans
-  // cette conversion, un drag dont la sélection ProseMirror est un texte de
-  // la Figure glisse ce texte dans la cible (copie ou déplacement du seul
-  // texte hors de la Figure) au lieu de déplacer le bloc.
-  //
-  // Le clic et la sélection de texte ne produisent pas de dragstart : ils
-  // restent inchangés (caret dans les textes, sélection éditable). Seul un
-  // geste devenu drag est converti — en capture, avant le handler dragstart
-  // de ProseMirror (bulle sur son domaine), pour qu'il sérialise le nœud
-  // Figure comme slice glissée. Les contrôles natifs gardent leurs drags.
-  if (typeof props.getPos !== 'function') return
+  // Presse sur le canvas graphique : aucun drag ne doit naître (#1646, retour
+  // propriétaire). La Figure a été sélectionnée ci-dessus (le clic garde son
+  // effet), mais le mousedown est prévenu et arrêté avant ProseMirror : sans
+  // cela, son amorce de glisser de nœud entre en course avec sa conversion en
+  // sélection de texte après quelques pixels, et le dragstart qui s'ensuit
+  // sérialise les textes de la Figure dans la cible (copie de texte au dépôt,
+  // observée en réel : `dataTransfer` texte/html de la Figure et texte plein
+  // de titre/légende/source) — un comportement introduit quand ce chemin a
+  // été rouvert (1fc538a7) ; sur main avant cette PR, la presse canvas ne
+  // démarrait rien. Les étiquettes éditables et les textes sont déjà exclus
+  // par `shouldSelectFigure` : leurs gestes restent ceux de l'origine. Hors
+  // canvas (marges du domaine), le mousedown atteint ProseMirror intact.
   const raw = event.target as Node | null
   const target = (raw instanceof Element ? raw : raw?.parentElement) as HTMLElement | null
-  if (!target) return
-  if (target.closest('button, a, input, select, textarea')) return
-  const pos = props.getPos()
-  if (typeof pos !== 'number') return
-  const sel = props.editor.state.selection
-  if (sel instanceof NodeSelection && sel.from === pos) return
-  selectFigureNode(event)
+  if (target?.closest('.cahier-figure-chart-area')) {
+    event.preventDefault()
+    event.stopPropagation()
+  }
 }
 
 function onFigureClick(event: MouseEvent): void {
@@ -158,7 +141,6 @@ onMounted(() => {
   if (boundEl) {
     boundEl.addEventListener('pointerdown', onFigurePointerDown, { capture: true })
     boundEl.addEventListener('mousedown', onFigureMouseDown, { capture: true })
-    boundEl.addEventListener('dragstart', onFigureDragStart, { capture: true })
     boundEl.addEventListener('click', onFigureClick, { capture: true })
   }
 })
@@ -166,7 +148,6 @@ onBeforeUnmount(() => {
   if (boundEl) {
     boundEl.removeEventListener('pointerdown', onFigurePointerDown, { capture: true })
     boundEl.removeEventListener('mousedown', onFigureMouseDown, { capture: true })
-    boundEl.removeEventListener('dragstart', onFigureDragStart, { capture: true })
     boundEl.removeEventListener('click', onFigureClick, { capture: true })
   }
   boundEl = null

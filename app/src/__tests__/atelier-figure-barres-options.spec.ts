@@ -416,12 +416,11 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     expect(source).toContain('class="cahier-figure-chart-area" contenteditable="false"')
     expect(source).toContain('.cahier-figure-chart-area { user-select: none; cursor: pointer; }')
     expect(source).toContain('.cahier-figure-chart-area :deep(svg) { user-select: none; }')
-    // Un mousedown né sur une barre sélectionne la Figure et laisse le geste
-    // à ProseMirror : ni preventDefault ni arrêt de propagation de notre part
-    // (#1646 — les deux barraient son glisser de nœud draggable, et le
-    // preventDefault convertissait le geste en sélection de texte, le
-    // symptôme #1452 lui-même). C'est ProseMirror qui décide du preventDefault
-    // selon que le geste est un glisser de nœud ou une sélection.
+    // Un mousedown né sur une barre sélectionne la Figure et ne démarre
+    // aucun drag (#1646, retour propriétaire : la presse sur le canvas ne
+    // doit produire ni glisser de nœud ni sélection de texte — aucun drag).
+    // Le pointerdown, lui, reste non prévenu (sinon le mousedown compatible
+    // disparaîtrait aussi pour les zones hors canvas).
     const barre = wrapper.find('[data-barre="0"]').element as HTMLElement
     const evenement = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })
     barre.dispatchEvent(evenement)
@@ -435,44 +434,23 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     wrapper.unmount()
   })
 
-  it('un mousedown né sur la zone graphique atteint ProseMirror : le glisser du bloc peut naître (#1646)', async () => {
+  it('une presse sur la zone graphique ne démarre aucun drag : ni propagation à ProseMirror ni geste texte (#1646, retour propriétaire)', async () => {
     const { wrapper, vm } = await monter([figureTerritoires])
     try {
-      // Le gestionnaire de la Figure intercepte en capture sur son domaine ;
-      // un écouteur en bulle sur le DOM de l'éditeur ne voit le mousedown que
-      // si la propagation n'est pas arrêtée — condition pour que ProseMirror
-      // amorce son glisser de nœud draggable (mightDrag + draggable temporaire).
+      // Le canvas est un objet : le presser sélectionne la Figure (clic), mais
+      // aucun drag ne doit naître — ni glisser de nœud ProseMirror (dont la
+      // course avec la conversion en sélection de texte déposait les textes
+      // de la Figure dans la cible), ni sélection de texte. Le mousedown est
+      // donc prévenu et arrêté avant ProseMirror ; un écouteur en bulle sur
+      // le DOM de l'éditeur ne doit jamais le voir.
       let vu = 0
       vm.editor.view.dom.addEventListener('mousedown', () => { vu += 1 })
       const barre = wrapper.find('[data-barre="0"]').element as HTMLElement
       const evenement = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })
       barre.dispatchEvent(evenement)
       await settle()
-      expect(vu).toBe(1)
-      // Ni arrêt ni preventDefault : un preventDefault seul (sans arrêt) laisserait
-      // passer ce test de propagation mais annulerait le dragstart navigateur et
-      // ProseMirror convertirait le geste en sélection de texte (#1646).
-      expect(evenement.defaultPrevented).toBe(false)
-      expect(vm.editor.state.selection.node?.type.name).toBe('figure')
-    } finally {
-      wrapper.unmount()
-    }
-  })
-
-  it('un drag né dans un texte de Figure sélectionne la Figure entière, jamais un glisser de texte hors de la Figure (#1646)', async () => {
-    const { wrapper, vm } = await monter([figureTerritoires])
-    try {
-      // Curseur dans le titre (texte éditable de la Figure) : un clic y place
-      // le curseur comme avant ; si le geste devient un drag, il doit porter
-      // la Figure entière, pas copier le texte du titre dans la cible.
-      let posTitre = -1
-      vm.editor.state.doc.descendants((n: any, p: number) => { if (n.type.name === 'figureTitle') posTitre = p })
-      expect(posTitre).toBeGreaterThan(-1)
-      vm.editor.commands.setTextSelection(posTitre + 1)
-      expect(vm.editor.state.selection.node).toBeUndefined()
-      const titre = wrapper.find('[data-figure-text="figureTitle"]').element as HTMLElement
-      titre.dispatchEvent(new MouseEvent('dragstart', { bubbles: true, cancelable: true }))
-      await settle()
+      expect(vu).toBe(0)
+      expect(evenement.defaultPrevented).toBe(true)
       expect(vm.editor.state.selection.node?.type.name).toBe('figure')
     } finally {
       wrapper.unmount()
