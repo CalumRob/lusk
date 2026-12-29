@@ -12,7 +12,7 @@ import type { AdmittedCohort } from '@/atelier/types'
 const refRead = { cell: { resource: 'pop', coordinates: {} }, level: 'commune' as const }
 
 describe('useLectureOrchestration (#1632)', () => {
-  it("échec critique: ne reboucle pas (un seul appel), pas de bump versionLecture; succès charge une fois", async () => {
+  it("échec critique: ne reboucle pas (un seul appel), pas de bump versionLecture; tentative suivante explicite possible", async () => {
     const cohorts = ref<AdmittedCohort[]>([])
     const { lancerLectures, voieCritique, versionLecture } = useLectureOrchestration({
       cohorts,
@@ -37,7 +37,7 @@ describe('useLectureOrchestration (#1632)', () => {
     expect(acquire).toHaveBeenCalledTimes(1)
     expect(versionLecture.value).toBe(0)
 
-    // success path: applies cohorts and bumps once
+    // tentative suivante explicite (action utilisateur) : autorisée
     const cohorte: AdmittedCohort = {
       key: 'pop::{}|commune',
       cell: { resource: 'pop', coordinates: {} },
@@ -68,5 +68,26 @@ describe('useLectureOrchestration (#1632)', () => {
     expect(acquire).toHaveBeenCalledTimes(1)
     expect(versionLecture.value).toBe(0) // no critical replan trigger
     expect(cohorts.value).toHaveLength(1) // cohorts still merged
+  })
+
+  it('merge sans nouvelle clé ne bump pas (remplacement) — pas de boucle de replan', async () => {
+    const cohorts = ref<AdmittedCohort[]>([])
+    const { lancerLectures, voieCritique, versionLecture } = useLectureOrchestration({
+      cohorts,
+      detruit: () => false,
+    })
+    const acquire = vi.mocked(acquireCelluleRefs)
+    acquire.mockReset()
+    const cohorte = { key: 'pop::{}|commune', cell: { resource: 'pop', coordinates: {} }, level: 'commune', availability: { status: 'available' }, values: [] } as any
+    acquire.mockResolvedValueOnce([cohorte])
+    await lancerLectures(voieCritique, [refRead], true)
+    expect(versionLecture.value).toBe(1)
+    expect(acquire).toHaveBeenCalledTimes(1)
+
+    // même clé re-lue avec succès : merge remplace mais n'ajoute pas => pas de bump
+    acquire.mockResolvedValueOnce([{ ...cohorte, values: [1] } as any])
+    await lancerLectures(voieCritique, [refRead], true)
+    expect(acquire).toHaveBeenCalledTimes(2) // l'appel a eu lieu (tentative explicite)
+    expect(versionLecture.value).toBe(1) // pas de bump => pas de boucle
   })
 })

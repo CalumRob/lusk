@@ -47,7 +47,7 @@ const reference = ref<Territoire[] | null>(null)
 const discovery = ref<FigureDiscoveryResource[] | null>(null)
 const cohorts = ref<AdmittedCohort[]>([])
 let detruit = false
-const { lecturesEnVol, voieCritique, versionLecture, lancerLectures, annulerTout } = useLectureOrchestration({
+const { lecturesEnVol, voieCritique, versionLecture, lancerLectures, annulerTout, reinitialiserTentatives } = useLectureOrchestration({
   cohorts,
   detruit: () => detruit,
 })
@@ -67,6 +67,14 @@ const territoire = computed<Territoire | null>(() => {
   return { territoire: t.id, type: t.type, nom: t.nom ?? t.id, departement: null, epci: null }
 })
 
+/**
+ * Règles de Page (#1631) : le Cahier publié est un Format — la même
+ * projection que le sommaire et l'Aperçu de l'Atelier (`useReglesPages`)
+ * retire les Pages dont la Règle n'est pas Oui sur le territoire du Cahier
+ * publié. Le plan de lecture ci-dessous charge d'abord les Cellules des
+ * Conditions de toutes les Pages : sans elles, une Condition Valeur serait
+ * jugée Inconnu — et la projection ne masque jamais une Page en attente.
+ */
 const reglesPages = useReglesPages({
   pages: () => cahier.value?.pages ?? [],
   territoire: () => territoire.value,
@@ -91,6 +99,10 @@ async function ouvrirDansAtelier(): Promise<void> {
   await router.push({ path: '/atelier', hash })
 }
 
+/**
+ * Le chargement est gardé comme dans l'Atelier : réponse après démontage ou
+ * après changement d'identité ignorée — seule la génération courante parle.
+ */
 let generation = 0
 
 async function charger(gen: number): Promise<void> {
@@ -107,6 +119,8 @@ async function charger(gen: number): Promise<void> {
   }
   cahier.value = lu.cahier
 
+  // Même acquisition que l'Aperçu de l'Atelier : référence, découverte,
+  // puis les Cellules des Pages par le planificateur partagé.
   try {
     const refLue = territoiresDepuisReference(await chargerReferenceV2())
     if (active()) reference.value = refLue
@@ -125,6 +139,10 @@ async function charger(gen: number): Promise<void> {
   await planifierFigures(lu.cahier, active)
 }
 
+// Le même plan critique que l'Atelier (revue r3) : toutes les Pages sont
+// critiques ici, Figures et Conditions comprises, dédupliqué une fois.
+// Multi-passe (#1632) : après un settle qui ajoute des cohortes (conditions),
+// on replanifie pour charger les figures de la branche retenue.
 async function planifierFigures(c: Cahier, active: () => boolean = () => !detruit): Promise<void> {
   if (!active() || !discovery.value) return
   const projection = {
@@ -156,6 +174,7 @@ watch(() => props.identite, () => {
   discovery.value = null
   cohorts.value = []
   lecturesEnVol.reinitialiser()
+  reinitialiserTentatives()
   erreurLectures.value = null
   lecturesEnChargement.value = false
   void charger(generation)
@@ -224,6 +243,8 @@ onUnmounted(() => { detruit = true; generation += 1; annulerTout() })
 </template>
 
 <style scoped>
+/* Le reader partage, sans colonne sommaire : la feuille occupe la colonne
+   principale, comme dans l'Atelier Aperçu (le sommaire est du chrome). */
 .cahier-reader--seule { grid-template-columns: minmax(0, 1fr); }
 .cahier-publie-titre { margin: 0; }
 .cahier-publie-etat { max-width: 1640px; margin: 0 auto; padding: var(--space-8) var(--grid-margin-mobile); }

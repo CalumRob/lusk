@@ -396,7 +396,7 @@ const cohorts = ref<AdmittedCohort[]>([])
  * masquée ; lecture terminée — même en échec — elle est évaluée.
  */
 const orchestration = useLectureOrchestration({ cohorts, detruit: () => detruit })
-const { lecturesEnVol, voieCritique, voieBrouillon, versionLecture, lancerLectures } = orchestration
+const { lecturesEnVol, voieCritique, voieBrouillon, versionLecture, lancerLectures, reinitialiserTentatives } = orchestration
 const lecturesEnChargement = ref(false)
 const erreurLectures = ref<string | null>(null)
 /**
@@ -492,6 +492,7 @@ async function lireFigures(): Promise<void> {
     voieCritique.sequence += 1
     cohorts.value = []
     lecturesEnVol.reinitialiser()
+    reinitialiserTentatives()
     erreurLectures.value = null
     lecturesEnChargement.value = false
     return
@@ -522,6 +523,7 @@ async function lireFigures(): Promise<void> {
     signatureFigureEnCours = ''
     signatureFigurePrete = signature
     lecturesEnVol.reinitialiser()
+    reinitialiserTentatives()
     erreurLectures.value = null
     lecturesEnChargement.value = false
     void prefetcherAutresPages(page.id)
