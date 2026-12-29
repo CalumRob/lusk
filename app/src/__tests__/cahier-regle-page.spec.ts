@@ -1237,7 +1237,7 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
   }
 
   it('figure seule en échec (sans Règle) : la figure montre le texte nommé + « Réessayer » en Modifier et Aperçu, jamais un cadre vide silencieux (#1653 revue figure)', { timeout: 30_000 }, async () => {
-    const refuser = { actif: true }
+    const refuser: { actif: boolean; appels?: number } = { actif: true }
     vi.stubGlobal('fetch', apiFigureBloquee(refuser))
     const cahier: Cahier = {
       ...cahierIntegre(),
@@ -1278,7 +1278,7 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
   })
 
   it('figure Barres seule en échec : l’échec s’affiche dans la figure, pas « Données non disponibles pour ce territoire » (#1653 revue figure)', { timeout: 30_000 }, async () => {
-    const refuser = { actif: true }
+    const refuser: { actif: boolean; appels?: number } = { actif: true }
     vi.stubGlobal('fetch', apiFigureBloquee(refuser))
     const specBarres: CahierFigureSpec = {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
@@ -1312,7 +1312,7 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
   })
 
   it('Cahier publié : figure seule en échec — texte nommé + « Réessayer » dans la figure, relecture qui dessine (#1653 revue figure)', { timeout: 30_000 }, async () => {
-    const refuser = { actif: true }
+    const refuser: { actif: boolean; appels?: number } = { actif: true }
     const analyse = parseCahier({
       schemaVersion: CAHIER_SCHEMA_VERSION,
       id: 'cahier-publie-figure-echec',
