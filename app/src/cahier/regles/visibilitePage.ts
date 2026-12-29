@@ -5,13 +5,13 @@ import type { Territoire } from '@/payload/types'
 import type { CahierPage } from '../cahier'
 import { indexCohorts } from '../figure/core/cohortes'
 import type { FigureDiscoveryResource } from '../figure/discovery'
-import { evaluerRegle, resoudreRegle, type FeuilleExpressionRegle, type ResultatRegle } from './evaluer'
+import { entreesReferenceesRegle, evaluerRegle, resoudreRegle, type FeuilleExpressionRegle, type ResultatRegle } from './evaluer'
+import { indiceLettre, lettresReferencees, type ListeConditionsCahier } from '../conditions/listeCahier'
 import {
   cellulesLuesConditions, conditionDependDeLaReference, verbaliserCondition,
   type ContexteFiltre, type ContexteVerbalisationFiltre,
 } from './registreConditions'
 import type { FigureCell, FigureLevel } from '../figure/types'
-import type { RegleSpecData } from './types'
 
 export type { ResultatRegle }
 
@@ -49,10 +49,11 @@ export function evaluerReglesPages(
   pages: readonly CahierPage[],
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
+  liste: ListeConditionsCahier,
 ): Map<string, ResultatRegle> {
   const resultats = new Map<string, ResultatRegle>()
   for (const page of pages) {
-    if (page.regle) resultats.set(page.id, evaluerRegle(page.regle, territoire ?? null, ctx))
+    if (page.regle) resultats.set(page.id, evaluerRegle(page.regle, liste, territoire ?? null, ctx))
   }
   return resultats
 }
@@ -76,12 +77,13 @@ export interface FaitsRegles {
  * arrivée (#1645). Une lecture en échec est réglée : la Page est alors
  * évaluée (Inconnu faute de donnée ⇒ absente, seul Oui la garde).
  */
-export function pageRegleEnAttente(page: CahierPage, faits: FaitsRegles): boolean {
+export function pageRegleEnAttente(page: CahierPage, faits: FaitsRegles, liste: ListeConditionsCahier): boolean {
   if (!page.regle) return false
-  const dependDeReference = Object.values(page.regle.conditions)
+  const referencees = entreesReferenceesRegle(page.regle, liste)
+  const dependDeReference = Object.values(referencees)
     .some((entree) => conditionDependDeLaReference(entree.condition))
   if (dependDeReference && !faits.referenceReglee) return true
-  return cellulesLuesConditions(page.regle.conditions)
+  return cellulesLuesConditions(referencees)
     .some(({ cell, level }) => !faits.celluleReglee(cell, level))
 }
 
@@ -104,10 +106,11 @@ export function pagesMasqueesParRegle(
   pages: readonly CahierPage[],
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
+  liste: ListeConditionsCahier,
   estEnAttente?: (page: CahierPage) => boolean,
 ): Set<string> {
   if (!territoire) return new Set()
-  const resultats = evaluerReglesPages(pages, territoire, ctx)
+  const resultats = evaluerReglesPages(pages, territoire, ctx, liste)
   return new Set(
     pages.filter((page) => pageMasqueeParRegle(page, resultats.get(page.id), estEnAttente?.(page) ?? false)).map((page) => page.id),
   )
@@ -118,10 +121,11 @@ export function pagesPourFormat(
   pages: readonly CahierPage[],
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
+  liste: ListeConditionsCahier,
   estEnAttente?: (page: CahierPage) => boolean,
 ): CahierPage[] {
   if (!territoire) return [...pages]
-  const masquees = pagesMasqueesParRegle(pages, territoire, ctx, estEnAttente)
+  const masquees = pagesMasqueesParRegle(pages, territoire, ctx, liste, estEnAttente)
   return pages.filter((page) => !masquees.has(page.id))
 }
 
@@ -129,19 +133,23 @@ export function pagesPourFormat(
 
 function verbaliserNoeudRegle(
   expr: ExpressionKleene<FeuilleExpressionRegle>,
-  regle: RegleSpecData,
+  liste: ListeConditionsCahier,
   ctx: ContexteVerbalisationFiltre,
   imbrique: boolean,
 ): string {
   if (expr.kind === 'predicat') {
-    const entree = regle.conditions[expr.lettre]
+    const entree = liste.entrees[expr.lettre]
     const nom = entree?.nom?.trim()
-    const texte = nom || (entree ? verbaliserCondition(entree.condition, ctx) : '') || expr.lettre
+    // Lettre et nom (#1654) : la phrase de l'auteur montre les deux quand
+    // la Condition a un nom ; sans nom, sa verbalisation du registre.
+    const texte = nom
+      ? `${expr.lettre} · ${nom}`
+      : (entree ? verbaliserCondition(entree.condition, ctx) : '') || expr.lettre
     return expr.neg ? `hors ${texte}` : texte
   }
   const jonction = expr.operateur === 'et' ? ' et ' : ' ou '
   const interne = expr.enfants
-    .map((enfant) => verbaliserNoeudRegle(enfant, regle, ctx, true))
+    .map((enfant) => verbaliserNoeudRegle(enfant, liste, ctx, true))
     .filter(Boolean)
     .join(jonction)
   if (expr.neg) return `hors (${interne})`
@@ -156,25 +164,21 @@ function verbaliserNoeudRegle(
  * l'erreur, jamais un second texte inventé ici).
  */
 export function verbaliserRegle(
-  regle: RegleSpecData,
+  expression: string | null | undefined,
+  liste: ListeConditionsCahier,
   ctx: ContexteVerbalisationFiltre,
 ): string {
-  const { arbre } = resoudreRegle(regle)
+  const { arbre } = resoudreRegle(expression, liste)
   if (!arbre) return ''
-  const texte = verbaliserNoeudRegle(arbre, regle, ctx, false)
+  const texte = verbaliserNoeudRegle(arbre, liste, ctx, false)
   if (!texte) return ''
   return texte.charAt(0).toLocaleUpperCase('fr-FR') + texte.slice(1)
 }
 
-/** Les lettres définies que l'expression effective n'utilise pas, dans l'ordre. */
-export function lettresInutiliseesRegle(regle: RegleSpecData): string[] {
-  const { arbre } = resoudreRegle(regle)
-  if (!arbre) return []
-  const utilisees = new Set<string>()
-  const parcours = (expr: ExpressionKleene<FeuilleExpressionRegle>): void => {
-    if (expr.kind === 'predicat') utilisees.add(expr.lettre)
-    else expr.enfants.forEach(parcours)
-  }
-  parcours(arbre)
-  return Object.keys(regle.conditions ?? {}).sort().filter((lettre) => !utilisees.has(lettre))
+/** Les lettres de la liste que l'expression n'utilise pas, dans l'ordre permanent. */
+export function lettresInutiliseesRegle(expression: string, liste: ListeConditionsCahier): string[] {
+  const utilisees = new Set(lettresReferencees(expression))
+  return Object.keys(liste.entrees)
+    .sort((a, b) => indiceLettre(a) - indiceLettre(b))
+    .filter((lettre) => !utilisees.has(lettre))
 }

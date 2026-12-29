@@ -42,7 +42,7 @@ import {
 import { emptyCahier, emptyPage, type Cahier, type CahierPage } from '@/cahier/cahier'
 import { CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
 import type { Editor } from '@tiptap/core'
-import type { CahierFigureSpec, FigureCell, FigureEncoding } from '@/cahier/figure/types'
+import type { CahierFigureSpec, CahierFigureSpecResolu, FigureCell, FigureEncoding } from '@/cahier/figure/types'
 import type { CahierNode } from '@/cahier/document'
 import type { ElementTexteFigure } from '@/cahier/figure/elementsTexte'
 import { repereDe, type ChangementCouleurs } from '@/cahier/figure/operations'
@@ -66,8 +66,7 @@ import { composantEnregistrerDepot } from '@/cahier/chargerComposantDepot'
 import ConditionsPage from '@/atelier/ConditionsPage.vue'
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
 import { useReglesPages } from '@/cahier/regles/useReglesPages'
-import type { RegleSpecData } from '@/cahier/regles/types'
-import { cahierMontreSources, pageFigures } from '@/cahier/cahier'
+import { cahierMontreSources, LISTE_CONDITIONS_VIDE, pageFigures, utilisationsConditionsDuCahier, type ListeConditionsCahier } from '@/cahier/cahier'
 import LigneSource from '@/components/LigneSource.vue'
 
 import SommairePages from '@/atelier/SommairePages.vue'
@@ -154,6 +153,7 @@ const reglesPages = useReglesPages({
     discovery: evaluation.discovery.value ?? [],
     territoire: territoire.value,
   }),
+  conditions: () => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE,
   pageEnAttente: (page) => evaluation.pageEnAttente(page),
 })
 const pagesMasquees = reglesPages.pagesMasquees
@@ -184,13 +184,14 @@ const indexPageAffichee = computed(() => (mode.value === 'apercu'
 const totalPagesAffichees = computed(() => (mode.value === 'apercu' ? pagesPourApercu.value.length : pages.value.length))
 const regleTextePageAffichee = computed(() => (mode.value === 'modifier' ? reglesPages.regleTexte(pageAffichee.value) : null))
 
-function appliquerReglePage(regle: RegleSpecData | undefined): void {
+function appliquerReglePage(application: { expression: string | undefined; liste: ListeConditionsCahier }): void {
   const pageId = pageCourante.value.id
   modifierCahier((c) => ({
     ...c,
+    conditions: application.liste,
     pages: c.pages.map((p) => {
       if (p.id !== pageId) return p
-      if (regle) return { ...p, regle }
+      if (application.expression) return { ...p, regle: application.expression }
       const copie = { ...p }
       delete copie.regle
       return copie
@@ -198,6 +199,11 @@ function appliquerReglePage(regle: RegleSpecData | undefined): void {
   }))
   // L'Évaluation dérive le nouveau plan du Cahier modifié — rien à relancer ici.
 }
+/** La liste des Conditions du Cahier et ses utilisations (#1654) : le panneau dev et les éditeurs de filtre la lisent ici, une seule source. */
+const conditionsCahier = computed(() => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE)
+const utilisationsConditions = computed(() => utilisationsConditionsDuCahier(cahierAffiche.value))
+provide('conditionsCahier', conditionsCahier)
+provide('utilisationsConditions', utilisationsConditions)
 /** Le contexte du wrapper « Conditions de la Page » (`ConditionsPage.vue`, revue #1636). */
 provide('reglePageCourante', pageCourante)
 provide('appliquerReglePage', appliquerReglePage)
@@ -394,9 +400,9 @@ const figureEditable = computed(() => mode.value === 'modifier')
 
 provide('cahierTerritoire', territoire)
 
-provide('cahierFigureContext', { reference, cohorts, discovery, loading: enAttente, editable: figureEditable, demanderLectures: evaluation.demanderLectures, erreurFigure: (spec: CahierFigureSpec) => evaluation.erreurFigure(spec), reessayer: () => evaluation.reessayer(), loadingBrouillon: evaluation.brouillonEnChargement, erreurBrouillon: evaluation.brouillonErreur })
+provide('cahierFigureContext', { reference, cohorts, discovery, loading: enAttente, editable: figureEditable, demanderLectures: evaluation.demanderLectures, conditionsDuCahier: computed(() => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE), erreurFigure: (spec: CahierFigureSpecResolu) => evaluation.erreurFigure(spec), reessayer: () => evaluation.reessayer(), loadingBrouillon: evaluation.brouillonEnChargement, erreurBrouillon: evaluation.brouillonErreur })
 
-const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.flatMap(pageFigures), cohorts.value, discovery.value ?? []))
+const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.flatMap((page) => pageFigures(page, cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE)), cohorts.value, discovery.value ?? []))
 
 /* -------------------------------------------------------- figure builder */
 
@@ -761,6 +767,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 :discovery="discovery ?? []"
                 :loading="enAttente"
                 :erreur="erreurLectures"
+                :conditions-du-cahier="cahierAffiche.conditions ?? LISTE_CONDITIONS_VIDE"
                 :erreur-figure="(spec) => evaluation.erreurFigure(spec)"
                 :en-attente="reglesPages.estEnAttente(pageAffichee.id)"
                 :peut-reessayer="true"
@@ -891,7 +898,8 @@ onBeforeRouteLeave(async () => { await flush() })
         :cohorts="cohorts"
         :discovery="discovery ?? []"
         :loading="enAttente"
-        :erreur-figure="(spec) => evaluation.erreurFigure(spec)"
+        :conditions-du-cahier="cahierAffiche.conditions ?? LISTE_CONDITIONS_VIDE"
+                :erreur-figure="(spec) => evaluation.erreurFigure(spec)"
         :territoire="territoire"
         :figure-mark-color="editorRef?.toolbarState?.figureMarkColor"
         :figure-categories="editorRef?.toolbarState?.figureCategories"

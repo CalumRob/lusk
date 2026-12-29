@@ -21,7 +21,7 @@ import CahierColourScaleLegend from './CahierColourScaleLegend.vue'
 import CahierEvidenceSource from '@/fiche/prototype/CahierEvidenceSource.vue'
 import type { CahierScatterPoint, CahierScatterTooltipContent } from './marks/cahierScatterGeometry'
 import CahierScatterCloud from './marks/CahierScatterCloud.vue'
-import type { CahierFigureSpec } from './types'
+import type { CahierFigureSpec, CahierFigureSpecResolu } from './types'
 import type { FigureDiscoveryResource } from './discovery'
 import {
   composeFigure, lignesInfobulleNuage, type FigureAxis, type FigureModel,
@@ -40,7 +40,7 @@ import type { Territoire } from '@/payload/types'
 import { CAHIER_SCATTER_HEIGHTS } from './marks/cahierScatterGeometry'
 
 const props = withDefaults(defineProps<{
-  figure: CahierFigureSpec
+  figure: CahierFigureSpecResolu
   reference: readonly Territoire[]
   cohorts: readonly AdmittedCohort[]
   discovery: readonly FigureDiscoveryResource[]
@@ -64,7 +64,7 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{
-  update: [figure: CahierFigureSpec]
+  update: [figure: CahierFigureSpecResolu]
   remove: []
   move: [delta: -1 | 1]
   'move-colonne': [delta: -1 | 1]

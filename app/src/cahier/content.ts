@@ -812,6 +812,10 @@ export const REGLE_VALEUR_LIBRE_LABEL = 'Choisissez un seuil'
 export const REGLE_CONDITION_AJOUTER_LABEL = 'Ajouter une condition'
 export const REGLE_CONDITION_RETIRER_LABEL = 'Retirer la condition'
 export const REGLE_CONDITION_NOM_LABEL = 'Nom (optionnel)'
+/** Refus de suppression d'une Condition encore utilisée (#1654), usages nommés. */
+export function conditionEncoreUtiliseeLabel(lettre: string, usages: readonly string[]): string {
+  return `La condition ${lettre} est encore utilisée : ${usages.join(', ')}. Retirez-la d’abord de ces expressions pour la supprimer.`
+}
 export const REGLE_CONDITION_KIND_LABEL = 'Type de condition'
 export const REGLE_NIVEAU_MESURE_LABEL = 'Mesurée sur'
 /**

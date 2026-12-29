@@ -14,7 +14,7 @@ import {
   FIGURE_REASON_ABSENT, FIGURE_REASON_MISSING_ROW, FIGURE_REASON_NOT_ACQUIRED,
   FIGURE_REASON_PUBLICATION, FIGURE_REASON_SHAPE,
 } from '../../content'
-import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
+import type { CahierFigureSpec, CahierFigureSpecResolu, FigureCell, FigureLevel } from '../types'
 import { cellulesFiltre, lecturesFiltre, niveauxMembresFiltre, type FiltreSpecData } from './filtreNotions'
 
 /**
@@ -121,7 +121,7 @@ export function resolveCohortValue(
  * `compositionMarquePourSpec`.
  */
 export function cellulesLieesDepuisComposition(
-  spec: CahierFigureSpec,
+  spec: CahierFigureSpecResolu,
   base: readonly FigureCell[],
   filtresUnits: readonly (FiltreSpecData | undefined)[],
 ): FigureCell[] {

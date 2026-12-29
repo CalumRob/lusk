@@ -3,7 +3,7 @@ import type { Component } from 'vue'
 import type { HauteurFigure } from '../document'
 import type { CahierScatterPoint, CahierScatterTooltipContent, ScatterTitleBox } from './marks/cahierScatterGeometry'
 import type { FigureModel } from './core/types'
-import type { CahierFigureSpec, FigureMark, FigureSpacing } from './types'
+import type { CahierFigureSpecResolu, FigureMark, FigureSpacing } from './types'
 import { renduNuage } from './nuage/rendu'
 import { renduBarres } from './barres/rendu'
 import { renduCourbe } from './courbe/rendu'
@@ -12,7 +12,7 @@ import { renduAnneau } from './anneau/rendu'
 /** Contexte de rendu dans l'éditeur (FigureNodeView). */
 export interface ContexteRenduEditeur {
   uid: string
-  spec: CahierFigureSpec
+  spec: CahierFigureSpecResolu
   modele: FigureModel
   axisYText: string
   height: HauteurFigure
@@ -35,7 +35,7 @@ export interface ContexteRenduEditeur {
 /** Contexte de rendu en lecture seule (DocumentRenderer). */
 export interface ContexteRenduLecteur {
   uid: string
-  spec: CahierFigureSpec
+  spec: CahierFigureSpecResolu
   modele: FigureModel
   axisYText: string
   height: HauteurFigure
@@ -85,7 +85,7 @@ export interface DescripteurRenduMarque {
   /** Le graphique réserve le rail du titre Y via un slot (Nuage). */
   readonly slotTitreY: boolean
   /** Légende documentaire du bloc figureLegend ; null si absente. */
-  legendeDocumentaire(spec: CahierFigureSpec, modele: FigureModel): LegendeDocumentaireRendu | null
+  legendeDocumentaire(spec: CahierFigureSpecResolu, modele: FigureModel): LegendeDocumentaireRendu | null
 }
 
 /** Registre des facettes de rendu, clé = mark. */
@@ -109,7 +109,7 @@ export function descripteurRendu(mark: FigureMark): DescripteurRenduMarque {
 }
 
 /** Variables CSS des glyphes d'entrée de légende (--figure-legend-entry-N), pilotées par la facette de rendu. */
-export function styleVariablesGlyphesLegende(spec: CahierFigureSpec, modele: FigureModel): Record<string, string> {
+export function styleVariablesGlyphesLegende(spec: CahierFigureSpecResolu, modele: FigureModel): Record<string, string> {
   const style: Record<string, string> = {}
   const entrees = descripteurRenduOptionnel(spec.mark)?.legendeDocumentaire(spec, modele)?.entrees ?? []
   entrees.forEach((entree, i) => {

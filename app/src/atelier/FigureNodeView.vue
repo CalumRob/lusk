@@ -11,7 +11,8 @@ import { setFigureAttrs } from './figureAttrs'
 import { META_SELECTION_FIGURE_TACTILE } from './figureSelection'
 import { NodeSelection } from '@tiptap/pm/state'
 import { renommerCategorieFigure } from '@/cahier/figure/axesPresentation'
-import type { CahierFigureSpec } from '@/cahier/figure/types'
+import type { CahierFigureSpec, CahierFigureSpecResolu } from '@/cahier/figure/types'
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure, lignesInfobulleNuage, recolourFigure } from '@/cahier/figure/grammar'
 import { figureReadLevel, figureReads } from '@/cahier/figure/read'
@@ -48,8 +49,10 @@ export interface FigureContext {
    * dont un fait a échoué reçoit un texte d'erreur, rendu par la marque avec
    * « Réessayer » (`reessayer`) ; les autres figures ne reçoivent rien.
    */
-  erreurFigure?: (spec: CahierFigureSpec) => string | null
-  reessayer?: () => void
+    reessayer?: () => void
+  /** La liste des Conditions du Cahier (#1654) : les expressions des figures se résolvent dessus. */
+  conditionsDuCahier?: { value: ListeConditionsCahier }
+  erreurFigure?: (spec: CahierFigureSpecResolu) => string | null
   /** Chargement propre aux lectures de brouillon du panneau — jamais celui de la Page (round 10). */
   loadingBrouillon?: { value: boolean }
   /** Erreur propre aux lectures de brouillon, montrée dans le panneau seulement. */
@@ -169,6 +172,9 @@ onBeforeUnmount(() => {
 
 const attrs = computed(() => props.node.attrs as AttrsFigure)
 const spec = computed(() => attrs.value.spec)
+/** La spec résolue sur la liste du Cahier (#1654) — le moteur ne voit jamais la forme stockée. */
+const specResolue = computed<CahierFigureSpecResolu | null>(() =>
+  spec.value ? resoudreSpecFigure(spec.value, ctx?.conditionsDuCahier?.value ?? LISTE_CONDITIONS_VIDE) : null)
 // Stable local fallback for display only; the document id is assigned at insertion/conversion/load.
 const localId = attrs.value.id || nextFigureId()
 const width = computed<LargeurFigure>(() => attrs.value.width ?? 'full')
@@ -219,7 +225,7 @@ let lastComposeRefs: readonly unknown[] = []
 let lastCohortSig = ''
 
 let lastTerritoireSig: string | null = null
-function cohortSig(s: CahierFigureSpec, cohorts: readonly AdmittedCohort[]): string {
+function cohortSig(s: CahierFigureSpecResolu, cohorts: readonly AdmittedCohort[]): string {
   const byKey = new Map(cohorts.map((cohort) => [cohortKey(cohort.cell, cohort.level), cohort]))
   return figureReads(s, cahierTerritoire?.value?.type ?? null, ctx?.discovery.value ?? []).map((read) => {
     const cohort = byKey.get(cohortKey(read.cell, read.level))
@@ -227,7 +233,7 @@ function cohortSig(s: CahierFigureSpec, cohorts: readonly AdmittedCohort[]): str
   }).join('')
 }
 function buildModel(): void {
-  const s = spec.value
+  const s = specResolue.value
   const reference = ctx?.reference.value as readonly Territoire[] | null | undefined
   const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
   const cohorts = (ctx?.cohorts.value ?? []) as readonly AdmittedCohort[]
@@ -237,7 +243,7 @@ function buildModel(): void {
     cahierTerritory: cahierTerritoire?.value ?? null })
 }
 const myCohortSig = computed(() => {
-  const s = spec.value
+  const s = specResolue.value
   if (!s) return ''
   return cohortSig(s, (ctx?.cohorts.value ?? []) as readonly AdmittedCohort[])
 })
@@ -246,7 +252,7 @@ watch(
     const s = spec.value
     if (!s || !ctx) return null
     return [s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.bars, s.courbe, s.anneau, s.reperes, s.colours, s.axes, s.display?.points === true, s.display?.names !== false, ctx.reference.value, myCohortSig.value, ctx.discovery.value,
-      cahierTerritoire?.value?.territoire ?? null, cahierTerritoire?.value?.type ?? null] as const
+      cahierTerritoire?.value?.territoire ?? null, cahierTerritoire?.value?.type ?? null, ctx?.conditionsDuCahier?.value ?? null] as const
   },
   () => {
     const s = spec.value
@@ -290,7 +296,7 @@ const markColor = computed(() => spec.value?.colours?.mark ?? 'var(--cahier-them
  */
 const markStyle = computed<Record<string, string>>(() => {
   const style: Record<string, string> = { '--cahier-figure-mark-color': markColor.value }
-  const s = spec.value
+  const s = specResolue.value
   const m = modele.value
   if (s && m) Object.assign(style, styleVariablesGlyphesLegende(s, m))
   return style
@@ -313,7 +319,7 @@ function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
 const domainKey = computed(() => JSON.stringify(spec.value?.encodings ?? {}))
 /** L'échec propre à cette figure, et lui seul (#1653 revue round 3). */
 const erreurFigureSpec = computed(() =>
-  spec.value && ctx?.erreurFigure ? ctx.erreurFigure(spec.value) : null,
+  specResolue.value && ctx?.erreurFigure ? ctx.erreurFigure(specResolue.value) : null,
 )
 const plotLabel = computed(() => figurePlotLabel(modele.value?.points.length ?? 0, modele.value?.title ?? 'Figure'))
 
@@ -327,7 +333,7 @@ const rendu = computed(() => {
 
 const propsRendu = computed<Record<string, unknown> | null>(() => {
   const d = rendu.value
-  const s = spec.value
+  const s = specResolue.value
   const m = modele.value
   if (!d || !s || !m) return null
   return d.propsEditeur({

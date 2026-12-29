@@ -9,7 +9,7 @@
  */
 
 import type { FigureLevel, FigureAxisPresentationResolue } from '../types'
-import type { FiltreSpecData } from '../core/filtreNotions'
+import { expressionAutomatique, type FiltreSpecData } from '../core/filtreNotions'
 import { FIGURE_ALPHA_DEMI_TEINTE_MIGRATION } from '../core/alpha'
 import type { FigureSegment } from '../core/segment'
 import type { FigureRepereAxis, FigureReperes } from '../repere/types'
@@ -47,6 +47,9 @@ export interface FigureBarSegment extends FigureSegment {
    */
   placement?: FigureBarPlacement
 }
+
+/** La forme résolue d'un segment de Barres pour le moteur (filtre résolu sur la liste du Cahier). */
+export type FigureBarSegmentResolu = Omit<FigureBarSegment, 'filtre'> & { filtre?: FiltreSpecData }
 
 /** Une barre : une Cellule, ou une pile de segments. */
 export interface FigureBar {
@@ -87,12 +90,12 @@ export interface FigureBarGroup {
 }
 
 /** L'id d'une sous-barre de la spec : le sien, sinon sa place écrite (anciens documents). */
-export function idBarre(barre: FigureBar, index: number): string {
+export function idBarre(barre: { id?: string }, index: number): string {
   return barre.id?.trim() ? barre.id : `barre-${index}`
 }
 
 /** L'id d'un groupe de la spec : le sien, sinon sa place écrite (anciens documents). */
-export function idGroupe(groupe: FigureBarGroup, index: number): string {
+export function idGroupe(groupe: { id?: string }, index: number): string {
   return groupe.id?.trim() ? groupe.id : `groupe-${index}`
 }
 
@@ -123,7 +126,17 @@ export type FigureBarsSpecBrute = Omit<FigureBarsSpec, 'bars'> & {
   bars: readonly (FigureBar | FigureBarGroup)[]
 }
 
-function estGroupeBarre(valeur: unknown): valeur is FigureBarGroup {
+/**
+ * Une barre quelconque (stockée ou résolue) : seule la forme du segment
+ * change entre les deux mondes (#1654) — les groupes les traversent en
+ * générique, jamais en double implémentation.
+ */
+export type FigureBarLike<S> = Omit<FigureBar, 'segments'> & { segments: S[] }
+
+/** Un groupe de barres quelconque, au segment près (voir `FigureBarLike`). */
+export type FigureBarGroupLike<S> = Omit<FigureBarGroup, 'barres'> & { barres: Array<FigureBarLike<S>> }
+
+function estGroupeBarre<S>(valeur: unknown): valeur is FigureBarGroupLike<S> {
   return typeof valeur === 'object' && valeur !== null
     && 'barres' in valeur && Array.isArray((valeur as { barres?: unknown }).barres)
 }
@@ -133,25 +146,29 @@ function estGroupeBarre(valeur: unknown): valeur is FigureBarGroup {
  * plate devient un groupe singleton (sans id écrit — `idGroupe` le dérive de
  * sa place, qui est alors sa place plate d'origine).
  */
-export function groupesDesBarres(spec: { bars: readonly (FigureBar | FigureBarGroup)[] }): FigureBarGroup[] {
-  return spec.bars.map((entree) => (estGroupeBarre(entree)
+export function groupesDesBarres<S>(
+  spec: { bars: readonly (FigureBarLike<S> | FigureBarGroupLike<S>)[] },
+): FigureBarGroupLike<S>[] {
+  return spec.bars.map((entree) => (estGroupeBarre<S>(entree)
     ? entree
-    : { barres: [entree as FigureBar] }))
+    : { barres: [entree as FigureBarLike<S>] }))
 }
 
 /** Une sous-barre aplatie : son groupe, sa place dans le groupe, sa place écrite globale. */
-interface FigureSousBarre {
-  groupe: FigureBarGroup
+interface FigureSousBarre<S> {
+  groupe: FigureBarGroupLike<S>
   indexGroupe: number
-  barre: FigureBar
+  barre: FigureBarLike<S>
   indexBarre: number
   /** La place écrite globale (en parcourant les groupes dans l'ordre) : celle des anciens documents. */
   indexPlat: number
 }
 
 /** Toutes les sous-barres d'une part Barres, dans l'ordre écrit. */
-export function sousBarres(spec: { bars: readonly (FigureBar | FigureBarGroup)[] }): FigureSousBarre[] {
-  const out: FigureSousBarre[] = []
+export function sousBarres<S>(
+  spec: { bars: readonly (FigureBarLike<S> | FigureBarGroupLike<S>)[] },
+): FigureSousBarre<S>[] {
+  const out: FigureSousBarre<S>[] = []
   groupesDesBarres(spec).forEach((groupe, indexGroupe) => {
     groupe.barres.forEach((barre, indexBarre) => {
       out.push({ groupe, indexGroupe, barre, indexBarre, indexPlat: out.length })
@@ -227,9 +244,14 @@ export function normaliserPartBarres(spec: FigureBarsSpecBrute): FigureBarsSpec 
         const { filtre: _ancien, demiTeinte: _ancienneTeinte, ...sansLegacy } = ancienne
         let segments = barre.segments
         if (filtreAncien !== undefined) {
+          // Ancienne forme en mémoire seulement (le stockage refuse cette
+          // clé depuis #1654) : l'héritage devient l'expression suivie.
+          const expressionHeritee = filtreAncien.auto
+            ? expressionAutomatique(filtreAncien.conditions)
+            : filtreAncien.expression
           segments = segments.map((segment) => ({
             ...segment,
-            filtre: JSON.parse(JSON.stringify(segment.filtre ?? filtreAncien)) as FiltreSpecData,
+            filtre: segment.filtre ?? expressionHeritee,
           }))
         }
         if (demiTeinteAncienne === true) {
@@ -286,6 +308,19 @@ export interface FigureBarsSpec {
   /** Repères par axe (#1369 r15) : les Barres n'en écrivent que celui de l'axe de mesure. */
   reperes?: FigureReperes
 }
+
+/** La forme résolue de la part Barres pour le moteur : segments au filtre résolu. */
+export interface FigureBarResolu extends Omit<FigureBar, 'segments'> {
+  segments: FigureBarSegmentResolu[]
+}
+
+/** La forme résolue d'un groupe de barres pour le moteur. */
+export interface FigureBarGroupResolu extends Omit<FigureBarGroup, 'barres'> {
+  barres: FigureBarResolu[]
+}
+
+/** La part Barres résolue pour le moteur (aucune écriture ne part de cette forme). */
+export type FigureBarsSpecResolu = Omit<FigureBarsSpec, 'bars'> & { bars: FigureBarGroupResolu[] }
 
 /** L'identité d'un territoire dans le modèle rendu. */
 export interface FigureBarTerritory {

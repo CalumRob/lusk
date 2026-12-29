@@ -16,19 +16,19 @@ import type { AdmittedCohort, CelluleDemand } from '@/atelier/types'
 
 import { compositionMarquePourSpec } from './core/registreCompositions'
 import type { FigureDiscoveryResource } from './discovery'
-import type { CahierFigureSpec, FigureLevel } from './types'
+import type { CahierFigureSpec, CahierFigureSpecResolu, FigureLevel } from './types'
 
 
 export type { CelluleRefRead }
 
 /** Niveau de lecture effectif d'une Figure (le territoire du Cahier porte son propre type). */
-export function figureReadLevel(spec: CahierFigureSpec): FigureLevel {
+export function figureReadLevel(spec: CahierFigureSpec | CahierFigureSpecResolu): FigureLevel {
   return spec.rows.level
 }
 
 /** Les lectures exactes d'une Figure, sans doublon interne. */
 export function figureReads(
-  spec: CahierFigureSpec,
+  spec: CahierFigureSpecResolu,
   niveauCahier?: FigureLevel | null,
   discovery?: readonly FigureDiscoveryResource[],
 ): CelluleRefRead[] {
@@ -37,7 +37,7 @@ export function figureReads(
 
 /** Toutes les lectures d'un ensemble de Figures, une Cellule par niveau. */
 export function planFigureReads(
-  specs: readonly CahierFigureSpec[],
+  specs: readonly CahierFigureSpecResolu[],
   niveauCahier?: FigureLevel | null,
   discovery?: readonly FigureDiscoveryResource[],
 ): CelluleDemand[] {
@@ -46,7 +46,7 @@ export function planFigureReads(
 
 /** Acquiert les cohortes de toutes les Figures en une demande dédupliquée. */
 export async function acquireFigureCohorts(
-  specs: readonly CahierFigureSpec[],
+  specs: readonly CahierFigureSpecResolu[],
   options: AcquisitionOptions = {},
   niveauCahier?: FigureLevel | null,
   discovery?: readonly FigureDiscoveryResource[],

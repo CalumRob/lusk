@@ -45,6 +45,7 @@ import {
 } from '@/cahier/figure/anneau/noms'
 import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
 import type { CahierFigureSpec, FigureDisplay, FigureEncoding, FigureSpacing, OptionsInsertionFigure } from '@/cahier/figure/types'
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 import {
   ajouterElementsTexteFigure, offsetInsertionElementFigure,
   retirerElementsTexteFigure, type ElementTexteFigure,
@@ -467,7 +468,7 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
     if (node.type.name !== 'figure') return
     const spec = (node.attrs as any).spec as CahierFigureSpec | undefined
     if (!spec) return
-    const model = composeFigure({ spec, reference, cohorts, discovery, cahierTerritory: territoireDuCahier() })
+    const model = composeFigure({ spec: resoudreSpecFigure(spec, figureCtx?.conditionsDuCahier?.value ?? LISTE_CONDITIONS_VIDE), reference, cohorts, discovery, cahierTerritory: territoireDuCahier() })
     if (model) {
     const defaults = textesParDefautDeFigure(model, (model?.sources?.entries ?? []) as any, { loading, ecrit: {} })
     const legendeMarque = descripteurMarqueOptionnel(spec.mark)?.legendeDocument(spec, model)
@@ -725,7 +726,7 @@ function selectedFigureModel(): import('@/cahier/figure/grammar').FigureModel | 
     if (couleurs !== modeleCacheCouleurs) {
       modeleCacheCouleurs = couleurs
       modeleCache = recolourFigure(modeleCache!, spec)
-        ?? composeFigure({ spec, reference, cohorts, discovery, cahierTerritory: territoireDuCahier() })
+        ?? composeFigure({ spec: resoudreSpecFigure(spec, figureCtx?.conditionsDuCahier?.value ?? LISTE_CONDITIONS_VIDE), reference, cohorts, discovery, cahierTerritory: territoireDuCahier() })
     }
     return modeleCache
   }
@@ -734,7 +735,7 @@ function selectedFigureModel(): import('@/cahier/figure/grammar').FigureModel | 
   modeleCacheCohortes = cohorts
   modeleCacheReference = reference
   modeleCacheDiscovery = discovery
-  modeleCache = composeFigure({ spec, reference, cohorts, discovery, cahierTerritory: territoireDuCahier() })
+  modeleCache = composeFigure({ spec: resoudreSpecFigure(spec, figureCtx?.conditionsDuCahier?.value ?? LISTE_CONDITIONS_VIDE), reference, cohorts, discovery, cahierTerritory: territoireDuCahier() })
   return modeleCache
 }
 

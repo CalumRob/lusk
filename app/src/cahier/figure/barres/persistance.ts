@@ -18,7 +18,7 @@ function figureBarInvalidPath(value: unknown, path: string, ctx: ContexteValidat
     if (!ctx.isFigureCell(segment.cell)) return path
     if (!ctx.isTerritoryBinding(segment.territory)) return path
     if (segment.filtre !== undefined) {
-      const filtreErr = ctx.validateFiltreSpec(segment.filtre, `${segmentPath}.filtre`)
+      const filtreErr = ctx.validateFiltreExpression(segment.filtre, `${segmentPath}.filtre`)
       if (filtreErr) return filtreErr
     }
     if (segment.alpha !== undefined && !ctx.isFigureAlpha(segment.alpha)) return `${segmentPath}.alpha`

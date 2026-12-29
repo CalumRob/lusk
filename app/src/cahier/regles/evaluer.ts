@@ -9,7 +9,11 @@ import {
   evaluerCondition,
   type RegistreConditions,
 } from './registreConditions'
-import type { ChoixSpecData, ConditionRegleEntree, RegleSpecData } from './types'
+import type { ChoixSpecData, ConditionRegleEntree } from './types'
+import {
+  indiceLettre, lettresReferencees,
+  type ListeConditionsCahier,
+} from '../conditions/listeCahier'
 
 export type { ContexteFiltre, ValeurTriFiltre }
 
@@ -34,26 +38,42 @@ export interface ResultatResolutionRegle {
   erreur: { message: string; position: number } | null
 }
 
-/** L'expression automatique d'une Règle : les lettres dans l'ordre, jointes par ET. */
+/** L'expression automatique d'un jeu de Conditions : les lettres dans l'ordre permanent, jointes par ET. */
 export function expressionAutomatiqueRegle(conditions: Record<string, ConditionRegleEntree>): string {
-  return Object.keys(conditions).sort().join(' ET ')
+  return Object.keys(conditions).sort((a, b) => indiceLettre(a) - indiceLettre(b)).join(' ET ')
 }
 
 /**
- * Résout le stockage d'une Règle en arbre évaluable : en mode auto,
- * l'expression suit les Conditions ; tapée une fois (`auto: false`), le
- * texte verbatim fait foi. Aucune Condition = aucun arbre, aucune erreur.
+ * Les entrées de la liste que l'expression nomme, dans l'ordre référencé :
+ * les seules Conditions qu'une Règle lit, attend et verbalise (#1654).
  */
-export function resoudreRegle(regle: RegleSpecData): ResultatResolutionRegle {
-  if (!Object.keys(regle.conditions ?? {}).length) return { arbre: null, erreur: null }
-  const texte = regle.auto ? expressionAutomatiqueRegle(regle.conditions) : (regle.expression ?? '')
-  // Une Règle peut combiner un sous-ensemble de ses Conditions (décision
-  // propriétaire, revue #1635) : les lettres inutilisées sont lues et
-  // rapportées par Condition, elles ne refusent pas l’expression — le
-  // panneau les signalera (#1631). Le Filtre garde sa loi « toutes les lettres ».
+export function entreesReferenceesRegle(
+  expression: string,
+  liste: ListeConditionsCahier,
+): Record<string, ConditionRegleEntree> {
+  const out: Record<string, ConditionRegleEntree> = {}
+  for (const lettre of lettresReferencees(expression)) {
+    const entree = liste.entrees[lettre]
+    if (entree) out[lettre] = entree
+  }
+  return out
+}
+
+/**
+ * Résout l'expression d'une Règle de Page sur la liste des Conditions du
+ * Cahier (#1654, ADR-0060 décision 2) : vide = aucun arbre, aucune erreur ;
+ * une lettre inconnue ou une syntaxe illisible = erreur nommée du parseur
+ * partagé. Un sous-ensemble de la liste est légitime (revue #1635).
+ */
+export function resoudreRegle(
+  expression: string | null | undefined,
+  liste: ListeConditionsCahier,
+): ResultatResolutionRegle {
+  const texte = expression ?? ''
+  if (!texte.trim()) return { arbre: null, erreur: null }
   const resolu = parserExpressionLettres<ConditionRegleEntree, FeuilleExpressionRegle>(
     texte,
-    regle.conditions,
+    liste.entrees,
     (lettre) => ({ kind: 'predicat', lettre }),
     { exigerToutesLesLettres: false },
   )
@@ -87,21 +107,21 @@ export type ResultatRegle =
     }
 
 /**
- * Évalue une Règle sur un territoire : valeur de chaque Condition, valeur
- * globale de l'expression en logique de Kleene, correspondance (Oui seul).
- * Sans territoire : `{ kind: 'sans-territoire' }`, rien n'est évalué.
- * Expression illisible ou Règle vide : Inconnu qui ne correspond jamais —
- * les Conditions restent lues pour le panneau de l'auteur.
+ * Évalue une Règle sur un territoire : valeur des Conditions nommées par
+ * l'expression, valeur globale en logique de Kleene, correspondance (Oui
+ * seul). Sans territoire : `{ kind: 'sans-territoire' }`, rien n'est évalué.
+ * Expression illisible ou vide : Inconnu qui ne correspond jamais.
  */
 export function evaluerRegle(
-  regle: RegleSpecData,
+  expression: string | null | undefined,
+  liste: ListeConditionsCahier,
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
   registre?: RegistreConditions,
 ): ResultatRegle {
   if (!territoire) return { kind: 'sans-territoire' }
-  const conditions = evaluerConditions(regle.conditions, territoire, ctx, registre)
-  const { arbre, erreur } = resoudreRegle(regle)
+  const conditions = evaluerConditions(entreesReferenceesRegle(expression ?? '', liste), territoire, ctx, registre)
+  const { arbre, erreur } = resoudreRegle(expression, liste)
   if (!arbre) {
     return {
       kind: 'evaluee',

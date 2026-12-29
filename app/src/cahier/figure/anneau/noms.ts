@@ -14,7 +14,7 @@ import { isRecord } from '@/payload/semanticRows'
 import { NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE, type CahierNode } from '@/cahier/document'
 import type { CahierFigureSpec } from '../types'
 import { assurerIdsAnneau, idGroupeAnneau } from './brouillon'
-import type { FigureAnneauGroupe, FigureAnneauSpec } from './types'
+import type { FigureAnneauGroupe, FigureAnneauGroupeLike, FigureAnneauPart, FigureAnneauSpec, FigureAnneauSpecLike } from './types'
 
 /** Un groupe du modèle composé : son id stable et son nom automatique. */
 export interface GroupeNomModele {
@@ -56,7 +56,7 @@ interface NoeudTexte {
  * Les groupes d'une part Anneau avec leur identifiant stable, exactement comme
  * le modèle les nomme (`assurerIdsAnneau` puis l'id écrit ou la place).
  */
-export function groupesAnneauIdentifies(anneau: FigureAnneauSpec): Array<{ id: string; groupe: FigureAnneauGroupe }> {
+export function groupesAnneauIdentifies<Part = FigureAnneauPart>(anneau: FigureAnneauSpecLike<Part>): Array<{ id: string; groupe: FigureAnneauGroupeLike<Part> }> {
   const assure = assurerIdsAnneau(anneau)
   return assure.groupes.map((groupe, index) => ({ id: idGroupeAnneau(groupe, index), groupe }))
 }

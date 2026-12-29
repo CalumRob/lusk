@@ -8,7 +8,7 @@
  * Aucun « Groupe comparé » : un anneau de comparaison est simplement un autre
  * anneau dont les parts portent un autre territoire ou un filtre, avec alpha.
  */
-import type { FigureSegment, FigureTerritoryBinding } from '../core/segment'
+import type { FigureSegment, FigureSegmentResolu, FigureTerritoryBinding } from '../core/segment'
 import type { FigureSort } from '../core/tri'
 import type { FigureCell, FigureLevel } from '../types'
 
@@ -80,6 +80,24 @@ export interface FigureAnneauSpec {
   /** L'ordre affiché des parts dans chaque anneau (même loi que le tri des sous-barres). */
   tri: FigureSort
 }
+
+/** La forme résolue d'un anneau pour le moteur : parts au filtre résolu. */
+export type FigureAnneauRingResolu = Omit<FigureAnneauRing, 'parts'> & { parts: FigureSegmentResolu[] }
+
+/** La forme résolue d'un groupe d'anneaux pour le moteur. */
+export type FigureAnneauGroupeResolu = Omit<FigureAnneauGroupe, 'rings'> & { rings: FigureAnneauRingResolu[] }
+
+/** La part Anneau résolue pour le moteur (aucune écriture ne part de cette forme). */
+export type FigureAnneauSpecResolu = Omit<FigureAnneauSpec, 'groupes'> & { groupes: FigureAnneauGroupeResolu[] }
+
+/** Un anneau quelconque (stocké ou résolu) : seule la forme de la part change (#1654). */
+export type FigureAnneauRingLike<Part> = Omit<FigureAnneauRing, 'parts'> & { parts: Part[] }
+
+/** Un groupe d'anneaux quelconque, à la part près (voir `FigureAnneauRingLike`). */
+export type FigureAnneauGroupeLike<Part> = Omit<FigureAnneauGroupe, 'rings'> & { rings: Array<FigureAnneauRingLike<Part>> }
+
+/** Une part Anneau quelconque (stockée ou résolue), structure complète. */
+export type FigureAnneauSpecLike<Part> = Omit<FigureAnneauSpec, 'groupes'> & { groupes: Array<FigureAnneauGroupeLike<Part>> }
 
 /* ------------------------------------------------------------ modèle rendu */
 

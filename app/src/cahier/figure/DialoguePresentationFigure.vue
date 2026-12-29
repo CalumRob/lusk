@@ -156,9 +156,10 @@ import {
 } from './barres/types'
 import {
   FIGURE_SPACINGS,
-  type CahierFigureSpec, type FigureAxisKey, type FigureAxisKind, type FigureAxisPresentationResolue,
+  type CahierFigureSpec, type CahierFigureSpecResolu, type FigureAxisKey, type FigureAxisKind, type FigureAxisPresentationResolue,
   type FigureDisplay, type FigureMark, type FigureSpacing,
 } from './types'
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure, type ListeConditionsCahier } from '../conditions/listeCahier'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -172,7 +173,9 @@ const props = withDefaults(defineProps<{
    * L'échec propre à la figure (#1653 revue round 4) : même canal que les
    * vues — l'aperçu montre l'échec de CETTE figure avec « Réessayer ».
    */
-  erreurFigure?: (spec: CahierFigureSpec) => string | null
+  erreurFigure?: (spec: CahierFigureSpecResolu) => string | null
+  /** La liste des Conditions du Cahier (#1654). */
+  conditionsDuCahier?: ListeConditionsCahier
   territoire?: Territoire | null
   /** Couleurs résolues par l'hôte (Atelier) ; sans elles, le dialogue les résout depuis le nœud. */
   figureMarkColor?: string | null
@@ -325,7 +328,7 @@ const modeleCouleurs = computed(() => {
     ? props.territoire.territoire
     : null
   return composeFigure({
-    spec: s,
+    spec: resoudreSpecFigure(s, props.conditionsDuCahier ?? LISTE_CONDITIONS_VIDE),
     reference,
     cohorts: props.cohorts,
     discovery,

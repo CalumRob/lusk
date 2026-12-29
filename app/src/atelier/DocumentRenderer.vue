@@ -11,7 +11,8 @@ import {
 } from '@/cahier/document'
 import { migrerDisplayTexte } from '@/cahier/figure/elementsTexte'
 import { ecartHauteurDessinFigure, resoudreEspacementFigure } from '@/cahier/figure/espacement'
-import type { CahierFigureSpec } from '@/cahier/figure/types'
+import type { CahierFigureSpec, CahierFigureSpecResolu } from '@/cahier/figure/types'
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
 import { figureReadLevel } from '@/cahier/figure/read'
@@ -47,7 +48,9 @@ const props = defineProps<{
    * « Réessayer ») ; les autres figures ne reçoivent rien. Sans résolveur,
    * aucune figure ne montre d'échec de lecture à ce niveau.
    */
-  erreurFigure?: (spec: CahierFigureSpec) => string | null
+  erreurFigure?: (spec: CahierFigureSpecResolu) => string | null
+  /** La liste des Conditions du Cahier (#1654) : les expressions s'y résolvent. */
+  conditionsDuCahier?: ListeConditionsCahier
   /** Relance les lectures en échec (l'Évaluation, côté hôte). */
   surReessayer?: () => void
   territoire?: Territoire | null
@@ -81,7 +84,8 @@ const CahierDocNodes = defineComponent({
     cohorts: { type: Array as PropType<readonly any[]>, default: () => [] },
     discovery: { type: Array as PropType<readonly any[]>, default: () => [] },
     loading: { type: Boolean, default: false },
-    erreurFigure: { type: Function as PropType<(spec: CahierFigureSpec) => string | null>, default: undefined },
+    erreurFigure: { type: Function as PropType<(spec: CahierFigureSpecResolu) => string | null>, default: undefined },
+    conditions: { type: Object as PropType<ListeConditionsCahier>, default: undefined },
     surReessayer: { type: Function as PropType<() => void>, default: undefined },
     territoire: { type: Object as PropType<Territoire | null>, default: null },
     liensPublies: { type: Boolean, default: false },
@@ -161,8 +165,9 @@ const CahierDocNodes = defineComponent({
             align?: string
             height?: HauteurFigure
           }
-          const spec = figureAttrs.spec
-          if (!spec) return null
+          const specStockee = figureAttrs.spec
+          if (!specStockee) return null
+          const spec = resoudreSpecFigure(specStockee, props.conditions ?? LISTE_CONDITIONS_VIDE)
           const sizeStyle = figureSizeStyle(figureAttrs)
           // Aucun groupe de comparaison ne restreint les lignes (#1465) : le
           // territoire du Cahier n'est focal que pour la mise en évidence,
@@ -443,6 +448,7 @@ const CahierDocNodes = defineComponent({
       :discovery="discovery"
       :loading="loading"
       :erreur-figure="erreurFigure"
+      :conditions="conditionsDuCahier"
       :sur-reessayer="surReessayer"
       :territoire="territoire ?? null"
       :liens-publies="liensPublies ?? false"

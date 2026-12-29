@@ -13,7 +13,8 @@ import {
   CAHIER_TERRITOIRE_AUCUN_TEXT, DEFAULT_PAGE_TITLE, EVALUATION_CHARGEMENT_LABEL, FIGURE_RETENTER_LABEL,
 } from './content'
 import type { CahierPage } from './cahier'
-import type { CahierFigureSpec } from './figure/types'
+import type { CahierFigureSpecResolu } from './figure/types'
+import type { ListeConditionsCahier } from './conditions/listeCahier'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from './figure/discovery'
 import type { Territoire } from '@/payload/types'
@@ -36,8 +37,10 @@ withDefaults(defineProps<{
   enAttente?: boolean
   /** L'hôte sait relancer les lectures en échec (« Réessayer », #1653). */
   peutReessayer?: boolean
+  /** La liste des Conditions du Cahier (#1654). */
+  conditionsDuCahier?: ListeConditionsCahier
   /** L'échec propre à chaque figure (#1653 revue), relayé au rendu. */
-  erreurFigure?: (spec: CahierFigureSpec) => string | null
+  erreurFigure?: (spec: CahierFigureSpecResolu) => string | null
   territoire?: Territoire | null
   /** Les liens ordinaires ne se rendent qu'en contexte publié (#1279). */
   liensPublies?: boolean
@@ -111,6 +114,7 @@ withDefaults(defineProps<{
           :discovery="discovery"
           :loading="loading"
           :erreur-figure="erreurFigure"
+          :conditions-du-cahier="conditionsDuCahier"
           :sur-reessayer="peutReessayer ? () => emit('reessayer') : undefined"
           :territoire="territoire"
           :liens-publies="liensPublies"

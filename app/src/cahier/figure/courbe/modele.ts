@@ -37,7 +37,7 @@ import {
   resoudrePresentationNumerique,
 } from '../axesPresentation'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
-import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
+import type { CahierFigureSpecResolu, FigureCell, FigureLevel } from '../types'
 import { resoudreTerritoire } from '../barres/modele'
 import { prefixeCommun, resoudreNoms, sansPrefixe } from '../core/noms'
 import { deployerCourbes, niveauLecteurBinding, totaliserComptesGenerateurs } from '../core/generateur'
@@ -69,7 +69,7 @@ export function cellulesDesCourbes(spec: FigureCourbeSpec): FigureCell[] {
  * l'axe et ses valeurs sont inconnus : aucune lecture n'est inventée.
  */
 export function lecturesDesCourbes(
-  spec: CahierFigureSpec,
+  spec: CahierFigureSpecResolu,
   discovery: readonly FigureComposeDiscovery[],
   niveauCahier: FigureLevel,
 ): Array<{ cell: FigureCell; level: FigureLevel }> {
@@ -92,7 +92,7 @@ type FigureComposeDiscovery = ComposeFigureInput['discovery'][number]
 
 /** Les sources servies d'une Figure Courbe, une fois chacune. */
 export function sourcesDesCourbes(
-  spec: CahierFigureSpec,
+  spec: CahierFigureSpecResolu,
   cohorts: readonly AdmittedCohort[],
   discovery: readonly FigureComposeDiscovery[],
 ): CohortSource[] {

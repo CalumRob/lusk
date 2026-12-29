@@ -1,6 +1,6 @@
 import type { Territoire } from '@/payload/types'
 
-import type { CahierFigureSpec, FigureLevel } from '../types'
+import type { CahierFigureSpecResolu, FigureLevel } from '../types'
 import type { FigureModel } from './types'
 import { compositionMarqueOuNuage, compositionMarquePourSpec, markPourModeFiltre } from './registreCompositions'
 import {
@@ -121,7 +121,7 @@ export function texteAppercuFiltre(modele: FigureModel | null): string | null {
  * Résolution du sous-titre d'un filtre : texte verbalisation + visibilité.
  */
 export function resolutionSousTitreFiltre(
-  spec: CahierFigureSpec,
+  spec: CahierFigureSpecResolu,
   ctx: ContexteVerbalisationFiltre,
   libellesBarres?: ReadonlyMap<string, string>,
 ): { texte: string | null; visible: boolean } {

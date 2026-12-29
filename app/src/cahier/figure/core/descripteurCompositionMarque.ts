@@ -10,7 +10,7 @@ import type { AdmittedCohort, CohortSource } from '@/atelier/types'
 import type { CelluleRefRead } from '@/cellules'
 
 import type { FigureDiscoveryResource } from '../discovery'
-import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
+import type { CahierFigureSpec, CahierFigureSpecResolu, FigureCell, FigureLevel } from '../types'
 import type { ComposeFigureInput, FigureModel } from './types'
 import type { ContexteVerbalisationFiltre, FiltreSpecData } from './filtreNotions'
 
@@ -20,21 +20,21 @@ export interface DescripteurCompositionMarque {
   readonly part?: 'bars' | 'courbe' | 'anneau'
 
   /** Les Cellules de base liées par la spec (hors Cellules de filtre). */
-  cellulesBase(spec: CahierFigureSpec): FigureCell[]
+  cellulesBase(spec: CahierFigureSpecResolu): FigureCell[]
 
   /** Les filtres portés par les unités de la spec (segments de barres, etc.), hors filtre de figure. */
-  filtresUnits(spec: CahierFigureSpec): (FiltreSpecData | undefined)[]
+  filtresUnits(spec: CahierFigureSpecResolu): (FiltreSpecData | undefined)[]
 
   /** Les lectures (Cellule + niveau) à acquérir. */
   lectures(
-    spec: CahierFigureSpec,
+    spec: CahierFigureSpecResolu,
     niveauCahier: FigureLevel | null | undefined,
     discovery: readonly FigureDiscoveryResource[] | undefined,
   ): CelluleRefRead[]
 
   /** Les sources servies (valeurs lues). */
   sourcesServies(
-    spec: CahierFigureSpec,
+    spec: CahierFigureSpecResolu,
     cohorts: readonly AdmittedCohort[],
     discovery: readonly FigureDiscoveryResource[],
   ): CohortSource[]
@@ -50,7 +50,7 @@ export interface DescripteurCompositionMarque {
 
   /** Verbalisation des filtres d'unités (segments/sous-barres) pour le sous-titre. */
   verbaliserFiltresUnits(
-    spec: CahierFigureSpec,
+    spec: CahierFigureSpecResolu,
     ctx: ContexteVerbalisationFiltre,
     libellesUnites?: ReadonlyMap<string, string>,
   ): string[]

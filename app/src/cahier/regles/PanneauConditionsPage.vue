@@ -44,6 +44,7 @@ import {
   REGLE_APPLIQUER_LABEL,
   REGLE_AUCUNE_CONDITION_TEXT,
   REGLE_CONDITION_NOM_LABEL,
+  conditionEncoreUtiliseeLabel,
   REGLE_CONDITION_RETIRER_LABEL,
   REGLE_CONDITIONS_PAGE_LABEL,
   REGLE_CONDITIONS_PAGE_TITRE_LABEL,
@@ -60,15 +61,24 @@ import { cleIndexCohorte } from '../figure/core/cohortes'
 import type { FigureDiscoveryResource } from '../figure/discovery'
 import { VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference } from '../figure/referencesCouleur'
 import { FIGURE_LEVELS, type FigureLevel } from '../figure/types'
-import { evaluerRegle, expressionAutomatiqueRegle, resoudreRegle } from './evaluer'
+import { evaluerConditions, resoudreRegle } from './evaluer'
+import {
+  ajouterCondition, clonerListeConditions, lettresDeLaListe, lettresReferencees,
+  LISTE_CONDITIONS_VIDE, modifierConditionDuCahier, retirerCondition as retirerDeLaListe,
+  type ListeConditionsCahier,
+} from '../conditions/listeCahier'
 import {
   cellulesLuesConditions, descripteurCondition, validerCondition, valeurLueCondition, verbaliserCondition,
 } from './registreConditions'
 import { contexteEvaluationRegles, lettresInutiliseesRegle } from './visibilitePage'
-import { CONDITION_KINDS, type ConditionRegleStockee, type RegleSpecData } from './types'
+import { CONDITION_KINDS, type ApplicationReglePage, type ConditionRegleStockee } from './types'
 
 const props = withDefaults(defineProps<{
-  regle?: RegleSpecData | null
+  regle?: string | null
+  /** La liste des Conditions du Cahier (#1654) : le panneau l'édite en brouillon partagé. */
+  conditionsDuCahier?: ListeConditionsCahier
+  /** Les utilisations stockées de chaque lettre, pour refuser une suppression encore utilisée. */
+  utilisations?: Readonly<Record<string, readonly string[]>>
   territoire?: Territoire | null
   reference?: readonly Territoire[]
   cohorts?: readonly AdmittedCohort[]
@@ -82,30 +92,32 @@ const props = withDefaults(defineProps<{
   demanderLectures?: (reads: readonly CelluleRefRead[]) => Promise<void> | void
   /** L'erreur des lectures de brouillon, propre au panneau (jamais celle de la Page). */
   erreurLecture?: string | null
-}>(), { regle: null, territoire: null, reference: () => [], cohorts: () => [], discovery: () => [], chargement: false, erreurLecture: null })
+}>(), { regle: null, conditionsDuCahier: () => LISTE_CONDITIONS_VIDE, utilisations: () => ({}), territoire: null, reference: () => [], cohorts: () => [], discovery: () => [], chargement: false, erreurLecture: null })
 
-const emit = defineEmits<{ appliquer: [regle: RegleSpecData | undefined] }>()
+const emit = defineEmits<{ appliquer: [application: ApplicationReglePage] }>()
 
 /** Ids propres à cette instance du panneau (le bouton « Appliquer » décrit par le bloc d'erreurs). */
 const erreursId = `regle-erreurs-${useId()}`
 const erreursTitreId = `regle-erreurs-titre-${useId()}`
 
 const ouvert = ref(false)
-const brouillon = ref<RegleSpecData>({ conditions: {}, expression: '', auto: true })
+const brouillonListe = ref<ListeConditionsCahier>(clonerListeConditions(LISTE_CONDITIONS_VIDE))
+const brouillonExpression = ref('')
+const refusSuppression = ref<string | null>(null)
 const lettreSelectionnee = ref<string | null>(null)
 const selecteurOuvert = ref<null | { mode: 'ajout' } | { mode: 'remplacement'; lettre: string }>(null)
 
-const cloner = (regle: RegleSpecData): RegleSpecData => JSON.parse(JSON.stringify(regle)) as RegleSpecData
-
 function ouvrir(): void {
-  brouillon.value = props.regle ? cloner(props.regle) : { conditions: {}, expression: '', auto: true }
+  brouillonListe.value = clonerListeConditions(props.conditionsDuCahier)
+  brouillonExpression.value = props.regle ?? ''
+  refusSuppression.value = null
   selecteurOuvert.value = null
-  lettreSelectionnee.value = Object.keys(brouillon.value.conditions).sort()[0] ?? null
+  lettreSelectionnee.value = lettresDeLaListe(brouillonListe.value)[0] ?? null
   ouvert.value = true
 }
 function fermer(): void { ouvert.value = false }
 
-const lettres = computed(() => Object.keys(brouillon.value.conditions).sort())
+const lettres = computed(() => lettresDeLaListe(brouillonListe.value))
 watch(lettres, (nouvelles) => {
   if (!lettreSelectionnee.value || !nouvelles.includes(lettreSelectionnee.value)) {
     lettreSelectionnee.value = nouvelles[0] ?? null
@@ -123,7 +135,7 @@ const ctxVerbalisation = computed(() => ({ discovery: props.discovery, reference
 const selectionnee = computed(() => {
   const lettre = lettreSelectionnee.value
   if (!lettre) return null
-  const entree = brouillon.value.conditions[lettre]
+  const entree = brouillonListe.value.entrees[lettre]
   return entree ? { lettre, entree } : null
 })
 
@@ -131,26 +143,27 @@ const selectionnee = computed(() => {
 
 const valeursLettres = computed<Record<string, 'oui' | 'non' | 'inconnu'>>(() => {
   if (!props.territoire) return {}
-  const resultat = evaluerRegle(brouillon.value, props.territoire, ctxFiltre.value)
-  return resultat.kind === 'evaluee' ? resultat.conditions : {}
+  return evaluerConditions(brouillonListe.value.entrees, props.territoire, ctxFiltre.value)
 })
 
 function libelleValeur(lettre: string): string {
   // Valeur libre (brouillon, aucun seuil posé) : pas encore un test — la carte
   // le dit, et le validateur garde « Appliquer » désactivé tant qu'elle dure.
-  const condition = brouillon.value.conditions[lettre]!.condition
+  const condition = brouillonListe.value.entrees[lettre]!.condition
   if (condition.kind === 'valeur' && condition.libre) return REGLE_VALEUR_LIBRE_LABEL
   if (!props.territoire) return REGLE_SANS_TERRITOIRE_LABEL
   const valeur = valeursLettres.value[lettre] ?? 'inconnu'
   const libelle = valeur === 'oui' ? REGLE_OUI_LABEL : valeur === 'non' ? REGLE_NON_LABEL : REGLE_INCONNU_LABEL
-  const lue = valeurLueCondition(brouillon.value.conditions[lettre]!.condition, props.territoire, ctxFiltre.value)
+  const lue = valeurLueCondition(brouillonListe.value.entrees[lettre]!.condition, props.territoire, ctxFiltre.value)
   return lue ? `${libelle} · ${lue}` : libelle
 }
 
 /** La ligne d'une Condition de Règle, dans le même vocabulaire que le Filtre. */
 function ligneCondition(lettre: string): { ligne: string; nom: string } {
-  const condition = brouillon.value.conditions[lettre]!.condition
-  const base = verbaliserCondition(condition, ctxVerbalisation.value)
+  const condition = brouillonListe.value.entrees[lettre]!.condition
+  const nomCondition = brouillonListe.value.entrees[lettre]!.nom?.trim()
+  const baseBrute = verbaliserCondition(condition, ctxVerbalisation.value)
+  const base = nomCondition ? `${nomCondition} — ${baseBrute}` : baseBrute
   if (condition.kind === 'niveau') return { ligne: base, nom: base }
   // L'ancêtre du territoire lui-même (« son EPCI »), jamais le pluriel du Filtre.
   const suffixe = ` — mesurée sur ${REGLE_NIVEAU_MESURE_ARTICULE[condition.niveauMesure]}`
@@ -176,53 +189,48 @@ const entreesCartes = computed<CarteCondition[]>(() => lettres.value.map((lettre
 /* ------------------------------------------------------------ mutations */
 
 function remplacerCondition(lettre: string, condition: ConditionRegleStockee): void {
-  brouillon.value = {
-    ...brouillon.value,
-    conditions: { ...brouillon.value.conditions, [lettre]: { ...brouillon.value.conditions[lettre], condition } },
-  }
+  brouillonListe.value = modifierConditionDuCahier(brouillonListe.value, lettre, { condition })
 }
 function fixerNom(lettre: string, nom: string): void {
-  const entree = brouillon.value.conditions[lettre]!
-  const sansNom = nom.trim() === ''
-  brouillon.value = {
-    ...brouillon.value,
-    conditions: {
-      ...brouillon.value.conditions,
-      [lettre]: { condition: entree.condition, ...(sansNom ? {} : { nom }) },
-    },
-  }
+  brouillonListe.value = modifierConditionDuCahier(brouillonListe.value, lettre, { nom: nom.trim() || null })
 }
 function retirerCondition(lettre: string): void {
-  const conditions = { ...brouillon.value.conditions }
-  delete conditions[lettre]
-  brouillon.value = { ...brouillon.value, conditions }
-  if (lettreSelectionnee.value === lettre) lettreSelectionnee.value = null
-}
-function lettreLibre(): string | null {
-  for (const code of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
-    if (!brouillon.value.conditions[code]) return code
+  const usages: string[] = []
+  if (lettresReferencees(brouillonExpression.value).includes(lettre)) usages.push('la Règle de cette Page')
+  for (const usage of props.utilisations[lettre] ?? []) {
+    if (!usages.includes(usage)) usages.push(usage)
   }
-  return null
+  if (usages.length) {
+    refusSuppression.value = conditionEncoreUtiliseeLabel(lettre, usages)
+    return
+  }
+  refusSuppression.value = null
+  brouillonListe.value = retirerDeLaListe(brouillonListe.value, lettre)
+  if (lettreSelectionnee.value === lettre) lettreSelectionnee.value = null
 }
 function revenirAuDetail(): void {
   void nextTick(() => {
     document.querySelector('[data-regle-detail]')?.scrollIntoView?.({ block: 'start', behavior: 'auto' })
   })
 }
-/** Communique la condition choisie dans le sélecteur partagé (ajout ou remplacement, nom conservé). */
+/**
+ * Communique la condition choisie dans le sélecteur partagé : en ajout elle
+ * rejoint la liste du Cahier sous une nouvelle lettre permanente ; en
+ * remplacement elle modifie l'entrée choisie (nom conservé).
+ */
 function commettreCondition(condition: ConditionRegleStockee): void {
   const cible = selecteurOuvert.value
   if (!cible) return
-  const lettre = cible.mode === 'remplacement' ? cible.lettre : lettreLibre()
-  if (!lettre) return
-  const nomExistant = cible.mode === 'remplacement' ? brouillon.value.conditions[lettre]?.nom : undefined
-  brouillon.value = {
-    ...brouillon.value,
-    conditions: {
-      ...brouillon.value.conditions,
-      [lettre]: { condition, ...(nomExistant ? { nom: nomExistant } : {}) },
-    },
+  let lettre: string
+  if (cible.mode === 'remplacement') {
+    lettre = cible.lettre
+    brouillonListe.value = modifierConditionDuCahier(brouillonListe.value, lettre, { condition })
+  } else {
+    const ajout = ajouterCondition(brouillonListe.value, condition)
+    brouillonListe.value = ajout.liste
+    lettre = ajout.lettre
   }
+  refusSuppression.value = null
   lettreSelectionnee.value = lettre
   selecteurOuvert.value = null
   revenirAuDetail()
@@ -317,7 +325,7 @@ function surNiveau(niveau: FigureLevel): void {
 }
 
 function basculerNiveau(lettre: string, niveau: string): void {
-  const condition = brouillon.value.conditions[lettre]!.condition
+  const condition = brouillonListe.value.entrees[lettre]!.condition
   if (condition.kind !== 'niveau') return
   const arbre = TYPES_TERRITOIRE as unknown as string[]
   const suivants = condition.niveaux.includes(niveau as never)
@@ -373,7 +381,7 @@ const cohortesPresente = computed(() => {
 const lecturesBrouillonEnCours = ref<string[]>([])
 const lecturesBrouillonDemandees = new Set<string>()
 watch(
-  () => cellulesLuesConditions(brouillon.value.conditions),
+  () => cellulesLuesConditions(brouillonListe.value.entrees),
   (lectures) => {
     if (!props.demanderLectures) return
     const demande = lectures.filter((lecture) => {
@@ -437,40 +445,41 @@ const erreurs = computed<string[]>(() => {
   const liste: string[] = []
   if (!lettres.value.length) liste.push(REGLE_AUCUNE_CONDITION_TEXT)
   for (const lettre of lettres.value) {
-    liste.push(...validerCondition(brouillon.value.conditions[lettre]!.condition))
+    liste.push(...validerCondition(brouillonListe.value.entrees[lettre]!.condition))
   }
-  if (!brouillon.value.auto && lettres.value.length) {
-    const { erreur } = resoudreRegle(brouillon.value)
+  if (refusSuppression.value) liste.push(refusSuppression.value)
+  if (brouillonExpression.value.trim()) {
+    const { erreur } = resoudreRegle(brouillonExpression.value, brouillonListe.value)
     if (erreur) liste.push(erreur.message)
   }
   return liste
 })
 const erreurExpression = computed(() => {
-  if (brouillon.value.auto || !lettres.value.length) return null
-  return resoudreRegle(brouillon.value).erreur
+  if (!brouillonExpression.value.trim()) return null
+  return resoudreRegle(brouillonExpression.value, brouillonListe.value).erreur
 })
-const lettresInutilisees = computed(() => lettresInutiliseesRegle(brouillon.value))
-const texteExpression = computed(() =>
-  brouillon.value.auto ? expressionAutomatiqueRegle(brouillon.value.conditions) : brouillon.value.expression)
+const lettresInutilisees = computed(() =>
+  brouillonExpression.value.trim() ? lettresInutiliseesRegle(brouillonExpression.value, brouillonListe.value) : [])
+const texteExpression = computed(() => brouillonExpression.value)
 
 function fixerExpression(texte: string): void {
-  brouillon.value = { ...brouillon.value, expression: texte, auto: false }
+  brouillonExpression.value = texte
+  refusSuppression.value = null
 }
 function appliquer(): void {
   if (erreurs.value.length) return
-  const conditions = cloner(brouillon.value).conditions
-  const regle: RegleSpecData = {
-    conditions,
-    expression: brouillon.value.auto
-      ? expressionAutomatiqueRegle(conditions)
-      : (brouillon.value.expression ?? '').trim(),
-    auto: brouillon.value.auto,
-  }
-  emit('appliquer', regle)
+  const expression = brouillonExpression.value.trim()
+  emit('appliquer', {
+    expression: expression || undefined,
+    liste: clonerListeConditions(brouillonListe.value),
+  })
   fermer()
 }
 function retirerRegle(): void {
-  emit('appliquer', undefined)
+  emit('appliquer', {
+    expression: undefined,
+    liste: clonerListeConditions(props.conditionsDuCahier),
+  })
   fermer()
 }
 </script>

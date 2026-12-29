@@ -12,10 +12,12 @@
  * les deux mondes, jamais une seconde grammaire.
  */
 import {
-  parserExpressionFiltre,
+  expressionAutomatique, parserExpressionFiltre,
   type FiltreConditionEntree,
   type FiltreSpecData,
 } from '../figure/core/filtreNotions'
+import { groupesDesBarres } from '../figure/barres/types'
+import type { CahierFigureSpec, CahierFigureSpecResolu } from '../figure/types'
 import type { ConditionRegleEntree, ConditionRegleStockee } from '../regles/types'
 
 export type { ConditionRegleEntree, ConditionRegleStockee }
@@ -245,6 +247,110 @@ export function resoudreFiltreDepuisListe(
   const filtre: FiltreSpecData = { conditions, expression: texte, auto: false }
   const resolu = parserExpressionFiltre(texte, conditions, { exigerToutesLesLettres: false })
   return { filtre, erreur: resolu.ok ? null : resolu.erreur }
+}
+
+/* ---------------------------------------------- spec stockée ⇔ résolue */
+
+/**
+ * Le texte stocké d'un filtre résolu : l'expression verbatim, ou — en mode
+ * automatique (forme d'édition interne) — l'expression suivie des lettres.
+ * Vide = absent : aucune restriction ne s'écrit jamais.
+ */
+export function expressionDepuisFiltreResolu(filtre: FiltreSpecData | undefined): string | undefined {
+  if (!filtre) return undefined
+  const texte = filtre.auto ? expressionAutomatique(filtre.conditions) : (filtre.expression ?? '')
+  return texte.trim() ? texte : undefined
+}
+
+/**
+ * La spec du moteur depuis la spec stockée (#1654) : chaque expression —
+ * figure, segments de Barres, parts d'Anneau — résolue sur la liste du
+ * Cahier. C'est l'UNIQUE couture lecture ; l'inverse est ci-dessous.
+ */
+export function resoudreSpecFigure(
+  spec: CahierFigureSpec,
+  liste: ListeConditionsCahier,
+): CahierFigureSpecResolu {
+  const { filtre: _f, bars, anneau, ...reste } = spec
+  void _f
+  const resolu: CahierFigureSpecResolu = { ...reste }
+  if (spec.filtre?.trim()) resolu.filtre = resoudreFiltreDepuisListe(spec.filtre, liste).filtre
+  if (bars) {
+    resolu.bars = {
+      ...bars,
+      bars: groupesDesBarres(bars).map((groupe) => ({
+        ...groupe,
+        barres: groupe.barres.map((barre) => ({
+          ...barre,
+          segments: barre.segments.map((segment) => {
+            const { filtre: texte, ...sansFiltre } = segment
+            return texte?.trim()
+              ? { ...sansFiltre, filtre: resoudreFiltreDepuisListe(texte, liste).filtre }
+              : sansFiltre
+          }),
+        })),
+      })),
+    }
+  }
+  if (anneau) {
+    resolu.anneau = {
+      ...anneau,
+      groupes: anneau.groupes.map((groupe) => ({
+        ...groupe,
+        rings: groupe.rings.map((ring) => ({
+          ...ring,
+          parts: ring.parts.map((part) => {
+            const { filtre: texte, ...sansFiltre } = part
+            return texte?.trim()
+              ? { ...sansFiltre, filtre: resoudreFiltreDepuisListe(texte, liste).filtre }
+              : sansFiltre
+          }),
+        })),
+      })),
+    }
+  }
+  return resolu
+}
+
+/** La spec stockée depuis la spec résolue : l'inverse exact de `resoudreSpecFigure`. */
+export function specStockeeDepuisResolue(spec: CahierFigureSpecResolu): CahierFigureSpec {
+  const { filtre, bars, anneau, ...reste } = spec
+  const stockee: CahierFigureSpec = { ...reste }
+  const expression = expressionDepuisFiltreResolu(filtre)
+  if (expression !== undefined) stockee.filtre = expression
+  if (bars) {
+    stockee.bars = {
+      ...bars,
+      bars: bars.bars.map((groupe) => ({
+        ...groupe,
+        barres: groupe.barres.map((barre) => ({
+          ...barre,
+          segments: barre.segments.map((segment) => {
+            const { filtre: filtreSegment, ...sansFiltre } = segment
+            const texte = expressionDepuisFiltreResolu(filtreSegment)
+            return texte !== undefined ? { ...sansFiltre, filtre: texte } : sansFiltre
+          }),
+        })),
+      })),
+    }
+  }
+  if (anneau) {
+    stockee.anneau = {
+      ...anneau,
+      groupes: anneau.groupes.map((groupe) => ({
+        ...groupe,
+        rings: groupe.rings.map((ring) => ({
+          ...ring,
+          parts: ring.parts.map((part) => {
+            const { filtre: filtrePart, ...sansFiltre } = part
+            const texte = expressionDepuisFiltreResolu(filtrePart)
+            return texte !== undefined ? { ...sansFiltre, filtre: texte } : sansFiltre
+          }),
+        })),
+      })),
+    }
+  }
+  return stockee
 }
 
 /* ------------------------------------------------------------ utilisations */

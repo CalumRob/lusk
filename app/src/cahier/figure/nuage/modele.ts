@@ -35,7 +35,7 @@ import {
   valeurHorsDomaine,
 } from '../axesPresentation'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
-import type { CahierFigureSpec, FigureLevel } from '../types'
+import type { CahierFigureSpec, CahierFigureSpecResolu, FigureLevel } from '../types'
 
 
 function resourceOf(
@@ -50,7 +50,7 @@ function territoryIdentity(territory: Territoire): FigureTerritory {
 }
 
 /** Toutes les Cellules liées d'un Nuage, dans un ordre stable, sans doublon. */
-export function cellulesDuNuage(spec: CahierFigureSpec): NonNullable<CahierFigureSpec['encodings']['x']>[] {
+export function cellulesDuNuage(spec: CahierFigureSpecResolu): NonNullable<CahierFigureSpec['encodings']['x']>[] {
   const cells: NonNullable<CahierFigureSpec['encodings']['x']>[] = []
   const seen = new Set<string>()
   for (const encoding of ['x', 'y', 'size', 'colour'] as const) {
@@ -69,7 +69,7 @@ export function cellulesDuNuage(spec: CahierFigureSpec): NonNullable<CahierFigur
 function axis(
   encoding: 'x' | 'y',
   cell: NonNullable<CahierFigureSpec['encodings']['x']>,
-  spec: CahierFigureSpec,
+  spec: CahierFigureSpecResolu,
   discovery: readonly FigureDiscoveryResource[],
   values: readonly number[],
 ): FigureAxis {

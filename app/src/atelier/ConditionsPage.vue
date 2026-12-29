@@ -15,7 +15,8 @@ import type { CelluleRefRead } from '@/cellules'
 import { composantConditionsPage } from '@/cahier/chargerComposantConditionsPage'
 import type { CahierPage } from '@/cahier/cahier'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
-import type { RegleSpecData } from '@/cahier/regles/types'
+import { LISTE_CONDITIONS_VIDE, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
+import type { ApplicationReglePage } from '@/cahier/regles/types'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 
@@ -35,7 +36,10 @@ const territoireInjecte = inject<Ref<Territoire | null> | null>('cahierTerritoir
 // la valeur passe par un computed du script, jamais par une chaîne de template.
 const territoire = computed(() => territoireInjecte?.value ?? null)
 const contexte = inject<ContexteFigureAtelier | null>('cahierFigureContext', null)
-const appliquer = inject<((regle: RegleSpecData | undefined) => void) | null>('appliquerReglePage', null)
+const conditionsInjectees = inject<Ref<ListeConditionsCahier> | null>('conditionsCahier', null)
+const conditions = computed(() => conditionsInjectees?.value ?? LISTE_CONDITIONS_VIDE)
+const utilisationsInjectees = inject<Ref<Readonly<Record<string, readonly string[]>>> | null>('utilisationsConditions', null)
+const appliquer = inject<((application: ApplicationReglePage) => void) | null>('appliquerReglePage', null)
 </script>
 
 <template>
@@ -43,6 +47,8 @@ const appliquer = inject<((regle: RegleSpecData | undefined) => void) | null>('a
     :is="composantConditionsPage"
     v-if="composantConditionsPage && page"
     :regle="page.regle ?? null"
+    :conditions-du-cahier="conditions"
+    :utilisations="utilisationsInjectees?.value ?? {}" 
     :territoire="territoire"
     :reference="contexte?.reference.value ?? []"
     :cohorts="contexte?.cohorts.value ?? []"
@@ -50,6 +56,6 @@ const appliquer = inject<((regle: RegleSpecData | undefined) => void) | null>('a
     :chargement="contexte?.loadingBrouillon?.value ?? false"
     :erreur-lecture="contexte?.erreurBrouillon?.value ?? null"
     :demander-lectures="contexte?.demanderLectures"
-    @appliquer="(regle: RegleSpecData | undefined) => appliquer?.(regle)"
+    @appliquer="(application: ApplicationReglePage) => appliquer?.(application)"
   />
 </template>

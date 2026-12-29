@@ -21,7 +21,7 @@ import {
   IDS_PRESETS_ECHELLES, IDS_PRESETS_HISTORIQUES, MAX_ARRETS_SEQUENTIELLE,
   PRESET_CHAINE, PRESET_PERSONNALISE, presetEchelle, typeEchelleDepuisPreset,
 } from './figure/echellesCouleur'
-import { VALEUR_RELATIVE_TERRITOIRE, attributReference } from './figure/referencesCouleur'
+import { attributReference } from './figure/referencesCouleur'
 
 export const CAHIER_SCHEMA_VERSION = 3 as const
 
@@ -336,94 +336,20 @@ const figureColoursInvalidPath = (value: unknown): string | null => {
   return null
 }
 
-/* ------------------------------------------------- filtre de population (#1089) */
-
-const FILTRE_CONDITION_KINDS = ['dans', 'au-moins', 'au-plus', 'entre'] as const
-
-const validateFiltreCondition = (value: unknown, path: string): string | null => {
-  if (!isRecord(value)) return path
-  if (typeof value.kind !== 'string' || !(FILTRE_CONDITION_KINDS as readonly string[]).includes(value.kind)) {
-    return `${path}.kind « ${String(value.kind)} »`
-  }
-  if (value.kind === 'dans') {
-    if (!hasOnlyKeys(value, ['kind', 'valeurs'])) return path
-    if (!Array.isArray(value.valeurs) || value.valeurs.length > 64
-      || !value.valeurs.every((v) => typeof v === 'string')) return `${path}.valeurs`
-    return null
-  }
-  if (value.kind === 'entre') {
-    if (!hasOnlyKeys(value, ['kind', 'minimum', 'maximum'])) return path
-    if (typeof value.minimum !== 'number' || !Number.isFinite(value.minimum)) return `${path}.minimum`
-    if (typeof value.maximum !== 'number' || !Number.isFinite(value.maximum)) return `${path}.maximum`
-    if (value.minimum > value.maximum) return `${path}.minimum`
-    return null
-  }
-  if (!hasOnlyKeys(value, ['kind', 'valeur'])) return path
-  if (typeof value.valeur !== 'number' || !Number.isFinite(value.valeur)) return `${path}.valeur`
-  return null
-}
-
-const validateFiltreSource = (value: unknown, path: string): string | null => {
-  if (!isRecord(value)) return `${path}.source`
-  if (value.kind === 'cellule') {
-    if (!hasOnlyKeys(value, ['kind', 'cellule', 'niveau'])) return `${path}.source`
-    if (!isFigureCell(value.cellule)) return `${path}.source.cellule`
-    if (typeof value.niveau !== 'string' || !(FIGURE_LEVELS as readonly string[]).includes(value.niveau)) {
-      return `${path}.source.niveau`
-    }
-    return null
-  }
-  if (value.kind === 'reference') {
-    if (!hasOnlyKeys(value, ['kind', 'attribut', 'niveau'])) return `${path}.source`
-    if (typeof value.attribut !== 'string') return `${path}.source.attribut`
-    const attribut = attributReference(value.attribut)
-    if (!attribut) return `${path}.source.attribut « ${value.attribut} »`
-    if (typeof value.niveau !== 'string' || !(FIGURE_LEVELS as readonly string[]).includes(value.niveau)) {
-      return `${path}.source.niveau`
-    }
-    if (!(attribut.niveaux as readonly string[]).includes(value.niveau)) {
-      return `${path}.source.niveau « ${value.niveau} »`
-    }
-    return null
-  }
-  return `${path}.source.kind « ${String(value.kind)} »`
-}
+/* ------------------------------------------------- filtre de population (#1654) */
 
 /**
- * Le filtre de population stocké (#1089 revue) : conditions par lettre,
- * texte d'expression verbatim, drapeau auto — forme fermée. La validité de
- * l'expression tapée n'est PAS un refus de schéma : une expression invalide
- * se charge et la Figure montre son erreur, jamais des données non filtrées.
- * L'ancien arbre sérialisé (`kind: 'predicat' | 'groupe'`) est refusé ici.
+ * Le filtre de population stocké (#1654, ADR-0060 décision 2) : une
+ * expression sur les lettres de la liste des Conditions du Cahier — forme
+ * fermée, texte seul. La validité de l'expression tapée n'est PAS un refus
+ * de schéma : une expression invalide se charge et la Figure montre son
+ * erreur, jamais des données non filtrées. L'ancien format (conditions
+ * par lettre dans la figure) est refusé ici, sans conversion (décision 9) ;
+ * les Conditions elles-mêmes sont validées au niveau du Cahier
+ * (`regles/validation.ts`, `listeConditionsInvalidePath`).
  */
-const validateFiltreSpec = (value: unknown, path: string): string | null => {
-  if (!isRecord(value)) return path
-  if (!hasOnlyKeys(value, ['conditions', 'expression', 'auto'])) return path
-  if (!isRecord(value.conditions)) return `${path}.conditions`
-  for (const [lettre, entree] of Object.entries(value.conditions)) {
-    const p = `${path}.conditions.${lettre}`
-    if (!/^[A-Z]$/.test(lettre)) return p
-    if (!isRecord(entree) || !hasOnlyKeys(entree, ['source', 'condition', 'libre'])) return p
-    if (entree.libre !== undefined && typeof entree.libre !== 'boolean') return `${p}.libre`
-    const sourceErr = validateFiltreSource(entree.source, p)
-    if (sourceErr) return sourceErr
-    const conditionErr = validateFiltreCondition(entree.condition, `${p}.condition`)
-    if (conditionErr) return conditionErr
-    // Sentinelles relatifs (#1463) : « @territoire » seulement, et seulement en
-    // condition « dans » de référence ; tout autre « @… » — ou le sentinelle
-    // hors référence — est refusé par nom, avec son chemin.
-    if (isRecord(entree.condition) && entree.condition.kind === 'dans' && Array.isArray(entree.condition.valeurs)) {
-      const estReference = isRecord(entree.source) && entree.source.kind === 'reference'
-      for (const valeur of entree.condition.valeurs) {
-        if (typeof valeur !== 'string' || !valeur.startsWith('@')) continue
-        if (valeur !== VALEUR_RELATIVE_TERRITOIRE || !estReference) {
-          return `${p}.condition.valeurs « ${valeur} »`
-        }
-      }
-    }
-  }
-  if (typeof value.expression !== 'string' || value.expression.length > 500) return `${path}.expression`
-  if (typeof value.auto !== 'boolean') return `${path}.auto`
+const validateFiltreExpression = (value: unknown, path: string): string | null => {
+  if (typeof value !== 'string' || value.length > 500) return path
   return null
 }
 
@@ -457,7 +383,7 @@ export function figureSpecInvalidPath(value: unknown): string | null {
     isFigureCell,
     isTerritoryBinding,
     isFigureAlpha,
-    validateFiltreSpec,
+    validateFiltreExpression,
     validateRepereObject,
     validateReperesObject,
   })
@@ -501,7 +427,7 @@ export function figureSpecInvalidPath(value: unknown): string | null {
     if (err) return `figure.${err}`
   }
   if (value.filtre !== undefined) {
-    const err = validateFiltreSpec(value.filtre, 'figure.filtre')
+    const err = validateFiltreExpression(value.filtre, 'figure.filtre')
     if (err) return err
   }
   return null
