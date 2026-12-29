@@ -106,13 +106,20 @@ function onFigureDragStart(event: DragEvent): void {
   // et la sélection de texte en cours ne produisent pas de dragstart : ils
   // restent inchangés. Hors textes, la poignée Tiptap du domaine
   // (data-drag-handle) possède déjà ce geste ; les contrôles natifs gardent
-  // tous leurs événements, drags compris (stopEventFigure, editorSchema).
+  // tous leurs événements, drags compris (stopEventFigure, editorSchema) —
+  // pour un drag né dans un contrôle hors textes, l'arrêt ici, en capture,
+  // précède aussi l'écouteur bulle du domaine (onDragStart de Tiptap) :
+  // ni sa NodeSelection ni son image de Figure ne doivent saisir le drag.
   if (typeof props.getPos !== 'function') return
   const raw = event.target as Node | null
   const target = (raw instanceof Element ? raw : raw?.parentElement) as HTMLElement | null
   if (!target) return
-  if (target.closest('button, a, input, select, textarea')) return
-  if (!target.closest('.cahier-figure-texts')) return
+  const dansTextes = target.closest('.cahier-figure-texts')
+  if (!dansTextes && target.closest('button, a, input, select, textarea')) {
+    event.stopPropagation()
+    return
+  }
+  if (!dansTextes) return
   const pos = props.getPos()
   const sel = props.editor.state.selection
   if (sel instanceof NodeSelection && sel.from === pos) return
