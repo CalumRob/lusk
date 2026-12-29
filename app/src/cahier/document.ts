@@ -1,5 +1,5 @@
-import type { CahierFigureSpec } from './figure/types'
-﻿/**
+﻿import type { CahierFigureSpec } from './figure/types'
+/**
  * The Cahier document (ADR-0052): a Page body is the editor's document JSON
  * under a closed Lusk schema. Pure module: no Tiptap import, no Vue, no I/O.
  *
@@ -10,7 +10,7 @@ import type { CahierFigureSpec } from './figure/types'
 
 import { isRecord } from '@/payload/semanticRows'
 
-import { brancheChoixInvalidePath, choixAttrsInvalidePath } from './regles/validation'
+import { brancheChoixInvalidePath, choixAttrsInvalidePath, estConditionsRegle } from './regles/validation'
 import type { ConditionRegleEntree } from './regles/types'
 import { estBrancheSinon } from './regles/projectionChoix'
 import {
@@ -874,10 +874,8 @@ function validateChoixNode(node: Record<string, unknown>, path: string): string 
   const attrsErr = choixAttrsInvalidePath(node.attrs, `${path}.attrs`)
   if (attrsErr) return attrsErr
   if (!Array.isArray(node.content) || node.content.length < 2) return invalid(`${path}.content`)
-  // choixAttrsInvalidePath validated shape above but returns string|null (not a type predicate),
-  // so TS cannot narrow node.attrs.conditions to Record<string, ConditionRegleEntree>.
   const rawConditions = isRecord(node.attrs) ? node.attrs.conditions : undefined
-  const conditions = (isRecord(rawConditions) ? rawConditions : {}) as Record<string, ConditionRegleEntree>
+  const conditions = estConditionsRegle(rawConditions) ? rawConditions : {}
   for (let i = 0; i < node.content.length; i++) {
     const child = node.content[i]
     const p = `${path}.content[${i}]`

@@ -1,4 +1,4 @@
-﻿import type { Editor, JSONContent } from '@tiptap/core'
+import type { Editor, JSONContent } from '@tiptap/core'
 import type { Slice } from '@tiptap/pm/model'
 
 /** Slice ProseMirror -> JSON de fragments. */

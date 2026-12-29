@@ -1,4 +1,4 @@
-﻿import type { JSONContent } from '@tiptap/core'
+import type { JSONContent } from '@tiptap/core'
 import type { Territoire } from '@/payload/types'
 
 import type { CahierDocument, CahierNode } from '../document'
