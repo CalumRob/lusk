@@ -105,7 +105,7 @@ describe('useLectureOrchestration (#1632)', () => {
       .mockReturnValueOnce(new Promise<AdmittedCohort[]>((r) => { resoudre2 = r }))
     const chargements: boolean[] = []
     const erreurs: Array<string | null> = []
-    const args = (manquantes: unknown[]) => ({
+    const args = (manquantes: Array<typeof refRead | typeof autre>) => ({
       manquantes,
       mettreChargement: (v: boolean) => { chargements.push(v) },
       mettreErreur: (v: string | null) => { erreurs.push(v) },
