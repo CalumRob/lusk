@@ -394,7 +394,7 @@ const figureEditable = computed(() => mode.value === 'modifier')
 
 provide('cahierTerritoire', territoire)
 
-provide('cahierFigureContext', { reference, cohorts, discovery, loading: enAttente, erreur: erreurLectures, editable: figureEditable, demanderLectures: evaluation.demanderLectures, erreurFigure: (spec: CahierFigureSpec) => evaluation.erreurFigure(spec), reessayer: () => evaluation.reessayer(), loadingBrouillon: evaluation.brouillonEnChargement, erreurBrouillon: evaluation.brouillonErreur })
+provide('cahierFigureContext', { reference, cohorts, discovery, loading: enAttente, editable: figureEditable, demanderLectures: evaluation.demanderLectures, erreurFigure: (spec: CahierFigureSpec) => evaluation.erreurFigure(spec), reessayer: () => evaluation.reessayer(), loadingBrouillon: evaluation.brouillonEnChargement, erreurBrouillon: evaluation.brouillonErreur })
 
 const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.flatMap(pageFigures), cohorts.value, discovery.value ?? []))
 
@@ -814,7 +814,7 @@ onBeforeRouteLeave(async () => { await flush() })
               <section v-else-if="mode === 'apercu' && pagesPourApercu.length === 0" class="atelier-page editorial-sheet">
                 <div v-if="erreurLectures" class="atelier-page__regle-vide" role="alert">
                   <p>{{ erreurLectures }}</p>
-                  <button type="button" class="atelier-page__reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
+                  <button type="button" class="bouton-reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
                 </div>
                 <p v-else class="atelier-page__regle-vide">{{ REGLE_AUCUNE_PAGE_TEXT }}</p>
                 <PaginationPages :precedente="entreePrecedente" :suivante="entreeSuivante" @selectionner="choisirPage" />
@@ -826,7 +826,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 </header>
                 <p v-if="sourcesCahier.length === 0" class="atelier-sources__vide" :role="erreurLectures ? 'alert' : undefined">
                   {{ erreurLectures ?? (enAttente ? FIGURE_SOURCES_CHARGEMENT_TEXT : SOURCES_VIDE_TEXT) }}
-                  <button v-if="erreurLectures" type="button" class="atelier-page__reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
+                  <button v-if="erreurLectures" type="button" class="bouton-reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
                 </p>
                 <ul v-else class="atelier-sources__liste">
                   <li v-for="(source, index) in sourcesCahier" :key="`${source.sourceId}-${source.vintageId ?? ''}-${source.version ?? ''}-${index}`">
@@ -977,7 +977,7 @@ onBeforeRouteLeave(async () => { await flush() })
 .atelier-page__regle-vide { margin: 0; color: var(--editorial-muted, var(--muted, #666)); }
 /* « Réessayer » des échecs d'Évaluation (#1653) : même registre que celui de
    PresentationPage, jamais un second style divergent. */
-.atelier-page__reessayer {
+.bouton-reessayer {
   border: 0;
   background: transparent;
   padding: 0;
@@ -986,8 +986,8 @@ onBeforeRouteLeave(async () => { await flush() })
   text-decoration: underline;
   cursor: pointer;
 }
-.atelier-page__reessayer:hover { color: var(--accent-hover); }
-.atelier-page__reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.bouton-reessayer:hover { color: var(--accent-hover); }
+.bouton-reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 /* La modale du choix de données porte la toile, le panneau Territoire(s) et
    l'éditeur de filtre côte à côte : elle prend la largeur bureau disponible
    (#1489 ronde 2) ; sous 760px elle reste pleine largeur (palier plus bas). */

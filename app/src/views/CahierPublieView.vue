@@ -165,7 +165,7 @@ onUnmounted(() => { detruit = true; jetonFichier = null })
           <div class="cahier-pages">
           <div v-if="pagesVisibles.length === 0 && erreurLectures" class="cahier-publie-etat" role="alert">
             <p>{{ erreurLectures }}</p>
-            <button type="button" class="cahier-publie-reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
+            <button type="button" class="bouton-reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
           </div>
           <p v-else-if="pagesVisibles.length === 0" class="cahier-publie-etat">{{ REGLE_AUCUNE_PAGE_TEXT }}</p>
           <PresentationPage
@@ -210,7 +210,7 @@ onUnmounted(() => { detruit = true; jetonFichier = null })
 .cahier-reader--seule { grid-template-columns: minmax(0, 1fr); }
 .cahier-publie-titre { margin: 0; }
 .cahier-publie-etat { max-width: 1640px; margin: 0 auto; padding: var(--space-8) var(--grid-margin-mobile); }
-.cahier-publie-reessayer {
+.bouton-reessayer {
   border: 0;
   background: transparent;
   padding: 0;
@@ -219,6 +219,6 @@ onUnmounted(() => { detruit = true; jetonFichier = null })
   text-decoration: underline;
   cursor: pointer;
 }
-.cahier-publie-reessayer:hover { color: var(--accent-hover); }
-.cahier-publie-reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.bouton-reessayer:hover { color: var(--accent-hover); }
+.bouton-reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 </style>

@@ -1455,7 +1455,7 @@ const description = computed(() => {
 
     <p v-if="montrerMessage" class="cahier-barres__vide" :role="errorText && !loading ? 'alert' : 'status'">
       {{ loading ? 'Chargement des valeurs…' : ((errorText || bars.emptyText) ?? FIGURE_BARRES_NON_DISPONIBLE_LABEL) }}
-      <button v-if="errorText && !loading && onReessayer" type="button" class="cahier-barres-reessayer" @click="onReessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
+      <button v-if="errorText && !loading && onReessayer" type="button" class="bouton-reessayer" @click="onReessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
     </p>
   </div>
 </template>
@@ -1466,7 +1466,7 @@ const description = computed(() => {
 .cahier-barres__svg { display: block; width: 100%; height: 100%; overflow: visible; user-select: none; }
 .cahier-barres__svg:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .cahier-barres__vide { margin: 0; color: var(--cahier-default, var(--editorial-muted)); font: var(--type-figure-legend); }
-.cahier-barres-reessayer {
+.bouton-reessayer {
   border: 0;
   background: transparent;
   padding: 0;
@@ -1475,8 +1475,8 @@ const description = computed(() => {
   text-decoration: underline;
   cursor: pointer;
 }
-.cahier-barres-reessayer:hover { color: var(--accent-hover); }
-.cahier-barres-reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.bouton-reessayer:hover { color: var(--accent-hover); }
+.bouton-reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .cahier-barres__grille line { stroke: color-mix(in srgb, var(--cahier-theme, var(--cahier-default)) 17%, transparent); stroke-width: var(--cahier-figure-stroke-grid-width, 1); }
 .cahier-barres__zone { fill: transparent; }
 .cahier-barres__segment { shape-rendering: crispEdges; fill-opacity: 0.86; }

@@ -74,7 +74,11 @@ export interface EvaluationCahier {
   erreurReference: ComputedRef<string | null>
   /** Vrai tant qu'un fait du plan (hors brouillon) n'est ni lu ni en échec. */
   enAttente: ComputedRef<boolean>
-  /** Le message d'échec du plan, nommé ; null sans échec réglé. */
+  /**
+   * Le message d'échec AU NIVEAU PAGE (catalogue, référence, Règle), nommé ;
+   * null sans échec réglé de page. Les échecs de figure ne passent pas ici :
+   * ils appartiennent à la figure (`erreurFigure`).
+   */
   erreurLectures: ComputedRef<string | null>
   brouillonEnChargement: ComputedRef<boolean>
   brouillonErreur: ComputedRef<string | null>

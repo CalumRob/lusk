@@ -886,10 +886,6 @@ export const CAHIER_TERRITOIRE_RESULTATS_LABEL = 'Résultats'
 export const CAHIER_TERRITOIRE_AUCUN_RESULTAT_TEXT = 'Aucun résultat trouvé.'
 export const FIGURE_X_LABEL = 'Axe des abscisses'
 export const FIGURE_Y_LABEL = 'Axe des ordonnées'
-export const FIGURE_RECHERCHE_INDISPONIBLE_TEXT =
-  'Les variables publiées sont indisponibles : la figure ne peut pas être ajoutée.'
-export const FIGURE_REFERENCE_INDISPONIBLE_TEXT =
-  'La référence des territoires est indisponible : les figures ne peuvent pas être tracées.'
 export const FIGURE_VALEURS_INDISPONIBLES_TEXT =
   'Les valeurs de la figure sont indisponibles.'
 export const FIGURE_RETENTER_LABEL = 'Réessayer'

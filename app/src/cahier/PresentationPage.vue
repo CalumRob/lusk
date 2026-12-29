@@ -97,7 +97,7 @@ withDefaults(defineProps<{
 
     <div v-if="erreur && peutReessayer" class="atelier-page__echec" role="alert">
       <span>{{ erreur }}</span>
-      <button type="button" class="atelier-page__reessayer" @click="emit('reessayer')">{{ FIGURE_RETENTER_LABEL }}</button>
+      <button type="button" class="bouton-reessayer" @click="emit('reessayer')">{{ FIGURE_RETENTER_LABEL }}</button>
     </div>
 
     <slot name="actions" />
@@ -146,7 +146,7 @@ withDefaults(defineProps<{
   color: var(--editorial-muted, var(--muted, #666));
   font-size: 13px;
 }
-.atelier-page__reessayer {
+.bouton-reessayer {
   border: 0;
   background: transparent;
   padding: 0;
@@ -155,6 +155,6 @@ withDefaults(defineProps<{
   text-decoration: underline;
   cursor: pointer;
 }
-.atelier-page__reessayer:hover { color: var(--accent-hover); }
-.atelier-page__reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.bouton-reessayer:hover { color: var(--accent-hover); }
+.bouton-reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 </style>

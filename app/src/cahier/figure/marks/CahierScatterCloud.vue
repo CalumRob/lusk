@@ -514,7 +514,7 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
     <p v-if="!points.length" class="cahier-scatter-empty"
       :role="errorText ? 'alert' : loading ? 'status' : undefined">
       {{ errorText || (loading ? loadingText : emptyText) }}
-      <button v-if="errorText && onReessayer" type="button" class="cahier-scatter-reessayer" @click="onReessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
+      <button v-if="errorText && onReessayer" type="button" class="bouton-reessayer" @click="onReessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
     </p>
     <div :id="regionId" ref="scrollport" class="cahier-scatter-scroll" role="region" :tabindex="scrollable ? 0 : -1"
       :aria-label="scrollable ? 'Graphique défilant : flèches gauche et droite pour faire défiler' : 'Graphique'"
@@ -676,7 +676,7 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
 .cahier-scatter-scroll > .cahier-figure-frame { min-inline-size: 0; width: 100%; }
 .cahier-scatter-empty { margin: 0; color: var(--cahier-default); font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); letter-spacing: var(--text-caption-tracking); overflow-wrap: anywhere; }
 .cahier-scatter-empty[role="alert"] { color: var(--red); }
-.cahier-scatter-reessayer {
+.bouton-reessayer {
   border: 0;
   background: transparent;
   padding: 0;
@@ -685,8 +685,8 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
   text-decoration: underline;
   cursor: pointer;
 }
-.cahier-scatter-reessayer:hover { color: var(--accent-hover); }
-.cahier-scatter-reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.bouton-reessayer:hover { color: var(--accent-hover); }
+.bouton-reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .cahier-scatter-plot { position: relative; width: 100%; -webkit-tap-highlight-color: transparent; }
 .cahier-scatter-svg { display: block; width: 100%; height: 100%; overflow: visible; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
 .cahier-scatter-svg.is-zoomed { cursor: grab; touch-action: none; }

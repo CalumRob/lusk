@@ -36,7 +36,6 @@ export interface FigureContext {
   cohorts: { value: readonly AdmittedCohort[] }
   discovery: { value: readonly FigureDiscoveryResource[] | null }
   loading: { value: boolean }
-  erreur: { value: string | null }
   editable: { value: boolean }
   /**
    * Lecture de Cellules hors plan critique courant (brouillons du panneau des

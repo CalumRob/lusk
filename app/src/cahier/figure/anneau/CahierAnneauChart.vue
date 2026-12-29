@@ -179,7 +179,7 @@ const ariaLabel = computed(() => figureAnneauDescriptionLabel(
     />
     <p v-if="vide && !props.loading && (props.errorText || props.anneau.emptyText)" class="cahier-anneau__vide" :role="props.errorText ? 'alert' : 'status'">
       {{ props.errorText || props.anneau.emptyText }}
-      <button v-if="props.errorText && props.onReessayer" type="button" class="cahier-anneau-reessayer" @click="props.onReessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
+      <button v-if="props.errorText && props.onReessayer" type="button" class="bouton-reessayer" @click="props.onReessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
     </p>
     <ul v-if="notes.length" class="cahier-anneau__notes" role="status">
       <li v-for="note in notes" :key="note.key">{{ note.texte }}</li>
@@ -190,7 +190,7 @@ const ariaLabel = computed(() => figureAnneauDescriptionLabel(
 <style scoped>
 .cahier-anneau { display: grid; gap: var(--space-2); min-width: 0; }
 .cahier-anneau__vide { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
-.cahier-anneau-reessayer {
+.bouton-reessayer {
   border: 0;
   background: transparent;
   padding: 0;
@@ -199,7 +199,7 @@ const ariaLabel = computed(() => figureAnneauDescriptionLabel(
   text-decoration: underline;
   cursor: pointer;
 }
-.cahier-anneau-reessayer:hover { color: var(--accent-hover); }
-.cahier-anneau-reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.bouton-reessayer:hover { color: var(--accent-hover); }
+.bouton-reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .cahier-anneau__notes { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); color: var(--text-secondary); font: var(--type-figure-legend); }
 </style>
