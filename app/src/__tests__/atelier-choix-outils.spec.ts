@@ -10,6 +10,7 @@ vi.mock('@/cahier/figure/grammar', () => ({
 import DocumentEditor from '../atelier/DocumentEditor.vue'
 import ChoixOutils from '../atelier/ChoixOutils.vue'
 import PanneauConditionsPage from '../cahier/regles/PanneauConditionsPage.vue'
+import { insererChoix } from '../atelier/pmJson'
 import { CHOIX_CONDITIONS_LABEL, CHOIX_CONDITIONS_TITRE_LABEL, CHOIX_REFUS_IMBRIQUE_LABEL } from '@/cahier/content'
 import { nouveauChoixDoc } from '@/cahier/regles/projectionChoix'
 import { documentInvalidPath, CAHIER_SCHEMA_VERSION } from '@/cahier/document'
@@ -474,6 +475,109 @@ describe('ChoixOutils (#1632)', () => {
     })
     await stabiliser()
     expect(JSON.stringify(ed.getJSON())).toBe(avant)
+    wrapper.unmount()
+  })
+
+  it('parité validateur ⇔ schéma : tout document produit par l’éditeur (Choix, table, collage) valide et se recharge à l’identique (H1)', async () => {
+    const doc = {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'avant' }] },
+        {
+          type: 'table',
+          content: [{
+            type: 'tableRow',
+            content: [{ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'cellule' }] }] }],
+          }],
+        },
+      ],
+    }
+    const { wrapper, ed } = await monter(doc)
+    const instantanes: string[] = []
+    const capturer = () => {
+      const json = ed.getJSON()
+      expect(documentInvalidPath(json)).toBeNull()
+      instantanes.push(JSON.stringify(json))
+    }
+    const choixDansCellule = (): number => {
+      let n = 0
+      const visite = (noeud: any, dansCellule: boolean): void => {
+        if (noeud.type === 'choix' && dansCellule) n += 1
+        const dedans = dansCellule || noeud.type === 'tableCell' || noeud.type === 'tableHeader'
+        if (Array.isArray(noeud.content)) noeud.content.forEach((c: any) => visite(c, dedans))
+      }
+      visite(ed.getJSON(), false)
+      return n
+    }
+    const curseurDansCellule = () => {
+      let posCellule = -1
+      ed.state.doc.descendants((n: any, p: number) => { if (n.type.name === 'tableCell') { posCellule = p; return false } })
+      ed.commands.setTextSelection(posCellule + 2)
+    }
+    const curseurDansBranche = (index: number) => { selectInsideBranche(ed, index) }
+
+    capturer()
+    // 1) Insérer un Choix (commande de la boîte), puis « Mettre sous condition » sur le paragraphe.
+    ed.commands.focus('end')
+    await stabiliser()
+    await wrapper.find('[data-choix-inserer]').trigger('click')
+    await stabiliser()
+    capturer()
+    // 2) Ajouter/renommer une Branche, retour au nom vide.
+    curseurDansBranche(0)
+    await stabiliser()
+    await wrapper.find('[data-choix-ajouter-branche]').trigger('click')
+    await stabiliser()
+    await wrapper.find('[data-choix-nom-branche]').setValue('Ma branche')
+    await stabiliser()
+    await wrapper.find('[data-choix-nom-branche]').setValue('')
+    await stabiliser()
+    capturer()
+    // 3) Insertion d’un Choix curseur dans une cellule de tableau : interdite (le validateur la refuse).
+    curseurDansCellule()
+    await stabiliser()
+    insererChoix(ed, nouveauChoixDoc([{ type: 'paragraph', content: [{ type: 'text', text: 'dans cellule' }] }]))
+    await stabiliser()
+    expect(choixDansCellule()).toBe(0)
+    capturer()
+    // 4) Collage d’un Choix curseur dans une cellule : aucun Choix en cellule, document toujours valide.
+    curseurDansCellule()
+    await stabiliser()
+    ed.commands.insertContent(nouveauChoixDoc([{ type: 'paragraph' }]))
+    await stabiliser()
+    expect(choixDansCellule()).toBe(0)
+    capturer()
+    // 5) Collage d’un Choix dans une Branche : jamais imbriqué.
+    curseurDansBranche(0)
+    await stabiliser()
+    ed.commands.insertContent(nouveauChoixDoc([{ type: 'paragraph' }]))
+    await stabiliser()
+    capturer()
+    // 6) Vider une Branche (suppression de son paragraphe) : refusé, sinon Branche vide = document blanc au rechargement.
+    let paraPos = -1
+    ed.state.doc.descendants((n: any, p: number) => {
+      if (n.type.name === 'branche' && paraPos < 0) { paraPos = p + 1; return false }
+    })
+    const paraBranche = ed.state.doc.nodeAt(paraPos)
+    ed.view.dispatch(ed.state.tr.delete(paraPos, paraPos + paraBranche.nodeSize))
+    await stabiliser()
+    capturer()
+    // 7) Expression `''` sur le « Sinon » : le validateur la refuse, le garde doit aussi.
+    let choixPos = -1
+    ed.state.doc.descendants((n: any, p: number) => { if (n.type.name === 'choix') { choixPos = p; return false } })
+    const choixNode = ed.state.doc.nodeAt(choixPos)
+    const sinonPos = choixPos + choixNode.nodeSize - 1 - choixNode.lastChild.nodeSize
+    ed.view.dispatch(ed.state.tr.setNodeMarkup(sinonPos, undefined, { ...choixNode.lastChild.attrs, expression: '' }))
+    await stabiliser()
+    capturer()
+
+    // Rechargement : chaque instantané repasse par setContent à l’identique (jamais un document blanc).
+    for (const snapshot of instantanes) {
+      ed.commands.setContent(JSON.parse(snapshot), { emitUpdate: false })
+      await stabiliser()
+      expect(documentInvalidPath(ed.getJSON())).toBeNull()
+      expect(JSON.stringify(ed.getJSON())).toBe(snapshot)
+    }
     wrapper.unmount()
   })
 })

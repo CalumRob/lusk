@@ -857,8 +857,10 @@ function validateBrancheNode(
   if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
   const attrsErr = brancheChoixInvalidePath(node.attrs, `${path}.attrs`, options)
   if (attrsErr) return attrsErr
-  if (node.content === undefined) return null
-  if (!Array.isArray(node.content)) return invalid(`${path}.content`)
+  // Même règle que le schéma éditeur (`CONTENU_BRANCHE` en `+`, parité H1) :
+  // une Branche vide/absente est refusée ici plutôt que chargée en document
+  // blanc par Tiptap, qui journalise l’erreur de contenu et ouvre vide.
+  if (!Array.isArray(node.content) || node.content.length === 0) return invalid(`${path}.content`)
   for (let i = 0; i < node.content.length; i++) {
     const child = node.content[i]
     const p = `${path}.content[${i}]`

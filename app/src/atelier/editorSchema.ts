@@ -595,20 +595,26 @@ const FigureTextAutoExt = Extension.create({
  */
 const CONTENU_BRANCHE = '(paragraph | heading | bulletList | orderedList | table | figure | image)+'
 
-function choixStructureInvalide(node: PMNode, dansBranche: boolean): boolean {
+function choixStructureInvalide(node: PMNode, dansBranche: boolean, dansCellule: boolean): boolean {
+  // Parité validateur ⇔ schéma (H1) : Branche jamais vide, Choix jamais dans
+  // une Branche ni dans une cellule de tableau (les cellules du validateur
+  // n’admettent que paragraph/headings/lists/figure/image), « Sinon » sans
+  // expression — `''` comprise, le validateur la refuse comme présente.
+  if (node.type.name === 'branche' && node.childCount < 1) return true
   if (node.type.name === 'choix') {
-    if (dansBranche || node.childCount < 2) return true
+    if (dansBranche || dansCellule || node.childCount < 2) return true
     for (let i = 0; i < node.childCount; i += 1) {
       if (node.child(i).type.name !== 'branche') return true
     }
     const derniere = node.lastChild
     const expression: unknown = derniere ? derniere.attrs.expression : undefined
-    if (expression !== null && expression !== undefined && expression !== '') return true
+    if (expression !== null && expression !== undefined) return true
   }
   const enfantDansBranche = dansBranche || node.type.name === 'branche'
+  const enfantDansCellule = dansCellule || node.type.name === 'tableCell' || node.type.name === 'tableHeader'
   let invalide = false
   node.forEach((child) => {
-    if (!invalide && choixStructureInvalide(child, enfantDansBranche)) invalide = true
+    if (!invalide && choixStructureInvalide(child, enfantDansBranche, enfantDansCellule)) invalide = true
   })
   return invalide
 }
@@ -623,7 +629,7 @@ const GardeChoixExt = Extension.create({
         // le document résultant viole la structure Choix n’est jamais appliquée.
         filterTransaction(tr) {
           if (!tr.docChanged) return true
-          return !choixStructureInvalide(tr.doc, false)
+          return !choixStructureInvalide(tr.doc, false, false)
         },
       }),
     ]

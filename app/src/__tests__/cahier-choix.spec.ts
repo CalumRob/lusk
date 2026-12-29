@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { planifierLecturesCritiques, planifierLecturesPage } from '@/atelier/acquisition'
+import { empreintePlanDocument, planifierLecturesCritiques, planifierLecturesPage } from '@/atelier/acquisition'
 import { cleIndexCohorte, indexCohorts } from '@/cahier/figure/core/cohortes'
 import { parseCahier } from '@/cahier/cahier'
 import { CAHIER_SCHEMA_VERSION } from '@/cahier/document'
@@ -107,6 +107,30 @@ describe('Choix (#1632) — validation fermée', () => {
     }
     const r = parseCahier(cahierBrut([page]))
     expect(r.ok).toBe(false)
+  })
+
+  it('rejette une Branche au contenu vide ou absent (le schéma éditeur exige au moins un bloc — jamais de document blanc au chargement) (H1a)', () => {
+    const vide = {
+      id: 'p1', title: 'P',
+      document: docAvecChoix(choixNode([
+        { type: 'branche', attrs: { expression: 'A' }, content: [] },
+        branche(undefined, [para('sinon')]),
+      ])),
+    }
+    const r1 = parseCahier(cahierBrut([vide]))
+    expect(r1.ok).toBe(false)
+    if (!r1.ok) expect(r1.detail).toContain('.content[')
+
+    const absent = {
+      id: 'p1', title: 'P',
+      document: docAvecChoix(choixNode([
+        { type: 'branche', attrs: { expression: 'A' } },
+        branche(undefined, [para('sinon')]),
+      ])),
+    }
+    const r2 = parseCahier(cahierBrut([absent]))
+    expect(r2.ok).toBe(false)
+    if (!r2.ok) expect(r2.detail).toContain('.content')
   })
 
   it('rejette une clé inconnue sur une branche', () => {
@@ -311,6 +335,54 @@ describe('Choix (#1632) - index des cohortes caché par identité de tableau (it
     const ctx1 = contexteEvaluationRegles({ reference, cohorts, discovery: [], territoire: commune })
     const ctx2 = contexteEvaluationRegles({ reference, cohorts, discovery: [], territoire: commune })
     expect(ctx1.cohorts).toBe(ctx2.cohorts)
+  })
+})
+
+describe('empreintePlanDocument (#1632 J1) — seul ce qui détermine le plan compte', () => {
+  const docDeBase = () => ({
+    type: 'doc',
+    content: [
+      { type: 'paragraph', attrs: { textAlign: 'left' }, content: [{ type: 'text', text: 'avant' }] },
+      {
+        type: 'choix',
+        attrs: { conditions: conditionsNiveau(['commune']) },
+        content: [
+          { type: 'branche', attrs: { nom: 'Communes', expression: 'A' }, content: [figure('fig-a')] },
+          { type: 'branche', attrs: { nom: 'Sinon' }, content: [para('sinon')] },
+        ],
+      },
+    ],
+  }) as any
+
+  it('alignement, texte, nom de Branche et couleur de Figure ne changent pas l’empreinte', () => {
+    const base = empreintePlanDocument(docDeBase())
+    const aligne = docDeBase()
+    aligne.content[0].attrs.textAlign = 'center'
+    aligne.content[0].content[0].text = 'après'
+    expect(empreintePlanDocument(aligne)).toBe(base)
+
+    const renomme = docDeBase()
+    renomme.content[1].content[0].attrs.nom = 'Autre nom'
+    expect(empreintePlanDocument(renomme)).toBe(base)
+
+    const colore = docDeBase()
+    colore.content[1].content[0].content[0].attrs.spec.colours = { mark: 'red' }
+    expect(empreintePlanDocument(colore)).toBe(base)
+  })
+
+  it('une Cellule de Figure, une Condition ou une expression de Branche changent l’empreinte', () => {
+    const base = empreintePlanDocument(docDeBase())
+    const cellule = docDeBase()
+    cellule.content[1].content[0].content[0].attrs.spec.encodings.x.resource = 'fig-autre'
+    expect(empreintePlanDocument(cellule)).not.toBe(base)
+
+    const condition = docDeBase()
+    condition.content[1].attrs.conditions = conditionsNiveau(['region'])
+    expect(empreintePlanDocument(condition)).not.toBe(base)
+
+    const expression = docDeBase()
+    expression.content[1].content[0].attrs.expression = 'NON A'
+    expect(empreintePlanDocument(expression)).not.toBe(base)
   })
 })
 
