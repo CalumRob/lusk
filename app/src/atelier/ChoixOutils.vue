@@ -28,6 +28,7 @@ import { parserExpressionLettres } from '@/cahier/figure/core/filtreNotions'
 import PanneauConditionsPage from '@/cahier/regles/PanneauConditionsPage.vue'
 import { insererChoix, mettreSelectionSousCondition } from './pmJson'
 import { estBrancheSinon, nouveauChoixDoc } from '@/cahier/regles/projectionChoix'
+import { estConditionsRegle } from '@/cahier/regles/validation'
 import type { ConditionRegleEntree, RegleSpecData } from '@/cahier/regles/types'
 import type { Territoire } from '@/payload/types'
 import type { AdmittedCohort } from '@/atelier/types'
@@ -123,7 +124,8 @@ function appliquerConditionsChoix(regle: RegleSpecData | undefined): void {
 const reglePourPanneau = computed<RegleSpecData | null>(() => {
   const c = choixCourant.value
   if (!c) return null
-  const conditions = (c.node.attrs?.conditions ?? {}) as RegleSpecData['conditions']
+  const raw = c.node.attrs?.conditions
+  const conditions = estConditionsRegle(raw) ? raw : {}
   return { conditions, expression: 'A', auto: true }
 })
 
@@ -184,9 +186,18 @@ const estSinonSelection = computed(() => {
   return estBrancheSinon(b.index, b.choix.node.childCount)
 })
 
-const nomBranche = computed(() => (brancheCourante.value?.node.attrs?.nom ?? '') as string)
-const expressionBranche = computed(() => (brancheCourante.value?.node.attrs?.expression ?? '') as string)
-const conditionsChoix = computed(() => (choixCourant.value?.node.attrs?.conditions ?? {}) as Record<string, ConditionRegleEntree>)
+const nomBranche = computed(() => {
+  const v = brancheCourante.value?.node.attrs?.nom
+  return typeof v === 'string' ? v : ''
+})
+const expressionBranche = computed(() => {
+  const v = brancheCourante.value?.node.attrs?.expression
+  return typeof v === 'string' ? v : ''
+})
+const conditionsChoix = computed<Record<string, ConditionRegleEntree>>(() => {
+  const raw = choixCourant.value?.node.attrs?.conditions
+  return estConditionsRegle(raw) ? raw : {}
+})
 
 const erreurExpression = computed(() => {
   const b = brancheCourante.value

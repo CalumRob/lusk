@@ -1,3 +1,4 @@
+import type { Node as PMNode } from '@tiptap/pm/model'
 import type { ContexteFiltre } from '@/cahier/regles/registreConditions'
 import type { Territoire } from '@/payload/types'
 import { choixEnAttente, indexBrancheChoisie } from '@/cahier/regles/projectionChoix'
@@ -27,7 +28,7 @@ function asJson(node: CahierNode | object): CahierNode {
 
 /** Évaluation d'un Choix (UNE FOIS par état) — mêmes fonctions que la projection. */
 export function evaluationChoix(
-  choixNode: CahierNode | object,
+  choixNode: PMNode | CahierNode,
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
   clesEnVol: ReadonlySet<string>,

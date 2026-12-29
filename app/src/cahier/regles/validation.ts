@@ -116,6 +116,10 @@ export function conditionsRegleInvalidesPath(value: unknown, path: string): stri
   return null
 }
 
+export function estConditionsRegle(value: unknown): value is Record<string, ConditionRegleEntree> {
+  return conditionsRegleInvalidesPath(value, 'conditions') === null
+}
+
 /**
  * Valide les attributs d'un nœud Choix du document (#1632) : conditions
  * définies une fois, branches ordonnées (nom/expression) dont la dernière est

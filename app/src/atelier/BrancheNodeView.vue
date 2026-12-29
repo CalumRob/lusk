@@ -11,6 +11,7 @@ import {
 import { evaluationChoix } from './choixEvaluation'
 import { estBrancheSinon } from '@/cahier/regles/projectionChoix'
 import { contexteEvaluationRegles, verbaliserRegle } from '@/cahier/regles/visibilitePage'
+import { estConditionsRegle } from '@/cahier/regles/validation'
 import { cleContexteFigureCahier, type FigureContext } from './FigureNodeView.vue'
 
 const props = defineProps(nodeViewProps)
@@ -45,10 +46,11 @@ const parentInfo = computed(() => {
   const depth = $pos.depth
   const parent = $pos.node(depth)
   if (!parent || parent.type.name !== 'choix') return null
+  const rawConditions = parent.attrs.conditions
   return {
     index: $pos.index(depth),
     total: parent.childCount,
-    conditions: ((parent.attrs as any)?.conditions ?? {}) as Record<string, any>,
+    conditions: estConditionsRegle(rawConditions) ? rawConditions : {},
     parentNode: parent,
   }
 })
@@ -56,7 +58,7 @@ const parentInfo = computed(() => {
 const evaluation = computed(() => {
   const i = parentInfo.value
   if (!i) return null
-  return evaluationChoix(i.parentNode as any, territoire.value, contexte.value, ctxFigure()?.clesEnVol?.value ?? new Set<string>())
+  return evaluationChoix(i.parentNode, territoire.value, contexte.value, ctxFigure()?.clesEnVol?.value ?? new Set<string>())
 })
 
 const estSinon = computed(() => {
@@ -81,7 +83,7 @@ const libelle = computed(() => {
   const expr = typeof props.node.attrs?.expression === 'string' ? props.node.attrs.expression : ''
   if (!expr || !i) return expr || CHOIX_BRANCHE_SINON_NOM
   const texte = verbaliserRegle(
-    { conditions: i.conditions, expression: expr, auto: false } as any,
+    { conditions: i.conditions, expression: expr, auto: false },
     { discovery: ctxFigure()?.discovery?.value ?? [], reference: ctxFigure()?.reference?.value ?? [] },
   )
   return texte || expr
