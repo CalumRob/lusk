@@ -1,0 +1,275 @@
+/**
+ * La liste des Conditions du Cahier (#1654, ADR-0060 décisions 1–2) : UNE
+ * liste par Cahier, des lettres permanentes (A… Z, AA, AB…) jamais
+ * réutilisées, un nom facultatif par Condition. Les Filtres de population
+ * des Figures (et de leurs segments) comme les Règles de Page ne sont plus
+ * que des expressions sur ces lettres — le stockage ne porte que le texte.
+ *
+ * Module pur : aucune forme de Condition ne vit ailleurs — le test d'une
+ * Condition est celui du registre des Règles (`ConditionRegleStockee`),
+ * seule loi de seuil et de kinds ; la conversion vers l'entrée de filtre
+ * du moteur de figure (`FiltreConditionEntree`) est la seule couture entre
+ * les deux mondes, jamais une seconde grammaire.
+ */
+import {
+  parserExpressionFiltre,
+  type FiltreConditionEntree,
+  type FiltreSpecData,
+} from '../figure/core/filtreNotions'
+import type { ConditionRegleEntree, ConditionRegleStockee } from '../regles/types'
+
+export type { ConditionRegleEntree, ConditionRegleStockee }
+
+/** La liste stockée au niveau du Cahier : entrées par lettre + compteur. */
+export interface ListeConditionsCahier {
+  /** Les Conditions présentes, par lettre permanente. */
+  entrees: Record<string, ConditionRegleEntree>
+  /**
+   * Le nombre de lettres déjà attribuées : la prochaine lettre est celle-ci.
+   * Une lettre supprimée n'est jamais réattribuée (ADR-0060 décision 1) —
+   * le compteur survit à toutes les suppressions.
+   */
+  allouees: number
+}
+
+/** La liste vide d'un Cahier neuf (absente du stockage tant qu'elle est vide). */
+export const LISTE_CONDITIONS_VIDE: ListeConditionsCahier = { entrees: {}, allouees: 0 }
+
+/** Copie profonde d'une liste (les brouillons d'édition ne partagent jamais la liste stockée). */
+export function clonerListeConditions(liste: ListeConditionsCahier): ListeConditionsCahier {
+  return JSON.parse(JSON.stringify(liste)) as ListeConditionsCahier
+}
+
+/* ------------------------------------------------------------ lettres */
+
+/** La lettre permanente d'indice n (0 → A, 25 → Z, 26 → AA, 27 → AB…). */
+export function lettrePourIndice(indice: number): string {
+  let n = indice
+  let lettre = ''
+  do {
+    lettre = String.fromCharCode(65 + (n % 26)) + lettre
+    n = Math.floor(n / 26) - 1
+  } while (n >= 0)
+  return lettre
+}
+
+/** L'indice d'une lettre permanente (A → 0, Z → 25, AA → 26…). */
+export function indiceLettre(lettre: string): number {
+  let indice = 0
+  for (const caractere of lettre) indice = indice * 26 + (caractere.charCodeAt(0) - 64)
+  return indice - 1
+}
+
+/** La prochaine lettre attribuée par la liste — jamais une lettre déjà utilisée. */
+export function prochaineLettre(liste: ListeConditionsCahier): string {
+  return lettrePourIndice(liste.allouees)
+}
+
+/** Les lettres présentes, dans l'ordre permanent (A, B, …, Z, AA…). */
+export function lettresDeLaListe(liste: ListeConditionsCahier): string[] {
+  return Object.keys(liste.entrees).sort((a, b) => indiceLettre(a) - indiceLettre(b))
+}
+
+/* ------------------------------------------------------------ mutations */
+
+/** Ajoute une Condition à la liste : la lettre est la prochaine, jamais réutilisée. */
+export function ajouterCondition(
+  liste: ListeConditionsCahier,
+  condition: ConditionRegleStockee,
+  nom?: string,
+): { liste: ListeConditionsCahier; lettre: string } {
+  const lettre = prochaineLettre(liste)
+  const nomNettoye = nom?.trim() ?? ''
+  return {
+    liste: {
+      entrees: {
+        ...liste.entrees,
+        [lettre]: { condition, ...(nomNettoye ? { nom: nomNettoye } : {}) },
+      },
+      allouees: liste.allouees + 1,
+    },
+    lettre,
+  }
+}
+
+/**
+ * Modifie une Condition de la liste (test et/ou nom) : lettre inchangée,
+ * donc toutes les expressions qui la nomment changent de sens partout.
+ * `nom: null` retire le nom ; `nom` absent le conserve.
+ */
+export function modifierConditionDuCahier(
+  liste: ListeConditionsCahier,
+  lettre: string,
+  patch: { nom?: string | null; condition?: ConditionRegleStockee },
+): ListeConditionsCahier {
+  const actuelle = liste.entrees[lettre]
+  if (!actuelle) return liste
+  const nom = patch.nom === null ? '' : (patch.nom ?? actuelle.nom ?? '')
+  const entree: ConditionRegleEntree = {
+    condition: patch.condition ?? actuelle.condition,
+    ...(nom ? { nom } : {}),
+  }
+  return { ...liste, entrees: { ...liste.entrees, [lettre]: entree } }
+}
+
+/**
+ * Copie une Condition sous une NOUVELLE lettre (« Modifier pour cette
+ * figure seulement ») : la copie rejoint la liste, l'originale ne bouge pas.
+ */
+export function copierCondition(
+  liste: ListeConditionsCahier,
+  lettre: string,
+): { liste: ListeConditionsCahier; lettre: string } | null {
+  const source = liste.entrees[lettre]
+  if (!source) return null
+  return ajouterCondition(liste, source.condition, source.nom)
+}
+
+/**
+ * Retire une Condition de la liste. Le compteur ne recule jamais : sa
+ * lettre ne sera jamais réattribuée. C'est à l'appelant de refuser une
+ * suppression encore utilisée (`refusSuppressionCondition`, content).
+ */
+export function retirerCondition(liste: ListeConditionsCahier, lettre: string): ListeConditionsCahier {
+  if (!liste.entrees[lettre]) return liste
+  const entrees = { ...liste.entrees }
+  delete entrees[lettre]
+  return { entrees, allouees: liste.allouees }
+}
+
+/* --------------------------------------------------- couture avec le Filtre */
+
+/**
+ * Le test d'une Condition de la liste en entrée du moteur de Filtre de
+ * population : Attribut → référence + « dans », Valeur → Cellule + seuil.
+ * Une Condition de niveau n'a pas d'équivalent en population (toutes les
+ * lignes d'une figure partagent un niveau) : null, jamais un prédicat inventé.
+ */
+export function entreeFiltreDepuisTest(test: ConditionRegleStockee): FiltreConditionEntree | null {
+  if (test.kind === 'attribut') {
+    return {
+      source: { kind: 'reference', attribut: test.attribut, niveau: test.niveauMesure },
+      condition: { kind: 'dans', valeurs: [...test.valeurs] },
+    }
+  }
+  if (test.kind === 'valeur') {
+    return {
+      source: { kind: 'cellule', cellule: test.cellule, niveau: test.niveauMesure },
+      condition: test.condition,
+      ...(test.libre ? { libre: true } : {}),
+    }
+  }
+  return null
+}
+
+/**
+ * L'inverse, pour créer une Condition de la liste depuis le sélecteur de
+ * variable partagé : référence + « dans » → Attribut, Cellule + seuil →
+ * Valeur. Les autres combinaisons n'existent pas dans les éditeurs : null.
+ */
+export function testDepuisEntreeFiltre(entree: FiltreConditionEntree): ConditionRegleStockee | null {
+  if (entree.source.kind === 'reference') {
+    if (entree.condition.kind !== 'dans') return null
+    return {
+      kind: 'attribut',
+      attribut: entree.source.attribut,
+      niveauMesure: entree.source.niveau,
+      valeurs: [...entree.condition.valeurs],
+    }
+  }
+  if (entree.condition.kind === 'dans') return null
+  return {
+    kind: 'valeur',
+    cellule: entree.source.cellule,
+    niveauMesure: entree.source.niveau,
+    condition: entree.condition,
+    ...(entree.libre ? { libre: true } : {}),
+  }
+}
+
+/** Les lettres référencées par un texte d'expression, dans l'ordre, sans doublon. */
+export function lettresReferencees(expression: string): string[] {
+  const operateurs = new Set(['ET', 'AND', 'OU', 'OR', 'NON', 'NOT'])
+  const vues = new Set<string>()
+  const out: string[] = []
+  for (const mot of expression.match(/[A-Za-zÀ-ÿ]+/g) ?? []) {
+    const maj = mot.toUpperCase()
+    if (operateurs.has(maj) || !/^[A-Z]+$/.test(maj)) continue
+    if (vues.has(maj)) continue
+    vues.add(maj)
+    out.push(maj)
+  }
+  return out
+}
+
+export interface ResultatResolutionFiltreListe {
+  /** Le filtre résolu pour le moteur de figure (conditions référencées seulement). */
+  filtre: FiltreSpecData
+  erreur: { message: string; position: number } | null
+}
+
+/**
+ * Résout le texte d'expression d'un filtre (ou d'un segment) sur la liste
+ * du Cahier : vide = aucune restriction ; lettre inconnue ou Condition de
+ * niveau = erreur nommée, jamais un filtre élargi en silence. Le filtre
+ * rendu ne porte que les Conditions référencées convertibles — les
+ * lectures et effets du moteur ne voient que ce que l'expression nomme.
+ */
+export function resoudreFiltreDepuisListe(
+  expression: string | null | undefined,
+  liste: ListeConditionsCahier,
+): ResultatResolutionFiltreListe {
+  const texte = expression ?? ''
+  if (!texte.trim()) {
+    return { filtre: { conditions: {}, expression: '', auto: true }, erreur: null }
+  }
+  const referencees = lettresReferencees(texte)
+  for (const lettre of referencees) {
+    if (liste.entrees[lettre]?.condition.kind === 'niveau') {
+      return {
+        filtre: { conditions: {}, expression: texte, auto: false },
+        erreur: {
+          message: `La condition ${lettre} porte sur le niveau du territoire : elle ne peut pas restreindre la population d’une figure.`,
+          position: Math.max(0, texte.toUpperCase().indexOf(lettre)),
+        },
+      }
+    }
+  }
+  const conditions: Record<string, FiltreConditionEntree> = {}
+  for (const lettre of referencees) {
+    const entree = liste.entrees[lettre]
+    if (!entree) continue
+    const converted = entreeFiltreDepuisTest(entree.condition)
+    if (converted) conditions[lettre] = converted
+  }
+  const filtre: FiltreSpecData = { conditions, expression: texte, auto: false }
+  const resolu = parserExpressionFiltre(texte, conditions, { exigerToutesLesLettres: false })
+  return { filtre, erreur: resolu.ok ? null : resolu.erreur }
+}
+
+/* ------------------------------------------------------------ utilisations */
+
+/** Une expression nommée du Cahier (figure, segment ou Règle de Page), pour « utilisée par… ». */
+export interface SourceUtilisationCondition {
+  libelle: string
+  expression: string
+}
+
+/**
+ * Les utilisations de chaque lettre : lettre → libellés des expressions
+ * qui la nomment (sans doublon, dans l'ordre des sources). Sert au refus
+ * de suppression et au « utilisée par… » des éditeurs — une seule loi.
+ */
+export function utilisationsParLettre(
+  sources: readonly SourceUtilisationCondition[],
+): Record<string, string[]> {
+  const out: Record<string, string[]> = {}
+  for (const source of sources) {
+    for (const lettre of lettresReferencees(source.expression)) {
+      const libelles = out[lettre] ?? []
+      if (!libelles.includes(source.libelle)) libelles.push(source.libelle)
+      out[lettre] = libelles
+    }
+  }
+  return out
+}

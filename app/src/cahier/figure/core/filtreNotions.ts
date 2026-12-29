@@ -184,7 +184,7 @@ export function parserExpressionLettres<F, P extends PredicatKleeneBase>(
       if (motMaj === 'ET' || motMaj === 'AND') jetons.push({ type: 'et', position: i })
       else if (motMaj === 'OU' || motMaj === 'OR') jetons.push({ type: 'ou', position: i })
       else if (motMaj === 'NON' || motMaj === 'NOT') jetons.push({ type: 'non', position: i })
-      else if (mot.length === 1) jetons.push({ type: 'lettre', lettre: motMaj, position: i })
+      else if (/^[A-Z]+$/.test(motMaj)) jetons.push({ type: 'lettre', lettre: motMaj, position: i })
       else erreurParseur(`Mot « ${mot} » inconnu : écrivez ET, OU, NON ou une lettre de condition.`, i)
       i += mot.length
     }
@@ -302,13 +302,14 @@ export function parserExpressionLettres<F, P extends PredicatKleeneBase>(
 export function parserExpressionFiltre(
   texte: string,
   conditions: Record<string, FiltreConditionEntree>,
+  options: OptionsParserExpressionLettres = {},
 ): ResultatParserFiltre {
   const resolu = parserExpressionLettres(texte, conditions, (_lettre, entree) => ({
     kind: 'predicat' as const,
     source: entree.source,
     condition: entree.condition,
     ...(entree.libre ? { libre: true } : {}),
-  }))
+  }), options)
   return resolu.ok
     ? { ok: true, arbre: resolu.arbre as unknown as FiltreExpression }
     : resolu
