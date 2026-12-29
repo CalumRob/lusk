@@ -416,18 +416,76 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     expect(source).toContain('class="cahier-figure-chart-area" contenteditable="false"')
     expect(source).toContain('.cahier-figure-chart-area { user-select: none; cursor: pointer; }')
     expect(source).toContain('.cahier-figure-chart-area :deep(svg) { user-select: none; }')
-    // Un mousedown né sur une barre sélectionne la Figure et ne laisse aucun
-    // geste de sélection de texte se mettre en place (preventDefault + arrêt).
+    // Un mousedown né sur une barre atteint ProseMirror (#1646) : son MouseDown
+    // amorce le glisser du nœud draggable (mightDrag) au lieu d'une sélection de
+    // texte née du canvas — aucun preventDefault ni arrêt de notre part ne doit
+    // barrer ce chemin, et le pointerdown souris non plus (prévenu, il tuerait
+    // le mousedown compatible dont ProseMirror a besoin).
+    let vu = 0
+    vm.editor.view.dom.addEventListener('mousedown', () => { vu += 1 })
     const barre = wrapper.find('[data-barre="0"]').element as HTMLElement
-    const evenement = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })
-    barre.dispatchEvent(evenement)
+    barre.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }))
     await settle()
-    expect(evenement.defaultPrevented).toBe(true)
+    expect(vu).toBe(1)
     const pointeur = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })
     barre.dispatchEvent(pointeur)
-    expect(pointeur.defaultPrevented).toBe(true)
+    expect(pointeur.defaultPrevented).toBe(false)
     expect(vm.editor.state.selection.node?.type.name).toBe('figure')
     wrapper.unmount()
+  })
+
+  it('un dragstart né dans la Figure (canvas, titre, marge) porte la Figure entière en move, jamais un texte seul (#1646)', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    try {
+      const figureEl = wrapper.find('[data-cahier-figure]').element as HTMLElement
+      // La Figure entière est la poignée de Tiptap : sans elle, son stopEvent
+      // prévenait le dragstart (cible = domaine) ou le laissait au navigateur
+      // (cible intérieure), et ProseMirror ne sérialisait jamais le nœud.
+      expect(figureEl.hasAttribute('data-drag-handle')).toBe(true)
+      let posTitre = -1
+      let tailleTitre = 0
+      vm.editor.state.doc.descendants((n: any, p: number) => {
+        if (n.type.name === 'figureTitle' && posTitre < 0) { posTitre = p; tailleTitre = n.content.size }
+      })
+      expect(posTitre).toBeGreaterThan(-1)
+      const cas: Array<[string, Element]> = [
+        ['canvas', wrapper.find('[data-barre="0"]').element],
+        ['titre', wrapper.find('[data-figure-text="figureTitle"]').element],
+        ['marge', figureEl],
+      ]
+      for (const [nom, cible] of cas) {
+        // Sélection de texte dans le titre : sans conversion, un dragstart
+        // parti du titre sérialiserait ce texte seul (copie au dépôt).
+        vm.editor.commands.setTextSelection({ from: posTitre + 1, to: posTitre + 1 + tailleTitre })
+        expect(vm.editor.state.selection.node).toBeUndefined()
+        const donnees = new Map<string, string>()
+        const stub = {
+          types: [] as string[],
+          files: [] as unknown[],
+          effectAllowed: 'uninitialized',
+          dropEffect: 'none',
+          setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
+          getData: (type: string) => donnees.get(type) ?? '',
+          clearData: () => donnees.clear(),
+          setDragImage: () => undefined,
+        }
+        cible.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }))
+        const evenement = new MouseEvent('dragstart', { bubbles: true, cancelable: true })
+        Object.defineProperty(evenement, 'dataTransfer', { value: stub })
+        cible.dispatchEvent(evenement)
+        await settle()
+        expect(vm.editor.state.selection.node?.type.name, nom).toBe('figure')
+        const dragging = vm.editor.view.dragging
+        expect(dragging?.move, nom).toBe(true)
+        expect(dragging?.slice.openStart, nom).toBe(0)
+        expect(dragging?.slice.openEnd, nom).toBe(0)
+        expect(dragging?.slice.content.childCount, nom).toBe(1)
+        expect(dragging?.slice.content.firstChild?.type.name, nom).toBe('figure')
+        expect(donnees.get('text/html') ?? '', nom).toContain('data-cahier-figure')
+      }
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('plain + teinté de la même variable : deux nœuds de légende, l’entrée éditée héritée survit une seule fois (#1452 revue)', async () => {
