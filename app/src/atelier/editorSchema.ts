@@ -28,7 +28,8 @@ import {
   NOM_NOEUD_NOM_GROUPE_FIGURE,
   ORDRE_NOEUDS_CONTENU_FIGURE,
   PADDINGS_CELLULE,
-  figureSpecInvalidPath,
+  BORDURE_CELLULE_MAX, BORDURE_CELLULE_MIN, CLE_LEGENDE_LONGUEUR_MAX, GROUPE_ID_LONGUEUR_MAX,
+  figureSpecInvalidPath, paddingCelluleDepuisStyle,
   styleDeCellule,
 } from '@/cahier/document'
 
@@ -60,17 +61,14 @@ const CELL_ATTRS = {
       const brut = el.style.borderTopWidth
       if (!brut) return null
       const n = Number.parseFloat(brut)
-      return Number.isFinite(n) ? Math.min(3, Math.max(1, n)) : 1
+      return Number.isFinite(n) ? Math.min(BORDURE_CELLULE_MAX, Math.max(BORDURE_CELLULE_MIN, n)) : BORDURE_CELLULE_MIN
     },
   },
   padding: {
     default: DEFAUTS_CELLULE.padding as PaddingCell,
     parseHTML: (el: HTMLElement) => {
       const v = el.style.padding.trim()
-      if (!v) return null
-      if (v === '0' || v === '0px') return 'none'
-      if (v.includes('--space-1') || v === '4px') return 'small'
-      return 'normal'
+      return v ? paddingCelluleDepuisStyle(v) : null
     },
   },
   verticalAlign: {
@@ -78,7 +76,7 @@ const CELL_ATTRS = {
     parseHTML: (el: HTMLElement) => {
       const v = el.style.verticalAlign
       if (!v) return null
-      return (ALIGNEMENTS_VERTICAUX_CELLULE as readonly string[]).includes(v) ? v : 'top'
+      return (ALIGNEMENTS_VERTICAUX_CELLULE as readonly string[]).includes(v) ? v : DEFAUTS_CELLULE.verticalAlign
     },
   },
   colspan: {
@@ -300,19 +298,19 @@ const ImageNode = Node.create({
     return {
       src: { default: null },
       alt: { default: '' },
-      width: { default: 'full' },
+      width: {
+        default: 'full',
+        // Le renderHTML ci-dessous écrit data-largeur, pas width : la relecture
+        // fermée vit donc ici (l'injection de Tiptap fusionne les parseHTML
+        // d'attributs après le getAttrs de la règle, qui ne peut pas filtrer).
+        parseHTML: (el: HTMLElement) => {
+          const v = el.getAttribute('data-largeur') ?? el.getAttribute('width')
+          return v && (ALIGNEMENTS_IMAGE as readonly string[]).includes(v) ? v : null
+        },
+      },
     }
   },
-  parseHTML() {
-    return [{
-      tag: 'figure[data-cahier-image]',
-      // Largeur hors vocabulaire fermé : défaut (le reste des attributs suit le parsing habituel).
-      getAttrs: (el: HTMLElement) => {
-        const v = el.getAttribute('width')
-        return v && !(ALIGNEMENTS_IMAGE as readonly string[]).includes(v) ? { width: 'full' } : null
-      },
-    }]
-  },
+  parseHTML() { return [{ tag: 'figure[data-cahier-image]' }] },
   renderHTML({ HTMLAttributes }) {
     const src = typeof HTMLAttributes.src === 'string' ? HTMLAttributes.src : null
     const alt = typeof HTMLAttributes.alt === 'string' ? HTMLAttributes.alt : ''
@@ -404,7 +402,7 @@ const FigureLegendEntryNode = Node.create({
       // Clé requise non vide (≤500) par la validation du document : sans elle, refus.
       getAttrs: (el: HTMLElement) => {
         const cle = el.getAttribute('data-legend-key')
-        return cle && cle.trim() !== '' && cle.length <= 500 ? null : false
+        return cle && cle.trim() !== '' && cle.length <= CLE_LEGENDE_LONGUEUR_MAX ? null : false
       },
     }]
   },
@@ -446,7 +444,7 @@ const FigureGroupNameNode = Node.create({
     // rendrait le Cahier irreouvrable.
     const getAttrs = (el: HTMLElement) => {
       const id = el.getAttribute('data-figure-group-name')
-      return id && id.trim() !== '' && id.length <= 120 ? null : false
+      return id && id.trim() !== '' && id.length <= GROUPE_ID_LONGUEUR_MAX ? null : false
     }
     return [{ tag: 'p[data-figure-group-name]', priority: 60, getAttrs }, { tag: 'p[data-figure-text="figureGroupName"]', priority: 60, getAttrs }]
   },
