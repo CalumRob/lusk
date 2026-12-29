@@ -395,16 +395,28 @@ describe('ChoixOutils (#1632)', () => {
     expect(choixImbriques(ed.getJSON(), false)).toBe(0)
     expect(documentInvalidPath(ed.getJSON())).toBeNull()
 
-    // Retrait de la Branche « Sinon » : il resterait une seule Branche — refusé.
-    const avantRetrait = JSON.stringify(ed.getJSON())
+    // Retrait de la Branche « Sinon » : il resterait une seule Branche — le
+    // garde l’empêche de produire un Choix invalide (PM peut le « remplir »
+    // en Branche vide, ADR-0059 : dans tous les cas ≥ 2 Branches, dernière
+    // sans expression, document valide).
     let choixPos = -1
-    ed.state.doc.descendants((n: any, p: number) => { if (n.type.name === 'choix') { choixPos = p; return false } })
+    ed.state.doc.descendants((n: any, p: number) => { if (n.type.name === 'choix' && choixPos < 0) { choixPos = p; return false } })
     const choixNode = ed.state.doc.nodeAt(choixPos)
     const sinon = choixNode.lastChild
     const sinonPos = choixPos + choixNode.nodeSize - 1 - sinon.nodeSize
     ed.view.dispatch(ed.state.tr.delete(sinonPos, sinonPos + sinon.nodeSize))
     await stabiliser()
-    expect(JSON.stringify(ed.getJSON())).toBe(avantRetrait)
+    expect(documentInvalidPath(ed.getJSON())).toBeNull()
+    const tousLesChoix = (noeud: any, acc: any[] = []): any[] => {
+      if (noeud.type === 'choix') acc.push(noeud)
+      if (Array.isArray(noeud.content)) noeud.content.forEach((c: any) => tousLesChoix(c, acc))
+      return acc
+    }
+    for (const ch of tousLesChoix(ed.getJSON())) {
+      expect(ch.content.length).toBeGreaterThanOrEqual(2)
+      const derniere = ch.content[ch.content.length - 1]
+      expect(derniere.attrs?.expression ?? null).toBeNull()
+    }
 
     // Un Choix dont la dernière Branche porte une expression n’est pas un « Sinon » — refusé à l’insertion.
     const avantFaux = compterChoix(ed.getJSON())
@@ -553,14 +565,29 @@ describe('ChoixOutils (#1632)', () => {
     ed.commands.insertContent(nouveauChoixDoc([{ type: 'paragraph' }]))
     await stabiliser()
     capturer()
-    // 6) Vider une Branche (suppression de son paragraphe) : refusé, sinon Branche vide = document blanc au rechargement.
-    let paraPos = -1
+    // 6) Vider une Branche (suppression de son contenu) : AUTORISÉ (ADR-0059 :
+    // toute Branche peut être vide) et le document reste valide.
+    let brancheCiblePos = -1
+    let enfantCible: any = null
+    let indexCible = -1
+    let compteurBranches = 0
     ed.state.doc.descendants((n: any, p: number) => {
-      if (n.type.name === 'branche' && paraPos < 0) { paraPos = p + 1; return false }
+      if (n.type.name !== 'branche') return true
+      if (n.childCount > 0 && brancheCiblePos < 0) {
+        brancheCiblePos = p
+        enfantCible = n.firstChild
+        indexCible = compteurBranches
+        return false
+      }
+      compteurBranches += 1
+      return true
     })
-    const paraBranche = ed.state.doc.nodeAt(paraPos)
-    ed.view.dispatch(ed.state.tr.delete(paraPos, paraPos + paraBranche.nodeSize))
+    expect(brancheCiblePos).toBeGreaterThanOrEqual(0)
+    ed.view.dispatch(ed.state.tr.delete(brancheCiblePos + 1, brancheCiblePos + 1 + enfantCible.nodeSize))
     await stabiliser()
+    const toutesBranches = (ed.getJSON().content as any[]).flatMap((n: any) => n.type === 'choix' ? n.content : [])
+    const brancheVidee = toutesBranches[indexCible]
+    expect(!brancheVidee.content || brancheVidee.content.length === 0).toBe(true)
     capturer()
     // 7) Expression `''` sur le « Sinon » : le validateur la refuse, le garde doit aussi.
     let choixPos = -1
@@ -579,5 +606,83 @@ describe('ChoixOutils (#1632)', () => {
       expect(JSON.stringify(ed.getJSON())).toBe(snapshot)
     }
     wrapper.unmount()
+  })
+
+  it('Branche « Sinon » vide stockée (content absent ou []) : chargée intacte, placeholder non sérialisé, éditable, vidable à nouveau (H1/ADR-0059)', async () => {
+    // Égalité à la forme stockée près des matérialisations nulles de PM
+    // (`textAlign: null`, `nom: null`…) et du paragraphe de suite final que
+    // l’éditeur ajoute après un Choix terminal (comportement préexistant).
+    const normalise = (valeur: any): any => {
+      if (Array.isArray(valeur)) return valeur.map(normalise)
+      if (valeur && typeof valeur === 'object') {
+        const copie: any = {}
+        for (const [cle, v] of Object.entries(valeur)) {
+          if (v === null) continue
+          copie[cle] = normalise(v)
+        }
+        if (Array.isArray(copie.content) && copie.content.length === 0) delete copie.content
+        if (copie.attrs && typeof copie.attrs === 'object' && Object.keys(copie.attrs).length === 0) delete copie.attrs
+        if (copie.type === 'doc' && Array.isArray(copie.content)) {
+          const derniere = copie.content[copie.content.length - 1]
+          if (derniere?.type === 'paragraph' && !derniere.content) copie.content = copie.content.slice(0, -1)
+        }
+        return copie
+      }
+      return valeur
+    }
+    for (const forme of ['absent', 'vide'] as const) {
+      const sinon: any = { type: 'branche', attrs: { nom: null, expression: null } }
+      if (forme === 'vide') sinon.content = []
+      const doc = {
+        type: 'doc',
+        content: [{
+          type: 'choix',
+          attrs: { conditions: { A: { condition: { kind: 'niveau', niveaux: ['commune'] } } } },
+          content: [
+            { type: 'branche', attrs: { nom: null, expression: 'A' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'correspondante' }] }] },
+            sinon,
+          ],
+        }],
+      }
+      const stocke = {
+        schemaVersion: CAHIER_SCHEMA_VERSION,
+        id: `c-branche-${forme}`,
+        title: 'C',
+        territoire: null,
+        pages: [{ id: 'p1', title: 'P', document: doc }],
+      }
+      expect(parseCahier(stocke).ok).toBe(true)
+      const { wrapper, ed } = await monter(doc)
+      await stabiliser()
+      // Chargée intacte (pas de document blanc) et égale à la forme stockée (à `content: []` près).
+      const charge = ed.getJSON()
+      expect(documentInvalidPath(charge)).toBeNull()
+      expect(normalise(charge)).toEqual(normalise(doc))
+      // Placeholder de la vue de nœud : visible en Modifier, absent du JSON sérialisé.
+      const placeholder = wrapper.find('[data-branche-vide]')
+      expect(placeholder.exists()).toBe(true)
+      expect(placeholder.text()).toContain('Branche vide')
+      expect(JSON.stringify(charge)).not.toContain('rien ne s’affiche')
+      // Le curseur entre dans la Branche vide (clic sur le placeholder) et la saisie y crée du contenu valide.
+      await placeholder.trigger('mousedown')
+      await stabiliser()
+      ed.view.dispatch(ed.state.tr.insertText('rempli'))
+      await stabiliser()
+      expect(documentInvalidPath(ed.getJSON())).toBeNull()
+      expect(JSON.stringify(ed.getJSON())).toContain('rempli')
+      // Tout retirer rend la Branche vide, toujours valide et rechargeable.
+      let choixPos = -1
+      ed.state.doc.descendants((n: any, p: number) => { if (n.type.name === 'choix') { choixPos = p; return false } })
+      const choixNode = ed.state.doc.nodeAt(choixPos)
+      const dernierePos = choixPos + choixNode.nodeSize - 1 - choixNode.lastChild.nodeSize
+      const contenu = choixNode.lastChild.content
+      ed.view.dispatch(ed.state.tr.delete(dernierePos + 1, dernierePos + 1 + contenu.size))
+      await stabiliser()
+      expect(documentInvalidPath(ed.getJSON())).toBeNull()
+      const finale = (ed.getJSON().content as any[]).find((n: any) => n.type === 'choix')
+      const derniere = finale.content[finale.content.length - 1]
+      expect(!derniere.content || derniere.content.length === 0).toBe(true)
+      wrapper.unmount()
+    }
   })
 })

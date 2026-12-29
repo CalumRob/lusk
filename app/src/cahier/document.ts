@@ -857,10 +857,12 @@ function validateBrancheNode(
   if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
   const attrsErr = brancheChoixInvalidePath(node.attrs, `${path}.attrs`, options)
   if (attrsErr) return attrsErr
-  // Même règle que le schéma éditeur (`CONTENU_BRANCHE` en `+`, parité H1) :
-  // une Branche vide/absente est refusée ici plutôt que chargée en document
-  // blanc par Tiptap, qui journalise l’erreur de contenu et ouvre vide.
-  if (!Array.isArray(node.content) || node.content.length === 0) return invalid(`${path}.content`)
+  // ADR-0059 décision 5 (règle unique, validateur ⇔ schéma) : TOUTE Branche
+  // peut être vide — « Sinon » y compris, et montrer une Figure sous condition
+  // est une Branche + un « Sinon » vide. `content` absent ou `[]` est donc
+  // valide, exactement comme le schéma éditeur en `*`.
+  if (node.content === undefined) return null
+  if (!Array.isArray(node.content)) return invalid(`${path}.content`)
   for (let i = 0; i < node.content.length; i++) {
     const child = node.content[i]
     const p = `${path}.content[${i}]`

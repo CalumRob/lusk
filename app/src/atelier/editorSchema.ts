@@ -586,21 +586,24 @@ const FigureTextAutoExt = Extension.create({
  * la même que le validateur (`document.ts` : contenu de Branche = blocs d’une
  * Page SANS Choix, au moins deux Branches, dernière = « Sinon ») :
  * - le contenu d’une Branche liste les types de blocs autorisés sans `choix`
- *   ni `branche` (le groupe `block` les inclut, il ne peut pas les exclure) ;
+ *   ni `branche` (le groupe `block` les inclut, il ne peut pas les exclure),
+ *   en `*` : toute Branche peut être vide (ADR-0059 décision 5 — « Sinon »
+ *   vide y compris), comme le validateur l’accepte ;
  * - `branche branche+` exige au moins deux Branches ;
  * - « dernière = Sinon sans expression » dépend des attributs, pas du contenu :
  *   le plugin `cahierChoixGuard` ci-dessous la fait respecter sur TOUTE
  *   transaction (collage, glisser, commandes, annuler) — le schéma seul ne le
  *   peut pas, et le bouton de la boîte à outils ne couvre que ses propres clics.
  */
-const CONTENU_BRANCHE = '(paragraph | heading | bulletList | orderedList | table | figure | image)+'
+const CONTENU_BRANCHE = '(paragraph | heading | bulletList | orderedList | table | figure | image)*'
 
 function choixStructureInvalide(node: PMNode, dansBranche: boolean, dansCellule: boolean): boolean {
-  // Parité validateur ⇔ schéma (H1) : Branche jamais vide, Choix jamais dans
-  // une Branche ni dans une cellule de tableau (les cellules du validateur
-  // n’admettent que paragraph/headings/lists/figure/image), « Sinon » sans
-  // expression — `''` comprise, le validateur la refuse comme présente.
-  if (node.type.name === 'branche' && node.childCount < 1) return true
+  // Parité validateur ⇔ schéma (H1) : Choix jamais dans une Branche ni dans
+  // une cellule de tableau (les cellules du validateur n’admettent que
+  // paragraph/headings/lists/figure/image), « Sinon » sans expression —
+  // `''` comprise, le validateur la refuse comme présente. Une Branche VIDE
+  // est en revanche licite (ADR-0059 décision 5) : vider une Branche — couper
+  // son dernier bloc — est une édition normale, jamais avalée en silence.
   if (node.type.name === 'choix') {
     if (dansBranche || dansCellule || node.childCount < 2) return true
     for (let i = 0; i < node.childCount; i += 1) {

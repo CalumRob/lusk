@@ -842,6 +842,8 @@ export const CHOIX_BRANCHE_NON_APPLIQUEE_LABEL = 'Ne s’applique pas à ce terr
 export const CHOIX_SINON_APERCU_TEXT = 'Aucune condition ne correspond : contenu « Sinon ».'
 export const CHOIX_REFUS_IMBRIQUE_LABEL = 'Impossible ici : un Choix ne peut pas contenir un autre Choix.'
 export const CHOIX_BRANCHE_EN_ATTENTE_LABEL = 'en attente des données'
+/** Placeholder Modifier d’une Branche vide (ADR-0059) : affiché par la vue de nœud, jamais sérialisé — en Aperçu/publié une Branche vide ne rend rien. */
+export const CHOIX_BRANCHE_VIDE_LABEL = 'Branche vide : rien ne s’affiche.'
 
 export function choixBrancheRetenueLabel(nomTerritoire: string): string {
   return 'retenue pour ' + nomTerritoire

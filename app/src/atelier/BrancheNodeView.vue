@@ -3,9 +3,12 @@ import { computed, inject, onBeforeUnmount, ref } from 'vue'
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
 
 import type { Territoire } from '@/payload/types'
+import { TextSelection } from '@tiptap/pm/state'
+
 import {
   CHOIX_BRANCHE_EN_ATTENTE_LABEL,
   CHOIX_BRANCHE_SINON_NOM,
+  CHOIX_BRANCHE_VIDE_LABEL,
   choixBrancheRetenueLabel,
 } from '@/cahier/content'
 import { evaluationChoix } from './choixEvaluation'
@@ -95,6 +98,33 @@ const libelle = computed(() => {
   return texte || expr
 })
 
+const estVide = computed(() => {
+  void tick.value
+  return props.node.childCount === 0
+})
+
+/**
+ * Entrée du curseur dans une Branche vide (ADR-0059/H1) : le placeholder est
+ * HORS du contenu PM (jamais sérialisé, `getJSON` reste la forme stockée) ;
+ * le clic y pose un paragraphe éditable — la saisie a alors un bloc où vivre,
+ * et retirer ce paragraphe rend la Branche vide, toujours valide.
+ */
+function placerCurseurDansBranche(event: MouseEvent): void {
+  const pos = typeof props.getPos === 'function' ? props.getPos() : null
+  if (typeof pos !== 'number') return
+  event.preventDefault()
+  event.stopPropagation()
+  const ed = props.editor
+  if (props.node.childCount === 0) {
+    const tr = ed.state.tr.insert(pos + 1, ed.state.schema.nodes.paragraph.create())
+    tr.setSelection(TextSelection.create(tr.doc, pos + 2))
+    ed.view.dispatch(tr)
+  } else {
+    ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, pos + 1)))
+  }
+  ed.view.focus()
+}
+
 const marque = computed(() => {
   if (!territoire.value) return null
   if (evaluation.value?.enAttente) return CHOIX_BRANCHE_EN_ATTENTE_LABEL
@@ -114,6 +144,7 @@ const marque = computed(() => {
       <span class="cahier-branche__nom">{{ libelle }}</span>
       <span v-if="marque" class="cahier-branche__marque" data-branche-marque>— {{ marque }}</span>
     </p>
+    <p v-if="estVide" class="cahier-branche__vide" contenteditable="false" data-branche-vide @mousedown.stop.prevent="placerCurseurDansBranche">{{ CHOIX_BRANCHE_VIDE_LABEL }}</p>
     <NodeViewContent class="cahier-branche__contenu" />
   </NodeViewWrapper>
 </template>
@@ -139,5 +170,12 @@ const marque = computed(() => {
 .cahier-branche__nom { font-weight: 600; color: var(--editorial-ink, #1b1b1b); }
 .cahier-branche__marque { font-size: 12px; }
 .cahier-branche--appliquee .cahier-branche__marque { color: var(--accent-primary, #b3261e); }
+.cahier-branche__vide {
+  margin: 0 0 0.75rem;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--editorial-muted, var(--muted, #666));
+  cursor: text;
+}
 .cahier-branche__contenu { min-width: 0; }
 </style>

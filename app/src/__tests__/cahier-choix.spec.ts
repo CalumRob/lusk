@@ -109,7 +109,7 @@ describe('Choix (#1632) — validation fermée', () => {
     expect(r.ok).toBe(false)
   })
 
-  it('rejette une Branche au contenu vide ou absent (le schéma éditeur exige au moins un bloc — jamais de document blanc au chargement) (H1a)', () => {
+  it('accepte une Branche au contenu vide ou absent — ADR-0059 décision 5 : « Sinon » peut être vide (règle unique, les deux côtés)', () => {
     const vide = {
       id: 'p1', title: 'P',
       document: docAvecChoix(choixNode([
@@ -117,9 +117,7 @@ describe('Choix (#1632) — validation fermée', () => {
         branche(undefined, [para('sinon')]),
       ])),
     }
-    const r1 = parseCahier(cahierBrut([vide]))
-    expect(r1.ok).toBe(false)
-    if (!r1.ok) expect(r1.detail).toContain('.content[')
+    expect(parseCahier(cahierBrut([vide])).ok).toBe(true)
 
     const absent = {
       id: 'p1', title: 'P',
@@ -128,9 +126,29 @@ describe('Choix (#1632) — validation fermée', () => {
         branche(undefined, [para('sinon')]),
       ])),
     }
-    const r2 = parseCahier(cahierBrut([absent]))
-    expect(r2.ok).toBe(false)
-    if (!r2.ok) expect(r2.detail).toContain('.content')
+    expect(parseCahier(cahierBrut([absent])).ok).toBe(true)
+
+    // Cas ADR-0059 : montrer une Figure sous condition = une Branche + « Sinon » vide.
+    const adr = {
+      id: 'p1', title: 'P',
+      document: docAvecChoix(choixNode([
+        branche('A', [figure('fig-adr')]),
+        { type: 'branche', attrs: {}, content: [] },
+      ])),
+    }
+    expect(parseCahier(cahierBrut([adr])).ok).toBe(true)
+  })
+
+  it('Aperçu : une Branche retenue vide ne rend rien — ni placeholder, ni la Figure de l’autre Branche (H1)', () => {
+    // Condition Non pour une commune sur « région » : « Sinon » (vide) est retenue.
+    const ctxRegion2 = contexteEvaluationRegles({ reference, cohorts: [], discovery: [], territoire: commune })
+    const docRegion = docAvecChoix(choixNode([
+      branche('A', [figure('fig-a')]),
+      { type: 'branche', attrs: {}, content: [] },
+    ], conditionsNiveau(['region']))) as any
+    const projete = projeterDocumentChoix(docRegion, commune, ctxRegion2, new Set())
+    expect(JSON.stringify(projete)).not.toContain('fig-a')
+    expect(JSON.stringify(projete)).not.toContain('Branche vide')
   })
 
   it('rejette une clé inconnue sur une branche', () => {
