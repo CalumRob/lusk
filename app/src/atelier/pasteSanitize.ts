@@ -1,29 +1,30 @@
-import { ATTRS_CELLULE } from '@/cahier/document'
+import { getSchema } from '@tiptap/core'
+import { DOMParser as PMDOMParser, DOMSerializer } from '@tiptap/pm/model'
 
-const ALLOWED_ATTRS: Record<string, ReadonlySet<string>> = {
-  td: new Set<string>(ATTRS_CELLULE),
-  th: new Set<string>(ATTRS_CELLULE),
-  ol: new Set<string>(['start']),
-  col: new Set<string>(['span']),
-  colgroup: new Set<string>(),
+import { extensionsCahier } from './editorSchema'
+
+let schemaCache: ReturnType<typeof getSchema> | null = null
+function schemaEditeur(): ReturnType<typeof getSchema> {
+  schemaCache ??= getSchema(extensionsCahier())
+  return schemaCache
 }
 
 /**
- * Sanitize pasted HTML before Tiptap parses it: keep only attributes the schema
- * parses and drop obviously unsafe/foreign nodes. Schema still enforces the
- * final structure.
+ * Sanitize pasted HTML before Tiptap parses it: drop obviously unsafe/foreign
+ * nodes, unwrap anchors (no link creation from paste), then round-trip the
+ * rest through the editor schema itself — parse with its DOMParser and
+ * re-serialize. Only what the schema's own parse/render rules carry survives,
+ * by construction: no second hand-kept attribute list to drift from the
+ * schema (#1646 revue 6). PM parses the result again in the selection context.
  */
 export function sanitizePastedHtml(html: string): string {
   const parsed = new DOMParser().parseFromString(html, 'text/html')
   parsed.querySelectorAll('script, style, img, iframe, object, embed, meta, link').forEach((n) => n.remove())
-  // Schema has no link mark; unwrap anchors but keep their text/content.
   parsed.querySelectorAll('a').forEach((a) => a.replaceWith(...Array.from(a.childNodes)))
-  parsed.querySelectorAll('*').forEach((el) => {
-    const tag = el.tagName.toLowerCase()
-    const allowed = ALLOWED_ATTRS[tag] ?? new Set<string>()
-    for (const attr of Array.from(el.attributes)) {
-      if (!allowed.has(attr.name.toLowerCase())) el.removeAttribute(attr.name)
-    }
-  })
-  return parsed.body.innerHTML
+  const schema = schemaEditeur()
+  const slice = PMDOMParser.fromSchema(schema).parseSlice(parsed.body)
+  const frag = DOMSerializer.fromSchema(schema).serializeFragment(slice.content)
+  const conteneur = document.createElement('div')
+  conteneur.appendChild(frag)
+  return conteneur.innerHTML
 }

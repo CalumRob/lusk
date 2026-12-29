@@ -18,9 +18,9 @@ import { isHistoryTransaction } from '@tiptap/pm/history'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 
 import {
-  ALIGNEMENT_FIGURE_DEFAUT, ALIGNEMENTS_TEXTE,
-  ALIGNEMENTS_VERTICAUX_CELLULE, HAUTEUR_FIGURE_DEFAUT,
-  INTERLIGNES, LARGEUR_FIGURE_DEFAUT,
+  ALIGNEMENT_FIGURE_DEFAUT, ALIGNEMENTS_FIGURE, ALIGNEMENTS_IMAGE, ALIGNEMENTS_TEXTE,
+  ALIGNEMENTS_VERTICAUX_CELLULE, HAUTEUR_FIGURE_DEFAUT, HAUTEURS_FIGURE,
+  INTERLIGNES, LARGEUR_FIGURE_DEFAUT, LARGEURS_FIGURE,
   DEFAUTS_CELLULE,
   NIVEAUX_TITRE as NIVEAUX_TITRE_DOC,
   NOMS_NOEUDS_TEXTE_FIGURE,
@@ -28,12 +28,15 @@ import {
   NOM_NOEUD_NOM_GROUPE_FIGURE,
   ORDRE_NOEUDS_CONTENU_FIGURE,
   PADDINGS_CELLULE,
+  BORDURE_CELLULE_MAX, BORDURE_CELLULE_MIN, CLE_LEGENDE_LONGUEUR_MAX, GROUPE_ID_LONGUEUR_MAX,
+  figureSpecInvalidPath, paddingCelluleDepuisStyle,
   styleDeCellule,
 } from '@/cahier/document'
 
 import FigureNodeView from './FigureNodeView.vue'
 import FigureLegendEntryNodeView from './FigureLegendEntryNodeView.vue'
 import { figureSelectionTactilePlugin } from './figureSelection'
+
 
 const NIVEAUX_TITRE = NIVEAUX_TITRE_DOC
 
@@ -49,9 +52,51 @@ const CELL_ATTRS = {
   borderBottom: { default: DEFAUTS_CELLULE.borderBottom },
   borderLeft: { default: DEFAUTS_CELLULE.borderLeft },
   borderColor: { default: DEFAUTS_CELLULE.borderColor as string | null },
-  borderWidth: { default: DEFAUTS_CELLULE.borderWidth },
-  padding: { default: DEFAUTS_CELLULE.padding as PaddingCell },
-  verticalAlign: { default: DEFAUTS_CELLULE.verticalAlign as VAlignCell },
+  // Vocabulaires fermés de la validation du document : tout parsing hors
+  // ensemble retombe sur le défaut plutôt que de produire un document que
+  // documentInvalidPath rejettera à la sauvegarde (#1646 revue 6).
+  borderWidth: {
+    default: DEFAUTS_CELLULE.borderWidth,
+    parseHTML: (el: HTMLElement) => {
+      const brut = el.style.borderTopWidth
+      if (!brut) return null
+      const n = Number.parseFloat(brut)
+      return Number.isFinite(n) ? Math.min(BORDURE_CELLULE_MAX, Math.max(BORDURE_CELLULE_MIN, n)) : BORDURE_CELLULE_MIN
+    },
+  },
+  padding: {
+    default: DEFAUTS_CELLULE.padding as PaddingCell,
+    parseHTML: (el: HTMLElement) => {
+      const v = el.style.padding.trim()
+      return v ? paddingCelluleDepuisStyle(v) : null
+    },
+  },
+  verticalAlign: {
+    default: DEFAUTS_CELLULE.verticalAlign as VAlignCell,
+    parseHTML: (el: HTMLElement) => {
+      const v = el.style.verticalAlign
+      if (!v) return null
+      return (ALIGNEMENTS_VERTICAUX_CELLULE as readonly string[]).includes(v) ? v : DEFAUTS_CELLULE.verticalAlign
+    },
+  },
+  colspan: {
+    default: 1,
+    parseHTML: (el: HTMLElement) => {
+      const brut = el.getAttribute('colspan')
+      if (brut === null) return null
+      const n = Number.parseInt(brut, 10)
+      return Number.isInteger(n) && n >= 1 ? n : 1
+    },
+  },
+  rowspan: {
+    default: 1,
+    parseHTML: (el: HTMLElement) => {
+      const brut = el.getAttribute('rowspan')
+      if (brut === null) return null
+      const n = Number.parseInt(brut, 10)
+      return Number.isInteger(n) && n >= 1 ? n : 1
+    },
+  },
 }
 
 function renderCell(tag: 'td' | 'th') {
@@ -191,7 +236,12 @@ const TextAlignExt = Extension.create({
         attributes: {
           textAlign: {
             default: null,
-            parseHTML: (element: HTMLElement) => element.style.textAlign || null,
+            // Vocabulaire clos du schéma : hors ALIGNEMENTS_TEXTE, l'alignement
+            // parsé serait rejeté par documentInvalidPath à la sauvegarde.
+            parseHTML: (element: HTMLElement) => {
+              const v = element.style.textAlign
+              return v && (ALIGNEMENTS_TEXTE as readonly string[]).includes(v) ? v : null
+            },
             renderHTML: (attributes: Record<string, unknown>) => {
               const v = attributes.textAlign
               if (!v || !ALIGNEMENTS_TEXTE.includes(String(v) as (typeof ALIGNEMENTS_TEXTE)[number])) return {}
@@ -248,7 +298,16 @@ const ImageNode = Node.create({
     return {
       src: { default: null },
       alt: { default: '' },
-      width: { default: 'full' },
+      width: {
+        default: 'full',
+        // Le renderHTML ci-dessous écrit data-largeur, pas width : la relecture
+        // fermée vit donc ici (l'injection de Tiptap fusionne les parseHTML
+        // d'attributs après le getAttrs de la règle, qui ne peut pas filtrer).
+        parseHTML: (el: HTMLElement) => {
+          const v = el.getAttribute('data-largeur') ?? el.getAttribute('width')
+          return v && (ALIGNEMENTS_IMAGE as readonly string[]).includes(v) ? v : null
+        },
+      },
     }
   },
   parseHTML() { return [{ tag: 'figure[data-cahier-image]' }] },
@@ -276,7 +335,10 @@ function figureTextNode(name: string, tag: string, className: string) {
       return {
         textAlign: {
           default: null,
-          parseHTML: (element: HTMLElement) => element.style.textAlign || null,
+          parseHTML: (element: HTMLElement) => {
+            const v = element.style.textAlign
+            return v && (ALIGNEMENTS_TEXTE as readonly string[]).includes(v) ? v : null
+          },
           renderHTML: (attributes: Record<string, unknown>) => {
             const v = attributes.textAlign
             if (!v || !ALIGNEMENTS_TEXTE.includes(String(v) as (typeof ALIGNEMENTS_TEXTE)[number])) return {}
@@ -290,7 +352,10 @@ function figureTextNode(name: string, tag: string, className: string) {
         },
       }
     },
-    parseHTML() { return [{ tag: `${tag}[data-figure-text="${name}"]` }] },
+    // Priorité au-dessus du `p` ordinaire (défaut PM : 50) : sans elle, le
+    // paragraphe de StarterKit gagne et les textes d'une Figure collée ou
+    // déposée depuis du HTML deviennent des paragraphes hors Figure (#1646).
+    parseHTML() { return [{ tag: `${tag}[data-figure-text="${name}"]`, priority: 60 }] },
     renderHTML({ HTMLAttributes }) { return [tag, mergeAttributes(HTMLAttributes, { 'data-figure-text': name, class: className }), 0] },
   })
 }
@@ -331,7 +396,16 @@ const FigureLegendEntryNode = Node.create({
       },
     }
   },
-  parseHTML() { return [{ tag: 'span[data-figure-legend-entry]' }] },
+  parseHTML() {
+    return [{
+      tag: 'span[data-figure-legend-entry]',
+      // Clé requise non vide (≤500) par la validation du document : sans elle, refus.
+      getAttrs: (el: HTMLElement) => {
+        const cle = el.getAttribute('data-legend-key')
+        return cle && cle.trim() !== '' && cle.length <= CLE_LEGENDE_LONGUEUR_MAX ? null : false
+      },
+    }]
+  },
   renderHTML({ HTMLAttributes }) {
     return ['span', mergeAttributes(HTMLAttributes, { 'data-figure-legend-entry': '', class: 'cahier-figure-legend-entry' }), 0]
   },
@@ -365,7 +439,14 @@ const FigureGroupNameNode = Node.create({
     }
   },
   parseHTML() {
-    return [{ tag: 'p[data-figure-group-name]' }, { tag: 'p[data-figure-text="figureGroupName"]' }]
+    // Identifiant requis non vide (≤120) par la validation du document : sans
+    // lui (ou trop long), refus plutôt qu'un nom de groupe orphelin qui
+    // rendrait le Cahier irreouvrable.
+    const getAttrs = (el: HTMLElement) => {
+      const id = el.getAttribute('data-figure-group-name')
+      return id && id.trim() !== '' && id.length <= GROUPE_ID_LONGUEUR_MAX ? null : false
+    }
+    return [{ tag: 'p[data-figure-group-name]', priority: 60, getAttrs }, { tag: 'p[data-figure-text="figureGroupName"]', priority: 60, getAttrs }]
   },
   renderHTML({ HTMLAttributes }) {
     return ['p', mergeAttributes(HTMLAttributes, { 'data-figure-text': 'figureGroupName', class: 'cahier-figure-group-name cahier-figure-tick-label' }), 0]
@@ -405,6 +486,59 @@ const FigureGroupNamesNode = Node.create({
 // compris aucune (Figure nue).
 const CONTENU_FIGURE = ORDRE_NOEUDS_CONTENU_FIGURE.map((type) => `${type}?`).join(' ')
 
+/**
+ * Le stopEvent de la Figure (#1646 revue) : celui de Tiptap par défaut avalait
+ * la presse née dans les marges — la Figure ayant un contentDOM, ProseMirror
+ * ne pose jamais contenteditable=false sur son domaine (prosemirror-view
+ * ~1240), marges et intervalles héritent donc l'éditable et le défaut rend
+ * `true` pour tout `target.isContentEditable` : aucun MouseDown PM, aucun
+ * drag. Ici, hors textes éditables et contrôles natifs, mousedown et drag
+ * appartiennent à ProseMirror (qui amorce le glisser du nœud draggable et
+ * sérialise au dragstart). Les contrôles gardent tous leurs événements,
+ * drags compris : sans cela, le dragstart d'un texte sélectionné dans le
+ * champ d'édition d'un nom serait sérialisé en Figure par ProseMirror.
+ * Copie/coupe/collage hors textes rendent false délibérément (le défaut
+ * Tiptap rendait true sur les marges héritières de l'éditable) pour qu'une
+ * Figure sélectionnée se copie même quand l'événement cible la grille.
+ * Le reste suit le défaut Tiptap.
+ */
+function stopEventFigure({ event }: { event: Event }): boolean {
+  const target = event.target instanceof Element ? event.target : null
+  if (!target) return false
+  if (target.closest('.cahier-figure-texts')) return false
+  if (target.closest('button, a, input, select, textarea')) return true
+  if (event.type === 'mousedown' || event.type.startsWith('drag') || event.type === 'drop') return false
+  if (event.type === 'copy' || event.type === 'paste' || event.type === 'cut') return false
+  return true
+}
+
+/**
+ * Le HTML sérialisé d'une Figure ne porte pas sa spec (l'attribut objet devient
+ * « [object Object] » dans le presse-papiers) : sans spec JSON valide dans
+ * l'attribut, le nœud est refusé plutôt que reconstruit invalide — un dépôt
+ * ou un collage de ce HTML dégrade en textes, jamais en Figure cassée (#1646).
+ */
+function specFigureDepuisHtml(el: HTMLElement): unknown {
+  const brut = el.getAttribute('spec')
+  if (!brut) return null
+  let spec: unknown
+  try {
+    spec = JSON.parse(brut)
+  } catch {
+    return null
+  }
+  return figureSpecInvalidPath(spec) === null ? spec : null
+}
+
+function attrsFigureDepuisHtml(el: HTMLElement): Record<string, unknown> | false {
+  // Refus du nœud entier sans spec valide. Tiptap appelle ce getAttrs puis y
+  // fusionne les attributs parsés par leurs parseHTML (les siens gagnent) :
+  // la valeur spec vient donc de son parseHTML d'attribut, celui-ci ne sert
+  // qu'à refuser le nœud.
+  if (specFigureDepuisHtml(el) === null) return false
+  return {}
+}
+
 const FigureNode = Node.create({
   name: 'figure',
   group: 'block',
@@ -414,16 +548,44 @@ const FigureNode = Node.create({
   selectable: true,
   addAttributes() {
     return {
-      spec: { default: null },
-      width: { default: LARGEUR_FIGURE_DEFAUT },
-      align: { default: ALIGNEMENT_FIGURE_DEFAUT },
-      height: { default: HAUTEUR_FIGURE_DEFAUT },
-      id: { default: null },
+      spec: {
+        default: null,
+        parseHTML: specFigureDepuisHtml,
+        // Le HTML sérialisé (presse-papiers, dépôt hors dragging) doit porter
+        // la spec en JSON : sans cela l'objet devient "[object Object]" et
+        // aucune copie de Figure ne peut se reconstruire (#1646 revue 5).
+        renderHTML: (attrs) => (attrs.spec ? { spec: JSON.stringify(attrs.spec) } : {}),
+      },
+      width: {
+        default: LARGEUR_FIGURE_DEFAUT,
+        parseHTML: (el: HTMLElement) => {
+          const v = el.getAttribute('width')
+          return v && (LARGEURS_FIGURE as readonly string[]).includes(v) ? v : null
+        },
+      },
+      align: {
+        default: ALIGNEMENT_FIGURE_DEFAUT,
+        parseHTML: (el: HTMLElement) => {
+          const v = el.getAttribute('align')
+          return v && (ALIGNEMENTS_FIGURE as readonly string[]).includes(v) ? v : null
+        },
+      },
+      height: {
+        default: HAUTEUR_FIGURE_DEFAUT,
+        parseHTML: (el: HTMLElement) => {
+          const v = el.getAttribute('height')
+          return v && (HAUTEURS_FIGURE as readonly string[]).includes(v) ? v : null
+        },
+      },
+      id: {
+        default: null,
+        parseHTML: (el: HTMLElement) => el.getAttribute('id') || null,
+      },
     }
   },
-  parseHTML() { return [{ tag: 'figure[data-cahier-figure]' }] },
+  parseHTML() { return [{ tag: 'figure[data-cahier-figure]', getAttrs: attrsFigureDepuisHtml }] },
   renderHTML({ HTMLAttributes }) { return ['figure', mergeAttributes(HTMLAttributes, { 'data-cahier-figure': '', 'data-largeur': String(HTMLAttributes.width ?? LARGEUR_FIGURE_DEFAUT), 'data-align': String(HTMLAttributes.align ?? ALIGNEMENT_FIGURE_DEFAUT), 'data-hauteur': String(HTMLAttributes.height ?? HAUTEUR_FIGURE_DEFAUT) }), 0] },
-  addNodeView() { return VueNodeViewRenderer(FigureNodeView) },
+  addNodeView() { return VueNodeViewRenderer(FigureNodeView, { stopEvent: stopEventFigure }) },
 })
 
 interface CommandProps { state: EditorState; tr: Transaction; dispatch?: (tr: Transaction) => void }
