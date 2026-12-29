@@ -524,6 +524,7 @@ function retirerRegle(): void {
               :valeurs="selectionnee.entree.condition.kind === 'attribut' ? selectionnee.entree.condition.valeurs : []"
               :territoire-focal="territoire"
               :etat-numerique="etatDetailNumerique"
+              :texte-erreur="erreurLecture"
               :etendue-complete="etendueSelection"
               :bornes="bornesSelection"
               @niveau-change="surNiveau"

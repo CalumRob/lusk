@@ -14,7 +14,8 @@ import { CAHIER_SCHEMA_VERSION, type Cahier, type CahierPage } from '@/cahier/ca
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import {
-  FIGURE_REFERENCE_INDISPONIBLE_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
+  EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_REFERENCE_ECHEC_TEXT, EVALUATION_REGLE_ECHEC_TEXT,
+  FIGURE_VALEURS_INDISPONIBLES_TEXT,
 } from '@/cahier/content'
 import { cleIndexCohorte } from '@/cahier/figure/core/cohortes'
 import type { CollectionMasque } from '@/geo/types'
@@ -323,6 +324,29 @@ describe('Évaluation du Cahier — génération : une réponse tardive ne fusio
     await tick()
     expect(session.cohorts.value).toEqual([])
   })
+
+  it('matérialisation d’une copie en référence (nouvel id, mêmes Pages) : les faits lus sont portés, rien n’est relu (#1653 revue item 4)', async () => {
+    const faux = fauxChargeurs()
+    const cahierRef = ref<Cahier | null>(cahierDe('c-publie', [pagePlain('valeur', { regle: regleValeur(20_000) })]))
+    const territoireRef = ref<Territoire | null>(communeA)
+    const session = monterSession(cahierRef, territoireRef, faux)
+
+    await tick()
+    faux.catalogues[0]!.resoudre([])
+    faux.references[0]!.resoudre(atelierReferenceFixture)
+    await tick()
+    faux.lectures[0]!.deferred.resoudre([cohorte(population, 'commune', [['22001', 25_000]])])
+    await tick()
+    expect(session.cohorts.value).toHaveLength(1)
+
+    // Première édition de la copie : nouvel id, contenu identique
+    // (`materialiserCopie`, publication.ts) — les faits ne repartent pas.
+    cahierRef.value = cahierDe('c-materiel', cahierRef.value!.pages)
+    await tick()
+    expect(session.cohorts.value).toHaveLength(1)
+    expect(session.etatCellule(population, 'commune')).toBe('lu')
+    expect(faux.lectures).toHaveLength(1)
+  })
 })
 
 describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel essai', () => {
@@ -341,7 +365,8 @@ describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel
     faux.lectures[0]!.deferred.rejeter(new Error('boom'))
     await tick()
     expect(session.etatCellule(population, 'commune')).toBe('echec')
-    expect(session.erreurLectures.value).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    // L'échec d'une Cellule de Règle est nommé comme tel (#1653 revue item 2).
+    expect(session.erreurLectures.value).toBe(EVALUATION_REGLE_ECHEC_TEXT)
     // Réglé : la Page est évaluée (Inconnu ⇒ absente), plus en attente.
     expect(session.pageEnAttente(cahierRef.value!.pages[0]!)).toBe(false)
 
@@ -370,7 +395,8 @@ describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel
     await tick()
     faux.references[0]!.rejeter(new Error('référence boom'))
     await tick()
-    expect(session.erreurReference.value).toBe(FIGURE_REFERENCE_INDISPONIBLE_TEXT)
+    expect(session.erreurReference.value).toBe(EVALUATION_REFERENCE_ECHEC_TEXT)
+    expect(session.erreurLectures.value).toBe(EVALUATION_REFERENCE_ECHEC_TEXT)
     expect(session.pageEnAttente(cahierRef.value!.pages[0]!)).toBe(false)
 
     session.reessayer()
@@ -383,7 +409,7 @@ describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel
     expect(session.pageEnAttente(cahierRef.value!.pages[0]!)).toBe(false)
   })
 
-  it('brouillon quand le catalogue échoue : la demande se règle (erreur du brouillon), jamais « en cours » bloqué', async () => {
+  it('brouillon quand le catalogue échoue : sa lecture part quand même, se règle en échec nommé, jamais « en cours » bloqué', async () => {
     const faux = fauxChargeurs()
     const cahierRef = ref<Cahier | null>(cahierDe('c1', [pagePlain('p1')]))
     const territoireRef = ref<Territoire | null>(communeA)
@@ -394,10 +420,112 @@ describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel
     expect(faux.catalogues).toHaveLength(1)
     faux.catalogues[0]!.rejeter(new Error('catalogue boom'))
     await tick()
+    // La Cellule du brouillon ne dépend pas de la découverte : elle est lue.
+    expect(faux.lectures).toHaveLength(1)
+    faux.lectures[0]!.deferred.rejeter(new Error('lecture boom'))
+    await tick()
     await expect(demande).resolves.toBeUndefined()
     expect(session.brouillonEnChargement.value).toBe(false)
-    expect(session.brouillonErreur.value).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(session.brouillonErreur.value).toBe(EVALUATION_REGLE_ECHEC_TEXT)
+  })
+
+  it('catalogue en échec : la Cellule de la Règle se règle (jamais en attente bloqué), Réessayer relit le catalogue puis planifie (#1653 revue item 1)', async () => {
+    const faux = fauxChargeurs()
+    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pagePlain('valeur', { regle: regleValeur(20_000) })]))
+    const territoireRef = ref<Territoire | null>(communeA)
+    const session = monterSession(cahierRef, territoireRef, faux)
+    const page = cahierRef.value!.pages[0]!
+
+    await tick()
+    faux.references[0]!.resoudre(atelierReferenceFixture)
+    faux.catalogues[0]!.rejeter(new Error('catalogue boom'))
+    await tick()
+
+    // La lecture de la Règle part malgré le catalogue en échec ; en vol, la
+    // Page est encore en attente — mais l'échec du catalogue est nommé.
+    expect(faux.lectures).toHaveLength(1)
+    expect(session.erreurLectures.value).toBe(EVALUATION_CATALOGUE_ECHEC_TEXT)
+    expect(session.pageEnAttente(page)).toBe(true)
+
+    faux.lectures[0]!.deferred.resoudre([cohorte(population, 'commune', [['22001', 5_000]])])
+    await tick()
+    // Réglée : plus d'attente bloquée à côté de l'erreur.
+    expect(session.pageEnAttente(page)).toBe(false)
+    expect(session.enAttente.value).toBe(false)
+
+    session.reessayer()
+    await tick()
+    expect(faux.catalogues).toHaveLength(2)
+    faux.catalogues[1]!.resoudre([])
+    await tick()
+    expect(session.erreurLectures.value).toBeNull()
+    expect(session.pageEnAttente(page)).toBe(false)
+    // Le fait lu n'est pas relu : le catalogue reparti suffit.
+    expect(faux.lectures).toHaveLength(1)
+  })
+
+  it('catalogue en échec : les faits de figure se règlent en échec-dépendance, Réessayer les planifie normalement', async () => {
+    const faux = fauxChargeurs()
+    const figureSpec: CahierFigureSpec = {
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'autre', coordinates: {} } },
+      display: {}, texts: {},
+    }
+    const pageFigure: CahierPage = {
+      id: 'figure',
+      title: 'Page figure',
+      document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: figureSpec } }] },
+    }
+    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pageFigure]))
+    const territoireRef = ref<Territoire | null>(communeA)
+    const session = monterSession(cahierRef, territoireRef, faux)
+
+    await tick()
+    faux.references[0]!.resoudre(atelierReferenceFixture)
+    faux.catalogues[0]!.rejeter(new Error('catalogue boom'))
+    await tick()
+
+    expect(session.etatCellule(population, 'commune')).toBe('echec')
+    expect(session.etatCellule({ resource: 'autre', coordinates: {} }, 'commune')).toBe('echec')
+    expect(session.enAttente.value).toBe(false)
+    expect(session.erreurLectures.value).toBe(EVALUATION_CATALOGUE_ECHEC_TEXT)
     expect(faux.lectures).toHaveLength(0)
+
+    session.reessayer()
+    await tick()
+    expect(faux.catalogues).toHaveLength(2)
+    faux.catalogues[1]!.resoudre([])
+    await tick()
+    expect(faux.lectures).toHaveLength(1)
+    faux.lectures[0]!.deferred.resoudre([])
+    await tick()
+    expect(session.etatCellule(population, 'commune')).toBe('lu')
+    expect(session.erreurLectures.value).toBeNull()
+  })
+
+  it('échec d’une Cellule de figure : le message nomme les valeurs de la figure, pas la règle (#1653 revue item 2)', async () => {
+    const faux = fauxChargeurs()
+    const figureSpec: CahierFigureSpec = {
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'autre', coordinates: {} } },
+      display: {}, texts: {},
+    }
+    const pageFigure: CahierPage = {
+      id: 'figure',
+      title: 'Page figure',
+      document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: figureSpec } }] },
+    }
+    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pageFigure]))
+    const territoireRef = ref<Territoire | null>(communeA)
+    const session = monterSession(cahierRef, territoireRef, faux)
+
+    await tick()
+    faux.catalogues[0]!.resoudre([])
+    faux.references[0]!.resoudre(atelierReferenceFixture)
+    await tick()
+    faux.lectures[0]!.deferred.rejeter(new Error('boom figure'))
+    await tick()
+    expect(session.erreurLectures.value).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
   })
 
   it('fait inexistant pour le territoire : lu sans cohorte, absent sans message', async () => {

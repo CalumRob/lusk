@@ -18,13 +18,13 @@
  */
 import { computed, onUnmounted, ref, watch, watchEffect, type ComputedRef, type Ref } from 'vue'
 
-import { planifierLecturesCritiques } from '@/atelier/acquisition'
+import { lecturesReglePage, planifierLecturesCritiques } from '@/atelier/acquisition'
 import { cohortKey, planifierLecturesFigures } from '@/atelier/figureReadPlan'
 import { acquireCelluleRefs, planCelluleRefs, type CelluleRefRead } from '@/cellules'
 import type { AdmittedCohort } from '@/cellules'
 import { pageFigures, type Cahier, type CahierPage } from '@/cahier/cahier'
 import {
-  FIGURE_REFERENCE_INDISPONIBLE_TEXT, FIGURE_RECHERCHE_INDISPONIBLE_TEXT,
+  EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_REFERENCE_ECHEC_TEXT, EVALUATION_REGLE_ECHEC_TEXT,
   FIGURE_VALEURS_INDISPONIBLES_TEXT,
 } from '@/cahier/content'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/contenu/decouverteV2'
@@ -121,23 +121,48 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
   let promesseReference: Promise<void> | null = null
   let promesseCatalogue: Promise<void> | null = null
   const controleurs = new Set<AbortController>()
-  const enVol = new Map<string, Promise<void>>()
 
   /* ---------------------------------------------------------- génération */
+
+  const cleTerritoireCourante = (): string => {
+    const territoire = sources.territoire()
+    return territoire ? `${territoire.type}:${territoire.territoire}` : 'sans-territoire'
+  }
 
   const identite = computed(() => {
     const cahier = sources.cahier()
     if (!cahier) return 'aucun-cahier'
-    const territoire = sources.territoire()
-    const cleTerritoire = territoire ? `${territoire.type}:${territoire.territoire}` : 'sans-territoire'
-    return `${cahier.id}|${cleTerritoire}|${sources.mode?.() ?? ''}`
+    return `${cahier.id}|${cleTerritoireCourante()}|${sources.mode?.() ?? ''}`
   })
 
+  /**
+   * L'empreinte de la dernière identité acceptée : la matérialisation d'une
+   * copie en référence donne un nouvel id au même contenu (`materialiserCopie`)
+   * — mêmes Pages, même territoire, même mode ⇒ les faits lus sont portés,
+   * jamais jetés à la première édition. Amorçée à la création : le watch ne
+   * voit pas la valeur initiale.
+   */
+  const empreinteCourante = (): { cleTerritoire: string; mode: string; empreintePages: string } => {
+    const cahier = sources.cahier()
+    return {
+      cleTerritoire: cleTerritoireCourante(),
+      mode: sources.mode?.() ?? '',
+      empreintePages: cahier ? JSON.stringify(cahier.pages) : '',
+    }
+  }
+  let empreintePrecedente = empreinteCourante()
+
   watch(identite, () => {
+    const courante = empreinteCourante()
+    const memeDocument = empreintePrecedente.cleTerritoire === courante.cleTerritoire
+      && empreintePrecedente.mode === courante.mode
+      && empreintePrecedente.empreintePages === courante.empreintePages
+      && courante.empreintePages !== ''
+    empreintePrecedente = courante
+    if (memeDocument) return
     generation += 1
     for (const controleur of controleurs) controleur.abort()
     controleurs.clear()
-    enVol.clear()
     cellules.value = new Map()
     brouillon.value = new Map()
   })
@@ -211,6 +236,43 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     cellules.value = suivant
   }
 
+  /**
+   * Les faits qui ne dépendent pas de la découverte : Cellules des Règles de
+   * toutes les Pages + brouillon du panneau. Ils se lisent même catalogue en
+   * échec — une Page à Règle ne reste jamais en attente d'un fait qui ne
+   * viendra pas (#1653 revue item 1).
+   */
+  const demandesReglesEtBrouillon = (): CelluleRefRead[] => {
+    const cahier = sources.cahier()
+    if (!cahier) return []
+    const regles = cahier.pages.flatMap((page) => lecturesReglePage(page))
+    return planCelluleRefs([...regles, ...brouillon.value.values()]).map((demande) => ({
+      cell: demande.cell, level: demande.level, scope: demande.scope,
+    }))
+  }
+
+  /** Toutes les Cellules de figures du Cahier, planifiées sans découverte. */
+  const demandesFiguresToutes = (): CelluleRefRead[] => {
+    const cahier = sources.cahier()
+    if (!cahier) return []
+    const niveau = sources.territoire()?.type ?? null
+    return planifierLecturesFigures(
+      cahier.pages.flatMap(pageFigures), [], niveau, discovery.value ?? undefined,
+    ).missing
+  }
+
+  /**
+   * Catalogue en échec : les faits qui en dépendent (les lectures de figures,
+   * bornées par la découverte) se règlent en échec-dépendance — jamais en
+   * attente bloqué. `reessayer` les rend et le plan repart normalement.
+   */
+  function marquerEchecDependance(demandes: readonly CelluleRefRead[]): void {
+    const entrees = demandes
+      .filter((demande) => !cellules.value.has(cleDe(demande)))
+      .map((demande) => [cleDe(demande), { etat: 'echec' }] as const)
+    if (entrees.length) fixerCellules(entrees)
+  }
+
   function lancerManquantes(demandes: readonly CelluleRefRead[]): void {
     if (detruit || !demandes.length) return
     const manquantes = demandes.filter((demande) => !cellules.value.has(cleDe(demande)))
@@ -219,7 +281,7 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     const controleur = new AbortController()
     controleurs.add(controleur)
     const generationAuLancement = generation
-    const promesse = lireCellules(manquantes, controleur.signal)
+    void lireCellules(manquantes, controleur.signal)
       .then((lues) => {
         if (detruit || generationAuLancement !== generation) return
         const parCle = new Map(lues.map((cohorte) => [cohortKey(cohorte.cell, cohorte.level), cohorte]))
@@ -235,18 +297,17 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
       })
       .finally(() => {
         controleurs.delete(controleur)
-        for (const demande of manquantes) {
-          if (enVol.get(cleDe(demande)) === promesse) enVol.delete(cleDe(demande))
-        }
       })
-    for (const demande of manquantes) enVol.set(cleDe(demande), promesse)
   }
 
   /**
    * La dérivation du plan : prérequis lancés quand le Cahier a des Figures ou
    * des Règles ; lectures lancées — une fois, dédupliquées contre l'état —
-   * quand la découverte (qui borne les lectures des marques) est lue. Un fait
-   * en échec n'y est jamais relancé : seul `reessayer` l'y rend.
+   * quand la découverte (qui borne les lectures des marques) est lue.
+   * Catalogue en échec : les Règles (et le brouillon) se lisent quand même,
+   * les faits de figure se règlent en échec-dépendance — rien ne reste en
+   * attente d'un fait impossible. Un fait en échec n'est jamais relancé :
+   * seul `reessayer` l'y rend.
    */
   watchEffect(() => {
     if (detruit) return
@@ -257,6 +318,11 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     if (aFigures || aRegles || brouillon.value.size > 0) {
       void assurerReference()
       void assurerCatalogue()
+    }
+    if (etatCatalogue.value === 'echec') {
+      lancerManquantes(demandesReglesEtBrouillon())
+      marquerEchecDependance(demandesFiguresToutes())
+      return
     }
     if (etatCatalogue.value !== 'lu') return
     const critiques = demandesCritiques([...brouillon.value.values()])
@@ -293,31 +359,46 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     })
   })
 
-  const erreurCatalogue = computed(() => (etatCatalogue.value === 'echec' ? FIGURE_RECHERCHE_INDISPONIBLE_TEXT : null))
-  const erreurReference = computed(() => (etatReference.value === 'echec' ? FIGURE_REFERENCE_INDISPONIBLE_TEXT : null))
+  const erreurCatalogue = computed(() => (etatCatalogue.value === 'echec' ? EVALUATION_CATALOGUE_ECHEC_TEXT : null))
+  const erreurReference = computed(() => (etatReference.value === 'echec' ? EVALUATION_REFERENCE_ECHEC_TEXT : null))
 
+  /** Les clés des Cellules lues par les Règles de toutes les Pages du Cahier. */
+  const clesRegles = computed<ReadonlySet<string>>(() => {
+    const cahier = sources.cahier()
+    return new Set(cahier ? cahier.pages.flatMap((page) => lecturesReglePage(page)).map(cleDe) : [])
+  })
+
+  /**
+   * Le message d'échec du plan, nommé par genre de fait (#1653 revue item 2) :
+   * référence, catalogue, Cellules de Règle ou valeurs de figure — jamais le
+   * vocabulaire de l'atelier sur une surface de lecteur.
+   */
   const erreurLectures = computed<string | null>(() => {
-    if (etatReference.value === 'echec') return FIGURE_REFERENCE_INDISPONIBLE_TEXT
-    if (etatCatalogue.value === 'echec') return FIGURE_RECHERCHE_INDISPONIBLE_TEXT
-    const enEchec = demandesCritiquesHorsBrouillon.value.some((demande) => cellules.value.get(cleDe(demande))?.etat === 'echec')
-    return enEchec ? FIGURE_VALEURS_INDISPONIBLES_TEXT : null
+    // Catalogue d'abord : la lecture de la référence passe par lui — quand les
+    // deux sont en échec, le catalogue est la cause à nommer.
+    if (etatCatalogue.value === 'echec') return EVALUATION_CATALOGUE_ECHEC_TEXT
+    if (etatReference.value === 'echec') return EVALUATION_REFERENCE_ECHEC_TEXT
+    const enEchec = demandesCritiquesHorsBrouillon.value.filter(
+      (demande) => cellules.value.get(cleDe(demande))?.etat === 'echec',
+    )
+    if (!enEchec.length) return null
+    return enEchec.some((demande) => clesRegles.value.has(cleDe(demande)))
+      ? EVALUATION_REGLE_ECHEC_TEXT
+      : FIGURE_VALEURS_INDISPONIBLES_TEXT
   })
 
   const brouillonEnChargement = computed(() =>
-    etatCatalogue.value !== 'echec'
-    && [...brouillon.value.keys()].some((cle) => {
+    [...brouillon.value.keys()].some((cle) => {
       const etat = cellules.value.get(cle)
       return !etat || etat.etat === 'en-cours'
     }),
   )
 
-  const brouillonErreur = computed<string | null>(() => {
-    const enEchec = [...brouillon.value.keys()].some((cle) => cellules.value.get(cle)?.etat === 'echec')
-    // Catalogue en échec : les lectures du brouillon ne peuvent pas partir —
-    // l'échec est réglé et nommé ici aussi, jamais un « en cours » bloqué.
-    const bloqueParCatalogue = etatCatalogue.value === 'echec' && brouillon.value.size > 0
-    return enEchec || bloqueParCatalogue ? FIGURE_VALEURS_INDISPONIBLES_TEXT : null
-  })
+  const brouillonErreur = computed<string | null>(() =>
+    [...brouillon.value.keys()].some((cle) => cellules.value.get(cle)?.etat === 'echec')
+      ? EVALUATION_REGLE_ECHEC_TEXT
+      : null,
+  )
 
   function etatCellule(cell: FigureCell, level: FigureLevel): EtatFait | undefined {
     return cellules.value.get(cohortKey(cell, level))?.etat
@@ -346,8 +427,8 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     if (reglees()) return Promise.resolve()
     const generationAuLancement = generation
     return new Promise<void>((resolve) => {
-      const stop = watch([cellules, etatCatalogue], () => {
-        if (generationAuLancement !== generation || reglees() || etatCatalogue.value === 'echec') { stop(); resolve() }
+      const stop = watch(cellules, () => {
+        if (generationAuLancement !== generation || reglees()) { stop(); resolve() }
       })
     })
   }
@@ -359,7 +440,9 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     const suivant = new Map(brouillon.value)
     for (const read of reads) suivant.set(cleDe(read), read)
     brouillon.value = suivant
-    if (etatCatalogue.value === 'lu') lancerManquantes(reads)
+    // Les lectures du brouillon ne dépendent pas de la découverte : elles
+    // partent catalogue lu ou en échec (l'effet les relance au règlement).
+    if (etatCatalogue.value === 'lu' || etatCatalogue.value === 'echec') lancerManquantes(reads)
     return attendreReglement(reads.map(cleDe))
   }
 

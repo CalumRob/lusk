@@ -95,11 +95,6 @@ export function validerCollectionMasque(brut: unknown, fichier: string): Collect
 }
 
 /**
- * Fetch and validate the three mask files in parallel. A 404 on a level means
- * the level is absent (the honest state), any other failure is a typed
- * PayloadError (kind 'fetch' — the UI's Retry path).
- */
-/**
  * La source UNIQUE des contours d'un niveau (#1653, ADR-0060 décision 7) : le
  * fichier statique `/data/<niveau>.geojson` lu et validé tel quel — aucune
  * projection, simplification ni transformation de géométrie ici (la carte en
@@ -136,6 +131,12 @@ export async function chargerContours(
   return validerCollectionMasque(brut, fichier)
 }
 
+/**
+ * Fetch and validate the three mask files in parallel, through the one
+ * per-level source (`chargerContours`). A 404 on a level means the level is
+ * absent (the honest state), any other failure is a typed PayloadError
+ * (kind 'fetch' — the UI's Retry path).
+ */
 export async function chargerMasques(options: ChargerMasquesOptions = {}): Promise<Masques> {
   const [communes, epcis, departements] = await Promise.all([
     chargerContours('communes', options),

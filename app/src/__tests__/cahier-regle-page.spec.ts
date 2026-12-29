@@ -20,7 +20,8 @@ import { encodeCahierFragment } from '../cahier/fragment'
 import { createDeviceCahierStore } from '../cahier/deviceStore'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
 import {
-  EVALUATION_CHARGEMENT_LABEL, FIGURE_RETENTER_LABEL, FIGURE_VALEURS_INDISPONIBLES_TEXT,
+  EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_CHARGEMENT_LABEL, EVALUATION_REGLE_ECHEC_TEXT,
+  FIGURE_RETENTER_LABEL, FIGURE_VALEURS_INDISPONIBLES_TEXT,
   REGLE_AUCUNE_PAGE_TEXT, REGLE_CONDITIONS_PAGE_LABEL, REGLE_PAGE_MARQUE_SOMMAIRE_LABEL, REGLE_PAGE_PREFIXE_LABEL,
   regleConditionInutiliseeLabel,
 } from '../cahier/content'
@@ -997,13 +998,14 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
     // Le brouillon échoue pendant que la critique est toujours en vol : son
     // erreur ne vit que dans le panneau, jamais sur la Page.
     await repondre('densite', erreur500())
-    expect(wrapper.find('[data-filtre-erreur]').text()).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    // Le brouillon lit une Cellule de Condition : son échec est nommé comme tel.
+    expect(wrapper.find('[data-filtre-erreur]').text()).toBe(EVALUATION_REGLE_ECHEC_TEXT)
     expect(wrapper.findComponent(PresentationPage).props('erreur')).toBeFalsy()
 
     // La critique échoue à son tour : l'erreur de la Page apparaît alors, et
     // seulement alors (l'échec du brouillon ne l'a ni posée ni effacée).
     await repondre('population', erreur500())
-    expect(wrapper.findComponent(PresentationPage).props('erreur')).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(wrapper.findComponent(PresentationPage).props('erreur')).toBe(EVALUATION_REGLE_ECHEC_TEXT)
   })
 
   it('Aperçu : lecture de Condition en échec — Page évaluée et absente après règlement, reprise à la tentative suivante (faux client)', async () => {
@@ -1049,8 +1051,9 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
     expect(appelsPopulation).toBeGreaterThan(0)
     expect(wrapper.findAll('[data-sommaire-id="p2"]')).toHaveLength(0)
     // Surface d'erreur EXISTANTE de l'Atelier pour les lectures : le message
-    // porté à la présentation (nœuds de figure + Sources) — rien de nouveau.
-    expect(wrapper.findComponent(PresentationPage).props('erreur')).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    // porté à la présentation (nœuds de figure + Sources), nommé par genre de
+    // fait — ici la donnée de la Règle de la Page.
+    expect(wrapper.findComponent(PresentationPage).props('erreur')).toBe(EVALUATION_REGLE_ECHEC_TEXT)
     const appelsApresEchec = appelsPopulation
 
     // Aucune relance automatique (#1653) : ni changement de Page ni de mode ne
@@ -1296,6 +1299,127 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
     expect(wrapper.findAll('[data-sommaire-id="p2"]')).toHaveLength(0)
     expect(wrapper.find('[data-page="p2"]').exists()).toBe(false)
     expect(wrapper.find('[data-page="p1"]').exists()).toBe(true)
+  })
+
+  it('Atelier : catalogue en échec — la Page à Règle est réglée (absente en Aperçu, estompée en Modifier), message catalogue + « Réessayer », jamais « Chargement… » bloqué (#1653 revue item 1)', { timeout: 30_000 }, async () => {
+    let refuserCatalogue = true
+    const base = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{
+        id: 'population', unit: 'hab.', composable: true,
+        parNiveau: { commune: [['22001', 30_000], ['22002', 30_000]] },
+      }],
+    })
+    const fetchMock = vi.fn(async (url: string | URL | Request) => {
+      const texte = String(url)
+      if (refuserCatalogue && texte === '/api/v2/catalogue') {
+        return new Response(JSON.stringify({ detail: { message: 'boom catalogue' } }), { status: 500 })
+      }
+      return base(texte)
+    }) as never
+    vi.stubGlobal('fetch', fetchMock)
+
+    const regleValeur: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const cahier = {
+      ...cahierIntegre(),
+      id: 'cahier-regle-catalogue-echec',
+      pages: [figurePage('p1', 'Page visible'), figurePage('p2', 'Page population', regleValeur)],
+    } as unknown as Cahier
+    const wrapper = await monterAtelier(cahier)
+
+    // Échec réglé : en Modifier la Page est listée, estompée (Non/Inconnu),
+    // sans repère de chargement bloqué ; le message nomme le catalogue.
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-sommaire-id="p2"]').text()).toContain(REGLE_PAGE_MARQUE_SOMMAIRE_LABEL)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-sommaire-id="p2"]').text()).not.toContain(EVALUATION_CHARGEMENT_LABEL)
+    expect(wrapper.text()).toContain(EVALUATION_CATALOGUE_ECHEC_TEXT)
+    expect(wrapper.text()).not.toContain('ne peut pas être ajoutée')
+
+    // En Aperçu : absente du sommaire et du corps, jamais en attente indéfinie.
+    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    await apercu!.trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.findAll('[data-sommaire-id="p2"]')).toHaveLength(0)
+    expect(wrapper.find('[data-page="p1"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain(EVALUATION_CATALOGUE_ECHEC_TEXT)
+
+    // « Réessayer » (catalogue débloqué) : relecture, Oui (30 000 ≥ 20 000),
+    // la Page revient en Aperçu et l'erreur se lève.
+    refuserCatalogue = false
+    const reessayerBouton = wrapper.findAll('button').find((b) => b.text() === FIGURE_RETENTER_LABEL)
+    expect(reessayerBouton).toBeTruthy()
+    await reessayerBouton!.trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.findAll('[data-sommaire-id="p2"]')).not.toHaveLength(0)
+    expect(wrapper.text()).not.toContain(EVALUATION_CATALOGUE_ECHEC_TEXT)
+    expect(wrapper.findComponent(PresentationPage).props('erreur')).toBeFalsy()
+  })
+
+  it('Cahier publié : catalogue en échec — texte catalogue pour lecteurs (jamais le vocabulaire d’atelier), Réessayer fait suivre la Règle (#1653 revue items 1–2)', { timeout: 30_000 }, async () => {
+    let refuserCatalogue = true
+    const regleValeur: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const cahier = {
+      schemaVersion: CAHIER_SCHEMA_VERSION,
+      id: 'cahier-publie-catalogue-echec',
+      title: 'Cahier publié',
+      territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
+      pages: [figurePage('p1', 'Page population', regleValeur)],
+    } as unknown as Cahier
+    const identite = await identiteContenu(cahier)
+    const baseApi = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{ id: 'population', unit: 'hab.', composable: true, parNiveau: { commune: [['22001', 30_000]] } }],
+    })
+    vi.stubGlobal('fetch', async (url: unknown) => {
+      const texte = String(url)
+      if (texte.includes(`/cahiers/${identite}.json`)) {
+        return new Response(JSON.stringify(cahier), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      if (refuserCatalogue && texte === '/api/v2/catalogue') {
+        return new Response(JSON.stringify({ detail: { message: 'boom catalogue' } }), { status: 500 })
+      }
+      return baseApi(texte)
+    })
+
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(`/cahiers/${identite}`)
+    await router.isReady()
+    const wrapper = mount(CahierPublieView, { props: { identite }, global: { plugins: [router] } })
+    wrappers.push(wrapper)
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain(EVALUATION_CATALOGUE_ECHEC_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+
+    // Réglé en échec : la Page est absente (Inconnu), le message pour lecteurs
+    // est affiché avec « Réessayer » — ni « Aucune page… », ni attente bloquée.
+    expect(wrapper.find('[data-page="p1"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain(REGLE_AUCUNE_PAGE_TEXT)
+    expect(wrapper.text()).not.toContain(EVALUATION_CHARGEMENT_LABEL)
+    expect(wrapper.text()).not.toContain('ne peut pas être ajoutée')
+    const reessayerBouton = wrapper.findAll('button').find((b) => b.text() === FIGURE_RETENTER_LABEL)
+    expect(reessayerBouton).toBeTruthy()
+
+    refuserCatalogue = false
+    await reessayerBouton!.trigger('click')
+    await stabiliser(wrapper)
+    // 30 000 ≥ 20 000 : Oui — la Page paraît, l'erreur se lève.
+    expect(wrapper.find('[data-page="p1"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain(EVALUATION_CATALOGUE_ECHEC_TEXT)
   })
 
   it('grep : plus aucun mécanisme d’attente hors l’Évaluation dans les vues ; l’ancienne orchestration est supprimée (#1653)', () => {

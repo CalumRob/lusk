@@ -792,6 +792,15 @@ export const REGLE_AUCUNE_PAGE_TEXT = 'Aucune page ne s’applique à ce territo
  * sont ni lus ni en échec — jamais décidée Inconnu en attendant (ADR-0060 §8).
  */
 export const EVALUATION_CHARGEMENT_LABEL = 'Chargement…'
+
+/**
+ * Les échecs de l'Évaluation du Cahier, nommés par genre de fait (#1653 revue) :
+ * un texte par cause, lisible par un lecteur — jamais le vocabulaire de
+ * l'atelier de fabrication (figures « à ajouter », catalogue d'atelier…).
+ */
+export const EVALUATION_REFERENCE_ECHEC_TEXT = 'La liste des territoires est indisponible.'
+export const EVALUATION_CATALOGUE_ECHEC_TEXT = 'Le catalogue des données est indisponible.'
+export const EVALUATION_REGLE_ECHEC_TEXT = 'Les données nécessaires à la règle de la page sont indisponibles.'
 /** Les valeurs d’une Condition sur le territoire courant, dans le panneau. */
 export const REGLE_OUI_LABEL = 'Oui'
 export const REGLE_NON_LABEL = 'Non'
