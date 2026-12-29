@@ -18,9 +18,9 @@ import { isHistoryTransaction } from '@tiptap/pm/history'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 
 import {
-  ALIGNEMENT_FIGURE_DEFAUT, ALIGNEMENTS_TEXTE,
-  ALIGNEMENTS_VERTICAUX_CELLULE, HAUTEUR_FIGURE_DEFAUT,
-  INTERLIGNES, LARGEUR_FIGURE_DEFAUT,
+  ALIGNEMENT_FIGURE_DEFAUT, ALIGNEMENTS_FIGURE, ALIGNEMENTS_IMAGE, ALIGNEMENTS_TEXTE,
+  ALIGNEMENTS_VERTICAUX_CELLULE, HAUTEUR_FIGURE_DEFAUT, HAUTEURS_FIGURE,
+  INTERLIGNES, LARGEUR_FIGURE_DEFAUT, LARGEURS_FIGURE,
   DEFAUTS_CELLULE,
   NIVEAUX_TITRE as NIVEAUX_TITRE_DOC,
   NOMS_NOEUDS_TEXTE_FIGURE,
@@ -51,9 +51,54 @@ const CELL_ATTRS = {
   borderBottom: { default: DEFAUTS_CELLULE.borderBottom },
   borderLeft: { default: DEFAUTS_CELLULE.borderLeft },
   borderColor: { default: DEFAUTS_CELLULE.borderColor as string | null },
-  borderWidth: { default: DEFAUTS_CELLULE.borderWidth },
-  padding: { default: DEFAUTS_CELLULE.padding as PaddingCell },
-  verticalAlign: { default: DEFAUTS_CELLULE.verticalAlign as VAlignCell },
+  // Vocabulaires fermés de la validation du document : tout parsing hors
+  // ensemble retombe sur le défaut plutôt que de produire un document que
+  // documentInvalidPath rejettera à la sauvegarde (#1646 revue 6).
+  borderWidth: {
+    default: DEFAUTS_CELLULE.borderWidth,
+    parseHTML: (el: HTMLElement) => {
+      const brut = el.style.borderTopWidth
+      if (!brut) return null
+      const n = Number.parseFloat(brut)
+      return Number.isFinite(n) ? Math.min(3, Math.max(1, n)) : 1
+    },
+  },
+  padding: {
+    default: DEFAUTS_CELLULE.padding as PaddingCell,
+    parseHTML: (el: HTMLElement) => {
+      const v = el.style.padding.trim()
+      if (!v) return null
+      if (v === '0' || v === '0px') return 'none'
+      if (v.includes('--space-1') || v === '4px') return 'small'
+      return 'normal'
+    },
+  },
+  verticalAlign: {
+    default: DEFAUTS_CELLULE.verticalAlign as VAlignCell,
+    parseHTML: (el: HTMLElement) => {
+      const v = el.style.verticalAlign
+      if (!v) return null
+      return (ALIGNEMENTS_VERTICAUX_CELLULE as readonly string[]).includes(v) ? v : 'top'
+    },
+  },
+  colspan: {
+    default: 1,
+    parseHTML: (el: HTMLElement) => {
+      const brut = el.getAttribute('colspan')
+      if (brut === null) return null
+      const n = Number.parseInt(brut, 10)
+      return Number.isInteger(n) && n >= 1 ? n : 1
+    },
+  },
+  rowspan: {
+    default: 1,
+    parseHTML: (el: HTMLElement) => {
+      const brut = el.getAttribute('rowspan')
+      if (brut === null) return null
+      const n = Number.parseInt(brut, 10)
+      return Number.isInteger(n) && n >= 1 ? n : 1
+    },
+  },
 }
 
 function renderCell(tag: 'td' | 'th') {
@@ -193,7 +238,12 @@ const TextAlignExt = Extension.create({
         attributes: {
           textAlign: {
             default: null,
-            parseHTML: (element: HTMLElement) => element.style.textAlign || null,
+            // Vocabulaire clos du schéma : hors ALIGNEMENTS_TEXTE, l'alignement
+            // parsé serait rejeté par documentInvalidPath à la sauvegarde.
+            parseHTML: (element: HTMLElement) => {
+              const v = element.style.textAlign
+              return v && (ALIGNEMENTS_TEXTE as readonly string[]).includes(v) ? v : null
+            },
             renderHTML: (attributes: Record<string, unknown>) => {
               const v = attributes.textAlign
               if (!v || !ALIGNEMENTS_TEXTE.includes(String(v) as (typeof ALIGNEMENTS_TEXTE)[number])) return {}
@@ -253,7 +303,16 @@ const ImageNode = Node.create({
       width: { default: 'full' },
     }
   },
-  parseHTML() { return [{ tag: 'figure[data-cahier-image]' }] },
+  parseHTML() {
+    return [{
+      tag: 'figure[data-cahier-image]',
+      // Largeur hors vocabulaire fermé : défaut (le reste des attributs suit le parsing habituel).
+      getAttrs: (el: HTMLElement) => {
+        const v = el.getAttribute('width')
+        return v && !(ALIGNEMENTS_IMAGE as readonly string[]).includes(v) ? { width: 'full' } : null
+      },
+    }]
+  },
   renderHTML({ HTMLAttributes }) {
     const src = typeof HTMLAttributes.src === 'string' ? HTMLAttributes.src : null
     const alt = typeof HTMLAttributes.alt === 'string' ? HTMLAttributes.alt : ''
@@ -278,7 +337,10 @@ function figureTextNode(name: string, tag: string, className: string) {
       return {
         textAlign: {
           default: null,
-          parseHTML: (element: HTMLElement) => element.style.textAlign || null,
+          parseHTML: (element: HTMLElement) => {
+            const v = element.style.textAlign
+            return v && (ALIGNEMENTS_TEXTE as readonly string[]).includes(v) ? v : null
+          },
           renderHTML: (attributes: Record<string, unknown>) => {
             const v = attributes.textAlign
             if (!v || !ALIGNEMENTS_TEXTE.includes(String(v) as (typeof ALIGNEMENTS_TEXTE)[number])) return {}
@@ -336,7 +398,16 @@ const FigureLegendEntryNode = Node.create({
       },
     }
   },
-  parseHTML() { return [{ tag: 'span[data-figure-legend-entry]' }] },
+  parseHTML() {
+    return [{
+      tag: 'span[data-figure-legend-entry]',
+      // Clé requise non vide (≤500) par la validation du document : sans elle, refus.
+      getAttrs: (el: HTMLElement) => {
+        const cle = el.getAttribute('data-legend-key')
+        return cle && cle.trim() !== '' && cle.length <= 500 ? null : false
+      },
+    }]
+  },
   renderHTML({ HTMLAttributes }) {
     return ['span', mergeAttributes(HTMLAttributes, { 'data-figure-legend-entry': '', class: 'cahier-figure-legend-entry' }), 0]
   },
@@ -370,7 +441,14 @@ const FigureGroupNameNode = Node.create({
     }
   },
   parseHTML() {
-    return [{ tag: 'p[data-figure-group-name]', priority: 60 }, { tag: 'p[data-figure-text="figureGroupName"]', priority: 60 }]
+    // Identifiant requis non vide (≤120) par la validation du document : sans
+    // lui (ou trop long), refus plutôt qu'un nom de groupe orphelin qui
+    // rendrait le Cahier irreouvrable.
+    const getAttrs = (el: HTMLElement) => {
+      const id = el.getAttribute('data-figure-group-name')
+      return id && id.trim() !== '' && id.length <= 120 ? null : false
+    }
+    return [{ tag: 'p[data-figure-group-name]', priority: 60, getAttrs }, { tag: 'p[data-figure-text="figureGroupName"]', priority: 60, getAttrs }]
   },
   renderHTML({ HTMLAttributes }) {
     return ['p', mergeAttributes(HTMLAttributes, { 'data-figure-text': 'figureGroupName', class: 'cahier-figure-group-name cahier-figure-tick-label' }), 0]
@@ -455,9 +533,10 @@ function specFigureDepuisHtml(el: HTMLElement): unknown {
 }
 
 function attrsFigureDepuisHtml(el: HTMLElement): Record<string, unknown> | false {
-  // Refus du nœud entier sans spec valide ; la valeur de l'attribut spec elle-même
-  // vient de son parseHTML (l'injection d'attributs de Tiptap écrase le
-  // getAttrs de la règle par la chaîne DOM brute).
+  // Refus du nœud entier sans spec valide. Tiptap appelle ce getAttrs puis y
+  // fusionne les attributs parsés par leurs parseHTML (les siens gagnent) :
+  // la valeur spec vient donc de son parseHTML d'attribut, celui-ci ne sert
+  // qu'à refuser le nœud.
   if (specFigureDepuisHtml(el) === null) return false
   return {}
 }
@@ -479,10 +558,31 @@ const FigureNode = Node.create({
         // aucune copie de Figure ne peut se reconstruire (#1646 revue 5).
         renderHTML: (attrs) => (attrs.spec ? { spec: JSON.stringify(attrs.spec) } : {}),
       },
-      width: { default: LARGEUR_FIGURE_DEFAUT },
-      align: { default: ALIGNEMENT_FIGURE_DEFAUT },
-      height: { default: HAUTEUR_FIGURE_DEFAUT },
-      id: { default: null },
+      width: {
+        default: LARGEUR_FIGURE_DEFAUT,
+        parseHTML: (el: HTMLElement) => {
+          const v = el.getAttribute('width')
+          return v && (LARGEURS_FIGURE as readonly string[]).includes(v) ? v : null
+        },
+      },
+      align: {
+        default: ALIGNEMENT_FIGURE_DEFAUT,
+        parseHTML: (el: HTMLElement) => {
+          const v = el.getAttribute('align')
+          return v && (ALIGNEMENTS_FIGURE as readonly string[]).includes(v) ? v : null
+        },
+      },
+      height: {
+        default: HAUTEUR_FIGURE_DEFAUT,
+        parseHTML: (el: HTMLElement) => {
+          const v = el.getAttribute('height')
+          return v && (HAUTEURS_FIGURE as readonly string[]).includes(v) ? v : null
+        },
+      },
+      id: {
+        default: null,
+        parseHTML: (el: HTMLElement) => el.getAttribute('id') || null,
+      },
     }
   },
   parseHTML() { return [{ tag: 'figure[data-cahier-figure]', getAttrs: attrsFigureDepuisHtml }] },

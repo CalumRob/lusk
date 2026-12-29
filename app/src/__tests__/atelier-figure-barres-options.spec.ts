@@ -871,7 +871,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
         '<p class="MsoNormal" style="text-align:start;margin:0cm">Word <b>gras</b> <span style="color:#FF0000;font-size:22pt;font-family:Calibri">rouge</span></p>',
         '<h5>Petit titre</h5>',
         '<p style="text-align:banana">Alignement hors vocabulaire</p>',
-        '<table><tbody><tr><td style="padding:13px;background-color:notacolor;border-width:9px;vertical-align:banana" colspan="x">Cellule</td></tr></tbody></table>',
+        '<table><tbody><tr><td style="padding:13px;background-color:notacolor;border-width:9px;vertical-align:banana" colspan="x" data-colwidth="garbage">Cellule</td></tr></tbody></table>',
         '<figure data-cahier-figure="" spec="{&quot;mark&quot;:&quot;line&quot;}" width="banana" id="fig-z"><p data-figure-text="figureTitle">Titre corrompu</p></figure>',
         '<figure data-cahier-image="" width="huge"><img src="x" alt="x"></figure>',
         '<p><a href="https://example.com">Lien</a> <mark style="background-color:rgb(0,255,0)">surligné</mark></p>',

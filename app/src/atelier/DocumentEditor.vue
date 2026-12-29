@@ -135,16 +135,45 @@ const ALLOWED_MARK_NAMES = new Set<string>(NOMS_MARQUES)
 
 function fragmentToArray(fragment: Fragment): PMNode[] { const a: PMNode[] = []; fragment.forEach((n) => a.push(n)); return a }
 
-function filterFragment(fragment: Fragment): Fragment {
+/** Parties d'une Figure qui n'ont de sens qu'en son sein : hors Figure, elles se déballent en texte. */
+const PARTIES_FIGURE_HORS_FIGURE = new Set<string>([
+  ...NOMS_NOEUDS_TEXTE_FIGURE, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE, 'figureLegendEntry',
+])
+
+function filterFragment(fragment: Fragment, dansFigure = false): Fragment {
   const nodes: PMNode[] = []
   fragment.forEach((node) => {
+    // Une Figure à spec invalide (reconstruite par le parser autour de textes
+    // orphelins, ou HTML corrompu) ne doit jamais entrer dans le document :
+    // elle se déballe en ses textes (#1646 revue 6).
+    const specFigure = node.type.name === 'figure'
+      ? (node.attrs as { spec?: unknown }).spec
+      : undefined
+    if ((specFigure !== undefined && figureSpecInvalidPath(specFigure) !== null)
+      || (!dansFigure && PARTIES_FIGURE_HORS_FIGURE.has(node.type.name))) {
+      if (node.content.size > 0) nodes.push(...fragmentToArray(filterFragment(node.content, false)))
+      return
+    }
     if (!ALLOWED_NODE_NAMES.has(node.type.name)) {
       if (node.isText) { nodes.push(node); return }
-      if (node.content.size > 0) nodes.push(...fragmentToArray(filterFragment(node.content)))
+      if (node.content.size > 0) nodes.push(...fragmentToArray(filterFragment(node.content, dansFigure)))
       return
     }
     const marks = node.marks.filter((m: Mark) => ALLOWED_MARK_NAMES.has(m.type.name))
-    const content = node.content.size > 0 ? filterFragment(node.content) : node.content
+    const enfantsDansFigure = dansFigure || node.type.name === 'figure'
+    let content = node.content.size > 0 ? filterFragment(node.content, enfantsDansFigure) : node.content
+    if (node.type.name === NOM_NOEUD_GROUPES_NOM_FIGURE) {
+      // Un groupeId dupliqué rend le document invalide (validateGroupNamesNode) :
+      // à la traversée presse-papiers/dépôt, le premier nommé gagne.
+      const vus = new Set<string>()
+      const uniques = fragmentToArray(content).filter((child) => {
+        const id = (child.attrs as { groupeId?: unknown }).groupeId
+        if (typeof id !== 'string' || vus.has(id)) return false
+        vus.add(id)
+        return true
+      })
+      content = Fragment.fromArray(uniques)
+    }
     let out = marks.length === node.marks.length ? node : node.mark(marks)
     if (out.content !== content) out = out.copy(content)
     nodes.push(out)
@@ -171,29 +200,6 @@ function avecSuiteApresFigure(doc: CahierDocument): CahierDocument {
 }
 
 /**
- * L'unique porte d'entrée du document dans l'éditeur (#1646 revue 5) : une
- * Figure dont la spec est invalide n'entre jamais dans le document (son
- * nœud est retiré, le reste de la page charge normalement) — aucun autre
- * site n'a à tolérer une spec invalide.
- */
-function contenuSansFigureInvalide(nodes: CahierNode[]): CahierNode[] {
-  const out: CahierNode[] = []
-  for (const node of nodes) {
-    const attrs: unknown = node.attrs
-    const spec = attrs !== null && typeof attrs === 'object' && 'spec' in attrs ? attrs.spec : undefined
-    if (node.type === 'figure' && figureSpecInvalidPath(spec) !== null) continue
-    const content = node.content
-    out.push(Array.isArray(content) ? { ...node, content: contenuSansFigureInvalide(content) } : node)
-  }
-  return out
-}
-
-function documentEntrant(doc: CahierDocument): CahierDocument {
-  if (!Array.isArray(doc?.content)) return avecSuiteApresFigure(doc)
-  return avecSuiteApresFigure({ ...doc, content: contenuSansFigureInvalide(doc.content) })
-}
-
-/**
  * Tick synchrone de sélection (#1400 r3) : chaque transaction l'incrémente, et
  * chaque computed d'état de boîte le lit. Sans lui, ces computed ne dépendent
  * que du `reactiveState` de Tiptap/Vue, invalidé par un débounce en double
@@ -203,7 +209,7 @@ function documentEntrant(doc: CahierDocument): CahierDocument {
 const selTick = ref(0)
 
 const editor = useEditor({
-  content: documentEntrant(props.modelValue) as JSONContent,
+  content: avecSuiteApresFigure(props.modelValue) as JSONContent,
   extensions: extensionsCahier(),
   editable: props.editable,
   autofocus: props.editable ? 'end' : false,
@@ -239,7 +245,7 @@ watch(() => props.modelValue, (v) => {
   if (current !== next && !emisRecemment.includes(next)) {
     ;(ed.storage as any).figureTextAuto.suppress = true
     try {
-      ed.commands.setContent(documentEntrant(v) as JSONContent, { emitUpdate: false })
+      ed.commands.setContent(avecSuiteApresFigure(v) as JSONContent, { emitUpdate: false })
     } finally {
       ;(ed.storage as any).figureTextAuto.suppress = false
     }
