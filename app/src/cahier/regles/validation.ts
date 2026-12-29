@@ -4,7 +4,7 @@ import { parserExpressionLettres } from '../figure/core/filtreNotions'
 import { VALEUR_RELATIVE_TERRITOIRE } from '../figure/referencesCouleur'
 import { resoudreRegle } from './evaluer'
 import { descripteurCondition, validerCondition } from './registreConditions'
-import type { ConditionRegleEntree, ConditionRegleStockee, RegleSpecData } from './types'
+import type { ConditionRegleEntree, ConditionRegleStockee } from './types'
 
 /**
  * Le validateur fermé de la Règle de Page stockée (#1631, ADR-0052) : la
@@ -69,14 +69,14 @@ export function regleSpecInvalidePath(value: unknown, path: string): string | nu
     if (entree.nom !== undefined && typeof entree.nom !== 'string') return `${lettrePath}.nom`
     const condition = entree.condition
     if (!isRecord(condition)) return `${lettrePath}.condition`
-    if (typeof condition.kind !== 'string' || !descripteurCondition(condition.kind)) {
+    if (!estConditionRegleStockee(condition)) {
       return `${lettrePath}.condition.kind « ${String(condition.kind)} »`
     }
     const descripteur = descripteurCondition(condition.kind)!
     if (!hasOnlyKeys(condition, descripteur.clesAutorisees)) return `${lettrePath}.condition`
     const formeErr = formeFermeeCondition(condition, `${lettrePath}.condition`)
     if (formeErr) return formeErr
-    const erreurs = validerCondition(condition as unknown as ConditionRegleStockee)
+    const erreurs = validerCondition(condition)
     if (erreurs.length) return `${lettrePath}.condition`
   }
   if (typeof value.expression !== 'string' || value.expression.length > 500) return `${path}.expression`
@@ -84,10 +84,15 @@ export function regleSpecInvalidePath(value: unknown, path: string): string | nu
   // Une expression tapée doit se parser sur les Conditions définies ; en mode
   // auto le texte suit les Conditions à l'évaluation, sa forme suffit.
   if (!value.auto) {
-    const { erreur } = resoudreRegle(value as unknown as RegleSpecData)
+    const conditions = estConditionsRegle(value.conditions) ? value.conditions : {}
+    const { erreur } = resoudreRegle({ conditions, expression: value.expression, auto: value.auto })
     if (erreur) return `${path}.expression`
   }
   return null
+}
+
+function estConditionRegleStockee(value: unknown): value is ConditionRegleStockee {
+  return isRecord(value) && typeof value.kind === 'string' && descripteurCondition(value.kind) !== undefined
 }
 
 /** Valide la forme fermée d'un ensemble de Conditions lettrées (même schéma que RegleSpecData.conditions). */
@@ -103,14 +108,14 @@ export function conditionsRegleInvalidesPath(value: unknown, path: string): stri
     if (entree.nom !== undefined && typeof entree.nom !== 'string') return `${lettrePath}.nom`
     const condition = entree.condition
     if (!isRecord(condition)) return `${lettrePath}.condition`
-    if (typeof condition.kind !== 'string' || !descripteurCondition(condition.kind)) {
+    if (!estConditionRegleStockee(condition)) {
       return `${lettrePath}.condition.kind « ${String(condition.kind)} »`
     }
     const descripteur = descripteurCondition(condition.kind)!
     if (!hasOnlyKeys(condition, descripteur.clesAutorisees)) return `${lettrePath}.condition`
     const formeErr = formeFermeeCondition(condition, `${lettrePath}.condition`)
     if (formeErr) return formeErr
-    const erreurs = validerCondition(condition as unknown as ConditionRegleStockee)
+    const erreurs = validerCondition(condition)
     if (erreurs.length) return `${lettrePath}.condition`
   }
   return null
