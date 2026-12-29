@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
 import { NodeSelection } from '@tiptap/pm/state'
+import type { Node as PMNode } from '@tiptap/pm/model'
 
 /**
  * #1369 — une option de Barres (orientation, échelle, tri, repère, nom,
@@ -13,6 +14,9 @@ import { NodeSelection } from '@tiptap/pm/state'
 
 import DocumentEditor from '../atelier/DocumentEditor.vue'
 import { cellKey } from '../atelier/state'
+import { documentInvalidPath } from '@/cahier/document'
+import { figureTextContentFromSpec } from '@/cahier/conversion'
+import { figurePourPrereglage } from '@/cahier/figure/prereglages'
 
 const cell = { resource: 'ra', coordinates: {} }
 // #1539: couleur portée par encodings.colour (plus bars.colourSource).
@@ -74,7 +78,7 @@ async function settle() {
   await new Promise((r) => setTimeout(r, 30))
 }
 
-async function monter(content: unknown[]) {
+async function monter(content: unknown[], selectionnerFigure = true) {
   const cohorte = {
     key: `${cellKey({ resource: 'ra', coordinates: {} })}|commune`, cell: { resource: 'ra', coordinates: {} }, level: 'commune',
     availability: { status: 'available' },
@@ -106,7 +110,7 @@ async function monter(content: unknown[]) {
   const ed = vm.editor
   let pos = -1
   ed.state.doc.descendants((n: any, p: number) => { if (n.type.name === 'figure' && pos < 0) pos = p })
-  ed.view.dispatch(ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, pos)))
+  if (selectionnerFigure && pos >= 0) ed.view.dispatch(ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, pos)))
   return { wrapper, vm, ed }
 }
 
@@ -416,18 +420,578 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     expect(source).toContain('class="cahier-figure-chart-area" contenteditable="false"')
     expect(source).toContain('.cahier-figure-chart-area { user-select: none; cursor: pointer; }')
     expect(source).toContain('.cahier-figure-chart-area :deep(svg) { user-select: none; }')
-    // Un mousedown né sur une barre sélectionne la Figure et ne laisse aucun
-    // geste de sélection de texte se mettre en place (preventDefault + arrêt).
+    // Un mousedown né sur une barre atteint ProseMirror (#1646) : son MouseDown
+    // amorce le glisser du nœud draggable (mightDrag) au lieu d'une sélection de
+    // texte née du canvas — aucun preventDefault ni arrêt de notre part ne doit
+    // barrer ce chemin, et le pointerdown souris non plus (prévenu, il tuerait
+    // le mousedown compatible dont ProseMirror a besoin).
+    let vu = 0
+    vm.editor.view.dom.addEventListener('mousedown', () => { vu += 1 })
     const barre = wrapper.find('[data-barre="0"]').element as HTMLElement
-    const evenement = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })
-    barre.dispatchEvent(evenement)
+    barre.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }))
     await settle()
-    expect(evenement.defaultPrevented).toBe(true)
+    expect(vu).toBe(1)
     const pointeur = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })
     barre.dispatchEvent(pointeur)
-    expect(pointeur.defaultPrevented).toBe(true)
+    expect(pointeur.defaultPrevented).toBe(false)
     expect(vm.editor.state.selection.node?.type.name).toBe('figure')
     wrapper.unmount()
+  })
+
+  it('un dragstart né dans la Figure (canvas, titre, marge) porte la Figure entière en move, jamais un texte seul (#1646)', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    try {
+      const figureEl = wrapper.find('[data-cahier-figure]').element as HTMLElement
+      // La Figure entière est la poignée de Tiptap : sans elle, son stopEvent
+      // prévenait le dragstart (cible = domaine) ou le laissait au navigateur
+      // (cible intérieure), et ProseMirror ne sérialisait jamais le nœud.
+      expect(figureEl.hasAttribute('data-drag-handle')).toBe(true)
+      let posTitre = -1
+      let tailleTitre = 0
+      vm.editor.state.doc.descendants((n: PMNode, p: number) => {
+        if (n.type.name === 'figureTitle' && posTitre < 0) { posTitre = p; tailleTitre = n.content.size }
+      })
+      expect(posTitre).toBeGreaterThan(-1)
+      const cas: Array<[string, Element]> = [
+        ['canvas', wrapper.find('[data-barre="0"]').element],
+        ['titre', wrapper.find('[data-figure-text="figureTitle"]').element],
+        ['marge (grille)', wrapper.find('.cahier-figure-grid').element],
+      ]
+      for (const [nom, cible] of cas) {
+        // Sélection de texte dans le titre : sans conversion, un dragstart
+        // parti du titre sérialiserait ce texte seul (copie au dépôt).
+        vm.editor.commands.setTextSelection({ from: posTitre + 1, to: posTitre + 1 + tailleTitre })
+        expect(vm.editor.state.selection.node).toBeUndefined()
+        const donnees = new Map<string, string>()
+        const stub = {
+          types: [],
+          files: [],
+          effectAllowed: 'uninitialized',
+          dropEffect: 'none',
+          setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
+          getData: (type: string) => donnees.get(type) ?? '',
+          clearData: () => donnees.clear(),
+          setDragImage: () => undefined,
+        }
+        cible.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }))
+        const evenement = new MouseEvent('dragstart', { bubbles: true, cancelable: true })
+        Object.defineProperty(evenement, 'dataTransfer', { value: stub })
+        cible.dispatchEvent(evenement)
+        await settle()
+        expect(vm.editor.state.selection.node?.type.name, nom).toBe('figure')
+        const dragging = vm.editor.view.dragging
+        expect(dragging?.move, nom).toBe(true)
+        expect(dragging?.slice.openStart, nom).toBe(0)
+        expect(dragging?.slice.openEnd, nom).toBe(0)
+        expect(dragging?.slice.content.childCount, nom).toBe(1)
+        expect(dragging?.slice.content.firstChild?.type.name, nom).toBe('figure')
+        expect(donnees.get('text/html') ?? '', nom).toContain('data-cahier-figure')
+      }
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('une presse née dans la marge de la Figure amorce le glisser de ProseMirror (#1646 revue)', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    try {
+      const figureEl = wrapper.find('[data-cahier-figure]').element as HTMLElement
+      const grille = wrapper.find('.cahier-figure-grid').element as HTMLElement
+      // La Figure a un contentDOM, donc ProseMirror ne pose jamais
+      // contenteditable=false sur son domaine (prosemirror-view ~1240) :
+      // marges et intervalles héritent l'éditable, et le stopEvent par défaut
+      // de Tiptap avalait leur mousedown (target.isContentEditable). Le
+      // stopEvent de la Figure (editorSchema) laisse passer cette presse.
+      // Initiation, pas un dragstart synthétique : le mousedown de marge doit
+      // traverser le stopEvent, ProseMirror crée son MouseDown et pose
+      // draggable sur le domaine pour le dragstart du navigateur.
+      grille.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }))
+      await settle()
+      const mouseDown = vm.editor.view.input.mouseDown
+      expect(mouseDown).not.toBeNull()
+      expect(typeof mouseDown.mightDrag).toBe('object')
+      expect(figureEl.draggable).toBe(true)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('le dépôt du drag de Figure déplace le nœud (source retirée, une copie à la cible) et un undo restaure (#1646 revue)', async () => {
+    const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
+    const { wrapper, vm } = await monter([
+      paragraphe('Avant la figure'),
+      figureTerritoires,
+      paragraphe('Cible apres'),
+      paragraphe('Paragraphe final'),
+    ])
+    try {
+      const avant = JSON.stringify(vm.editor.getJSON())
+      const donnees = new Map<string, string>()
+      const stub = {
+        types: [],
+        files: [],
+        effectAllowed: 'uninitialized',
+        dropEffect: 'none',
+        setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
+        getData: (type: string) => donnees.get(type) ?? '',
+        clearData: () => donnees.clear(),
+        setDragImage: () => undefined,
+      }
+      // Même fixation coordonnées → position (voir plus bas), dès l'appui :
+      // happy-dom résoudrait (0,0) dans le paragraphe initial.
+      const posFigure = vm.editor.state.selection.from
+      let posStub = { pos: posFigure + 1, inside: posFigure, affinity: 0 }
+      vm.editor.view.posAtCoords = () => posStub
+      const barre = wrapper.find('[data-barre="0"]').element
+      barre.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }))
+      const depart = new MouseEvent('dragstart', { bubbles: true, cancelable: true })
+      Object.defineProperty(depart, 'dataTransfer', { value: stub })
+      barre.dispatchEvent(depart)
+      await settle()
+      expect(vm.editor.view.dragging?.slice.content.firstChild?.type.name).toBe('figure')
+      // happy-dom n'a ni caretRangeFromPoint ni layout : la correspondance
+      // coordonnées → position du drop est prouvée par le harnais navigateur ;
+      // ici on la fixe à la fin du dernier paragraphe pour tester la
+      // transaction de dépôt elle-même.
+      posStub = { pos: vm.editor.state.doc.content.size, inside: -1, affinity: 0 }
+      const paragraphes = wrapper.findAll('.ProseMirror > p')
+      const derniere = paragraphes[paragraphes.length - 1]!.element
+      const depot = new MouseEvent('drop', { bubbles: true, cancelable: true })
+      Object.defineProperty(depot, 'dataTransfer', { value: stub })
+      derniere.dispatchEvent(depot)
+      await settle()
+      const apresTypes = (vm.editor.getJSON().content ?? []).map((n: { type: string }) => n.type)
+      // Déplacée, pas copiée : une seule Figure, après « Cible apres ».
+      expect(apresTypes.filter((t: string) => t === 'figure')).toHaveLength(1)
+      expect(apresTypes.indexOf('figure')).toBeGreaterThan(1)
+      expect(JSON.stringify(vm.editor.getJSON())).not.toBe(avant)
+      expect(vm.editor.commands.undo()).toBe(true)
+      await settle()
+      expect(JSON.stringify(vm.editor.getJSON())).toBe(avant)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('un dragstart né dans le champ d’édition d’un nom de barre reste un drag de texte du champ, pas un drag de la Figure (#1646 revue)', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    try {
+      const avant = JSON.stringify(vm.editor.getJSON())
+      // Ouvre la boîte d'édition en place du nom de la première barre.
+      const etiquette = wrapper.find('[data-nom-barre]').element
+      etiquette.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+      await settle()
+      const champ = wrapper.find('[data-edition-nom]')
+      expect(champ.exists()).toBe(true)
+      const donnees = new Map<string, string>()
+      const stub = {
+        types: [],
+        files: [],
+        effectAllowed: 'uninitialized',
+        dropEffect: 'none',
+        setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
+        getData: (type: string) => donnees.get(type) ?? '',
+        clearData: () => donnees.clear(),
+        setDragImage: () => undefined,
+      }
+      // Le navigateur émet ce dragstart pour un texte sélectionné dans le champ :
+      // le stopEvent de la Figure doit le laisser au champ (défaut Tiptap pour
+      // les contrôles) — ProseMirror ne doit ni sérialiser la Figure ni poser
+      // son view.dragging.
+      const depart = new MouseEvent('dragstart', { bubbles: true, cancelable: true })
+      Object.defineProperty(depart, 'dataTransfer', { value: stub })
+      champ.element.dispatchEvent(depart)
+      await settle()
+      expect(vm.editor.view.dragging).toBeNull()
+      expect(donnees.size).toBe(0)
+      expect(stub.effectAllowed).toBe('uninitialized')
+      expect(JSON.stringify(vm.editor.getJSON())).toBe(avant)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('copier une Figure sélectionnée dont l’événement copie cible la marge sérialise la Figure (#1646 revue)', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    try {
+      // Comportement gardé du stopEvent de la Figure : copy/cut/paste hors
+      // textes rendent false (le défaut Tiptap rendait true sur les marges,
+      // héritières de l'éditable) pour qu'une copie de la Figure sélectionnée
+      // aboutisse même quand l'événement cible la grille.
+      expect(vm.editor.state.selection.node?.type.name).toBe('figure')
+      const donnees = new Map<string, string>()
+      const pressePapier = {
+        types: [],
+        files: [],
+        clearData: () => donnees.clear(),
+        setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
+        getData: (type: string) => donnees.get(type) ?? '',
+      }
+      const evenement = new Event('copy', { bubbles: true, cancelable: true })
+      Object.defineProperty(evenement, 'clipboardData', { value: pressePapier })
+      wrapper.find('.cahier-figure-grid').element.dispatchEvent(evenement)
+      await settle()
+      expect(evenement.defaultPrevented).toBe(true)
+      expect(donnees.get('text/html') ?? '').toContain('data-cahier-figure')
+      expect(donnees.get('text/plain') ?? '').toContain('Rennes')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('un dragstart du champ d’édition ne détourne ni la sélection de texte ailleurs ni le dragstart de Tiptap (#1646 revue 3)', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    try {
+      // Sélection de texte dans le titre — la Figure n'est PAS sélectionnée :
+      // le onDragStart de Tiptap (écouteur bulle du domaine, poignée sur tout
+      // le domaine) ne doit ni poser sa NodeSelection ni saisir une image de
+      // la Figure pour un drag né dans le champ.
+      let posTitre = -1
+      let tailleTitre = 0
+      vm.editor.state.doc.descendants((n: PMNode, p: number) => {
+        if (n.type.name === 'figureTitle' && posTitre < 0) { posTitre = p; tailleTitre = n.content.size }
+      })
+      expect(posTitre).toBeGreaterThan(-1)
+      vm.editor.commands.setTextSelection({ from: posTitre + 1, to: posTitre + 1 + tailleTitre })
+      const selectionAvant = { from: vm.editor.state.selection.from, to: vm.editor.state.selection.to }
+      expect(vm.editor.state.selection.node).toBeUndefined()
+      const avant = JSON.stringify(vm.editor.getJSON())
+      const etiquette = wrapper.find('[data-nom-barre]').element
+      etiquette.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+      await settle()
+      const champ = wrapper.find('[data-edition-nom]')
+      expect(champ.exists()).toBe(true)
+      // Le clic d'ouverture peut avoir replacé la sélection PM : on repose la
+      // sélection de texte, état précis du geste avant l'appui dans le champ.
+      vm.editor.commands.setTextSelection({ from: posTitre + 1, to: posTitre + 1 + tailleTitre })
+      const donnees = new Map<string, string>()
+      let imagesGlissees = 0
+      const stub = {
+        types: [],
+        files: [],
+        effectAllowed: 'uninitialized',
+        dropEffect: 'none',
+        setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
+        getData: (type: string) => donnees.get(type) ?? '',
+        clearData: () => donnees.clear(),
+        setDragImage: () => { imagesGlissees += 1 },
+      }
+      const depart = new MouseEvent('dragstart', { bubbles: true, cancelable: true })
+      Object.defineProperty(depart, 'dataTransfer', { value: stub })
+      champ.element.dispatchEvent(depart)
+      await settle()
+      expect(vm.editor.view.dragging).toBeNull()
+      expect(imagesGlissees).toBe(0)
+      expect(donnees.size).toBe(0)
+      expect(vm.editor.state.selection.node).toBeUndefined()
+      expect({ from: vm.editor.state.selection.from, to: vm.editor.state.selection.to }).toEqual(selectionAvant)
+      expect(JSON.stringify(vm.editor.getJSON())).toBe(avant)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('un dépôt dont le dragging PM a été perdu retombe sur une copie valide de la Figure (sémantique PM), jamais un crash (#1646)', async () => {
+    const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
+    const { wrapper, vm } = await monter([
+      paragraphe('Avant la figure'),
+      figureTerritoires,
+      paragraphe('Cible apres'),
+      paragraphe('Paragraphe final'),
+    ])
+    try {
+      const avant = JSON.stringify(vm.editor.getJSON())
+      const donnees = new Map<string, string>()
+      const stub = {
+        types: [],
+        files: [],
+        effectAllowed: 'uninitialized',
+        dropEffect: 'none',
+        setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
+        getData: (type: string) => donnees.get(type) ?? '',
+        clearData: () => donnees.clear(),
+        setDragImage: () => undefined,
+      }
+      const posFigure = vm.editor.state.selection.from
+      let posStub = { pos: posFigure + 1, inside: posFigure, affinity: 0 }
+      vm.editor.view.posAtCoords = () => posStub
+      const barre = wrapper.find('[data-barre="0"]').element
+      barre.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }))
+      const depart = new MouseEvent('dragstart', { bubbles: true, cancelable: true })
+      Object.defineProperty(depart, 'dataTransfer', { value: stub })
+      barre.dispatchEvent(depart)
+      await settle()
+      expect(vm.editor.view.dragging?.slice.content.firstChild?.type.name).toBe('figure')
+      // Condition du trace Firefox : le dragging PM est perdu avant le drop.
+      // handleDrop retombe alors sur le HTML sérialisé : ce doit être une
+      // copie VALIDE de la Figure (sémantique propre de PM hors dragging),
+      // jamais une spec invalide ni un crash.
+      vm.editor.view.dragging = null
+      posStub = { pos: vm.editor.state.doc.content.size, inside: -1, affinity: 0 }
+      const paragraphes = wrapper.findAll('.ProseMirror > p')
+      const derniere = paragraphes[paragraphes.length - 1]!.element
+      const depot = new MouseEvent('drop', { bubbles: true, cancelable: true })
+      Object.defineProperty(depot, 'dataTransfer', { value: stub })
+      derniere.dispatchEvent(depot)
+      await settle()
+      const figures = (vm.editor.getJSON().content ?? []).filter((n: { type: string }) => n.type === 'figure')
+      expect(figures).toHaveLength(2)
+      expect((figures[1].attrs as { spec: unknown }).spec).toEqual(specTerritoires)
+      expect(JSON.stringify(vm.editor.getJSON())).not.toContain('[object Object]')
+      expect(vm.editor.commands.undo()).toBe(true)
+      await settle()
+      expect(JSON.stringify(vm.editor.getJSON())).toBe(avant)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('copier-coller chaque espèce de Figure (textes formatés) la reconstruit à l’identique via le presse-papiers réel, document valide (#1646 revue 6)', async () => {
+    const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
+    const formate = (fig: unknown) => {
+      const clone = JSON.parse(JSON.stringify(fig)) as { content: Array<{ type: string; attrs: Record<string, unknown>; content?: unknown }> }
+      const titre = clone.content.find((n) => n.type === 'figureTitle')!
+      titre.attrs = { auto: false, textAlign: 'center' }
+      titre.content = [{
+        type: 'text', text: 'Titre formaté',
+        marks: [
+          { type: 'bold' },
+          { type: 'textStyle', attrs: { color: 'rgb(255, 0, 0)', fontSize: '20px', fontFamily: 'Manrope' } },
+          { type: 'highlight', attrs: { color: '#ff0' } },
+        ],
+      }]
+      return clone
+    }
+    const specCourbe = {
+      prereglage: 'courbe', mark: 'line',
+      rows: { kind: 'level', level: 'commune' },
+      encodings: {}, display: { points: true, names: true }, texts: {},
+      courbe: { series: [{ id: 'serie-a', cell: { resource: 'ra', coordinates: {} }, territory: { kind: 'cahier' } }], axe: 'horizon', nameSource: 'cellule' },
+    }
+    const figureCourbe = { type: 'figure', attrs: { spec: specCourbe, width: 'full', align: 'left', height: 'normal', id: 'fig-courbe' }, content: textes() }
+    const specAnneau = {
+      ...figurePourPrereglage('anneau', 'commune')!,
+      anneau: {
+        groupes: [{ id: 'g1', rings: [{ id: 'r1', parts: [{ cell: { resource: 'ra', coordinates: {} }, territory: { kind: 'cahier' } }], tourComplet: { kind: 'somme' } }] }],
+        echelle: 'chacun-le-sien', tri: 'manuel',
+      },
+    }
+    const figureAnneau = { type: 'figure', attrs: { spec: specAnneau, width: 'full', align: 'left', height: 'normal', id: 'fig-anneau' }, content: figureTextContentFromSpec(specAnneau) }
+    const cas: Array<[string, unknown]> = [
+      ['barres', formate(figure)],
+      ['nuage', formate(figureNuage)],
+      ['courbe', formate(figureCourbe)],
+      ['anneau', formate(figureAnneau)],
+    ]
+    const sansAuto = (n: unknown): unknown => {
+      if (Array.isArray(n)) return n.map(sansAuto)
+      if (n !== null && typeof n === 'object') {
+        return Object.fromEntries(Object.entries(n).filter(([k]) => k !== 'auto').map(([k, v]) => [k, sansAuto(v)]))
+      }
+      return n
+    }
+    for (const [nom, fig] of cas) {
+      const { wrapper, vm } = await monter([paragraphe('Avant'), fig, paragraphe('Apres')])
+      try {
+        const figuresAvant = (vm.editor.getJSON().content ?? []).filter((n: { type: string }) => n.type === 'figure')
+        expect(figuresAvant, nom).toHaveLength(1)
+        expect(documentInvalidPath(vm.editor.getJSON()), nom).toBeNull()
+        // Copie réelle : le handler copy de PM sérialise la sélection (Figure).
+        const donnees = new Map<string, string>()
+        const pressePapierCopie = {
+          types: [],
+          files: [],
+          clearData: () => donnees.clear(),
+          setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
+          getData: (type: string) => donnees.get(type) ?? '',
+        }
+        const evCopie = new Event('copy', { bubbles: true, cancelable: true })
+        Object.defineProperty(evCopie, 'clipboardData', { value: pressePapierCopie })
+        vm.editor.view.dom.dispatchEvent(evCopie)
+        await settle()
+        const html = donnees.get('text/html') ?? ''
+        expect(html, nom).toContain('data-cahier-figure')
+        expect(html, nom).not.toContain('[object Object]')
+        // Collage réel en fin de document, à travers transformPastedHTML.
+        vm.editor.commands.setTextSelection(vm.editor.state.doc.content.size)
+        const pressePapierColle = {
+          types: [],
+          files: [],
+          clearData: () => undefined,
+          setData: () => undefined,
+          getData: (type: string) => (type === 'text/html' ? html : donnees.get(type) ?? ''),
+        }
+        const evColle = new Event('paste', { bubbles: true, cancelable: true })
+        Object.defineProperty(evColle, 'clipboardData', { value: pressePapierColle })
+        vm.editor.view.dom.dispatchEvent(evColle)
+        await settle()
+        const figuresApres = (vm.editor.getJSON().content ?? []).filter((n: { type: string }) => n.type === 'figure')
+        expect(figuresApres, nom).toHaveLength(2)
+        // Identité de la Figure (spec, attributs, textes, formatage) ; les
+        // drapeaux auto sont l'état de l'éditeur, basculés par l'insertion.
+        expect(sansAuto(figuresApres[1]), nom).toEqual(sansAuto(figuresAvant[0]))
+        expect(documentInvalidPath(vm.editor.getJSON()), nom).toBeNull()
+      } finally {
+        wrapper.unmount()
+      }
+    }
+  })
+
+  it('coller un HTML de Figure à spec corrompue dégrade en textes, sans Figure ni crash (#1646)', async () => {
+    const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
+    const { wrapper, vm } = await monter([paragraphe('Avant'), figureTerritoires, paragraphe('Apres')])
+    try {
+      vm.editor.commands.setTextSelection(vm.editor.state.doc.content.size)
+      const htmlCorrompu = '<figure data-cahier-figure="" spec="[object Object]" width="full" align="left" height="normal" id="fig-x"><p data-figure-text="figureTitle" data-auto="true">Titre copie</p></figure>'
+      const pressePapier = {
+        types: [],
+        files: [],
+        clearData: () => undefined,
+        setData: () => undefined,
+        getData: (type: string) => (type === 'text/html' ? htmlCorrompu : ''),
+      }
+      const evColle = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(evColle, 'clipboardData', { value: pressePapier })
+      vm.editor.view.dom.dispatchEvent(evColle)
+      await settle()
+      const figures = (vm.editor.getJSON().content ?? []).filter((n: { type: string }) => n.type === 'figure')
+      expect(figures).toHaveLength(1)
+      expect(JSON.stringify(vm.editor.getJSON())).toContain('Titre copie')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('coller un corpus HTML hostile/étranger laisse un document que documentInvalidPath accepte (#1646 revue 6)', async () => {
+    const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
+    const { wrapper, vm } = await monter([paragraphe('Avant')], false)
+    try {
+      vm.editor.commands.setTextSelection(vm.editor.state.doc.content.size)
+      const corpus = [
+        '<p class="MsoNormal" style="text-align:start;margin:0cm">Word <b>gras</b> <span style="color:#FF0000;font-size:22pt;font-family:Calibri">rouge</span></p>',
+        '<h5>Petit titre</h5>',
+        '<p style="text-align:banana">Alignement hors vocabulaire</p>',
+        '<table><tbody><tr><td style="padding:13px;background-color:notacolor;border-width:9px;vertical-align:banana" colspan="x" data-colwidth="garbage">Cellule</td></tr></tbody></table>',
+        '<figure data-cahier-figure="" spec="{&quot;mark&quot;:&quot;line&quot;}" width="banana" id="fig-z"><p data-figure-text="figureTitle">Titre corrompu</p></figure>',
+        '<figure data-cahier-image="" width="huge"><img src="x" alt="x"></figure>',
+        '<p><a href="https://example.com">Lien</a> <mark style="background-color:rgb(0,255,0)">surligné</mark></p>',
+        '<ul><li>Item</li></ul>',
+        '<script>alert(1)</script>',
+      ].join('')
+      const pressePapier = {
+        types: [],
+        files: [],
+        clearData: () => undefined,
+        setData: () => undefined,
+        getData: (type: string) => (type === 'text/html' ? corpus : ''),
+      }
+      const evColle = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(evColle, 'clipboardData', { value: pressePapier })
+      vm.editor.view.dom.dispatchEvent(evColle)
+      await settle()
+      expect(documentInvalidPath(vm.editor.getJSON())).toBeNull()
+      expect(JSON.stringify(vm.editor.getJSON())).not.toContain('alert(1)')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('la largeur d’image se relit depuis data-largeur au round-trip et retombe au défaut hors vocabulaire (#1646 revue 7)', async () => {
+    const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
+    const image = { type: 'image', attrs: { src: 'x.png', alt: 'a', width: 'half' } }
+    const { wrapper, vm } = await monter([paragraphe('Avant'), image, paragraphe('Apres')], false)
+    try {
+      const coller = async (html: string) => {
+        vm.editor.commands.setTextSelection(vm.editor.state.doc.content.size)
+        const pressePapier = {
+          types: [],
+          files: [],
+          clearData: () => undefined,
+          setData: () => undefined,
+          getData: (type: string) => (type === 'text/html' ? html : ''),
+        }
+        const evColle = new Event('paste', { bubbles: true, cancelable: true })
+        Object.defineProperty(evColle, 'clipboardData', { value: pressePapier })
+        vm.editor.view.dom.dispatchEvent(evColle)
+        await settle()
+      }
+      // Copie réelle de l'image sélectionnée : le HTML sérialisé porte data-largeur.
+      let posImage = -1
+      vm.editor.state.doc.descendants((n: PMNode, p: number) => { if (n.type.name === 'image' && posImage < 0) posImage = p })
+      expect(posImage).toBeGreaterThan(-1)
+      vm.editor.commands.setNodeSelection(posImage)
+      const donnees = new Map<string, string>()
+      const pressePapierCopie = {
+        types: [],
+        files: [],
+        clearData: () => donnees.clear(),
+        setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
+        getData: (type: string) => donnees.get(type) ?? '',
+      }
+      const evCopie = new Event('copy', { bubbles: true, cancelable: true })
+      Object.defineProperty(evCopie, 'clipboardData', { value: pressePapierCopie })
+      vm.editor.view.dom.dispatchEvent(evCopie)
+      await settle()
+      const html = donnees.get('text/html') ?? ''
+      expect(html).toContain('data-largeur="half"')
+      await coller(html)
+      const images = () => (vm.editor.getJSON().content ?? []).filter((n: { type: string }) => n.type === 'image')
+      expect(images()).toHaveLength(2)
+      expect((images()[1].attrs as { width: string }).width).toBe('half')
+      // Largeur hors vocabulaire (étrangère) : défaut, document toujours valide.
+      await coller('<figure data-cahier-image="" width="huge" data-largeur="huge"><div class="cahier-image__stub">Image à choisir</div></figure>')
+      const apres = images()
+      expect(apres).toHaveLength(3)
+      expect((apres[2].attrs as { width: string }).width).toBe('full')
+      expect(documentInvalidPath(vm.editor.getJSON())).toBeNull()
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('le JSON de spec survit aux caractères à échapper (guillemets, <, &, non-ASCII) au round-trip presse-papiers (#1646 revue 6)', async () => {
+    const titrePiegee = 'Il dit "bonjour" <b> & café — 100 %'
+    const figPiege = JSON.parse(JSON.stringify(figureTerritoires)) as { attrs: { spec: { texts: Record<string, string> }; width: string; align: string; height: string; id: string }; content: Array<{ type: string; attrs: Record<string, unknown>; content?: unknown }> }
+    figPiege.attrs.spec.texts = { title: titrePiegee }
+    const titre = figPiege.content.find((n) => n.type === 'figureTitle')!
+    titre.attrs = { auto: false, textAlign: 'left' }
+    titre.content = [{ type: 'text', text: titrePiegee }]
+    const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
+    const { wrapper, vm } = await monter([paragraphe('Avant'), figPiege, paragraphe('Apres')])
+    try {
+      const donnees = new Map<string, string>()
+      const pressePapierCopie = {
+        types: [],
+        files: [],
+        clearData: () => donnees.clear(),
+        setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
+        getData: (type: string) => donnees.get(type) ?? '',
+      }
+      const evCopie = new Event('copy', { bubbles: true, cancelable: true })
+      Object.defineProperty(evCopie, 'clipboardData', { value: pressePapierCopie })
+      vm.editor.view.dom.dispatchEvent(evCopie)
+      await settle()
+      const html = donnees.get('text/html') ?? ''
+      vm.editor.commands.setTextSelection(vm.editor.state.doc.content.size)
+      const pressePapierColle = {
+        types: [],
+        files: [],
+        clearData: () => undefined,
+        setData: () => undefined,
+        getData: (type: string) => (type === 'text/html' ? html : donnees.get(type) ?? ''),
+      }
+      const evColle = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(evColle, 'clipboardData', { value: pressePapierColle })
+      vm.editor.view.dom.dispatchEvent(evColle)
+      await settle()
+      const figures = (vm.editor.getJSON().content ?? []).filter((n: { type: string }) => n.type === 'figure')
+      expect(figures).toHaveLength(2)
+      expect((figures[1].attrs as { spec: { texts: Record<string, string> } }).spec.texts.title).toBe(titrePiegee)
+      expect(JSON.stringify(vm.editor.getJSON())).toContain('café')
+      expect(documentInvalidPath(vm.editor.getJSON())).toBeNull()
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('plain + teinté de la même variable : deux nœuds de légende, l’entrée éditée héritée survit une seule fois (#1452 revue)', async () => {

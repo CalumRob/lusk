@@ -105,7 +105,7 @@ type AlignementVerticalCellule = (typeof ALIGNEMENTS_VERTICAUX_CELLULE)[number]
 export const ALIGNEMENTS_TEXTE = ['left', 'center', 'right', 'justify'] as const
 /** L'échelle fermée des interlignes posables sur un paragraphe (#1400) ; absent = hérité. */
 export const INTERLIGNES = ['1', '1.15', '1.3', '1.5', '2'] as const
-const ALIGNEMENTS_IMAGE = ['full', 'half', 'third'] as const
+export const ALIGNEMENTS_IMAGE = ['full', 'half', 'third'] as const
 export const LARGEURS_FIGURE = ['full', 'two-thirds', 'half', 'third'] as const
 export type LargeurFigure = (typeof LARGEURS_FIGURE)[number]
 export const ALIGNEMENTS_FIGURE = ['left', 'center', 'right'] as const
@@ -147,12 +147,26 @@ export const DEFAUTS_CELLULE: Required<Pick<CelluleAttrs, 'borderTop'|'borderRig
   verticalAlign: 'top',
 }
 
+/** Bornes partagées par la sérialisation, le parsing HTML et la validation des cellules. */
+export const BORDURE_CELLULE_MIN = 1
+export const BORDURE_CELLULE_MAX = 3
+export const GROUPE_ID_LONGUEUR_MAX = 120
+export const CLE_LEGENDE_LONGUEUR_MAX = 500
+
+/** Style de padding sérialisé (`styleDeCellule`) relu en valeur du schéma : inverse de l'écriture. */
+export function paddingCelluleDepuisStyle(valeur: string): PaddingCellule {
+  const v = valeur.trim()
+  if (v === '0' || v === '0px') return 'none'
+  if (v.includes('--space-1') || v === '4px') return 'small'
+  return 'normal'
+}
+
 export function styleDeCellule(attrs: Record<string, unknown>): string {
   const a = { ...DEFAUTS_CELLULE, ...attrs } as CelluleAttrs
   const parts: string[] = []
   if (a.background) parts.push(`background-color: ${String(a.background)}`)
   const bc = (a.borderColor as string) || 'var(--cahier-encadre-bordure, var(--editorial-page-border-color))'
-  const bw = `${Math.min(3, Math.max(1, Number(a.borderWidth) || 1))}px`
+  const bw = `${Math.min(BORDURE_CELLULE_MAX, Math.max(BORDURE_CELLULE_MIN, Number(a.borderWidth) || BORDURE_CELLULE_MIN))}px`
   const side = (on: unknown) => (on ? `${bw} solid ${bc}` : 'none')
   parts.push(`border-top: ${side(a.borderTop)}`)
   parts.push(`border-right: ${side(a.borderRight)}`)
@@ -643,7 +657,7 @@ function validateCellAttrs(attrs: unknown, path: string): string | null {
   }
   if (attrs.borderColor !== undefined && attrs.borderColor !== null && typeof attrs.borderColor !== 'string') return invalid(`${path}.attrs.borderColor`)
   if (attrs.borderWidth !== undefined) {
-    if (typeof attrs.borderWidth !== 'number' || !Number.isFinite(attrs.borderWidth) || attrs.borderWidth < 1 || attrs.borderWidth > 3) return invalid(`${path}.attrs.borderWidth`)
+    if (typeof attrs.borderWidth !== 'number' || !Number.isFinite(attrs.borderWidth) || attrs.borderWidth < BORDURE_CELLULE_MIN || attrs.borderWidth > BORDURE_CELLULE_MAX) return invalid(`${path}.attrs.borderWidth`)
   }
   if (attrs.padding !== undefined && (typeof attrs.padding !== 'string' || !PADDINGS.has(attrs.padding))) return invalid(`${path}.attrs.padding`)
   if (attrs.verticalAlign !== undefined && (typeof attrs.verticalAlign !== 'string' || !VALIGNS.has(attrs.verticalAlign))) return invalid(`${path}.attrs.verticalAlign`)
@@ -653,7 +667,7 @@ function validateCellAttrs(attrs: unknown, path: string): string | null {
 function validateLegendEntryNode(node: Record<string, unknown>, path: string): string | null {
   if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
   if (!isRecord(node.attrs) || !hasOnlyKeys(node.attrs, ATTRS_ENTREE_LEGENDE_FIGURE)) return invalid(`${path}.attrs`)
-  if (typeof node.attrs.key !== 'string' || node.attrs.key.trim() === '' || node.attrs.key.length > 500) return invalid(`${path}.attrs.key`)
+  if (typeof node.attrs.key !== 'string' || node.attrs.key.trim() === '' || node.attrs.key.length > CLE_LEGENDE_LONGUEUR_MAX) return invalid(`${path}.attrs.key`)
   if (node.attrs.auto !== undefined && typeof node.attrs.auto !== 'boolean') return invalid(`${path}.attrs.auto`)
   if (node.content === undefined) return null
   return validateInlineNodes(node.content, `${path}.content`)
@@ -662,7 +676,7 @@ function validateLegendEntryNode(node: Record<string, unknown>, path: string): s
 function validateGroupNameNode(node: Record<string, unknown>, path: string): string | null {
   if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
   if (!isRecord(node.attrs) || !hasOnlyKeys(node.attrs, ATTRS_NOM_GROUPE_FIGURE)) return invalid(`${path}.attrs`)
-  if (typeof node.attrs.groupeId !== 'string' || node.attrs.groupeId.trim() === '' || node.attrs.groupeId.length > 120) {
+  if (typeof node.attrs.groupeId !== 'string' || node.attrs.groupeId.trim() === '' || node.attrs.groupeId.length > GROUPE_ID_LONGUEUR_MAX) {
     return invalid(`${path}.attrs.groupeId`)
   }
   if (node.attrs.auto !== undefined && typeof node.attrs.auto !== 'boolean') return invalid(`${path}.attrs.auto`)

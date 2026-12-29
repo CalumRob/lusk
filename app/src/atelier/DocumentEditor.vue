@@ -33,7 +33,7 @@ import { descripteurMarqueOptionnel } from '@/cahier/figure/operations/registreM
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
 import {
-  ALIGNEMENT_FIGURE_DEFAUT, contenuTexteFigureInitialJson, HAUTEUR_FIGURE_DEFAUT, LARGEUR_FIGURE_DEFAUT,
+  ALIGNEMENT_FIGURE_DEFAUT, contenuTexteFigureInitialJson, figureSpecInvalidPath, HAUTEUR_FIGURE_DEFAUT, LARGEUR_FIGURE_DEFAUT,
   NOMS_MARQUES, NOMS_NOEUDS, NOMS_NOEUDS_TEXTE_FIGURE, nextFigureId, NOM_NOEUD_GROUPES_NOM_FIGURE,
   NOM_NOEUD_NOM_GROUPE_FIGURE, ORDRE_NOEUDS_CONTENU_FIGURE, type CahierDocument, type CahierNode,
 } from '@/cahier/document'
@@ -135,16 +135,45 @@ const ALLOWED_MARK_NAMES = new Set<string>(NOMS_MARQUES)
 
 function fragmentToArray(fragment: Fragment): PMNode[] { const a: PMNode[] = []; fragment.forEach((n) => a.push(n)); return a }
 
-function filterFragment(fragment: Fragment): Fragment {
+/** Parties d'une Figure qui n'ont de sens qu'en son sein : hors Figure, elles se déballent en texte. */
+const PARTIES_FIGURE_HORS_FIGURE = new Set<string>([
+  ...NOMS_NOEUDS_TEXTE_FIGURE, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE, 'figureLegendEntry',
+])
+
+function filterFragment(fragment: Fragment, dansFigure = false): Fragment {
   const nodes: PMNode[] = []
   fragment.forEach((node) => {
+    // Une Figure à spec invalide (reconstruite par le parser autour de textes
+    // orphelins, ou HTML corrompu) ne doit jamais entrer dans le document :
+    // elle se déballe en ses textes (#1646 revue 6).
+    const specFigure = node.type.name === 'figure'
+      ? (node.attrs as { spec?: unknown }).spec
+      : undefined
+    if ((specFigure !== undefined && figureSpecInvalidPath(specFigure) !== null)
+      || (!dansFigure && PARTIES_FIGURE_HORS_FIGURE.has(node.type.name))) {
+      if (node.content.size > 0) nodes.push(...fragmentToArray(filterFragment(node.content, false)))
+      return
+    }
     if (!ALLOWED_NODE_NAMES.has(node.type.name)) {
       if (node.isText) { nodes.push(node); return }
-      if (node.content.size > 0) nodes.push(...fragmentToArray(filterFragment(node.content)))
+      if (node.content.size > 0) nodes.push(...fragmentToArray(filterFragment(node.content, dansFigure)))
       return
     }
     const marks = node.marks.filter((m: Mark) => ALLOWED_MARK_NAMES.has(m.type.name))
-    const content = node.content.size > 0 ? filterFragment(node.content) : node.content
+    const enfantsDansFigure = dansFigure || node.type.name === 'figure'
+    let content = node.content.size > 0 ? filterFragment(node.content, enfantsDansFigure) : node.content
+    if (node.type.name === NOM_NOEUD_GROUPES_NOM_FIGURE) {
+      // Un groupeId dupliqué rend le document invalide (validateGroupNamesNode) :
+      // à la traversée presse-papiers/dépôt, le premier nommé gagne.
+      const vus = new Set<string>()
+      const uniques = fragmentToArray(content).filter((child) => {
+        const id = (child.attrs as { groupeId?: unknown }).groupeId
+        if (typeof id !== 'string' || vus.has(id)) return false
+        vus.add(id)
+        return true
+      })
+      content = Fragment.fromArray(uniques)
+    }
     let out = marks.length === node.marks.length ? node : node.mark(marks)
     if (out.content !== content) out = out.copy(content)
     nodes.push(out)
