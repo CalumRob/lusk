@@ -783,6 +783,15 @@ export const REGLE_PAGE_PREFIXE_LABEL = 'Règle de la page'
 export const REGLE_PAGE_MARQUE_SOMMAIRE_LABEL = 'conditions non remplies'
 /** L’état vide quand aucune Page ne s’applique au territoire courant (Aperçu, Format). */
 export const REGLE_AUCUNE_PAGE_TEXT = 'Aucune page ne s’applique à ce territoire.'
+
+/* --------------------------------------- Évaluation du Cahier (#1653) */
+
+/**
+ * Le repère léger d'une Page encore en attente de l'Évaluation du Cahier :
+ * la Page garde sa place (sommaire, pagination, corps) tant que ses faits ne
+ * sont ni lus ni en échec — jamais décidée Inconnu en attendant (ADR-0060 §8).
+ */
+export const EVALUATION_CHARGEMENT_LABEL = 'Chargement…'
 /** Les valeurs d’une Condition sur le territoire courant, dans le panneau. */
 export const REGLE_OUI_LABEL = 'Oui'
 export const REGLE_NON_LABEL = 'Non'

@@ -380,6 +380,16 @@ export function verbaliserCondition(
   return entree ? entree.verbaliser(condition, ctx) : ''
 }
 
+/**
+ * Vrai quand l'évaluation de la Condition exige la référence territoriale
+ * (#1653, #1645) : Attribut lit la référence ; Valeur résout le territoire
+ * mesuré (lui-même ou un ancêtre) dans la référence. Niveau ne lit que le
+ * type du territoire focal — jamais la référence.
+ */
+export function conditionDependDeLaReference(condition: ConditionRegleStockee): boolean {
+  return condition.kind === 'attribut' || condition.kind === 'valeur'
+}
+
 /** Les Cellules lues par les Conditions d'une Règle, sans doublon, par lettre. */
 export function cellulesLuesConditions(
   conditions: Record<string, ConditionRegleEntree>,

@@ -3,12 +3,14 @@ import type { ExpressionKleene } from '@/comparaison/loi'
 import type { Territoire } from '@/payload/types'
 
 import type { CahierPage } from '../cahier'
-import { cleIndexCohorte, indexCohorts } from '../figure/core/cohortes'
+import { indexCohorts } from '../figure/core/cohortes'
 import type { FigureDiscoveryResource } from '../figure/discovery'
 import { evaluerRegle, resoudreRegle, type FeuilleExpressionRegle, type ResultatRegle } from './evaluer'
 import {
-  cellulesLuesConditions, verbaliserCondition, type ContexteFiltre, type ContexteVerbalisationFiltre,
+  cellulesLuesConditions, conditionDependDeLaReference, verbaliserCondition,
+  type ContexteFiltre, type ContexteVerbalisationFiltre,
 } from './registreConditions'
+import type { FigureCell, FigureLevel } from '../figure/types'
 import type { RegleSpecData } from './types'
 
 export type { ResultatRegle }
@@ -56,73 +58,70 @@ export function evaluerReglesPages(
 }
 
 /**
- * Vrai quand une lecture des Conditions de la Page est EN VOL (décision
- * revue round 3) : l'évaluation vaudrait Inconnu faute de lecture, jamais un
- * Non — la projection ne traite jamais une Page en attente comme absente
- * (sinon le sommaire/la pagination la retireraient puis la réafficheraient,
- * numéros à l'appui, quand la lecture arrive).
- *
- * « En attente » = lecture en vol SEULEMENT. Une lecture terminée — réussie
- * ou en échec, donnée ou non — n'est plus en attente : la Page est évaluée
- * (Inconnu faute de donnée ⇒ absente, seul Oui la garde), et l'échec repart
- * à la tentative de chargement suivante (rien n'est enregistré comme fait).
- * Sans ensemble de lectures en vol fourni, repli prudent historique : une
- * Cellule pas encore acquise vaut attente (les surfaces réelles passent
- * toujours leur ensemble en vol). Les clés de cet ensemble sont au format
- * de l'index des cohortes, produits par `cleIndexCohorte` — jamais à la main.
+ * Les faits réglés dont dépend une Règle de Page (#1653, ADR-0060 décision 8) :
+ * la référence territoriale est réglée (lue ou en échec) quand une Condition
+ * en dépend, et chaque Cellule des Conditions est réglée (lue ou en échec).
+ * L'Évaluation du Cahier fournit ce prédicat depuis son état par fait — une
+ * seule définition de « en attente », jamais un jeu de clés en vol recopié.
  */
-export function pageRegleEnAttente(
-  page: CahierPage,
-  ctx: ContexteFiltre,
-  clesEnVol?: ReadonlySet<string>,
-): boolean {
-  if (!page.regle) return false
-  const necessaires = cellulesLuesConditions(page.regle.conditions)
-    .map(({ cell, level }) => cleIndexCohorte(cell, level))
-  if (!necessaires.length) return false
-  if (clesEnVol) return necessaires.some((cle) => clesEnVol.has(cle) && !ctx.cohorts.has(cle))
-  return necessaires.some((cle) => !ctx.cohorts.has(cle))
+export interface FaitsRegles {
+  referenceReglee: boolean
+  celluleReglee: (cell: FigureCell, level: FigureLevel) => boolean
 }
 
 /**
- * Vrai quand la Page disparaît pour ce territoire : Règle évaluée et non Oui,
- * et lecture des Conditions plus en vol (voir `pageRegleEnAttente`). Sans
- * contexte fourni (tests purs sur un résultat déjà calculé), le verdict du
- * résultat fait foi.
+ * Vrai tant qu'un fait nécessaire à la Règle n'est ni lu ni en échec : avant
+ * même le début des lectures (plan pas encore dérivé), pendant le vol, et
+ * tant que la référence attendue par une Condition Attribut/Valeur n'est pas
+ * arrivée (#1645). Une lecture en échec est réglée : la Page est alors
+ * évaluée (Inconnu faute de donnée ⇒ absente, seul Oui la garde).
+ */
+export function pageRegleEnAttente(page: CahierPage, faits: FaitsRegles): boolean {
+  if (!page.regle) return false
+  const dependDeReference = Object.values(page.regle.conditions)
+    .some((entree) => conditionDependDeLaReference(entree.condition))
+  if (dependDeReference && !faits.referenceReglee) return true
+  return cellulesLuesConditions(page.regle.conditions)
+    .some(({ cell, level }) => !faits.celluleReglee(cell, level))
+}
+
+/**
+ * Vrai quand la Page disparaît pour ce territoire : Règle réglée et non Oui.
+ * En attente, elle garde sa place — le sommaire et la pagination ne la
+ * retirent jamais puis ne la réaffichent jamais.
  */
 export function pageMasqueeParRegle(
   page: CahierPage,
   resultat: ResultatRegle | undefined,
-  ctx?: ContexteFiltre,
-  clesEnVol?: ReadonlySet<string>,
+  enAttente = false,
 ): boolean {
-  if (ctx && pageRegleEnAttente(page, ctx, clesEnVol)) return false
+  if (enAttente) return false
   return Boolean(page.regle && resultat?.kind === 'evaluee' && !resultat.correspond)
 }
 
-/** Les identifiants des Pages masquées : une seule évaluation, attente de lecture comprise. */
+/** Les identifiants des Pages masquées : une seule évaluation, attente comprise. */
 export function pagesMasqueesParRegle(
   pages: readonly CahierPage[],
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
-  clesEnVol?: ReadonlySet<string>,
+  estEnAttente?: (page: CahierPage) => boolean,
 ): Set<string> {
   if (!territoire) return new Set()
   const resultats = evaluerReglesPages(pages, territoire, ctx)
   return new Set(
-    pages.filter((page) => pageMasqueeParRegle(page, resultats.get(page.id), ctx, clesEnVol)).map((page) => page.id),
+    pages.filter((page) => pageMasqueeParRegle(page, resultats.get(page.id), estEnAttente?.(page) ?? false)).map((page) => page.id),
   )
 }
 
-/** Les Pages d'un Format pour ce territoire : celles dont la Règle est Oui (ou absente, ou encore en lecture). */
+/** Les Pages d'un Format pour ce territoire : celles dont la Règle est Oui (ou absente, ou encore en attente). */
 export function pagesPourFormat(
   pages: readonly CahierPage[],
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
-  clesEnVol?: ReadonlySet<string>,
+  estEnAttente?: (page: CahierPage) => boolean,
 ): CahierPage[] {
   if (!territoire) return [...pages]
-  const masquees = pagesMasqueesParRegle(pages, territoire, ctx, clesEnVol)
+  const masquees = pagesMasqueesParRegle(pages, territoire, ctx, estEnAttente)
   return pages.filter((page) => !masquees.has(page.id))
 }
 

@@ -203,7 +203,7 @@ describe('Atelier - ordre de chargement des pages (#1544)', () => {
     ])
   })
 
-  it("ignore un resultat et une erreur perimes quand on quitte puis revient sur une page en cours de lecture (A->B->A)", async () => {
+  it("un echec de lecture d'une autre page ne relance pas tout seul au retour sur la page : « Reessayer » seul relit (#1653)", async () => {
     const cahier: Cahier = {
       ...CAHIER_TROIS_PAGES,
       id: 'cahier-race',
@@ -217,42 +217,47 @@ describe('Atelier - ordre de chargement des pages (#1544)', () => {
     const { fetchMock, enAttente, base } = apiDifferee()
     vi.stubGlobal('fetch', fetchMock)
     const wrapper = await monter(cahier)
+    const cliquerPage = async (id: string) => {
+      const liens = wrapper.findAll(`[data-sommaire-id="${id}"] a`)
+      await liens[liens.length - 1]!.trigger('click')
+      await stabiliser(wrapper)
+    }
 
-    // B (page visible) se charge, puis la precharge de A part.
+    // B (page visible) se charge, puis les lectures de A partent (plan suivant).
     for (const attente of enAttente.splice(0)) attente.resoudre(await base(attente.url))
     await stabiliser(wrapper)
     expect(wrapper.find('[data-page="pb"] .cahier-figure').exists()).toBe(true)
     expect(enAttente.map(({ url }) => url).sort()).toEqual([
       avecVersion('/api/v2/values/p1x'), avecVersion('/api/v2/values/p1y'),
     ])
-    const lecturesPerimees = enAttente.splice(0)
+    const lecturesA = enAttente.splice(0)
 
-    // B -> A : la lecture de A rejoint la precharge en vol.
-    const versA = wrapper.findAll('[data-sommaire-id="pa"] a')
-    await versA[versA.length - 1]!.trigger('click')
-    await stabiliser(wrapper)
-
-    // A -> B (donnees de B deja en cache, aucun besoin de lecture) : invalide la lecture de A.
-    const versB = wrapper.findAll('[data-sommaire-id="pb"] a')
-    await versB[versB.length - 1]!.trigger('click')
-    await stabiliser(wrapper)
+    // B -> A : la lecture de A, deja en vol, rejoint la page sans nouvelle requete.
+    await cliquerPage('pa')
     expect(enAttente).toHaveLength(0)
 
-    // La lecture perimee echoue : erreur ignoree, pas d'etat bloque.
-    for (const attente of lecturesPerimees) {
+    // La lecture de A echoue : fait regle en echec, erreur nommee sur la Page.
+    for (const attente of lecturesA) {
       attente.resoudre(new Response(JSON.stringify({ detail: { message: 'boom perime' } }), { status: 500 }))
     }
     await stabiliser(wrapper)
     expect(wrapper.text()).not.toContain('boom perime')
+    expect(wrapper.findAll('button').some((b) => b.text() === 'Réessayer')).toBe(true)
 
-    // B -> A : A relance une lecture fraiche (le cache de la promesse echouee est vide).
-    await versA[versA.length - 1]!.trigger('click')
+    // A -> B -> A : aucun nouvel essai automatique (#1653) — l'etat echec tient.
+    await cliquerPage('pb')
+    await cliquerPage('pa')
+    await stabiliser(wrapper)
+    expect(enAttente).toHaveLength(0)
+    expect(wrapper.find('[data-page="pa"] .cahier-scatter-points').findAll('circle').length).toBe(0)
+
+    // « Reessayer » relit une fois, puis A se dessine.
+    const reessayerBouton = wrapper.findAll('button').find((b) => b.text() === 'Réessayer')
+    await reessayerBouton!.trigger('click')
     await stabiliser(wrapper)
     expect(enAttente.map(({ url }) => url).sort()).toEqual([
       avecVersion('/api/v2/values/p1x'), avecVersion('/api/v2/values/p1y'),
     ])
-    // Pendant la lecture fraiche, le resultat perime n'a rien dessine.
-    expect(wrapper.find('[data-page="pa"] .cahier-scatter-points').findAll('circle').length).toBe(0)
 
     for (const attente of enAttente.splice(0)) attente.resoudre(await base(attente.url))
     await stabiliser(wrapper)
@@ -260,7 +265,7 @@ describe('Atelier - ordre de chargement des pages (#1544)', () => {
     expect(wrapper.text()).not.toContain('boom perime')
   })
 
-  it("ignore un resultat perime resolu avec succes quand on revient d'une page en cache (A->B->A)", async () => {
+  it("une lecture resolue pendant qu'on est sur une autre page fusionne dans ses faits : le retour dessine sans relire (#1653)", async () => {
     const cahier: Cahier = {
       ...CAHIER_TROIS_PAGES,
       id: 'cahier-race-succes',
@@ -274,42 +279,37 @@ describe('Atelier - ordre de chargement des pages (#1544)', () => {
     const { fetchMock, enAttente, base } = apiDifferee()
     vi.stubGlobal('fetch', fetchMock)
     const wrapper = await monter(cahier)
+    const cliquerPage = async (id: string) => {
+      const liens = wrapper.findAll(`[data-sommaire-id="${id}"] a`)
+      await liens[liens.length - 1]!.trigger('click')
+      await stabiliser(wrapper)
+    }
 
-    // B chargee ; precharge de A en vol.
+    // B chargee ; lectures de A en vol (plan suivant de la session).
     for (const attente of enAttente.splice(0)) attente.resoudre(await base(attente.url))
     await stabiliser(wrapper)
     expect(wrapper.find('[data-page="pb"] .cahier-scatter-points').findAll('circle').length).toBeGreaterThan(0)
     expect(enAttente.map(({ url }) => url).sort()).toEqual([
       avecVersion('/api/v2/values/p1x'), avecVersion('/api/v2/values/p1y'),
     ])
-    const lecturesPerimees = enAttente.splice(0)
+    const lecturesA = enAttente.splice(0)
 
-    // B -> A (rejoint la precharge en vol), puis A -> B (cache, pas de lecture).
-    const versA = wrapper.findAll('[data-sommaire-id="pa"] a')
-    await versA[versA.length - 1]!.trigger('click')
-    await stabiliser(wrapper)
-    const versB = wrapper.findAll('[data-sommaire-id="pb"] a')
-    await versB[versB.length - 1]!.trigger('click')
-    await stabiliser(wrapper)
+    // B -> A (en vol, aucune nouvelle requete), puis A -> B.
+    await cliquerPage('pa')
+    await cliquerPage('pb')
     expect(enAttente).toHaveLength(0)
 
-    // La lecture perimee de A aboutit avec succes : elle ne doit pas s'appliquer sur B.
-    for (const attente of lecturesPerimees) attente.resoudre(await base(attente.url))
+    // La lecture de A aboutit pendant qu'on est sur B : meme generation
+    // (Cahier + territoire inchanges), elle fusionne dans les faits de A.
+    for (const attente of lecturesA) attente.resoudre(await base(attente.url))
     await stabiliser(wrapper)
     expect(wrapper.find('[data-page="pb"] .cahier-scatter-points').findAll('circle').length).toBeGreaterThan(0)
 
-    // Nouvelle session (cache vide) : sans l'invalidation du chemin sans lecture,
-    // le handler perime aurait marque A "pret" et aucun nouveau read ne partirait.
-    const { fetchMock: fetchMock2, enAttente: enAttente2, base: base2 } = apiDifferee()
-    vi.stubGlobal('fetch', fetchMock2)
-
-    await versA[versA.length - 1]!.trigger('click')
-    await stabiliser(wrapper)
-    expect(enAttente2.map(({ url }) => url).sort()).toEqual([
-      avecVersion('/api/v2/values/p1x'), avecVersion('/api/v2/values/p1y'),
-    ])
-    for (const attente of enAttente2.splice(0)) attente.resoudre(await base2(attente.url))
+    // Retour sur A : dessinee depuis les faits deja lus, sans aucune requete.
+    const avant = valeurs(fetchMock)
+    await cliquerPage('pa')
     await stabiliser(wrapper)
     expect(wrapper.find('[data-page="pa"] .cahier-scatter-points').findAll('circle').length).toBeGreaterThan(0)
+    expect(valeurs(fetchMock)).toEqual(avant)
   })
 })

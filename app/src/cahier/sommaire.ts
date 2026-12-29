@@ -26,6 +26,11 @@ export interface EntreeSommaire {
    * même pas (`pagesPourFormat`). Jamais vrai sans territoire.
    */
   regleNonSatisfaite: boolean
+  /**
+   * La Page est encore en attente de l'Évaluation du Cahier (#1653) : elle
+   * garde sa place et son numéro, marquée d'un repère léger de chargement.
+   */
+  enAttente: boolean
 }
 
 /** Une entrée brute fournie par la surface : `numero: null` rend `—` (Sources). */
@@ -37,6 +42,8 @@ export interface EntreeSommaireBrute {
   page: boolean
   /** Voir `EntreeSommaire.regleNonSatisfaite` ; absent = satisfaite ou sans Règle. */
   regleNonSatisfaite?: boolean
+  /** Voir `EntreeSommaire.enAttente` ; absent = fait réglé ou sans Règle. */
+  enAttente?: boolean
 }
 
 /** Le sommaire résolu : entrées, sélection, rang et voisines. */
@@ -73,6 +80,7 @@ export function construireSommaire(
     premiere: entree.page && entree.id === premiere,
     derniere: entree.page && entree.id === derniere,
     regleNonSatisfaite: entree.page && entree.regleNonSatisfaite === true,
+    enAttente: entree.page && entree.enAttente === true,
   }))
   const trouve = resolues.findIndex((entree) => entree.id === selectionId)
   const index = trouve >= 0 ? trouve : 0

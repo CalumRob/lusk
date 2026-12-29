@@ -5,7 +5,7 @@
  * PDF ; en « Modifier » la Page reste visible, estompée et marquée. Sans
  * territoire : aucune évaluation, toutes les Pages sont là.
  */
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { flushPromises, mount } from '@vue/test-utils'
@@ -20,13 +20,12 @@ import { encodeCahierFragment } from '../cahier/fragment'
 import { createDeviceCahierStore } from '../cahier/deviceStore'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
 import {
-  FIGURE_VALEURS_INDISPONIBLES_TEXT,
-  REGLE_CONDITIONS_PAGE_LABEL, REGLE_PAGE_MARQUE_SOMMAIRE_LABEL, REGLE_PAGE_PREFIXE_LABEL,
+  EVALUATION_CHARGEMENT_LABEL, FIGURE_RETENTER_LABEL, FIGURE_VALEURS_INDISPONIBLES_TEXT,
+  REGLE_AUCUNE_PAGE_TEXT, REGLE_CONDITIONS_PAGE_LABEL, REGLE_PAGE_MARQUE_SOMMAIRE_LABEL, REGLE_PAGE_PREFIXE_LABEL,
   regleConditionInutiliseeLabel,
 } from '../cahier/content'
 import { cleIndexCohorte } from '../cahier/figure/core/cohortes'
 import { cohortKey } from '../atelier/figureReadPlan'
-import { useLecturesEnVol } from '../atelier/useLecturesEnVol'
 import PanneauConditionsPage from '../cahier/regles/PanneauConditionsPage.vue'
 import { REGISTRE_CONDITIONS, descripteurCondition } from '../cahier/regles/registreConditions'
 import type { RegleSpecData } from '../cahier/regles/types'
@@ -175,21 +174,20 @@ describe('règle de Page — visibilité par Format (une seule évaluation)', ()
       expression: 'A',
       auto: false,
     })
-    // Lecture EN VOL (décision revue round 3) : Inconnu à l'évaluation, mais
-    // la Page est en attente de sa lecture — jamais retirée puis réapparue.
+    // Fait pas encore réglé (ni lu, ni en échec — Évaluation #1653) : Inconnu
+    // à l'évaluation, mais la Page est en attente — jamais retirée puis réapparue.
     const enAttente = contexteEvaluationRegles({
       reference: atelierReferenceFixture, cohorts: [], discovery: atelierDiscoveryFixture, territoire: territoireCommune,
     })
-    const clePopulation = cleIndexCohorte(population, 'commune')
-    const enVol = new Set([clePopulation])
-    expect(pageRegleEnAttente(pageValeur, enAttente, enVol)).toBe(true)
-    expect(pagesPourFormat([pageValeur], territoireCommune, enAttente, enVol).map((p) => p.id)).toEqual(['valeur'])
+    const faitsNonRegles = { referenceReglee: true, celluleReglee: () => false }
+    expect(pageRegleEnAttente(pageValeur, faitsNonRegles)).toBe(true)
+    expect(pagesPourFormat([pageValeur], territoireCommune, enAttente, (p) => pageRegleEnAttente(p, faitsNonRegles)).map((p) => p.id)).toEqual(['valeur'])
 
-    // Lecture terminée SANS donnée (échec ou rien de lu) : plus rien en vol,
-    // la Page est évaluée — Inconnu ne correspond jamais, elle disparaît.
-    const termineeSansDonnee = new Set<string>()
-    expect(pageRegleEnAttente(pageValeur, enAttente, termineeSansDonnee)).toBe(false)
-    expect(pagesPourFormat([pageValeur], territoireCommune, enAttente, termineeSansDonnee)).toEqual([])
+    // Fait réglé SANS donnée (échec ou rien de lu) : la Page est évaluée —
+    // Inconnu ne correspond jamais, elle disparaît.
+    const faitsReglesSansDonnee = { referenceReglee: true, celluleReglee: () => true }
+    expect(pageRegleEnAttente(pageValeur, faitsReglesSansDonnee)).toBe(false)
+    expect(pagesPourFormat([pageValeur], territoireCommune, enAttente, (p) => pageRegleEnAttente(p, faitsReglesSansDonnee))).toEqual([])
 
     // Lecture faite, valeur 5 000 < seuil : Non définitif, la Page disparaît.
     const cohorteLue = [{
@@ -200,8 +198,8 @@ describe('règle de Page — visibilité par Format (une seule évaluation)', ()
     const chargee = contexteEvaluationRegles({
       reference: atelierReferenceFixture, cohorts: cohorteLue, discovery: atelierDiscoveryFixture, territoire: territoireCommune,
     })
-    expect(pageRegleEnAttente(pageValeur, chargee)).toBe(false)
-    expect(pagesPourFormat([pageValeur], territoireCommune, chargee)).toEqual([])
+    expect(pageRegleEnAttente(pageValeur, faitsReglesSansDonnee)).toBe(false)
+    expect(pagesPourFormat([pageValeur], territoireCommune, chargee, (p) => pageRegleEnAttente(p, faitsReglesSansDonnee))).toEqual([])
   })
 
   it('une région mesurée voit la Page Région et perd la Page Communes', () => {
@@ -337,26 +335,12 @@ describe('règle de Page — les Cellules des Conditions entrent dans le plan de
   })
 })
 
-/* ---------------------------------------------- clé d'index & suivi en vol */
+/* ---------------------------------------------- clé d'index de cohorte */
 
-describe('règle de Page — clé d’index de cohorte et suivi des lectures en vol (revue r4)', () => {
+describe('règle de Page — clé d’index de cohorte (revue r4)', () => {
   it('cleIndexCohorte : le format de l’index des cohortes, distinct de la clé du planificateur', () => {
     expect(cleIndexCohorte(population, 'commune')).toBe(`${cellKey(population)}|commune`)
     expect(cleIndexCohorte(population, 'commune')).not.toBe(cohortKey(population, 'commune'))
-  })
-
-  it('useLecturesEnVol : debuter remplace, terminer ne vide que le jeton courant', () => {
-    const suivi = useLecturesEnVol()
-    const autre = { resource: 'densite', coordinates: { annee: '2022' } }
-    const premier = suivi.debuter([{ cell: population, level: 'commune' }])
-    expect(suivi.cles.value.has(cleIndexCohorte(population, 'commune'))).toBe(true)
-    // Un second chargement remplace le premier ; terminer le jeton périmé
-    // ne doit pas vider le suivi du chargement courant (garde de séquence).
-    const second = suivi.debuter([{ cell: autre, level: 'epci' }])
-    suivi.terminer(premier)
-    expect(suivi.cles.value.has(cleIndexCohorte(autre, 'epci'))).toBe(true)
-    suivi.terminer(second)
-    expect(suivi.cles.value.size).toBe(0)
   })
 })
 
@@ -1069,14 +1053,20 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
     expect(wrapper.findComponent(PresentationPage).props('erreur')).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
     const appelsApresEchec = appelsPopulation
 
-    // Tentative suivante (changement de Page en Modifier) : l'échec n'est pas
-    // enregistré comme fait — la lecture repart et dit Oui (30 000 ≥ 20 000).
+    // Aucune relance automatique (#1653) : ni changement de Page ni de mode ne
+    // relit — seul « Réessayer » relance, une fois, et dit Oui (30 000 ≥ 20 000).
     refuser = false
     const modifier = wrapper.findAll('button').find((b) => b.text().includes('Modifier'))
     await modifier!.trigger('click')
     await stabiliser(wrapper)
     const versP2 = wrapper.findAll('[data-sommaire-id="p2"] a')
     await versP2[versP2.length - 1]!.trigger('click')
+    await stabiliser(wrapper)
+    expect(appelsPopulation).toBe(appelsApresEchec)
+
+    const reessayerBouton = wrapper.findAll('button').find((b) => b.text() === FIGURE_RETENTER_LABEL)
+    expect(reessayerBouton).toBeTruthy()
+    await reessayerBouton!.trigger('click')
     await stabiliser(wrapper)
     expect(appelsPopulation).toBeGreaterThan(appelsApresEchec)
 
@@ -1199,6 +1189,128 @@ describe('règle de Page — Cahier publié : échec de lecture réglé, Page é
     const second = await monterPublie()
     expect(second.find('[data-page="p2"]').exists()).toBe(true)
     second.unmount()
+  })
+})
+
+/* ------------------------------------------- Évaluation du Cahier (#1653) */
+
+describe('Évaluation du Cahier — vues : en attente garde la place, l’échec se réessaie', () => {
+  it('Cahier publié : « Aucune page ne s’applique » n’apparaît jamais avant le règlement des lectures (client différé)', async () => {
+    const regleValeur: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const cahier = {
+      schemaVersion: CAHIER_SCHEMA_VERSION,
+      id: 'cahier-publie-attente',
+      title: 'Cahier publié',
+      territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
+      pages: [figurePage('p1', 'Page population', regleValeur)],
+    } as unknown as Cahier
+    const identite = await identiteContenu(cahier)
+    const baseApi = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{ id: 'population', unit: 'hab.', composable: true, parNiveau: { commune: [['22001', 5_000], ['22002', 30_000]] } }],
+    })
+    const enAttente: Array<{ url: string; resoudre: (reponse: Response) => void }> = []
+    vi.stubGlobal('fetch', (url: string | URL | Request) => {
+      const texte = String(url)
+      if (texte.includes(`/cahiers/${identite}.json`)) {
+        return Promise.resolve(new Response(JSON.stringify(cahier), { status: 200, headers: { 'content-type': 'application/json' } }))
+      }
+      if (texte.startsWith('/api/v2/values/population')) {
+        return new Promise<Response>((resoudre) => { enAttente.push({ url: texte, resoudre }) })
+      }
+      return baseApi(texte)
+    })
+
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(`/cahiers/${identite}`)
+    await router.isReady()
+    const wrapper = mount(CahierPublieView, { props: { identite }, global: { plugins: [router] } })
+    wrappers.push(wrapper)
+    await vi.waitFor(() => { expect(enAttente.length).toBeGreaterThan(0) }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+
+    // Lecture en vol : la Page garde sa place, marquée en chargement ;
+    // « Aucune page… » ne clignote jamais.
+    expect(wrapper.find('[data-page="p1"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain(EVALUATION_CHARGEMENT_LABEL)
+    expect(wrapper.text()).not.toContain(REGLE_AUCUNE_PAGE_TEXT)
+
+    for (const attente of enAttente.splice(0)) attente.resoudre(await baseApi(attente.url))
+    await stabiliser(wrapper)
+
+    // 5 000 < 20 000 : Non définitif — alors seulement la Page disparaît.
+    expect(wrapper.find('[data-page="p1"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain(REGLE_AUCUNE_PAGE_TEXT)
+  })
+
+  it('Atelier : Condition Attribut avant la référence — la Page reste en Aperçu avec le repère de chargement, puis suit sa Règle', { timeout: 30_000 }, async () => {
+    const base = creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] })
+    const enAttente: Array<{ url: string; resoudre: (reponse: Response) => void }> = []
+    const fetchMock = vi.fn((url: string | URL | Request) => {
+      const texte = String(url)
+      if (texte.startsWith('/api/v2/targets/')) {
+        return new Promise<Response>((resoudre) => { enAttente.push({ url: texte, resoudre }) })
+      }
+      return base(texte)
+    }) as never
+    vi.stubGlobal('fetch', fetchMock)
+
+    const regleAttribut: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: ['D9'] } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const cahier = {
+      ...cahierIntegre(),
+      id: 'cahier-regle-attribut-attente',
+      pages: [figurePage('p1', 'Page visible'), figurePage('p2', 'Page attribut', regleAttribut)],
+    } as unknown as Cahier
+    const wrapper = await monterAtelier(cahier)
+    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    await apercu!.trigger('click')
+    await stabiliser(wrapper)
+
+    // Référence pas encore arrivée : la Page à Règle Attribut n'est retirée ni
+    // du sommaire ni du corps — elle porte le repère de chargement.
+    expect(enAttente.length).toBeGreaterThan(0)
+    expect(wrapper.findAll('[data-sommaire-id="p2"]')).not.toHaveLength(0)
+    expect(wrapper.find('[data-sommaire-id="p2"]').text()).toContain(EVALUATION_CHARGEMENT_LABEL)
+    // Sélectionnée au sommaire, la Page en attente s'affiche aussi au corps.
+    const versP2 = wrapper.findAll('[data-sommaire-id="p2"] a')
+    await versP2[versP2.length - 1]!.trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-page="p2"]').exists()).toBe(true)
+
+    for (const attente of enAttente.splice(0)) attente.resoudre(await base(attente.url))
+    await stabiliser(wrapper)
+
+    // Commune A est D1, pas D9 : Non définitif, la Page disparaît en Aperçu.
+    expect(wrapper.findAll('[data-sommaire-id="p2"]')).toHaveLength(0)
+    expect(wrapper.find('[data-page="p2"]').exists()).toBe(false)
+    expect(wrapper.find('[data-page="p1"]').exists()).toBe(true)
+  })
+
+  it('grep : plus aucun mécanisme d’attente hors l’Évaluation dans les vues ; l’ancienne orchestration est supprimée (#1653)', () => {
+    const atelier = readFileSync(join(process.cwd(), 'src/views/AtelierView.vue'), 'utf8')
+    const publie = readFileSync(join(process.cwd(), 'src/views/CahierPublieView.vue'), 'utf8')
+    for (const source of [atelier, publie]) {
+      expect(source).not.toContain('useLecturesEnVol')
+      expect(source).not.toContain('lecturesEnVol')
+      expect(source).not.toContain('lancerLectures')
+      expect(source).not.toContain('assurerDonneesFigures')
+      expect(source).not.toContain('signatureFigure')
+      expect(source).not.toContain('lecturesEnChargement')
+    }
+    expect(existsSync(join(process.cwd(), 'src/atelier/useLecturesEnVol.ts'))).toBe(false)
+    expect(existsSync(join(process.cwd(), 'src/cahier/evaluation/useEvaluationCahier.ts'))).toBe(true)
   })
 })
 

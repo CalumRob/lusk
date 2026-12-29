@@ -6,6 +6,10 @@
  * affichage ; ses Pages se rendent comme un Cahier, liens ordinaires
  * compris (contexte publié). « Ouvrir dans l'Atelier » ouvre une copie en
  * référence — l'identité et le territoire, jamais le contenu copié.
+ *
+ * Les lectures vivent dans l'Évaluation du Cahier (#1653) : une session par
+ * (Cahier, territoire), un état par fait, « en attente » unique — cette vue
+ * ne pilote plus ni plan, ni chargement, ni jeton de lecture.
  */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -20,23 +24,17 @@ import LigneSource from '@/components/LigneSource.vue'
 import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
 import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import PresentationPage from '@/cahier/PresentationPage.vue'
-import { planifierLecturesCritiques } from '@/atelier/acquisition'
-import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
-import { acquireCelluleRefs } from '@/cellules'
-import { catalogue as chargerCatalogueV2, reference as chargerReferenceV2 } from '@/donnees'
-import { cahierFigures, cahierMontreSources, pageFigures, type Cahier } from '@/cahier/cahier'
+import { cahierMontreSources, pageFigures, type Cahier } from '@/cahier/cahier'
 import { encodeCahierFragment } from '@/cahier/fragment'
 import { chargerCahierPublie, copieReferencePublie, estIdentiteContenu, texteRaisonChargementPublie } from '@/cahier/publication'
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
-import { useLecturesEnVol } from '@/atelier/useLecturesEnVol'
+import { useEvaluationCahier } from '@/cahier/evaluation/useEvaluationCahier'
 import { useReglesPages } from '@/cahier/regles/useReglesPages'
 import {
-  CAHIER_PUBLIE_CHARGEMENT_TEXT, FIGURE_REFERENCE_INDISPONIBLE_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
-  OUVRIR_DANS_ATELIER_LABEL, PUBLIE_ILLISIBLE_TEXT, REGLE_AUCUNE_PAGE_TEXT, SOURCES_LABEL,
+  CAHIER_PUBLIE_CHARGEMENT_TEXT, FIGURE_RETENTER_LABEL, OUVRIR_DANS_ATELIER_LABEL,
+  PUBLIE_ILLISIBLE_TEXT, REGLE_AUCUNE_PAGE_TEXT, SOURCES_LABEL,
 } from '@/cahier/content'
 import { cahierSources as sourcesDesFigures } from '@/cahier/figure/grammar'
-import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
-import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 
 const props = defineProps<{ identite: string }>()
@@ -44,13 +42,24 @@ const props = defineProps<{ identite: string }>()
 const router = useRouter()
 const cahier = ref<Cahier | null>(null)
 const erreur = ref<string | null>(null)
-const reference = ref<Territoire[] | null>(null)
-const discovery = ref<FigureDiscoveryResource[] | null>(null)
-const cohorts = ref<AdmittedCohort[]>([])
-/** Le suivi des lectures en vol : en attente ≠ absente (revue r3/r4, même helper que l'Atelier). */
-const lecturesEnVol = useLecturesEnVol()
-const lecturesEnChargement = ref(false)
-const erreurLectures = ref<string | null>(null)
+
+/**
+ * L'Évaluation du Cahier publié (#1653) : référence, découverte, Cellules des
+ * Pages et des Règles — chaque fait lu une fois, état explicite. Le territoire
+ * de la session est le repli du Cahier publié (type + id) ; la référence lue
+ * enrichit l'affichage sans changer l'identité de la session.
+ */
+const evaluation = useEvaluationCahier({
+  cahier: () => cahier.value,
+  territoire: () => {
+    const t = cahier.value?.territoire
+    return t ? { territoire: t.id, type: t.type, nom: t.nom ?? t.id, departement: null, epci: null } : null
+  },
+})
+const reference = evaluation.reference
+const discovery = evaluation.discovery
+const cohorts = evaluation.cohorts
+const erreurLectures = evaluation.erreurLectures
 
 const filAriane = computed<FilArianeEntree[]>(() => [
   { label: ACCUEIL_LABEL, to: '/' },
@@ -68,10 +77,9 @@ const territoire = computed<Territoire | null>(() => {
 /**
  * Règles de Page (#1631) : le Cahier publié est un Format — la même
  * projection que le sommaire et l'Aperçu de l'Atelier (`useReglesPages`)
- * retire les Pages dont la Règle n'est pas Oui sur le territoire du Cahier
- * publié. Le plan de lecture ci-dessous charge d'abord les Cellules des
- * Conditions de toutes les Pages : sans elles, une Condition Valeur serait
- * jugée Inconnu — et la projection ne masque jamais une Page en attente.
+ * retire les Pages dont la Règle, faits réglés, n'est pas Oui sur le
+ * territoire du Cahier publié. En attente de l'Évaluation, une Page garde
+ * sa place : « Aucune page ne s'applique » n'apparaît jamais en avance (#1645).
  */
 const reglesPages = useReglesPages({
   pages: () => cahier.value?.pages ?? [],
@@ -82,7 +90,7 @@ const reglesPages = useReglesPages({
     discovery: discovery.value ?? [],
     territoire: territoire.value,
   }),
-  lecturesEnVol: () => lecturesEnVol.cles.value,
+  pageEnAttente: (page) => evaluation.pageEnAttente(page),
 })
 const pagesVisibles = reglesPages.pagesVisibles
 const sourcesCahier = computed(() =>
@@ -98,14 +106,15 @@ async function ouvrirDansAtelier(): Promise<void> {
 }
 
 /**
- * Le chargement est gardé comme dans l'Atelier : réponse après démontage ou
- * après changement d'identité ignorée — seule la génération courante parle.
+ * Seul le fichier publié se charge ici, gardé par jeton : une réponse après
+ * changement d'identité ou démontage est ignorée. Les lectures du Cahier
+ * relu relèvent de l'Évaluation, pas de ce chargement.
  */
 let detruit = false
-let generation = 0
+let jetonFichier: object | null = null
 
-async function charger(gen: number): Promise<void> {
-  const active = () => !detruit && gen === generation
+async function charger(jeton: object): Promise<void> {
+  const active = () => !detruit && jeton === jetonFichier
   if (!estIdentiteContenu(props.identite)) {
     if (active()) erreur.value = PUBLIE_ILLISIBLE_TEXT
     return
@@ -117,63 +126,17 @@ async function charger(gen: number): Promise<void> {
     return
   }
   cahier.value = lu.cahier
-
-  // Même acquisition que l'Aperçu de l'Atelier : référence, découverte,
-  // puis les Cellules des Pages par le planificateur partagé.
-  try {
-    const refLue = territoiresDepuisReference(await chargerReferenceV2())
-    if (active()) reference.value = refLue
-  } catch {
-    if (active()) erreurLectures.value = FIGURE_REFERENCE_INDISPONIBLE_TEXT
-  }
-  if (!active()) return
-  try {
-    const decouverte = decouverteDepuisCatalogue(await chargerCatalogueV2())
-    if (active()) discovery.value = decouverte
-  } catch {
-    if (active()) erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
-    return
-  }
-  if (!active() || !discovery.value || (!cahierFigures(lu.cahier).length && !lu.cahier.pages.some((p) => p.regle))) return
-  // Le même plan critique que l'Atelier (revue r3) : toutes les Pages sont
-  // critiques ici, Figures et Conditions comprises, dédupliqué une fois.
-  const { missing: refs } = planifierLecturesCritiques(
-    lu.cahier.pages, null, [], lu.cahier.territoire?.type ?? null, discovery.value!,
-  )
-  if (!refs.length) return
-  lecturesEnChargement.value = true
-  const jetonVol = lecturesEnVol.debuter(refs)
-  try {
-    const cohortsLues = await acquireCelluleRefs(refs)
-    if (active()) cohorts.value = cohortsLues
-  } catch {
-    // Échec réglé : plus rien en vol, les Pages sont évaluées (Inconnu ⇒
-    // absentes) et le message d'erreur existant est conservé — jamais de
-    // Page visible par défaut sur une lecture en échec.
-    if (active()) erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
-  } finally {
-    if (active()) {
-      lecturesEnChargement.value = false
-      lecturesEnVol.terminer(jetonVol)
-    }
-  }
 }
 
 watch(() => props.identite, () => {
-  generation += 1
+  jetonFichier = {}
   cahier.value = null
   erreur.value = null
-  reference.value = null
-  discovery.value = null
-  cohorts.value = []
-  lecturesEnVol.reinitialiser()
-  erreurLectures.value = null
-  lecturesEnChargement.value = false
-  void charger(generation)
+  void charger(jetonFichier)
 })
 
-onMounted(() => { void charger(generation) })
-onUnmounted(() => { detruit = true; generation += 1 })
+onMounted(() => { jetonFichier = {}; void charger(jetonFichier) })
+onUnmounted(() => { detruit = true; jetonFichier = null })
 </script>
 
 <template>
@@ -200,7 +163,11 @@ onUnmounted(() => { detruit = true; generation += 1 })
       <div class="cahier-reader cahier-reader--seule">
         <div class="cahier-main">
           <div class="cahier-pages">
-          <p v-if="pagesVisibles.length === 0" class="cahier-publie-etat">{{ REGLE_AUCUNE_PAGE_TEXT }}</p>
+          <div v-if="pagesVisibles.length === 0 && erreurLectures" class="cahier-publie-etat" role="alert">
+            <p>{{ erreurLectures }}</p>
+            <button type="button" class="cahier-publie-reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
+          </div>
+          <p v-else-if="pagesVisibles.length === 0" class="cahier-publie-etat">{{ REGLE_AUCUNE_PAGE_TEXT }}</p>
           <PresentationPage
             v-for="(page, index) in pagesVisibles"
             :key="page.id"
@@ -210,10 +177,13 @@ onUnmounted(() => { detruit = true; generation += 1 })
             :reference="reference ?? []"
             :cohorts="cohorts"
             :discovery="discovery ?? []"
-            :loading="lecturesEnChargement"
+            :loading="evaluation.enAttente.value"
             :erreur="erreurLectures"
+            :en-attente="reglesPages.estEnAttente(page.id)"
+            :peut-reessayer="true"
             :territoire="territoire"
             liens-publies
+            @reessayer="evaluation.reessayer()"
           />
 
           <section v-if="montreSources" class="atelier-page atelier-sources editorial-sheet" aria-labelledby="cahier-publie-sources-titre">
@@ -239,4 +209,15 @@ onUnmounted(() => { detruit = true; generation += 1 })
 .cahier-reader--seule { grid-template-columns: minmax(0, 1fr); }
 .cahier-publie-titre { margin: 0; }
 .cahier-publie-etat { max-width: 1640px; margin: 0 auto; padding: var(--space-8) var(--grid-margin-mobile); }
+.cahier-publie-reessayer {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--accent-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.cahier-publie-reessayer:hover { color: var(--accent-hover); }
+.cahier-publie-reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 </style>
