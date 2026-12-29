@@ -21,6 +21,8 @@ export interface ContexteRenduEditeur {
   plotLabel: string
   loading: boolean
   erreur: string | null
+  /** Relance les lectures en échec (« Réessayer » porté par la marque, round 3). */
+  surReessayer?: () => void
   editable: boolean
   domainKey: string
   scatterPoints: CahierScatterPoint[]
@@ -42,6 +44,8 @@ export interface ContexteRenduLecteur {
   plotLabel: string
   loading: boolean
   erreur: string | null
+  /** Relance les lectures en échec (« Réessayer » porté par la marque, round 3). */
+  surReessayer?: () => void
   domainKey: string
   scatterPoints: CahierScatterPoint[]
   describe: (point: CahierScatterPoint) => CahierScatterTooltipContent

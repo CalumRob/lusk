@@ -22,6 +22,7 @@ export const renduBarres: DescripteurRenduMarque = {
       editableLabels: ctx.editable,
       loading: ctx.loading,
       errorText: ctx.erreur ?? '',
+      onReessayer: ctx.surReessayer,
       yTitle: ctx.axisYText,
       onGeometry: ctx.onGeometry,
       onEditBarLabel: ctx.onEditBarLabel,
@@ -38,6 +39,7 @@ export const renduBarres: DescripteurRenduMarque = {
       mode: 'lecteur',
       loading: ctx.loading,
       errorText: ctx.erreur ?? '',
+      onReessayer: ctx.surReessayer,
       yTitle: ctx.axisYText,
       onGeometry: ctx.onGeometry,
     }

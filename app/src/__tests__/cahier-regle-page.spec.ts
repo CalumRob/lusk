@@ -1301,8 +1301,9 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
       expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
     }, { timeout: 10_000, interval: 50 })
     await stabiliser(wrapper)
-    expect(wrapper.find('[data-cahier-figure]').text()).not.toContain('Données non disponibles pour ce territoire')
-    expect(wrapper.find('[data-cahier-figure]').findAll('button').some((b) => b.text() === FIGURE_RETENTER_LABEL)).toBe(true)
+    // Un seul propriétaire du message : le nœud de la figure (une alerte, un bouton).
+    expect(wrapper.find('[data-cahier-figure]').findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.find('[data-cahier-figure]').findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(1)
 
     refuser.actif = false
     const bouton = wrapper.findAll('button').find((b) => b.text() === FIGURE_RETENTER_LABEL)!
@@ -1574,6 +1575,105 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
     // 30 000 ≥ 20 000 : Oui — la Page paraît, l'erreur se lève.
     expect(wrapper.find('[data-page="p1"]').exists()).toBe(true)
     expect(wrapper.text()).not.toContain(EVALUATION_CATALOGUE_ECHEC_TEXT)
+  })
+
+  it('page mixte : figure A saine dessinée sans aucun échec, figure B en échec avec UNE alerte et UN « Réessayer » (#1653 revue round 3)', { timeout: 30_000 }, async () => {
+    const refuser = { actif: false }
+    vi.stubGlobal('fetch', apiFigureBloquee(refuser))
+    // A : population × population (sain) ; B : population × densite (densite bloquée).
+    refuser.actif = true
+    const pageMixte: CahierPage = {
+      id: 'p1', title: 'Page mixte',
+      document: {
+        type: 'doc',
+        content: [
+          { type: 'figure', attrs: { spec: { prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' }, encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'population', coordinates: {} } }, display: {}, texts: {} } } },
+          { type: 'figure', attrs: { spec: { prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' }, encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'densite', coordinates: {} } }, display: {}, texts: {} } } },
+        ],
+      },
+    }
+    const cahier: Cahier = { ...cahierIntegre(), id: 'cahier-mixtes', pages: [pageMixte] }
+    const wrapper = await monterAtelier(cahier)
+    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    await apercu!.trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('[data-cahier-figure]')).toHaveLength(2)
+      expect(wrapper.findAll('[data-cahier-figure]')[1]!.text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+
+    const [figureA, figureB] = wrapper.findAll('[data-cahier-figure]')
+    // A : points dessinés, aucun texte d'échec, aucune alerte.
+    expect(figureA!.findAll('.cahier-scatter-points circle').length).toBeGreaterThan(0)
+    expect(figureA!.text()).not.toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(figureA!.findAll('[role="alert"]')).toHaveLength(0)
+    // B : exactement une alerte (le texte nommé) et un seul « Réessayer ».
+    const alertesB = figureB!.findAll('[role="alert"]')
+    expect(alertesB).toHaveLength(1)
+    expect(alertesB[0]!.text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(figureB!.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(1)
+  })
+
+  it('Règle Oui + figure en échec : la Page paraît en Aperçu, la figure seule porte l’échec (#1653 revue round 3)', { timeout: 30_000 }, async () => {
+    const refuser: { actif: boolean; appels?: number } = { actif: true }
+    vi.stubGlobal('fetch', apiFigureBloquee(refuser))
+    const regleValeur: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1_000 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const pageFigure = pageNuage('p1', 'Page figure', 'population', 'densite')
+    const cahier: Cahier = {
+      ...cahierIntegre(),
+      id: 'cahier-regle-ok-figure-echec',
+      pages: [{ ...pageFigure, regle: regleValeur }],
+    }
+    const wrapper = await monterAtelier(cahier)
+    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    await apercu!.trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-cahier-figure]').exists()).toBe(true)
+      expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+
+    // La Règle (population) est Oui : la Page paraît, sans marque ni estompe.
+    expect(wrapper.find('[data-sommaire-id="p1"]').exists()).toBe(true)
+    expect(wrapper.find('[data-sommaire-id="p1"]').text()).not.toContain(REGLE_PAGE_MARQUE_SOMMAIRE_LABEL)
+    expect(wrapper.find('[data-cahier-figure]').findAll('[role="alert"]')).toHaveLength(1)
+  })
+
+  it('Règle en échec + figure saine : la figure dessine sans aucun échec, le message de page nomme la Règle (#1653 revue round 3)', { timeout: 30_000 }, async () => {
+    const refuser: { actif: boolean; appels?: number } = { actif: true }
+    vi.stubGlobal('fetch', apiFigureBloquee(refuser))
+    const regleDensite: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: { resource: 'densite', coordinates: {} }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 50 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const pageFigure: CahierPage = {
+      ...pageNuage('p1', 'Page figure', 'population', 'population'),
+      regle: regleDensite,
+    }
+    const cahier: Cahier = { ...cahierIntegre(), id: 'cahier-regle-echec-figure-ok', pages: [pageFigure] }
+    const wrapper = await monterAtelier(cahier)
+
+    // Modifier : le message de page nomme la Règle ; la figure, elle, dessine sans alerte.
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-cahier-figure]').exists()).toBe(true)
+      expect(wrapper.text()).toContain(EVALUATION_REGLE_ECHEC_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    const figure = wrapper.find('[data-cahier-figure]')
+    expect(figure.findAll('.cahier-scatter-points circle').length).toBeGreaterThan(0)
+    expect(figure.text()).not.toContain(EVALUATION_REGLE_ECHEC_TEXT)
+    expect(figure.text()).not.toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(figure.findAll('[role="alert"]')).toHaveLength(0)
+    expect(figure.findAll('button').some((b) => b.text() === FIGURE_RETENTER_LABEL)).toBe(false)
   })
 
   it('grep : plus aucun mécanisme d’attente hors l’Évaluation dans les vues ; l’ancienne orchestration est supprimée (#1653)', () => {

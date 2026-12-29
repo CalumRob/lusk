@@ -12,7 +12,7 @@ import { computed } from 'vue'
 import type { CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
 import {
   FIGURE_ANNEAU_PARTS_SANS_VALEUR_LABEL, FIGURE_ANNEAU_RESTE_AVEC_ABSENCE_LABEL,
-  FIGURE_ANNEAU_RESTE_LABEL,
+  FIGURE_ANNEAU_RESTE_LABEL, FIGURE_RETENTER_LABEL,
   figureAnneauDescriptionLabel, figureAnneauPartDuTourLabel,
   figurePourcentageLabel, figureValeurIndisponibleLabel,
 } from '@/cahier/content'
@@ -31,8 +31,9 @@ const props = withDefaults(defineProps<{
   anneau: FigureAnneauModel
   title?: string
   loading?: boolean
-  /** L'échec de lecture des valeurs (#1653 revue) : prime sur le texte vide. */
+  /** L'échec de lecture des valeurs (#1653 round 3) : affiché avec « Réessayer ». */
   errorText?: string
+  onReessayer?: () => void
   /** Hauteur de la Figure (Compacte / Normale / Haute) : règle le diamètre de l'anneau (#1595). */
   height?: HauteurFigure
   /** Densité résolue (#1613) : le respir du dessin s'ajoute à la Hauteur, sans la remplacer. */
@@ -178,6 +179,7 @@ const ariaLabel = computed(() => figureAnneauDescriptionLabel(
     />
     <p v-if="vide && !props.loading && (props.errorText || props.anneau.emptyText)" class="cahier-anneau__vide" :role="props.errorText ? 'alert' : 'status'">
       {{ props.errorText || props.anneau.emptyText }}
+      <button v-if="props.errorText && props.onReessayer" type="button" class="cahier-anneau-reessayer" @click="props.onReessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
     </p>
     <ul v-if="notes.length" class="cahier-anneau__notes" role="status">
       <li v-for="note in notes" :key="note.key">{{ note.texte }}</li>
@@ -188,5 +190,16 @@ const ariaLabel = computed(() => figureAnneauDescriptionLabel(
 <style scoped>
 .cahier-anneau { display: grid; gap: var(--space-2); min-width: 0; }
 .cahier-anneau__vide { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
+.cahier-anneau-reessayer {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--accent-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.cahier-anneau-reessayer:hover { color: var(--accent-hover); }
+.cahier-anneau-reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .cahier-anneau__notes { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); color: var(--text-secondary); font: var(--type-figure-legend); }
 </style>

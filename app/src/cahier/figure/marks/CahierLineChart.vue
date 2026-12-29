@@ -25,7 +25,7 @@ import {
   CAHIER_FIGURE_STROKE, cahierFigureStrokeVars,
 } from '@/fiche/prototype/cahierFigureNativeGeometry'
 import {
-  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_COURBE_AJOUTER_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT,
+  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_COURBE_AJOUTER_LABEL, FIGURE_RETENTER_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT,
   figureCourbeDescriptionLabel,
 } from '@/cahier/content'
 import type { FigureCourbeModel, FigureCourbeSerieModel } from '@/cahier/figure/courbe/types'
@@ -72,8 +72,9 @@ const props = withDefaults(defineProps<{
   selectedSeries?: readonly string[] | null
   /** La toile : aucune infobulle (le panneau de la toile montre déjà la valeur). */
   toile?: boolean
-  /** L'échec de lecture des valeurs (#1653 revue) : prime sur le texte vide. */
+  /** L'échec de lecture des valeurs (#1653 round 3) : affiché avec « Réessayer ». */
   errorText?: string
+  onReessayer?: () => void
 }>(), {
   title: '',
   height: 'normal',
@@ -670,6 +671,7 @@ const description = computed(() => figureCourbeDescriptionLabel(
 
     <p v-if="montrerMessage" class="cahier-courbe__vide" :role="errorText && !loading ? 'alert' : 'status'">
       {{ loading ? FIGURE_VALEURS_CHARGEMENT_TEXT : ((errorText || courbe.emptyText) ?? FIGURE_BARRES_NON_DISPONIBLE_LABEL) }}
+      <button v-if="errorText && !loading && onReessayer" type="button" class="cahier-courbe-reessayer" @click="onReessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
     </p>
   </div>
 </template>
@@ -680,6 +682,17 @@ const description = computed(() => figureCourbeDescriptionLabel(
 .cahier-courbe__svg { display: block; width: 100%; height: 100%; overflow: visible; user-select: none; }
 .cahier-courbe__svg:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .cahier-courbe__vide { margin: 0; color: var(--cahier-default, var(--editorial-muted)); font: var(--type-figure-legend); }
+.cahier-courbe-reessayer {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--accent-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.cahier-courbe-reessayer:hover { color: var(--accent-hover); }
+.cahier-courbe-reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .cahier-courbe__grille line { stroke: color-mix(in srgb, var(--cahier-theme, var(--cahier-default)) 17%, transparent); stroke-width: var(--cahier-figure-stroke-grid-width, 1); }
 .cahier-courbe__trait {
   fill: none;

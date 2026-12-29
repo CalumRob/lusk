@@ -110,7 +110,6 @@ withDefaults(defineProps<{
           :cohorts="cohorts"
           :discovery="discovery"
           :loading="loading"
-          :erreur="erreur"
           :erreur-figure="erreurFigure"
           :sur-reessayer="peutReessayer ? () => emit('reessayer') : undefined"
           :territoire="territoire"

@@ -21,6 +21,7 @@ export const renduCourbe: DescripteurRenduMarque = {
       mode: 'modele',
       loading: ctx.loading,
       errorText: ctx.erreur ?? '',
+      onReessayer: ctx.surReessayer,
       yTitle: ctx.axisYText,
       onGeometry: ctx.onGeometry,
     }
@@ -35,6 +36,7 @@ export const renduCourbe: DescripteurRenduMarque = {
       mode: 'lecteur',
       loading: ctx.loading,
       errorText: ctx.erreur ?? '',
+      onReessayer: ctx.surReessayer,
       yTitle: ctx.axisYText,
       onGeometry: ctx.onGeometry,
     }
