@@ -94,7 +94,7 @@ const reglesPages = useReglesPages({
 })
 const pagesVisibles = reglesPages.pagesVisibles
 const sourcesCahier = computed(() =>
-  cahier.value ? sourcesDesFigures(pagesVisibles.value.flatMap(pageFigures), cohorts.value as never, (discovery.value ?? []) as never) : [],
+  cahier.value ? sourcesDesFigures(pagesVisibles.value.flatMap(pageFigures), cohorts.value, discovery.value ?? []) : [],
 )
 const montreSources = computed(() => (cahier.value ? cahierMontreSources({ ...cahier.value, pages: pagesVisibles.value }) : false))
 

@@ -396,7 +396,7 @@ provide('cahierTerritoire', territoire)
 
 provide('cahierFigureContext', { reference, cohorts, discovery, loading: enAttente, erreur: erreurLectures, editable: figureEditable, demanderLectures: evaluation.demanderLectures, loadingBrouillon: evaluation.brouillonEnChargement, erreurBrouillon: evaluation.brouillonErreur })
 
-const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.flatMap(pageFigures), cohorts.value as any, (discovery.value ?? []) as any))
+const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.flatMap(pageFigures), cohorts.value, discovery.value ?? []))
 
 /* -------------------------------------------------------- figure builder */
 
