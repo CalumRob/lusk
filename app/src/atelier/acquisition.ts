@@ -87,18 +87,44 @@ export function lecturesChoixPage(page: CahierPage): CelluleRefRead[] {
 }
 
 /**
- * L’empreinte « plan » d’un document (#1632 item 3) : types de nœuds et
- * attributs (specs de Figures, Conditions/expressions des Choix), jamais les
- * textes — taper un paragraphe ne change pas le plan, envelopper une Figure
- * dans un Choix ou éditer ses Conditions le change. Une seule construction,
- * consommée par les signatures des deux vues.
+ * Les champs de spec de Figure qui NE déterminent aucune lecture (#1632 J1) :
+ * présentation seule (couleurs, textes, affichage, axes, espacement,
+ * alignements) et le préréglage de départ, que la grammaire ne lit pas.
+ * Le reste — marque, lignes, encodages, parts de marque, repères, filtre —
+ * est la liaison aux Cellules : c’est le plan.
+ */
+const CHAMPS_SPEC_SANS_LECTURE = new Set(['prereglage', 'display', 'texts', 'alignments', 'colours', 'axes', 'spacing'])
+
+function specPlanFigure(spec: unknown): string {
+  if (!isRecord(spec)) return JSON.stringify(spec ?? null)
+  const conserve: Record<string, unknown> = {}
+  for (const [cle, valeur] of Object.entries(spec)) {
+    if (!CHAMPS_SPEC_SANS_LECTURE.has(cle)) conserve[cle] = valeur
+  }
+  return JSON.stringify(conserve)
+}
+
+/**
+ * L’empreinte « plan » d’un document (#1632 item 3, resserrée en J1) : seuls
+ * les types de nœuds dans l’ordre, la liaison aux Cellules des Figures
+ * (spec sans sa présentation), les Conditions d’un Choix et l’expression de
+ * chaque Branche. Ni les textes, ni les alignements, ni les couleurs, ni les
+ * noms de Branches — un changement de présentation ne rouvre donc pas les
+ * tentatives échouées, un changement de Condition/expression/Cellule si.
+ * Une seule construction, consommée par les signatures des deux vues.
  */
 export function empreintePlanDocument(doc: CahierDocument): string {
   const parties: string[] = []
   const visite = (noeud: unknown): void => {
     if (!isRecord(noeud) || typeof noeud.type !== 'string') return
     parties.push(noeud.type)
-    if (isRecord(noeud.attrs)) parties.push(JSON.stringify(noeud.attrs))
+    const attrs = isRecord(noeud.attrs) ? noeud.attrs : {}
+    if (noeud.type === 'figure') {
+      parties.push(specPlanFigure(attrs.spec))
+      return
+    }
+    if (noeud.type === 'choix') parties.push(JSON.stringify(attrs.conditions ?? null))
+    if (noeud.type === 'branche') parties.push(typeof attrs.expression === 'string' ? attrs.expression : '')
     if (Array.isArray(noeud.content)) {
       for (const enfant of noeud.content) visite(enfant)
     }
