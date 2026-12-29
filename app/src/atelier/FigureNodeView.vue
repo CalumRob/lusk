@@ -397,7 +397,10 @@ const layoutStyle = computed<Record<string, string>>(() => ({
   <!-- data-drag-handle sur tout le domaine (#1646) : la poignée de Tiptap.
        Sans elle, son stopEvent prévenait le dragstart (cible = domaine) ou le
        laissait au navigateur (cible intérieure) — ProseMirror ne sérialisait
-       jamais le nœud et le dépôt copiant les textes en résultait. -->
+       jamais le nœud et le dépôt copiant les textes en résultait.
+       Le stopEvent surchargé du schéma (editorSchema) laisse aussi passer
+       la presse née dans les marges, que le défaut Tiptap avalait
+       (revue #1646). -->
   <NodeViewWrapper
     ref="wrapper"
     as="figure"

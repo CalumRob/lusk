@@ -405,6 +405,27 @@ const FigureGroupNamesNode = Node.create({
 // compris aucune (Figure nue).
 const CONTENU_FIGURE = ORDRE_NOEUDS_CONTENU_FIGURE.map((type) => `${type}?`).join(' ')
 
+/**
+ * Le stopEvent de la Figure (#1646 revue) : celui de Tiptap par défaut avalait
+ * la presse née dans les marges — la Figure ayant un contentDOM, ProseMirror
+ * ne pose jamais contenteditable=false sur son domaine (prosemirror-view
+ * ~1240), marges et intervalles héritent donc l'éditable et le défaut rend
+ * `true` pour tout `target.isContentEditable` : aucun MouseDown PM, aucun
+ * drag. Ici, hors textes éditables et contrôles natifs, mousedown et drag
+ * appartiennent à ProseMirror (qui amorce le glisser du nœud draggable et
+ * sérialise au dragstart) ; le reste suit le défaut Tiptap.
+ */
+function stopEventFigure({ event }: { event: Event }): boolean {
+  const target = event.target instanceof Element ? event.target : null
+  if (!target) return false
+  if (target.closest('.cahier-figure-texts')) return false
+  const estDrag = event.type.startsWith('drag') || event.type === 'drop'
+  if (target.closest('button, a, input, select, textarea') && !estDrag) return true
+  if (event.type === 'mousedown' || estDrag) return false
+  if (event.type === 'copy' || event.type === 'paste' || event.type === 'cut') return false
+  return true
+}
+
 const FigureNode = Node.create({
   name: 'figure',
   group: 'block',
@@ -423,7 +444,7 @@ const FigureNode = Node.create({
   },
   parseHTML() { return [{ tag: 'figure[data-cahier-figure]' }] },
   renderHTML({ HTMLAttributes }) { return ['figure', mergeAttributes(HTMLAttributes, { 'data-cahier-figure': '', 'data-largeur': String(HTMLAttributes.width ?? LARGEUR_FIGURE_DEFAUT), 'data-align': String(HTMLAttributes.align ?? ALIGNEMENT_FIGURE_DEFAUT), 'data-hauteur': String(HTMLAttributes.height ?? HAUTEUR_FIGURE_DEFAUT) }), 0] },
-  addNodeView() { return VueNodeViewRenderer(FigureNodeView) },
+  addNodeView() { return VueNodeViewRenderer(FigureNodeView, { stopEvent: stopEventFigure }) },
 })
 
 interface CommandProps { state: EditorState; tr: Transaction; dispatch?: (tr: Transaction) => void }

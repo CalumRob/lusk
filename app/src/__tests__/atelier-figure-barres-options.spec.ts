@@ -494,14 +494,11 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     try {
       const figureEl = wrapper.find('[data-cahier-figure]').element as HTMLElement
       const grille = wrapper.find('.cahier-figure-grid').element as HTMLElement
-      // Hors textes = non éditable : la Figure a un contentDOM, donc ProseMirror
-      // ne pose jamais contenteditable=false sur son domaine (prosemirror-view
-      // ~1240) et il hérite l'éditable — le stopEvent de Tiptap avalait alors
-      // le mousedown de marge (target.isContentEditable) et aucun drag ne
-      // naissait. Les textes restent le seul lieu éditable, explicitement.
-      expect(figureEl.getAttribute('contenteditable')).toBe('false')
-      expect(grille.getAttribute('contenteditable')).toBe('false')
-      expect(wrapper.find('.cahier-figure-texts').element.getAttribute('contenteditable')).toBe('true')
+      // La Figure a un contentDOM, donc ProseMirror ne pose jamais
+      // contenteditable=false sur son domaine (prosemirror-view ~1240) :
+      // marges et intervalles héritent l'éditable, et le stopEvent par défaut
+      // de Tiptap avalait leur mousedown (target.isContentEditable). Le
+      // stopEvent de la Figure (editorSchema) laisse passer cette presse.
       // Initiation, pas un dragstart synthétique : le mousedown de marge doit
       // traverser le stopEvent, ProseMirror crée son MouseDown et pose
       // draggable sur le domaine pour le dragstart du navigateur.
@@ -510,7 +507,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
       const mouseDown = vm.editor.view.input.mouseDown
       expect(mouseDown).not.toBeNull()
       expect(typeof mouseDown.mightDrag).toBe('object')
-      expect(figureEl.getAttribute('draggable')).toBe('true')
+      expect(figureEl.draggable).toBe(true)
     } finally {
       wrapper.unmount()
     }
@@ -537,6 +534,11 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
         clearData: () => donnees.clear(),
         setDragImage: () => undefined,
       }
+      // Même fixation coordonnées → position (voir plus bas), dès l'appui :
+      // happy-dom résoudrait (0,0) dans le paragraphe initial.
+      const posFigure = vm.editor.state.selection.from
+      let posStub = { pos: posFigure + 1, inside: posFigure, affinity: 0 }
+      vm.editor.view.posAtCoords = () => posStub
       const barre = wrapper.find('[data-barre="0"]').element
       barre.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }))
       const depart = new MouseEvent('dragstart', { bubbles: true, cancelable: true })
@@ -548,7 +550,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
       // coordonnées → position du drop est prouvée par le harnais navigateur ;
       // ici on la fixe à la fin du dernier paragraphe pour tester la
       // transaction de dépôt elle-même.
-      vm.editor.view.posAtCoords = () => ({ pos: vm.editor.state.doc.content.size, inside: -1, affinity: 1 })
+      posStub = { pos: vm.editor.state.doc.content.size, inside: -1, affinity: 0 }
       const paragraphes = wrapper.findAll('.ProseMirror > p')
       const derniere = paragraphes[paragraphes.length - 1]!.element
       const depot = new MouseEvent('drop', { bubbles: true, cancelable: true })
