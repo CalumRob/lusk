@@ -371,7 +371,20 @@ const FigureGroupNameNode = Node.create({
     return ['p', mergeAttributes(HTMLAttributes, { 'data-figure-text': 'figureGroupName', class: 'cahier-figure-group-name cahier-figure-tick-label' }), 0]
   },
   // Un nom de groupe est UN nœud : Entrée ne le scinde pas en un orphelin sans groupe.
-  addKeyboardShortcuts() { return { Enter: () => true } },
+  // Les raccourcis d'un nœud Tiptap sont actifs dans tout l'éditeur (#1646) :
+  // Entrée n'est absorbée que si le curseur est dans ce nœud, sinon le
+  // raccourci de paragraphe ordinaire reprend la main (nouveau paragraphe).
+  addKeyboardShortcuts() {
+    return {
+      Enter: ({ editor }) => {
+        const $from = editor.state.selection.$from
+        for (let d = $from.depth; d > 0; d--) {
+          if ($from.node(d).type.name === NOM_NOEUD_NOM_GROUPE_FIGURE) return true
+        }
+        return false
+      },
+    }
+  },
 })
 
 const FigureGroupNamesNode = Node.create({
