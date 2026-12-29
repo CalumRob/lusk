@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
 import { NodeSelection } from '@tiptap/pm/state'
-import type { Node as PMNode } from '@tiptap/pm/model'
+import { DOMParser, type Node as PMNode } from '@tiptap/pm/model'
 
 /**
  * #1369 — une option de Barres (orientation, échelle, tri, repère, nom,
@@ -683,6 +683,124 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
       expect(vm.editor.state.selection.node).toBeUndefined()
       expect({ from: vm.editor.state.selection.from, to: vm.editor.state.selection.to }).toEqual(selectionAvant)
       expect(JSON.stringify(vm.editor.getJSON())).toBe(avant)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('un dépôt dont le dragging PM a été perdu (Firefox) déplace quand même la Figure, sans copie reconstruite du HTML (#1646)', async () => {
+    const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
+    const { wrapper, vm } = await monter([
+      paragraphe('Avant la figure'),
+      figureTerritoires,
+      paragraphe('Cible apres'),
+      paragraphe('Paragraphe final'),
+    ])
+    try {
+      const avant = JSON.stringify(vm.editor.getJSON())
+      const donnees = new Map<string, string>()
+      const stub = {
+        types: [],
+        files: [],
+        effectAllowed: 'uninitialized',
+        dropEffect: 'none',
+        setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
+        getData: (type: string) => donnees.get(type) ?? '',
+        clearData: () => donnees.clear(),
+        setDragImage: () => undefined,
+      }
+      const posFigure = vm.editor.state.selection.from
+      let posStub = { pos: posFigure + 1, inside: posFigure, affinity: 0 }
+      vm.editor.view.posAtCoords = () => posStub
+      const barre = wrapper.find('[data-barre="0"]').element
+      barre.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }))
+      const depart = new MouseEvent('dragstart', { bubbles: true, cancelable: true })
+      Object.defineProperty(depart, 'dataTransfer', { value: stub })
+      barre.dispatchEvent(depart)
+      await settle()
+      expect(vm.editor.view.dragging?.slice.content.firstChild?.type.name).toBe('figure')
+      // Condition du trace Firefox : le dragging PM est perdu avant le drop
+      // (dragend anticipé ou handler dragstart non abouti). Sans restauration,
+      // handleDrop retombe sur le parsing du HTML sérialisé — une copie de
+      // Figure reconstruite, spec invalide, qui casse la page.
+      vm.editor.view.dragging = null
+      posStub = { pos: vm.editor.state.doc.content.size, inside: -1, affinity: 0 }
+      const paragraphes = wrapper.findAll('.ProseMirror > p')
+      const derniere = paragraphes[paragraphes.length - 1]!.element
+      const depot = new MouseEvent('drop', { bubbles: true, cancelable: true })
+      Object.defineProperty(depot, 'dataTransfer', { value: stub })
+      derniere.dispatchEvent(depot)
+      await settle()
+      const apresTypes = (vm.editor.getJSON().content ?? []).map((n: { type: string }) => n.type)
+      expect(apresTypes.filter((t: string) => t === 'figure')).toHaveLength(1)
+      expect(apresTypes.indexOf('figure')).toBeGreaterThan(1)
+      expect(JSON.stringify(vm.editor.getJSON())).not.toContain('[object Object]')
+      expect(vm.editor.commands.undo()).toBe(true)
+      await settle()
+      expect(JSON.stringify(vm.editor.getJSON())).toBe(avant)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('le HTML sérialisé d’une Figure à spec illisible ne reconstruit pas de nœud figure (#1646)', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    try {
+      const parser = DOMParser.fromSchema(vm.editor.schema)
+      const sliceDepuis = (html: string) => {
+        const conteneur = document.createElement('div')
+        conteneur.innerHTML = html
+        return parser.parseSlice(conteneur)
+      }
+      const typesDe = (slice: { content: { descendants: (f: (n: PMNode) => void) => void } }) => {
+        const types: string[] = []
+        slice.content.descendants((n: PMNode) => { types.push(n.type.name) })
+        return types
+      }
+      // Forme produite par le sérialiseur PM sur presse-papiers/drop :
+      // l'attribut spec (objet) y devient "[object Object]".
+      const illisible = sliceDepuis('<figure data-cahier-figure spec="[object Object]" width="full" align="left" height="normal" id="fig-x"><p data-figure-text="figureTitle" data-auto="true">Titre copie</p></figure>')
+      expect(typesDe(illisible)).not.toContain('figure')
+      // Un spec JSON valide dans l'attribut se reconstruit à l'identique.
+      const conteneur = document.createElement('div')
+      const el = document.createElement('figure')
+      el.setAttribute('data-cahier-figure', '')
+      el.setAttribute('spec', JSON.stringify(specTerritoires))
+      el.setAttribute('width', 'half')
+      el.setAttribute('align', 'left')
+      el.setAttribute('height', 'normal')
+      el.setAttribute('id', 'fig-y')
+      const titre = document.createElement('p')
+      titre.setAttribute('data-figure-text', 'figureTitle')
+      titre.setAttribute('data-auto', 'true')
+      titre.textContent = 'Titre'
+      el.appendChild(titre)
+      conteneur.appendChild(el)
+      const lisible = parser.parseSlice(conteneur)
+      expect(typesDe(lisible)).toContain('figure')
+      let specReconstruite: unknown = null
+      let largeurReconstruite: unknown = null
+      lisible.content.descendants((n: PMNode) => {
+        if (n.type.name === 'figure') { specReconstruite = n.attrs.spec; largeurReconstruite = n.attrs.width }
+      })
+      expect(specReconstruite).toEqual(specTerritoires)
+      expect(largeurReconstruite).toBe('half')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('une Figure à spec invalide se monte sans casser la page (#1646)', async () => {
+    const figureInvalide = {
+      type: 'figure',
+      attrs: { spec: { mark: 'point', prereglage: 'nuage' }, width: 'full', align: 'left', height: 'normal', id: 'fig-invalide' },
+      content: textes(),
+    }
+    const { wrapper, vm } = await monter([figureInvalide])
+    try {
+      expect(wrapper.find('[data-cahier-figure]').exists()).toBe(true)
+      const types = (vm.editor.getJSON().content ?? []).map((n: { type: string }) => n.type)
+      expect(types).toContain('figure')
     } finally {
       wrapper.unmount()
     }
