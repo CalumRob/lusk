@@ -18,7 +18,7 @@ import IconButton from '@/atelier/IconButton.vue'
 import { useGlisserDeposer } from '@/atelier/deplacement'
 import type { EntreeSommaire } from '@/cahier/sommaire'
 import {
-  AJOUTER_PAGE_LABEL, REGLE_PAGE_MARQUE_SOMMAIRE_LABEL, descendrePageLabel, monterPageLabel,
+  AJOUTER_PAGE_LABEL, EVALUATION_CHARGEMENT_LABEL, REGLE_PAGE_MARQUE_SOMMAIRE_LABEL, descendrePageLabel, monterPageLabel,
 } from '@/cahier/content'
 
 withDefaults(defineProps<{
@@ -63,6 +63,7 @@ function deposer(cibleId: string, event: Event): void {
         :class="{ 'atelier-sommaire__entree--regle-non-satisfaite': entree.regleNonSatisfaite }"
         :data-sommaire-id="entree.id"
         :data-regle-non-satisfaite="entree.regleNonSatisfaite || undefined"
+        :data-en-attente="entree.enAttente || undefined"
         :draggable="gestionnaire && entree.page ? 'true' : undefined"
         @dragstart="gestionnaire && entree.page && commencerGlisser(entree.id, $event)"
         @dragend="glisser.terminer"
@@ -78,6 +79,9 @@ function deposer(cibleId: string, event: Event): void {
           <span>{{ entree.label }}</span>
           <span v-if="entree.regleNonSatisfaite" class="atelier-sommaire__marque-regle">
             {{ REGLE_PAGE_MARQUE_SOMMAIRE_LABEL }}
+          </span>
+          <span v-if="entree.enAttente" class="atelier-sommaire__marque-attente">
+            {{ EVALUATION_CHARGEMENT_LABEL }}
           </span>
         </a>
 
@@ -128,6 +132,16 @@ function deposer(cibleId: string, event: Event): void {
   grid-column: 1 / -1;
   color: var(--muted);
   font-size: 11px;
+  overflow-wrap: normal;
+}
+
+/* Page encore en attente de l'Évaluation (#1653) : repère léger sous le titre,
+   la Page garde sa place et son numéro le temps de la lecture. */
+.atelier-sommaire__entree a > span.atelier-sommaire__marque-attente {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 11px;
+  font-style: italic;
   overflow-wrap: normal;
 }
 

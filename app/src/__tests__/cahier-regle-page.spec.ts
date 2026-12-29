@@ -5,7 +5,7 @@
  * PDF ; en « Modifier » la Page reste visible, estompée et marquée. Sans
  * territoire : aucune évaluation, toutes les Pages sont là.
  */
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { flushPromises, mount } from '@vue/test-utils'
@@ -16,17 +16,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { planifierLecturesCritiques, planifierLecturesPage } from '@/atelier/acquisition'
 import { cellKey } from '@/atelier/state'
 import { CAHIER_SCHEMA_VERSION, parseCahier, type Cahier, type CahierPage } from '../cahier/cahier'
+import type { CahierFigureSpec } from '../cahier/figure/types'
 import { encodeCahierFragment } from '../cahier/fragment'
 import { createDeviceCahierStore } from '../cahier/deviceStore'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
 import {
-  FIGURE_VALEURS_INDISPONIBLES_TEXT,
-  REGLE_CONDITIONS_PAGE_LABEL, REGLE_PAGE_MARQUE_SOMMAIRE_LABEL, REGLE_PAGE_PREFIXE_LABEL,
+  EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_CHARGEMENT_LABEL, EVALUATION_REGLE_ECHEC_TEXT,
+  FIGURE_RETENTER_LABEL, FIGURE_VALEURS_INDISPONIBLES_TEXT,
+  REGLE_AUCUNE_PAGE_TEXT, REGLE_CONDITIONS_PAGE_LABEL, REGLE_PAGE_MARQUE_SOMMAIRE_LABEL, REGLE_PAGE_PREFIXE_LABEL,
   regleConditionInutiliseeLabel,
 } from '../cahier/content'
 import { cleIndexCohorte } from '../cahier/figure/core/cohortes'
 import { cohortKey } from '../atelier/figureReadPlan'
-import { useLecturesEnVol } from '../atelier/useLecturesEnVol'
 import PanneauConditionsPage from '../cahier/regles/PanneauConditionsPage.vue'
 import { REGISTRE_CONDITIONS, descripteurCondition } from '../cahier/regles/registreConditions'
 import type { RegleSpecData } from '../cahier/regles/types'
@@ -175,21 +176,20 @@ describe('règle de Page — visibilité par Format (une seule évaluation)', ()
       expression: 'A',
       auto: false,
     })
-    // Lecture EN VOL (décision revue round 3) : Inconnu à l'évaluation, mais
-    // la Page est en attente de sa lecture — jamais retirée puis réapparue.
+    // Fait pas encore réglé (ni lu, ni en échec — Évaluation #1653) : Inconnu
+    // à l'évaluation, mais la Page est en attente — jamais retirée puis réapparue.
     const enAttente = contexteEvaluationRegles({
       reference: atelierReferenceFixture, cohorts: [], discovery: atelierDiscoveryFixture, territoire: territoireCommune,
     })
-    const clePopulation = cleIndexCohorte(population, 'commune')
-    const enVol = new Set([clePopulation])
-    expect(pageRegleEnAttente(pageValeur, enAttente, enVol)).toBe(true)
-    expect(pagesPourFormat([pageValeur], territoireCommune, enAttente, enVol).map((p) => p.id)).toEqual(['valeur'])
+    const faitsNonRegles = { referenceReglee: true, celluleReglee: () => false }
+    expect(pageRegleEnAttente(pageValeur, faitsNonRegles)).toBe(true)
+    expect(pagesPourFormat([pageValeur], territoireCommune, enAttente, (p) => pageRegleEnAttente(p, faitsNonRegles)).map((p) => p.id)).toEqual(['valeur'])
 
-    // Lecture terminée SANS donnée (échec ou rien de lu) : plus rien en vol,
-    // la Page est évaluée — Inconnu ne correspond jamais, elle disparaît.
-    const termineeSansDonnee = new Set<string>()
-    expect(pageRegleEnAttente(pageValeur, enAttente, termineeSansDonnee)).toBe(false)
-    expect(pagesPourFormat([pageValeur], territoireCommune, enAttente, termineeSansDonnee)).toEqual([])
+    // Fait réglé SANS donnée (échec ou rien de lu) : la Page est évaluée —
+    // Inconnu ne correspond jamais, elle disparaît.
+    const faitsReglesSansDonnee = { referenceReglee: true, celluleReglee: () => true }
+    expect(pageRegleEnAttente(pageValeur, faitsReglesSansDonnee)).toBe(false)
+    expect(pagesPourFormat([pageValeur], territoireCommune, enAttente, (p) => pageRegleEnAttente(p, faitsReglesSansDonnee))).toEqual([])
 
     // Lecture faite, valeur 5 000 < seuil : Non définitif, la Page disparaît.
     const cohorteLue = [{
@@ -200,8 +200,8 @@ describe('règle de Page — visibilité par Format (une seule évaluation)', ()
     const chargee = contexteEvaluationRegles({
       reference: atelierReferenceFixture, cohorts: cohorteLue, discovery: atelierDiscoveryFixture, territoire: territoireCommune,
     })
-    expect(pageRegleEnAttente(pageValeur, chargee)).toBe(false)
-    expect(pagesPourFormat([pageValeur], territoireCommune, chargee)).toEqual([])
+    expect(pageRegleEnAttente(pageValeur, faitsReglesSansDonnee)).toBe(false)
+    expect(pagesPourFormat([pageValeur], territoireCommune, chargee, (p) => pageRegleEnAttente(p, faitsReglesSansDonnee))).toEqual([])
   })
 
   it('une région mesurée voit la Page Région et perd la Page Communes', () => {
@@ -337,26 +337,12 @@ describe('règle de Page — les Cellules des Conditions entrent dans le plan de
   })
 })
 
-/* ---------------------------------------------- clé d'index & suivi en vol */
+/* ---------------------------------------------- clé d'index de cohorte */
 
-describe('règle de Page — clé d’index de cohorte et suivi des lectures en vol (revue r4)', () => {
+describe('règle de Page — clé d’index de cohorte (revue r4)', () => {
   it('cleIndexCohorte : le format de l’index des cohortes, distinct de la clé du planificateur', () => {
     expect(cleIndexCohorte(population, 'commune')).toBe(`${cellKey(population)}|commune`)
     expect(cleIndexCohorte(population, 'commune')).not.toBe(cohortKey(population, 'commune'))
-  })
-
-  it('useLecturesEnVol : debuter remplace, terminer ne vide que le jeton courant', () => {
-    const suivi = useLecturesEnVol()
-    const autre = { resource: 'densite', coordinates: { annee: '2022' } }
-    const premier = suivi.debuter([{ cell: population, level: 'commune' }])
-    expect(suivi.cles.value.has(cleIndexCohorte(population, 'commune'))).toBe(true)
-    // Un second chargement remplace le premier ; terminer le jeton périmé
-    // ne doit pas vider le suivi du chargement courant (garde de séquence).
-    const second = suivi.debuter([{ cell: autre, level: 'epci' }])
-    suivi.terminer(premier)
-    expect(suivi.cles.value.has(cleIndexCohorte(autre, 'epci'))).toBe(true)
-    suivi.terminer(second)
-    expect(suivi.cles.value.size).toBe(0)
   })
 })
 
@@ -1013,13 +999,14 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
     // Le brouillon échoue pendant que la critique est toujours en vol : son
     // erreur ne vit que dans le panneau, jamais sur la Page.
     await repondre('densite', erreur500())
-    expect(wrapper.find('[data-filtre-erreur]').text()).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    // Le brouillon lit une Cellule de Condition : son échec est nommé comme tel.
+    expect(wrapper.find('[data-filtre-erreur]').text()).toBe(EVALUATION_REGLE_ECHEC_TEXT)
     expect(wrapper.findComponent(PresentationPage).props('erreur')).toBeFalsy()
 
     // La critique échoue à son tour : l'erreur de la Page apparaît alors, et
     // seulement alors (l'échec du brouillon ne l'a ni posée ni effacée).
     await repondre('population', erreur500())
-    expect(wrapper.findComponent(PresentationPage).props('erreur')).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(wrapper.findComponent(PresentationPage).props('erreur')).toBe(EVALUATION_REGLE_ECHEC_TEXT)
   })
 
   it('Aperçu : lecture de Condition en échec — Page évaluée et absente après règlement, reprise à la tentative suivante (faux client)', async () => {
@@ -1065,18 +1052,25 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
     expect(appelsPopulation).toBeGreaterThan(0)
     expect(wrapper.findAll('[data-sommaire-id="p2"]')).toHaveLength(0)
     // Surface d'erreur EXISTANTE de l'Atelier pour les lectures : le message
-    // porté à la présentation (nœuds de figure + Sources) — rien de nouveau.
-    expect(wrapper.findComponent(PresentationPage).props('erreur')).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    // porté à la présentation (nœuds de figure + Sources), nommé par genre de
+    // fait — ici la donnée de la Règle de la Page.
+    expect(wrapper.findComponent(PresentationPage).props('erreur')).toBe(EVALUATION_REGLE_ECHEC_TEXT)
     const appelsApresEchec = appelsPopulation
 
-    // Tentative suivante (changement de Page en Modifier) : l'échec n'est pas
-    // enregistré comme fait — la lecture repart et dit Oui (30 000 ≥ 20 000).
+    // Aucune relance automatique (#1653) : ni changement de Page ni de mode ne
+    // relit — seul « Réessayer » relance, une fois, et dit Oui (30 000 ≥ 20 000).
     refuser = false
     const modifier = wrapper.findAll('button').find((b) => b.text().includes('Modifier'))
     await modifier!.trigger('click')
     await stabiliser(wrapper)
     const versP2 = wrapper.findAll('[data-sommaire-id="p2"] a')
     await versP2[versP2.length - 1]!.trigger('click')
+    await stabiliser(wrapper)
+    expect(appelsPopulation).toBe(appelsApresEchec)
+
+    const reessayerBouton = wrapper.findAll('button').find((b) => b.text() === FIGURE_RETENTER_LABEL)
+    expect(reessayerBouton).toBeTruthy()
+    await reessayerBouton!.trigger('click')
     await stabiliser(wrapper)
     expect(appelsPopulation).toBeGreaterThan(appelsApresEchec)
 
@@ -1199,6 +1193,645 @@ describe('règle de Page — Cahier publié : échec de lecture réglé, Page é
     const second = await monterPublie()
     expect(second.find('[data-page="p2"]').exists()).toBe(true)
     second.unmount()
+  })
+})
+
+/* ------------------------------------------- Évaluation du Cahier (#1653) */
+
+describe('Évaluation du Cahier — vues : en attente garde la place, l’échec se réessaie', () => {
+  const pageNuage = (id: string, titre: string, x: string, y: string): CahierPage => {
+    const spec: CahierFigureSpec = {
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: { resource: x, coordinates: {} }, y: { resource: y, coordinates: {} } },
+      display: {}, texts: {},
+    }
+    return {
+      id, title: titre,
+      document: { type: 'doc', content: [{ type: 'figure', attrs: { spec } }] },
+    }
+  }
+
+  const apiFigureBloquee = (refuser: { actif: boolean; appels?: number }) => {
+    const base = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [
+        {
+          id: 'population', unit: 'hab.', composable: true,
+          parNiveau: { commune: [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]] },
+        },
+        {
+          id: 'densite', unit: 'hab/km²', composable: true,
+          parNiveau: { commune: [['22001', 100], ['22002', 200], ['29001', 150]] },
+        },
+      ],
+    })
+    // Bloqué façon navigateur : la requête rejette, aucune réponse ne revient.
+    return vi.fn((url: string | URL | Request) => {
+      const texte = String(url)
+      if (texte.startsWith('/api/v2/values/densite')) refuser.appels = (refuser.appels ?? 0) + 1
+      if (refuser.actif && texte.startsWith('/api/v2/values/densite')) {
+        return Promise.reject(new TypeError('Failed to fetch'))
+      }
+      return base(texte)
+    })
+  }
+
+  it('figure seule en échec (sans Règle) : la figure montre le texte nommé + « Réessayer » en Modifier et Aperçu, jamais un cadre vide silencieux (#1653 revue figure)', { timeout: 30_000 }, async () => {
+    const refuser: { actif: boolean; appels?: number } = { actif: true }
+    vi.stubGlobal('fetch', apiFigureBloquee(refuser))
+    const cahier: Cahier = {
+      ...cahierIntegre(),
+      id: 'cahier-figure-echec',
+      pages: [pageNuage('p1', 'Page figure', 'population', 'densite')],
+    }
+    const wrapper = await monterAtelier(cahier)
+
+    // Modifier : l'échec est visible DANS la figure, avec son action.
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-cahier-figure]').exists()).toBe(true)
+      expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    const figureModif = wrapper.findAll('[data-cahier-figure]').find((f) => f.text().includes(FIGURE_VALEURS_INDISPONIBLES_TEXT))!
+    expect(figureModif.findAll('button').some((b) => b.text() === FIGURE_RETENTER_LABEL)).toBe(true)
+    // Page entière (round 4) : exactement UNE alerte et UN « Réessayer », dans la figure.
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(1)
+    // Aucun point dessiné sur un échec (jamais un cadre vide muet).
+    expect(wrapper.findAll('.cahier-scatter-points circle')).toHaveLength(0)
+
+    // Aperçu : même visibilité au niveau de la figure.
+    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    await apercu!.trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(wrapper.find('[data-cahier-figure]').findAll('button').some((b) => b.text() === FIGURE_RETENTER_LABEL)).toBe(true)
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(1)
+
+    // Débloqué + « Réessayer » : une relecture, les points paraissent, l'erreur se lève.
+    refuser.actif = false
+    const bouton = wrapper.findAll('button').find((b) => b.text() === FIGURE_RETENTER_LABEL)!
+    await bouton.trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('.cahier-scatter-points circle').length).toBeGreaterThan(0)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    expect(refuser.appels).toBe(2)
+    expect(wrapper.find('[data-cahier-figure]').text()).not.toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(wrapper.findAll('.cahier-scatter-points circle').length).toBeGreaterThan(0)
+  })
+
+  it('figure Barres seule en échec : l’échec s’affiche dans la figure, pas « Données non disponibles pour ce territoire » (#1653 revue figure)', { timeout: 30_000 }, async () => {
+    const refuser: { actif: boolean; appels?: number } = { actif: true }
+    vi.stubGlobal('fetch', apiFigureBloquee(refuser))
+    const specBarres: CahierFigureSpec = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
+      encodings: { colour: { kind: 'source', par: 'territoire' } }, display: {}, texts: {},
+      bars: {
+        bars: [{ barres: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }] }],
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
+      },
+    }
+    const pageBarres: CahierPage = {
+      id: 'p1', title: 'Page barres',
+      document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: specBarres } }] },
+    }
+    const cahier: Cahier = { ...cahierIntegre(), id: 'cahier-barres-echec', pages: [pageBarres] }
+    const wrapper = await monterAtelier(cahier)
+    // Modifier d'abord (revue round 5) : la figure Barres y montre AUSSI son
+    // échec — une alerte, un bouton — pas seulement en Aperçu.
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-cahier-figure]').exists()).toBe(true)
+      expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-cahier-figure]').findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(1)
+
+    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    await apercu!.trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-cahier-figure]').exists()).toBe(true)
+      expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    // Page entière : une seule alerte et un seul « Réessayer » (round 4).
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(1)
+
+    refuser.actif = false
+    const bouton = wrapper.findAll('button').find((b) => b.text() === FIGURE_RETENTER_LABEL)!
+    await bouton.trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-cahier-figure]').text()).not.toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+  })
+
+  it('Cahier publié : figure seule en échec — texte nommé + « Réessayer » dans la figure, relecture qui dessine (#1653 revue figure)', { timeout: 30_000 }, async () => {
+    const refuser: { actif: boolean; appels?: number } = { actif: true }
+    const analyse = parseCahier({
+      schemaVersion: CAHIER_SCHEMA_VERSION,
+      id: 'cahier-publie-figure-echec',
+      title: 'Cahier publié',
+      territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
+      pages: [pageNuage('p1', 'Page figure', 'population', 'densite')],
+    })
+    if (!analyse.ok) throw new Error(analyse.detail)
+    const cahier = analyse.cahier
+    const identite = await identiteContenu(cahier)
+    const fetchBloque = apiFigureBloquee(refuser)
+    vi.stubGlobal('fetch', (url: string | URL | Request) => {
+      const texte = String(url)
+      if (texte.includes(`/cahiers/${identite}.json`)) {
+        return Promise.resolve(new Response(JSON.stringify(cahier), { status: 200, headers: { 'content-type': 'application/json' } }))
+      }
+      return fetchBloque(texte)
+    })
+
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(`/cahiers/${identite}`)
+    await router.isReady()
+    const wrapper = mount(CahierPublieView, { props: { identite }, global: { plugins: [router] } })
+    wrappers.push(wrapper)
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-cahier-figure]').exists()).toBe(true)
+      expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-cahier-figure]').findAll('button').some((b) => b.text() === FIGURE_RETENTER_LABEL)).toBe(true)
+    // Page entière : une seule alerte et un seul « Réessayer » (round 4).
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(1)
+
+    refuser.actif = false
+    const bouton = wrapper.findAll('button').find((b) => b.text() === FIGURE_RETENTER_LABEL)!
+    await bouton.trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-cahier-figure]').text()).not.toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(wrapper.findAll('.cahier-scatter-points circle').length).toBeGreaterThan(0)
+  })
+
+  it('Cahier publié : « Aucune page ne s’applique » n’apparaît jamais avant le règlement des lectures (client différé)', async () => {
+    const regleValeur: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const cahier: Cahier = {
+      schemaVersion: CAHIER_SCHEMA_VERSION,
+      id: 'cahier-publie-attente',
+      title: 'Cahier publié',
+      territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
+      pages: [figurePage('p1', 'Page population', regleValeur)],
+    }
+    const identite = await identiteContenu(cahier)
+    const baseApi = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{ id: 'population', unit: 'hab.', composable: true, parNiveau: { commune: [['22001', 5_000], ['22002', 30_000]] } }],
+    })
+    const enAttente: Array<{ url: string; resoudre: (reponse: Response) => void }> = []
+    vi.stubGlobal('fetch', (url: string | URL | Request) => {
+      const texte = String(url)
+      if (texte.includes(`/cahiers/${identite}.json`)) {
+        return Promise.resolve(new Response(JSON.stringify(cahier), { status: 200, headers: { 'content-type': 'application/json' } }))
+      }
+      if (texte.startsWith('/api/v2/values/population')) {
+        return new Promise<Response>((resoudre) => { enAttente.push({ url: texte, resoudre }) })
+      }
+      return baseApi(texte)
+    })
+
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(`/cahiers/${identite}`)
+    await router.isReady()
+    const wrapper = mount(CahierPublieView, { props: { identite }, global: { plugins: [router] } })
+    wrappers.push(wrapper)
+    await vi.waitFor(() => { expect(enAttente.length).toBeGreaterThan(0) }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+
+    // Lecture en vol : la Page garde sa place, marquée en chargement ;
+    // « Aucune page… » ne clignote jamais.
+    expect(wrapper.find('[data-page="p1"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain(EVALUATION_CHARGEMENT_LABEL)
+    expect(wrapper.text()).not.toContain(REGLE_AUCUNE_PAGE_TEXT)
+
+    for (const attente of enAttente.splice(0)) attente.resoudre(await baseApi(attente.url))
+    await stabiliser(wrapper)
+
+    // 5 000 < 20 000 : Non définitif — alors seulement la Page disparaît.
+    expect(wrapper.find('[data-page="p1"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain(REGLE_AUCUNE_PAGE_TEXT)
+  })
+
+  it('Atelier : Condition Attribut avant la référence — la Page reste en Aperçu avec le repère de chargement, puis suit sa Règle', { timeout: 30_000 }, async () => {
+    const base = creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] })
+    const enAttente: Array<{ url: string; resoudre: (reponse: Response) => void }> = []
+    const fetchMock = vi.fn((url: string | URL | Request) => {
+      const texte = String(url)
+      if (texte.startsWith('/api/v2/targets/')) {
+        return new Promise<Response>((resoudre) => { enAttente.push({ url: texte, resoudre }) })
+      }
+      return base(texte)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const regleAttribut: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: ['D9'] } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const cahier: Cahier = {
+      ...cahierIntegre(),
+      id: 'cahier-regle-attribut-attente',
+      pages: [figurePage('p1', 'Page visible'), figurePage('p2', 'Page attribut', regleAttribut)],
+    }
+    const wrapper = await monterAtelier(cahier)
+    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    await apercu!.trigger('click')
+    await stabiliser(wrapper)
+
+    // Référence pas encore arrivée : la Page à Règle Attribut n'est retirée ni
+    // du sommaire ni du corps — elle porte le repère de chargement.
+    expect(enAttente.length).toBeGreaterThan(0)
+    expect(wrapper.findAll('[data-sommaire-id="p2"]')).not.toHaveLength(0)
+    expect(wrapper.find('[data-sommaire-id="p2"]').text()).toContain(EVALUATION_CHARGEMENT_LABEL)
+    // Sélectionnée au sommaire, la Page en attente s'affiche aussi au corps.
+    const versP2 = wrapper.findAll('[data-sommaire-id="p2"] a')
+    await versP2[versP2.length - 1]!.trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-page="p2"]').exists()).toBe(true)
+
+    for (const attente of enAttente.splice(0)) attente.resoudre(await base(attente.url))
+    await stabiliser(wrapper)
+
+    // Commune A est D1, pas D9 : Non définitif, la Page disparaît en Aperçu.
+    expect(wrapper.findAll('[data-sommaire-id="p2"]')).toHaveLength(0)
+    expect(wrapper.find('[data-page="p2"]').exists()).toBe(false)
+    expect(wrapper.find('[data-page="p1"]').exists()).toBe(true)
+  })
+
+  it('Atelier : catalogue en échec — la Page à Règle est réglée (absente en Aperçu, estompée en Modifier), message catalogue + « Réessayer », jamais « Chargement… » bloqué (#1653 revue item 1)', { timeout: 30_000 }, async () => {
+    let refuserCatalogue = true
+    const base = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{
+        id: 'population', unit: 'hab.', composable: true,
+        parNiveau: { commune: [['22001', 30_000], ['22002', 30_000]] },
+      }],
+    })
+    const fetchMock = vi.fn(async (url: string | URL | Request) => {
+      const texte = String(url)
+      if (refuserCatalogue && texte === '/api/v2/catalogue') {
+        return new Response(JSON.stringify({ detail: { message: 'boom catalogue' } }), { status: 500 })
+      }
+      return base(texte)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const regleValeur: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const cahier: Cahier = {
+      ...cahierIntegre(),
+      id: 'cahier-regle-catalogue-echec',
+      pages: [figurePage('p1', 'Page visible'), figurePage('p2', 'Page population', regleValeur)],
+    }
+    const wrapper = await monterAtelier(cahier)
+
+    // Échec réglé : en Modifier la Page est listée, estompée (Non/Inconnu),
+    // sans repère de chargement bloqué ; le message nomme le catalogue.
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-sommaire-id="p2"]').text()).toContain(REGLE_PAGE_MARQUE_SOMMAIRE_LABEL)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-sommaire-id="p2"]').text()).not.toContain(EVALUATION_CHARGEMENT_LABEL)
+    expect(wrapper.text()).toContain(EVALUATION_CATALOGUE_ECHEC_TEXT)
+    expect(wrapper.text()).not.toContain('ne peut pas être ajoutée')
+
+    // En Aperçu : absente du sommaire et du corps, jamais en attente indéfinie.
+    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    await apercu!.trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.findAll('[data-sommaire-id="p2"]')).toHaveLength(0)
+    expect(wrapper.find('[data-page="p1"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain(EVALUATION_CATALOGUE_ECHEC_TEXT)
+
+    // « Réessayer » (catalogue débloqué) : relecture, Oui (30 000 ≥ 20 000),
+    // la Page revient en Aperçu et l'erreur se lève.
+    refuserCatalogue = false
+    const reessayerBouton = wrapper.findAll('button').find((b) => b.text() === FIGURE_RETENTER_LABEL)
+    expect(reessayerBouton).toBeTruthy()
+    await reessayerBouton!.trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.findAll('[data-sommaire-id="p2"]')).not.toHaveLength(0)
+    expect(wrapper.text()).not.toContain(EVALUATION_CATALOGUE_ECHEC_TEXT)
+    expect(wrapper.findComponent(PresentationPage).props('erreur')).toBeFalsy()
+  })
+
+  it('Cahier publié : catalogue en échec — texte catalogue pour lecteurs (jamais le vocabulaire d’atelier), Réessayer fait suivre la Règle (#1653 revue items 1–2)', { timeout: 30_000 }, async () => {
+    let refuserCatalogue = true
+    const regleValeur: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const cahier: Cahier = {
+      schemaVersion: CAHIER_SCHEMA_VERSION,
+      id: 'cahier-publie-catalogue-echec',
+      title: 'Cahier publié',
+      territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
+      pages: [figurePage('p1', 'Page population', regleValeur)],
+    }
+    const identite = await identiteContenu(cahier)
+    const baseApi = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{ id: 'population', unit: 'hab.', composable: true, parNiveau: { commune: [['22001', 30_000]] } }],
+    })
+    vi.stubGlobal('fetch', async (url: unknown) => {
+      const texte = String(url)
+      if (texte.includes(`/cahiers/${identite}.json`)) {
+        return new Response(JSON.stringify(cahier), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      if (refuserCatalogue && texte === '/api/v2/catalogue') {
+        return new Response(JSON.stringify({ detail: { message: 'boom catalogue' } }), { status: 500 })
+      }
+      return baseApi(texte)
+    })
+
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(`/cahiers/${identite}`)
+    await router.isReady()
+    const wrapper = mount(CahierPublieView, { props: { identite }, global: { plugins: [router] } })
+    wrappers.push(wrapper)
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain(EVALUATION_CATALOGUE_ECHEC_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+
+    // Réglé en échec : la Page est absente (Inconnu), le message pour lecteurs
+    // est affiché avec « Réessayer » — ni « Aucune page… », ni attente bloquée.
+    expect(wrapper.find('[data-page="p1"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain(REGLE_AUCUNE_PAGE_TEXT)
+    expect(wrapper.text()).not.toContain(EVALUATION_CHARGEMENT_LABEL)
+    expect(wrapper.text()).not.toContain('ne peut pas être ajoutée')
+    const reessayerBouton = wrapper.findAll('button').find((b) => b.text() === FIGURE_RETENTER_LABEL)
+    expect(reessayerBouton).toBeTruthy()
+
+    refuserCatalogue = false
+    await reessayerBouton!.trigger('click')
+    await stabiliser(wrapper)
+    // 30 000 ≥ 20 000 : Oui — la Page paraît, l'erreur se lève.
+    expect(wrapper.find('[data-page="p1"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain(EVALUATION_CATALOGUE_ECHEC_TEXT)
+  })
+
+  it('page mixte : figure A saine dessinée sans aucun échec, figure B en échec avec UNE alerte et UN « Réessayer » (#1653 revue round 3)', { timeout: 30_000 }, async () => {
+    const refuser = { actif: false }
+    vi.stubGlobal('fetch', apiFigureBloquee(refuser))
+    // A : population × population (sain) ; B : population × densite (densite bloquée).
+    refuser.actif = true
+    const pageMixte: CahierPage = {
+      id: 'p1', title: 'Page mixte',
+      document: {
+        type: 'doc',
+        content: [
+          { type: 'figure', attrs: { spec: { prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' }, encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'population', coordinates: {} } }, display: {}, texts: {} } } },
+          { type: 'figure', attrs: { spec: { prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' }, encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'densite', coordinates: {} } }, display: {}, texts: {} } } },
+        ],
+      },
+    }
+    const cahier: Cahier = { ...cahierIntegre(), id: 'cahier-mixtes', pages: [pageMixte] }
+    const wrapper = await monterAtelier(cahier)
+    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    await apercu!.trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('[data-cahier-figure]')).toHaveLength(2)
+      expect(wrapper.findAll('[data-cahier-figure]')[1]!.text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+
+    const [figureA, figureB] = wrapper.findAll('[data-cahier-figure]')
+    // A : points dessinés, aucun texte d'échec, aucune alerte.
+    expect(figureA!.findAll('.cahier-scatter-points circle').length).toBeGreaterThan(0)
+    expect(figureA!.text()).not.toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(figureA!.findAll('[role="alert"]')).toHaveLength(0)
+    // B : exactement une alerte (le texte nommé) et un seul « Réessayer ».
+    const alertesB = figureB!.findAll('[role="alert"]')
+    expect(alertesB).toHaveLength(1)
+    expect(alertesB[0]!.text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(figureB!.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(1)
+  })
+
+  it('Règle Oui + figure en échec : la Page paraît en Aperçu, la figure seule porte l’échec (#1653 revue round 3)', { timeout: 30_000 }, async () => {
+    const refuser: { actif: boolean; appels?: number } = { actif: true }
+    vi.stubGlobal('fetch', apiFigureBloquee(refuser))
+    const regleValeur: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1_000 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const pageFigure = pageNuage('p1', 'Page figure', 'population', 'densite')
+    const cahier: Cahier = {
+      ...cahierIntegre(),
+      id: 'cahier-regle-ok-figure-echec',
+      pages: [{ ...pageFigure, regle: regleValeur }],
+    }
+    const wrapper = await monterAtelier(cahier)
+    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    await apercu!.trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-cahier-figure]').exists()).toBe(true)
+      expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+
+    // La Règle (population) est Oui : la Page paraît, sans marque ni estompe.
+    expect(wrapper.find('[data-sommaire-id="p1"]').exists()).toBe(true)
+    expect(wrapper.find('[data-sommaire-id="p1"]').text()).not.toContain(REGLE_PAGE_MARQUE_SOMMAIRE_LABEL)
+    expect(wrapper.find('[data-cahier-figure]').findAll('[role="alert"]')).toHaveLength(1)
+  })
+
+  it('Règle en échec + figure saine : la figure dessine sans aucun échec, le message de page nomme la Règle (#1653 revue round 3)', { timeout: 30_000 }, async () => {
+    const refuser: { actif: boolean; appels?: number } = { actif: true }
+    vi.stubGlobal('fetch', apiFigureBloquee(refuser))
+    const regleDensite: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: { resource: 'densite', coordinates: {} }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 50 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const pageFigure: CahierPage = {
+      ...pageNuage('p1', 'Page figure', 'population', 'population'),
+      regle: regleDensite,
+    }
+    const cahier: Cahier = { ...cahierIntegre(), id: 'cahier-regle-echec-figure-ok', pages: [pageFigure] }
+    const wrapper = await monterAtelier(cahier)
+
+    // Modifier : le message de page nomme la Règle ; la figure, elle, dessine sans alerte.
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-cahier-figure]').exists()).toBe(true)
+      expect(wrapper.text()).toContain(EVALUATION_REGLE_ECHEC_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    const figure = wrapper.find('[data-cahier-figure]')
+    expect(figure.findAll('.cahier-scatter-points circle').length).toBeGreaterThan(0)
+    expect(figure.text()).not.toContain(EVALUATION_REGLE_ECHEC_TEXT)
+    expect(figure.text()).not.toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(figure.findAll('[role="alert"]')).toHaveLength(0)
+    expect(figure.findAll('button').some((b) => b.text() === FIGURE_RETENTER_LABEL)).toBe(false)
+  })
+
+  it('Règle en échec ET figure en échec : exactement deux alertes et deux « Réessayer » sur toute la page, une par propriétaire (#1653 revue round 4)', { timeout: 30_000 }, async () => {
+    const refuser: { actif: boolean; appels?: number } = { actif: true }
+    vi.stubGlobal('fetch', apiFigureBloquee(refuser))
+    const regleDensite: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: { resource: 'densite', coordinates: {} }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 50 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const pageFigure: CahierPage = {
+      ...pageNuage('p1', 'Page figure', 'population', 'densite'),
+      regle: regleDensite,
+    }
+    const cahier: Cahier = { ...cahierIntegre(), id: 'cahier-regle-figure-echecs', pages: [pageFigure] }
+    const wrapper = await monterAtelier(cahier)
+
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain(EVALUATION_REGLE_ECHEC_TEXT)
+      expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+
+    // Page entière : l'alerte de page (Règle) + l'alerte de figure — deux chacune.
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(2)
+    expect(wrapper.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(2)
+    expect(wrapper.find('[data-cahier-figure]').findAll('[role="alert"]')).toHaveLength(1)
+
+    // Un « Réessayer » (débloqué) relit les faits en échec des deux côtés.
+    refuser.actif = false
+    const bouton = wrapper.findAll('button').find((b) => b.text() === FIGURE_RETENTER_LABEL)!
+    await bouton.trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('.cahier-scatter-points circle').length).toBeGreaterThan(0)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(0)
+  })
+
+  it('Dialogue Présentation : l’aperçu montre l’échec propre de la figure + « Réessayer » (#1653 revue round 4)', { timeout: 30_000 }, async () => {
+    const { default: DialoguePresentationFigure } = await import('../cahier/figure/DialoguePresentationFigure.vue')
+    const spec: CahierFigureSpec = {
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'densite', coordinates: {} } },
+      display: {}, texts: {},
+    }
+    const hote = document.createElement('div')
+    document.body.appendChild(hote)
+    wrappers.push({ unmount: () => hote.remove() })
+    const wrapper = mount(DialoguePresentationFigure, {
+      attachTo: hote,
+      global: { stubs: { teleport: true } },
+      props: {
+        open: true,
+        figureNode: { type: 'figure', attrs: { spec, id: 'fig-dialogue', width: 'full', align: 'left', height: 'normal' }, content: [] },
+        reference: atelierReferenceFixture,
+        cohorts: [],
+        discovery: atelierDiscoveryFixture,
+        loading: false,
+        erreurFigure: () => FIGURE_VALEURS_INDISPONIBLES_TEXT,
+      },
+    })
+    wrappers.push(wrapper)
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-presentation-apercu]').exists()).toBe(true)
+      expect(wrapper.find('[data-presentation-apercu]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    const apercuEl = wrapper.find('[data-presentation-apercu]')
+    expect(apercuEl.findAll('[role="alert"]')).toHaveLength(1)
+    const bouton = apercuEl.findAll('button').find((b) => b.text() === FIGURE_RETENTER_LABEL)
+    expect(bouton).toBeTruthy()
+    await bouton!.trigger('click')
+    expect(wrapper.emitted('reessayer')).toHaveLength(1)
+  })
+
+  it('figure Courbe seule en échec : en Modifier comme en Aperçu, une alerte + un « Réessayer » dans la figure (#1653 revue round 5)', { timeout: 30_000 }, async () => {
+    const refuser = { actif: true }
+    const baseCourbe = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{
+        id: 'densite', unit: 'hab/km²', composable: true, axes: { horizon: ['5', '10', '15'] },
+        parNiveau: { commune: [['22001', 100], ['22002', 200], ['29001', 150]] },
+      }],
+    })
+    vi.stubGlobal('fetch', vi.fn((url: string | URL | Request) => {
+      const texte = String(url)
+      if (refuser.actif && texte.startsWith('/api/v2/values/densite')) {
+        return Promise.reject(new TypeError('Failed to fetch'))
+      }
+      return baseCourbe(texte)
+    }))
+    const specCourbe: CahierFigureSpec = {
+      prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' },
+      encodings: { colour: { kind: 'source', par: 'cellule' } }, display: {}, texts: {},
+      courbe: {
+        axe: 'horizon',
+        series: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }],
+        nameSource: 'cellule',
+      },
+    }
+    const pageCourbe: CahierPage = {
+      id: 'p1', title: 'Page courbe',
+      document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: specCourbe } }] },
+    }
+    const cahier: Cahier = { ...cahierIntegre(), id: 'cahier-courbe-echec', pages: [pageCourbe] }
+    const wrapper = await monterAtelier(cahier)
+
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-cahier-figure]').exists()).toBe(true)
+      expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(1)
+
+    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    await apercu!.trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(1)
+  })
+
+  it('grep : plus aucun mécanisme d’attente hors l’Évaluation dans les vues ; l’ancienne orchestration est supprimée (#1653)', () => {
+    const atelier = readFileSync(join(process.cwd(), 'src/views/AtelierView.vue'), 'utf8')
+    const publie = readFileSync(join(process.cwd(), 'src/views/CahierPublieView.vue'), 'utf8')
+    for (const source of [atelier, publie]) {
+      expect(source).not.toContain('useLecturesEnVol')
+      expect(source).not.toContain('lecturesEnVol')
+      expect(source).not.toContain('lancerLectures')
+      expect(source).not.toContain('assurerDonneesFigures')
+      expect(source).not.toContain('signatureFigure')
+      expect(source).not.toContain('lecturesEnChargement')
+    }
+    expect(existsSync(join(process.cwd(), 'src/atelier/useLecturesEnVol.ts'))).toBe(false)
+    expect(existsSync(join(process.cwd(), 'src/cahier/evaluation/useEvaluationCahier.ts'))).toBe(true)
   })
 })
 

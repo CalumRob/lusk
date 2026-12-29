@@ -31,7 +31,7 @@ import type { CahierFigureAxisTick, CahierFigureGeometry, CahierTooltipRow } fro
 import { CAHIER_FIGURE_GEOMETRY } from '@/fiche/cahierFigureGrammaire'
 import {
   FIGURE_BARRES_AJOUTER_LABEL, FIGURE_BARRES_MODIFIER_NOM_LABEL, FIGURE_BARRES_NOM_AUTO_LABEL,
-  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_TOTAL_LABEL,
+  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_TOTAL_LABEL, FIGURE_RETENTER_LABEL,
 } from '@/cahier/content'
 import { LONGUEUR_MAX_LIBELLE, nomGroupeAffiche, sansPrefixe, tronquerLibelle } from '@/cahier/figure/core/noms'
 import { formaterEtiquetteAxe } from '@/cahier/figure/axesPresentation'
@@ -105,11 +105,15 @@ const props = withDefaults(defineProps<{
   toile?: boolean
   /** Les segments sont des éléments de sélection focusables au clavier (#1578). */
   segmentsSelectionnables?: boolean
+  /** L'échec de lecture des valeurs (#1653 round 3) : affiché avec « Réessayer ». */
+  errorText?: string
+  onReessayer?: () => void
 }>(), {
   title: '',
   height: 'normal',
   mode: 'lecteur',
   loading: false,
+  errorText: '',
   yTitle: '',
   interactive: false,
   editableLabels: false,
@@ -1117,8 +1121,9 @@ watch(() => props.bars, () => { actif.value = null })
 /* ------------------------------------------------ états */
 const dessinerSvg = computed(() => props.interactive || (barresDessinees.value.length > 0 && !props.bars.toutesIndisponibles))
 const montrerMessage = computed(() => !props.interactive &&
-  (barresDessinees.value.length === 0 || props.bars.toutesIndisponibles) && props.mode === 'lecteur')
-const absentAuModele = computed(() => barresDessinees.value.length === 0 && props.mode === 'modele' && !props.interactive && !props.loading)
+  (barresDessinees.value.length === 0 || props.bars.toutesIndisponibles) &&
+  (props.mode === 'lecteur' || Boolean(props.errorText)))
+const absentAuModele = computed(() => barresDessinees.value.length === 0 && props.mode === 'modele' && !props.interactive && !props.loading && !props.errorText)
 
 /** L'aperçu du geste en cours (#1452) : crochet du créneau visé contre trait d'insertion aux bords. */
 const apercuDiese = computed(() => {
@@ -1449,8 +1454,9 @@ const description = computed(() => {
       </template>
     </CahierFigureFrame>
 
-    <p v-if="montrerMessage" class="cahier-barres__vide" role="status">
-      {{ loading ? 'Chargement des valeurs…' : (bars.emptyText ?? FIGURE_BARRES_NON_DISPONIBLE_LABEL) }}
+    <p v-if="montrerMessage" class="cahier-barres__vide" :role="errorText && !loading ? 'alert' : 'status'">
+      {{ loading ? 'Chargement des valeurs…' : ((errorText || bars.emptyText) ?? FIGURE_BARRES_NON_DISPONIBLE_LABEL) }}
+      <button v-if="errorText && !loading && onReessayer" type="button" class="bouton-reessayer" @click="onReessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
     </p>
   </div>
 </template>
@@ -1461,6 +1467,17 @@ const description = computed(() => {
 .cahier-barres__svg { display: block; width: 100%; height: 100%; overflow: visible; user-select: none; }
 .cahier-barres__svg:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .cahier-barres__vide { margin: 0; color: var(--cahier-default, var(--editorial-muted)); font: var(--type-figure-legend); }
+.bouton-reessayer {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--accent-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.bouton-reessayer:hover { color: var(--accent-hover); }
+.bouton-reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .cahier-barres__grille line { stroke: color-mix(in srgb, var(--cahier-theme, var(--cahier-default)) 17%, transparent); stroke-width: var(--cahier-figure-stroke-grid-width, 1); }
 .cahier-barres__zone { fill: transparent; }
 .cahier-barres__segment { shape-rendering: crispEdges; fill-opacity: 0.86; }

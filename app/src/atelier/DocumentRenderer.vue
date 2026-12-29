@@ -41,7 +41,15 @@ const props = defineProps<{
   cohorts: readonly AdmittedCohort[]
   discovery: readonly FigureDiscoveryResource[]
   loading?: boolean
-  erreur?: string | null
+  /**
+   * L'échec propre à chaque figure (#1653 revue round 3) : seule la figure
+   * dont un fait a échoué reçoit un texte d'erreur (rendu par la marque avec
+   * « Réessayer ») ; les autres figures ne reçoivent rien. Sans résolveur,
+   * aucune figure ne montre d'échec de lecture à ce niveau.
+   */
+  erreurFigure?: (spec: CahierFigureSpec) => string | null
+  /** Relance les lectures en échec (l'Évaluation, côté hôte). */
+  surReessayer?: () => void
   territoire?: Territoire | null
   /**
    * Les liens ordinaires ne se rendent que dans un fichier publié du dépôt
@@ -73,7 +81,8 @@ const CahierDocNodes = defineComponent({
     cohorts: { type: Array as PropType<readonly any[]>, default: () => [] },
     discovery: { type: Array as PropType<readonly any[]>, default: () => [] },
     loading: { type: Boolean, default: false },
-    erreur: { type: String, default: undefined as any },
+    erreurFigure: { type: Function as PropType<(spec: CahierFigureSpec) => string | null>, default: undefined },
+    surReessayer: { type: Function as PropType<() => void>, default: undefined },
     territoire: { type: Object as PropType<Territoire | null>, default: null },
     liensPublies: { type: Boolean, default: false },
   },
@@ -218,6 +227,9 @@ const CahierDocNodes = defineComponent({
               + ecartHauteurDessinFigure(resoudreEspacementFigure(spec)),
           )
           const rendu = descripteurRenduOptionnel(spec.mark)
+          // L'échec propre à CETTE figure, et lui seul (#1653 revue round 3) :
+          // une figure saine ne reçoit jamais l'erreur globale de la page.
+          const erreurFigureSpec = props.erreurFigure?.(spec) ?? null
           const legendeDoc = rendu?.legendeDocumentaire(spec, model) ?? null
           // Noms de groupe Anneau (#1600) : même loi partagée que l'éditeur et
           // la conversion ; hors Anneau ou sans groupe, rien n'est rendu même si
@@ -361,7 +373,8 @@ const CahierDocNodes = defineComponent({
                         espacement: resoudreEspacementFigure(spec),
                         plotLabel: figurePlotLabel(model.points.length, model.title),
                         loading: Boolean(props.loading),
-                        erreur: props.erreur ?? null,
+                        erreur: erreurFigureSpec,
+                        surReessayer: props.surReessayer,
                         domainKey: JSON.stringify(spec.encodings ?? {}),
                         scatterPoints: points,
                         describe,
@@ -376,7 +389,7 @@ const CahierDocNodes = defineComponent({
               (hasLegend && model.colourLegend)
                 ? h(CahierColourScaleLegend, { legend: model.colourLegend })
                 : null,
-            ])
+            ]),
           ])
         }
         case 'image': {
@@ -429,7 +442,8 @@ const CahierDocNodes = defineComponent({
       :cohorts="cohorts"
       :discovery="discovery"
       :loading="loading"
-      :erreur="erreur ?? undefined"
+      :erreur-figure="erreurFigure"
+      :sur-reessayer="surReessayer"
       :territoire="territoire ?? null"
       :liens-publies="liensPublies ?? false"
     />

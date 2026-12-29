@@ -9,14 +9,19 @@
  */
 import CahierPageHeader from './CahierPageHeader.vue'
 import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
-import { CAHIER_TERRITOIRE_AUCUN_TEXT, DEFAULT_PAGE_TITLE } from './content'
+import {
+  CAHIER_TERRITOIRE_AUCUN_TEXT, DEFAULT_PAGE_TITLE, EVALUATION_CHARGEMENT_LABEL, FIGURE_RETENTER_LABEL,
+} from './content'
 import type { CahierPage } from './cahier'
+import type { CahierFigureSpec } from './figure/types'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from './figure/discovery'
 import type { Territoire } from '@/payload/types'
 
 import '@/atelier/atelierPage.css'
 import '@/styles/cahierShell.css'
+
+const emit = defineEmits<{ (e: 'reessayer'): void }>()
 
 withDefaults(defineProps<{
   page: CahierPage
@@ -27,6 +32,12 @@ withDefaults(defineProps<{
   discovery: readonly FigureDiscoveryResource[]
   loading?: boolean
   erreur?: string | null
+  /** La Page attend encore un fait de l'Évaluation du Cahier (#1653). */
+  enAttente?: boolean
+  /** L'hôte sait relancer les lectures en échec (« Réessayer », #1653). */
+  peutReessayer?: boolean
+  /** L'échec propre à chaque figure (#1653 revue), relayé au rendu. */
+  erreurFigure?: (spec: CahierFigureSpec) => string | null
   territoire?: Territoire | null
   /** Les liens ordinaires ne se rendent qu'en contexte publié (#1279). */
   liensPublies?: boolean
@@ -42,6 +53,8 @@ withDefaults(defineProps<{
 }>(), {
   loading: false,
   erreur: null,
+  enAttente: false,
+  peutReessayer: false,
   territoire: null,
   liensPublies: false,
   mode: 'apercu',
@@ -80,6 +93,13 @@ withDefaults(defineProps<{
 
     <p v-if="regleTexte" class="atelier-page__regle">{{ regleTexte }}</p>
 
+    <p v-if="enAttente" class="atelier-page__chargement" role="status">{{ EVALUATION_CHARGEMENT_LABEL }}</p>
+
+    <div v-if="erreur && peutReessayer" class="atelier-page__echec" role="alert">
+      <span>{{ erreur }}</span>
+      <button type="button" class="bouton-reessayer" @click="emit('reessayer')">{{ FIGURE_RETENTER_LABEL }}</button>
+    </div>
+
     <slot name="actions" />
 
     <div class="atelier-page-body" :class="`atelier-page-body--${mode}`">
@@ -90,7 +110,8 @@ withDefaults(defineProps<{
           :cohorts="cohorts"
           :discovery="discovery"
           :loading="loading"
-          :erreur="erreur"
+          :erreur-figure="erreurFigure"
+          :sur-reessayer="peutReessayer ? () => emit('reessayer') : undefined"
           :territoire="territoire"
           :liens-publies="liensPublies"
         />
@@ -110,4 +131,30 @@ withDefaults(defineProps<{
   color: var(--editorial-muted, var(--muted, #666));
   font-size: 13px;
 }
+.atelier-page__chargement {
+  margin: 0 0 var(--space-3, 12px);
+  color: var(--editorial-muted, var(--muted, #666));
+  font-size: 13px;
+  font-style: italic;
+}
+.atelier-page__echec {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3, 12px);
+  margin: 0 0 var(--space-4, 16px);
+  color: var(--editorial-muted, var(--muted, #666));
+  font-size: 13px;
+}
+.bouton-reessayer {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--accent-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.bouton-reessayer:hover { color: var(--accent-hover); }
+.bouton-reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 </style>

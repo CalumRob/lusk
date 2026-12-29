@@ -25,7 +25,7 @@ import {
   CAHIER_FIGURE_STROKE, cahierFigureStrokeVars,
 } from '@/fiche/prototype/cahierFigureNativeGeometry'
 import {
-  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_COURBE_AJOUTER_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT,
+  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_COURBE_AJOUTER_LABEL, FIGURE_RETENTER_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT,
   figureCourbeDescriptionLabel,
 } from '@/cahier/content'
 import type { FigureCourbeModel, FigureCourbeSerieModel } from '@/cahier/figure/courbe/types'
@@ -72,11 +72,15 @@ const props = withDefaults(defineProps<{
   selectedSeries?: readonly string[] | null
   /** La toile : aucune infobulle (le panneau de la toile montre déjà la valeur). */
   toile?: boolean
+  /** L'échec de lecture des valeurs (#1653 round 3) : affiché avec « Réessayer ». */
+  errorText?: string
+  onReessayer?: () => void
 }>(), {
   title: '',
   height: 'normal',
   mode: 'lecteur',
   loading: false,
+  errorText: '',
   yTitle: '',
   interactive: false,
   selectionSeule: false,
@@ -462,8 +466,8 @@ function positionAjout(): { x: number; y: number } {
 const seriesPresentes = computed(() => props.courbe.series.length)
 const dessinerSvg = computed(() =>
   seriesPresentes.value > 0 && !props.courbe.toutesIndisponibles)
-const montrerMessage = computed(() => !dessinerSvg.value && props.mode === 'lecteur')
-const absentAuModele = computed(() => seriesPresentes.value === 0 && props.mode === 'modele' && !props.interactive && !props.loading)
+const montrerMessage = computed(() => !dessinerSvg.value && (props.mode === 'lecteur' || Boolean(props.errorText)))
+const absentAuModele = computed(() => seriesPresentes.value === 0 && props.mode === 'modele' && !props.interactive && !props.loading && !props.errorText)
 
 const description = computed(() => figureCourbeDescriptionLabel(
   props.title,
@@ -665,8 +669,9 @@ const description = computed(() => figureCourbeDescriptionLabel(
       </template>
     </CahierFigureFrame>
 
-    <p v-if="montrerMessage" class="cahier-courbe__vide" role="status">
-      {{ loading ? FIGURE_VALEURS_CHARGEMENT_TEXT : (courbe.emptyText ?? FIGURE_BARRES_NON_DISPONIBLE_LABEL) }}
+    <p v-if="montrerMessage" class="cahier-courbe__vide" :role="errorText && !loading ? 'alert' : 'status'">
+      {{ loading ? FIGURE_VALEURS_CHARGEMENT_TEXT : ((errorText || courbe.emptyText) ?? FIGURE_BARRES_NON_DISPONIBLE_LABEL) }}
+      <button v-if="errorText && !loading && onReessayer" type="button" class="bouton-reessayer" @click="onReessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
     </p>
   </div>
 </template>
@@ -677,6 +682,17 @@ const description = computed(() => figureCourbeDescriptionLabel(
 .cahier-courbe__svg { display: block; width: 100%; height: 100%; overflow: visible; user-select: none; }
 .cahier-courbe__svg:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .cahier-courbe__vide { margin: 0; color: var(--cahier-default, var(--editorial-muted)); font: var(--type-figure-legend); }
+.bouton-reessayer {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--accent-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.bouton-reessayer:hover { color: var(--accent-hover); }
+.bouton-reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .cahier-courbe__grille line { stroke: color-mix(in srgb, var(--cahier-theme, var(--cahier-default)) 17%, transparent); stroke-width: var(--cahier-figure-stroke-grid-width, 1); }
 .cahier-courbe__trait {
   fill: none;

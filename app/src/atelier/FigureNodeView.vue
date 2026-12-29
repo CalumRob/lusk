@@ -36,7 +36,6 @@ export interface FigureContext {
   cohorts: { value: readonly AdmittedCohort[] }
   discovery: { value: readonly FigureDiscoveryResource[] | null }
   loading: { value: boolean }
-  erreur: { value: string | null }
   editable: { value: boolean }
   /**
    * Lecture de Cellules hors plan critique courant (brouillons du panneau des
@@ -44,6 +43,13 @@ export interface FigureContext {
    * (revue round 9) ; absente = l'appelant garde ses cohortes courantes.
    */
   demanderLectures?: (reads: readonly CelluleRefRead[]) => Promise<void>
+  /**
+   * L'échec propre à chaque figure (#1653 revue round 3) : seule la figure
+   * dont un fait a échoué reçoit un texte d'erreur, rendu par la marque avec
+   * « Réessayer » (`reessayer`) ; les autres figures ne reçoivent rien.
+   */
+  erreurFigure?: (spec: CahierFigureSpec) => string | null
+  reessayer?: () => void
   /** Chargement propre aux lectures de brouillon du panneau — jamais celui de la Page (round 10). */
   loadingBrouillon?: { value: boolean }
   /** Erreur propre aux lectures de brouillon, montrée dans le panneau seulement. */
@@ -305,6 +311,10 @@ function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
   }
 }
 const domainKey = computed(() => JSON.stringify(spec.value?.encodings ?? {}))
+/** L'échec propre à cette figure, et lui seul (#1653 revue round 3). */
+const erreurFigureSpec = computed(() =>
+  spec.value && ctx?.erreurFigure ? ctx.erreurFigure(spec.value) : null,
+)
 const plotLabel = computed(() => figurePlotLabel(modele.value?.points.length ?? 0, modele.value?.title ?? 'Figure'))
 
 const rendu = computed(() => {
@@ -329,7 +339,8 @@ const propsRendu = computed<Record<string, unknown> | null>(() => {
     espacement: espacement.value,
     plotLabel: plotLabel.value,
     loading: Boolean(ctx?.loading.value),
-    erreur: ctx?.erreur.value ?? null,
+    erreur: erreurFigureSpec.value,
+    surReessayer: ctx?.reessayer,
     editable: Boolean(ctx?.editable.value),
     domainKey: domainKey.value,
     scatterPoints: scatterPoints.value,

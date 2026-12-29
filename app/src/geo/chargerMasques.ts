@@ -12,7 +12,7 @@
  */
 
 import { PayloadError } from '../payload/validate'
-import type { CollectionMasque, Masques } from './types'
+import type { CollectionMasque, Masques, NiveauMasque } from './types'
 
 /** The minimal Response surface the loader needs (fetch() satisfies it). */
 interface ReponseFetch {
@@ -95,44 +95,56 @@ export function validerCollectionMasque(brut: unknown, fichier: string): Collect
 }
 
 /**
- * Fetch and validate the three mask files in parallel. A 404 on a level means
- * the level is absent (the honest state), any other failure is a typed
- * PayloadError (kind 'fetch' — the UI's Retry path).
+ * La source UNIQUE des contours d'un niveau (#1653, ADR-0060 décision 7) : le
+ * fichier statique `/data/<niveau>.geojson` lu et validé tel quel — aucune
+ * projection, simplification ni transformation de géométrie ici (la carte en
+ * décide ailleurs). 404 = niveau absent (null), tout autre échec = PayloadError.
  */
-export async function chargerMasques(options: ChargerMasquesOptions = {}): Promise<Masques> {
+export async function chargerContours(
+  niveau: NomFichierMasque,
+  options: ChargerMasquesOptions = {},
+): Promise<CollectionMasque | null> {
   const baseUrl = options.baseUrl ?? '/data/'
   const fetchImpl = options.fetchImpl ?? ((url: string) => fetch(url))
-
-  async function obtenir(niveau: NomFichierMasque): Promise<CollectionMasque | null> {
-    const fichier = `${niveau}.geojson`
-    const url = `${baseUrl}${fichier}`
-    let reponse: ReponseFetch
-    try {
-      reponse = await fetchImpl(url)
-    } catch (cause) {
-      throw new PayloadError(
-        'fetch',
-        fichier,
-        `Impossible de charger ${url} : ${cause instanceof Error ? cause.message : String(cause)}`,
-      )
-    }
-    if (!reponse.ok) {
-      if (reponse.status === 404) return null
-      throw new PayloadError('fetch', fichier, `Réponse HTTP ${reponse.status} pour ${url}`)
-    }
-    let brut: unknown
-    try {
-      brut = await reponse.json()
-    } catch {
-      throw new PayloadError('fetch', fichier, `JSON illisible dans ${url}`)
-    }
-    return validerCollectionMasque(brut, fichier)
+  const fichier = `${niveau}.geojson`
+  const url = `${baseUrl}${fichier}`
+  let reponse: ReponseFetch
+  try {
+    reponse = await fetchImpl(url)
+  } catch (cause) {
+    throw new PayloadError(
+      'fetch',
+      fichier,
+      `Impossible de charger ${url} : ${cause instanceof Error ? cause.message : String(cause)}`,
+    )
   }
+  if (!reponse.ok) {
+    if (reponse.status === 404) return null
+    throw new PayloadError('fetch', fichier, `Réponse HTTP ${reponse.status} pour ${url}`)
+  }
+  let brut: unknown
+  try {
+    brut = await reponse.json()
+  } catch {
+    throw new PayloadError('fetch', fichier, `JSON illisible dans ${url}`)
+  }
+  return validerCollectionMasque(brut, fichier)
+}
 
+/**
+ * Fetch and validate the three mask files in parallel, through the one
+ * per-level source (`chargerContours`). A 404 on a level means the level is
+ * absent (the honest state), any other failure is a typed PayloadError
+ * (kind 'fetch' — the UI's Retry path).
+ */
+export async function chargerMasques(options: ChargerMasquesOptions = {}): Promise<Masques> {
   const [communes, epcis, departements] = await Promise.all([
-    obtenir('communes'),
-    obtenir('epcis'),
-    obtenir('departements'),
+    chargerContours('communes', options),
+    chargerContours('epcis', options),
+    chargerContours('departements', options),
   ])
   return { communes, epcis, departements }
 }
+
+/** Les niveaux de contours que l'Évaluation du Cahier peut demander (#1653). */
+export type NiveauContour = NiveauMasque

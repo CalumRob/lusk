@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  chargerContours,
   chargerMasques,
   validerCollectionMasque,
 } from '../geo/chargerMasques'
@@ -159,5 +160,25 @@ describe('chargerMasques — the fetch seam', () => {
         }),
       }),
     ).rejects.toThrow(/sans code territoire/)
+  })
+})
+
+describe('chargerContours — la source unique des contours par niveau (#1653)', () => {
+  it('lit le seul fichier du niveau demandé, validé tel quel (aucun traitement)', async () => {
+    const vus: string[] = []
+    const fetchImpl = async (url: string) => {
+      vus.push(url)
+      return { ok: true, status: 200, json: async () => collectionValide }
+    }
+    const contour = await chargerContours('epcis', { fetchImpl })
+    expect(vus).toEqual(['/data/epcis.geojson'])
+    expect(contour).toEqual(collectionValide)
+  })
+
+  it('404 = niveau absent (null), jamais une erreur', async () => {
+    const contour = await chargerContours('departements', {
+      fetchImpl: async () => ({ ok: false, status: 404, json: async () => ({}) }),
+    })
+    expect(contour).toBeNull()
   })
 })

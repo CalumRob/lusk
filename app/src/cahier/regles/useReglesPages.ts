@@ -6,7 +6,7 @@ import type { CahierPage } from '../cahier'
 import { reglePageVerbaliseeLabel } from '../content'
 import type { ContexteFiltre } from './registreConditions'
 import {
-  evaluerReglesPages, pageMasqueeParRegle, pageRegleEnAttente, verbaliserRegle,
+  evaluerReglesPages, pageMasqueeParRegle, verbaliserRegle,
   type ResultatRegle,
 } from './visibilitePage'
 
@@ -21,16 +21,16 @@ export type { ResultatRegle }
  * composable avant les refs qu'ils lisent.
  *
  * UNE seule évaluation par changement (revue round 3) : `resultats` est
- * calculé une fois ; masquées et visibles en dérivent. `lecturesEnVol`
- * déclare les clés (Cellule|niveau) des lectures de Conditions encore en
- * cours dans la surface — une Page dont la lecture est en vol n'est jamais
- * masquée ; une lecture terminée, même en échec, est évaluée normalement.
+ * calculé une fois ; masquées et visibles en dérivent. `pageEnAttente` est
+ * LA définition de « en attente » de l'Évaluation du Cahier (#1653) : une
+ * Page en attente n'est jamais masquée ; un fait réglé — lu ou en échec —
+ * rend la Page à l'évaluation.
  */
 export interface SourcesReglesPages {
   pages: () => readonly CahierPage[]
   territoire: () => Territoire | null | undefined
   contexte: () => ContexteFiltre
-  lecturesEnVol?: () => ReadonlySet<string>
+  pageEnAttente?: (page: CahierPage) => boolean
 }
 
 export interface ReglesPages {
@@ -51,12 +51,10 @@ export function useReglesPages(sources: SourcesReglesPages): ReglesPages {
   const contexte = computed(() => sources.contexte())
   const resultats = computed(() => evaluerReglesPages(sources.pages(), sources.territoire(), contexte.value))
   const pagesMasquees = computed<ReadonlySet<string>>(() => {
-    const ctx = contexte.value
-    const enVol = sources.lecturesEnVol?.()
     const res = resultats.value
     return new Set(
       sources.pages()
-        .filter((page) => pageMasqueeParRegle(page, res.get(page.id), ctx, enVol))
+        .filter((page) => pageMasqueeParRegle(page, res.get(page.id), sources.pageEnAttente?.(page) ?? false))
         .map((page) => page.id),
     )
   })
@@ -76,7 +74,7 @@ export function useReglesPages(sources: SourcesReglesPages): ReglesPages {
     estMasquee: (pageId) => pagesMasquees.value.has(pageId),
     estEnAttente: (pageId) => {
       const page = pageParId(pageId)
-      return page ? pageRegleEnAttente(page, contexte.value, sources.lecturesEnVol?.()) : false
+      return page ? (sources.pageEnAttente?.(page) ?? false) : false
     },
     regleTexte: (page) => {
       if (!page.regle) return null

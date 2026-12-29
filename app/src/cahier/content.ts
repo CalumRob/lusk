@@ -783,6 +783,24 @@ export const REGLE_PAGE_PREFIXE_LABEL = 'Règle de la page'
 export const REGLE_PAGE_MARQUE_SOMMAIRE_LABEL = 'conditions non remplies'
 /** L’état vide quand aucune Page ne s’applique au territoire courant (Aperçu, Format). */
 export const REGLE_AUCUNE_PAGE_TEXT = 'Aucune page ne s’applique à ce territoire.'
+
+/* --------------------------------------- Évaluation du Cahier (#1653) */
+
+/**
+ * Le repère léger d'une Page encore en attente de l'Évaluation du Cahier :
+ * la Page garde sa place (sommaire, pagination, corps) tant que ses faits ne
+ * sont ni lus ni en échec — jamais décidée Inconnu en attendant (ADR-0060 §8).
+ */
+export const EVALUATION_CHARGEMENT_LABEL = 'Chargement…'
+
+/**
+ * Les échecs de l'Évaluation du Cahier, nommés par genre de fait (#1653 revue) :
+ * un texte par cause, lisible par un lecteur — jamais le vocabulaire de
+ * l'atelier de fabrication (figures « à ajouter », catalogue d'atelier…).
+ */
+export const EVALUATION_REFERENCE_ECHEC_TEXT = 'La liste des territoires est indisponible.'
+export const EVALUATION_CATALOGUE_ECHEC_TEXT = 'Le catalogue des données est indisponible.'
+export const EVALUATION_REGLE_ECHEC_TEXT = 'Les données nécessaires à la règle de la page sont indisponibles.'
 /** Les valeurs d’une Condition sur le territoire courant, dans le panneau. */
 export const REGLE_OUI_LABEL = 'Oui'
 export const REGLE_NON_LABEL = 'Non'
@@ -868,10 +886,6 @@ export const CAHIER_TERRITOIRE_RESULTATS_LABEL = 'Résultats'
 export const CAHIER_TERRITOIRE_AUCUN_RESULTAT_TEXT = 'Aucun résultat trouvé.'
 export const FIGURE_X_LABEL = 'Axe des abscisses'
 export const FIGURE_Y_LABEL = 'Axe des ordonnées'
-export const FIGURE_RECHERCHE_INDISPONIBLE_TEXT =
-  'Les variables publiées sont indisponibles : la figure ne peut pas être ajoutée.'
-export const FIGURE_REFERENCE_INDISPONIBLE_TEXT =
-  'La référence des territoires est indisponible : les figures ne peuvent pas être tracées.'
 export const FIGURE_VALEURS_INDISPONIBLES_TEXT =
   'Les valeurs de la figure sont indisponibles.'
 export const FIGURE_RETENTER_LABEL = 'Réessayer'
