@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
 import { NodeSelection } from '@tiptap/pm/state'
+import type { Node as PMNode } from '@tiptap/pm/model'
 
 /**
  * #1369 — une option de Barres (orientation, échelle, tri, repère, nom,
@@ -444,14 +445,14 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
       expect(figureEl.hasAttribute('data-drag-handle')).toBe(true)
       let posTitre = -1
       let tailleTitre = 0
-      vm.editor.state.doc.descendants((n: any, p: number) => {
+      vm.editor.state.doc.descendants((n: PMNode, p: number) => {
         if (n.type.name === 'figureTitle' && posTitre < 0) { posTitre = p; tailleTitre = n.content.size }
       })
       expect(posTitre).toBeGreaterThan(-1)
       const cas: Array<[string, Element]> = [
         ['canvas', wrapper.find('[data-barre="0"]').element],
         ['titre', wrapper.find('[data-figure-text="figureTitle"]').element],
-        ['marge', figureEl],
+        ['marge (grille)', wrapper.find('.cahier-figure-grid').element],
       ]
       for (const [nom, cible] of cas) {
         // Sélection de texte dans le titre : sans conversion, un dragstart
@@ -483,6 +484,85 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
         expect(dragging?.slice.content.firstChild?.type.name, nom).toBe('figure')
         expect(donnees.get('text/html') ?? '', nom).toContain('data-cahier-figure')
       }
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('une presse née dans la marge de la Figure amorce le glisser de ProseMirror (#1646 revue)', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    try {
+      const figureEl = wrapper.find('[data-cahier-figure]').element as HTMLElement
+      const grille = wrapper.find('.cahier-figure-grid').element as HTMLElement
+      // Hors textes = non éditable : la Figure a un contentDOM, donc ProseMirror
+      // ne pose jamais contenteditable=false sur son domaine (prosemirror-view
+      // ~1240) et il hérite l'éditable — le stopEvent de Tiptap avalait alors
+      // le mousedown de marge (target.isContentEditable) et aucun drag ne
+      // naissait. Les textes restent le seul lieu éditable, explicitement.
+      expect(figureEl.getAttribute('contenteditable')).toBe('false')
+      expect(grille.getAttribute('contenteditable')).toBe('false')
+      expect(wrapper.find('.cahier-figure-texts').element.getAttribute('contenteditable')).toBe('true')
+      // Initiation, pas un dragstart synthétique : le mousedown de marge doit
+      // traverser le stopEvent, ProseMirror crée son MouseDown et pose
+      // draggable sur le domaine pour le dragstart du navigateur.
+      grille.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }))
+      await settle()
+      const mouseDown = vm.editor.view.input.mouseDown
+      expect(mouseDown).not.toBeNull()
+      expect(typeof mouseDown.mightDrag).toBe('object')
+      expect(figureEl.getAttribute('draggable')).toBe('true')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('le dépôt du drag de Figure déplace le nœud (source retirée, une copie à la cible) et un undo restaure (#1646 revue)', async () => {
+    const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
+    const { wrapper, vm } = await monter([
+      paragraphe('Avant la figure'),
+      figureTerritoires,
+      paragraphe('Cible apres'),
+      paragraphe('Paragraphe final'),
+    ])
+    try {
+      const avant = JSON.stringify(vm.editor.getJSON())
+      const donnees = new Map<string, string>()
+      const stub = {
+        types: [] as string[],
+        files: [] as unknown[],
+        effectAllowed: 'uninitialized',
+        dropEffect: 'none',
+        setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
+        getData: (type: string) => donnees.get(type) ?? '',
+        clearData: () => donnees.clear(),
+        setDragImage: () => undefined,
+      }
+      const barre = wrapper.find('[data-barre="0"]').element
+      barre.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }))
+      const depart = new MouseEvent('dragstart', { bubbles: true, cancelable: true })
+      Object.defineProperty(depart, 'dataTransfer', { value: stub })
+      barre.dispatchEvent(depart)
+      await settle()
+      expect(vm.editor.view.dragging?.slice.content.firstChild?.type.name).toBe('figure')
+      // happy-dom n'a ni caretRangeFromPoint ni layout : la correspondance
+      // coordonnées → position du drop est prouvée par le harnais navigateur ;
+      // ici on la fixe à la fin du dernier paragraphe pour tester la
+      // transaction de dépôt elle-même.
+      vm.editor.view.posAtCoords = () => ({ pos: vm.editor.state.doc.content.size, inside: -1, affinity: 1 })
+      const paragraphes = wrapper.findAll('.ProseMirror > p')
+      const derniere = paragraphes[paragraphes.length - 1]!.element
+      const depot = new MouseEvent('drop', { bubbles: true, cancelable: true })
+      Object.defineProperty(depot, 'dataTransfer', { value: stub })
+      derniere.dispatchEvent(depot)
+      await settle()
+      const apresTypes = (vm.editor.getJSON().content ?? []).map((n: { type: string }) => n.type)
+      // Déplacée, pas copiée : une seule Figure, après « Cible apres ».
+      expect(apresTypes.filter((t: string) => t === 'figure')).toHaveLength(1)
+      expect(apresTypes.indexOf('figure')).toBeGreaterThan(1)
+      expect(JSON.stringify(vm.editor.getJSON())).not.toBe(avant)
+      expect(vm.editor.commands.undo()).toBe(true)
+      await settle()
+      expect(JSON.stringify(vm.editor.getJSON())).toBe(avant)
     } finally {
       wrapper.unmount()
     }
