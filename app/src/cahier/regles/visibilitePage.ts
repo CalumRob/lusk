@@ -3,13 +3,13 @@ import type { ExpressionKleene } from '@/comparaison/loi'
 import type { Territoire } from '@/payload/types'
 
 import type { CahierPage } from '../cahier'
-import { cleIndexCohorte, indexCohorts } from '../figure/core/cohortes'
+import { indexCohorts } from '../figure/core/cohortes'
 import type { FigureDiscoveryResource } from '../figure/discovery'
 import { evaluerRegle, resoudreRegle, type FeuilleExpressionRegle, type ResultatRegle } from './evaluer'
 import {
-  cellulesLuesConditions, verbaliserCondition, type ContexteFiltre, type ContexteVerbalisationFiltre,
+  verbaliserCondition, type ContexteFiltre, type ContexteVerbalisationFiltre,
 } from './registreConditions'
-import { projeterDocumentChoix } from './projectionChoix'
+import { conditionsEnAttente, projeterDocumentChoix } from './projectionChoix'
 import type { RegleSpecData } from './types'
 
 export type { ResultatRegle }
@@ -78,11 +78,7 @@ export function pageRegleEnAttente(
   clesEnVol?: ReadonlySet<string>,
 ): boolean {
   if (!page.regle) return false
-  const necessaires = cellulesLuesConditions(page.regle.conditions)
-    .map(({ cell, level }) => cleIndexCohorte(cell, level))
-  if (!necessaires.length) return false
-  if (clesEnVol) return necessaires.some((cle) => clesEnVol.has(cle) && !ctx.cohorts.has(cle))
-  return necessaires.some((cle) => !ctx.cohorts.has(cle))
+  return conditionsEnAttente(page.regle.conditions, ctx, clesEnVol)
 }
 
 /**

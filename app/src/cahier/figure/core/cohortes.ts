@@ -77,7 +77,18 @@ export interface CohortIndex {
 
 export type CohortIndexMap = ReadonlyMap<string, CohortIndex>
 
+/**
+ * Cache par identité de tableau (#1632 item 7) : les cohortes sont remplacées
+ * en bloc, jamais mutées (la fusion de `useLectureOrchestration` crée un
+ * tableau neuf à chaque acquisition) — le même tableau rend donc toujours le
+ * même index, au lieu d’être reconstruit à chaque évaluation de Règle/Choix.
+ * `WeakMap` : un tableau abandonné est collecté avec son index.
+ */
+const indexParTableau = new WeakMap<readonly AdmittedCohort[], CohortIndexMap>()
+
 export function indexCohorts(cohorts: readonly AdmittedCohort[]): CohortIndexMap {
+  const cache = indexParTableau.get(cohorts)
+  if (cache) return cache
   const index = new Map<string, CohortIndex>()
   for (const cohort of cohorts) {
     index.set(cohort.key, {
@@ -87,6 +98,7 @@ export function indexCohorts(cohorts: readonly AdmittedCohort[]): CohortIndexMap
       ...(cohort.combinaison === undefined ? {} : { combinaison: cohort.combinaison }),
     })
   }
+  indexParTableau.set(cohorts, index)
   return index
 }
 

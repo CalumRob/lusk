@@ -55,10 +55,13 @@ const parentInfo = computed(() => {
   }
 })
 
+/** Jeu en vol par défaut STABLE : un `new Set` par évaluation défaisait le cache d’`evaluationChoix` (#1632 item 7). */
+const AUCUN_VOL: ReadonlySet<string> = new Set()
+
 const evaluation = computed(() => {
   const i = parentInfo.value
   if (!i) return null
-  return evaluationChoix(i.parentNode, territoire.value, contexte.value, ctxFigure()?.clesEnVol?.value ?? new Set<string>())
+  return evaluationChoix(i.parentNode, territoire.value, contexte.value, ctxFigure()?.clesEnVol?.value ?? AUCUN_VOL)
 })
 
 const estSinon = computed(() => {

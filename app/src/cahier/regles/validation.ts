@@ -58,27 +58,11 @@ function formeFermeeCondition(condition: Record<string, unknown>, lettrePath: st
 export function regleSpecInvalidePath(value: unknown, path: string): string | null {
   if (!isRecord(value)) return path
   if (!hasOnlyKeys(value, ['conditions', 'expression', 'auto'])) return path
-  if (!isRecord(value.conditions)) return `${path}.conditions`
-  const lettres = Object.keys(value.conditions)
-  if (lettres.length === 0) return `${path}.conditions`
-  for (const lettre of [...lettres].sort()) {
-    const lettrePath = `${path}.conditions.${lettre}`
-    if (!/^[A-Z]$/.test(lettre)) return lettrePath
-    const entree = value.conditions[lettre]
-    if (!isRecord(entree) || !hasOnlyKeys(entree, ['nom', 'condition'])) return lettrePath
-    if (entree.nom !== undefined && entree.nom !== null && typeof entree.nom !== 'string') return `${lettrePath}.nom`
-    const condition = entree.condition
-    if (!isRecord(condition)) return `${lettrePath}.condition`
-    if (!estConditionRegleStockee(condition)) {
-      return `${lettrePath}.condition.kind « ${String(condition.kind)} »`
-    }
-    const descripteur = descripteurCondition(condition.kind)!
-    if (!hasOnlyKeys(condition, descripteur.clesAutorisees)) return `${lettrePath}.condition`
-    const formeErr = formeFermeeCondition(condition, `${lettrePath}.condition`)
-    if (formeErr) return formeErr
-    const erreurs = validerCondition(condition)
-    if (erreurs.length) return `${lettrePath}.condition`
-  }
+  // Une seule validation des ensembles de Conditions (#1632 item 7) : la Règle
+  // de Page, le Choix et `estConditionsRegle` passent tous par
+  // `conditionsRegleInvalidesPath` — jamais une seconde copie de la boucle.
+  const conditionsErr = conditionsRegleInvalidesPath(value.conditions, `${path}.conditions`)
+  if (conditionsErr) return conditionsErr
   if (typeof value.expression !== 'string' || value.expression.length > 500) return `${path}.expression`
   if (typeof value.auto !== 'boolean') return `${path}.auto`
   // Une expression tapée doit se parser sur les Conditions définies ; en mode

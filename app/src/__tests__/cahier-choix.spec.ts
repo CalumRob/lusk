@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { planifierLecturesCritiques, planifierLecturesPage } from '@/atelier/acquisition'
-import { cleIndexCohorte } from '@/cahier/figure/core/cohortes'
+import { cleIndexCohorte, indexCohorts } from '@/cahier/figure/core/cohortes'
 import { parseCahier } from '@/cahier/cahier'
 import { CAHIER_SCHEMA_VERSION } from '@/cahier/document'
 import { nouveauChoixDoc, projeterDocumentChoix } from '@/cahier/regles/projectionChoix'
@@ -299,6 +299,20 @@ describe('Choix (#1632) - marquage (meme evaluation que la projection)', () => {
   })
 })
 
+
+describe('Choix (#1632) - index des cohortes caché par identité de tableau (item 7)', () => {
+  it('même tableau de cohortes => même index (jamais reconstruit par appel)', () => {
+    const cohorts: any[] = [{
+      key: cleIndexCohorte({ resource: 'population', coordinates: {} }, 'commune'),
+      cell: { resource: 'population', coordinates: {} }, level: 'commune',
+      availability: { status: 'available' }, values: [],
+    }]
+    expect(indexCohorts(cohorts)).toBe(indexCohorts(cohorts))
+    const ctx1 = contexteEvaluationRegles({ reference, cohorts, discovery: [], territoire: commune })
+    const ctx2 = contexteEvaluationRegles({ reference, cohorts, discovery: [], territoire: commune })
+    expect(ctx1.cohorts).toBe(ctx2.cohorts)
+  })
+})
 
 describe('Choix (#1632) - vue publiee / plan critique', () => {
   it('ne lit pas une figure de branche non correspondante (plan critique, toutes pages, comme CahierPublieView)', () => {

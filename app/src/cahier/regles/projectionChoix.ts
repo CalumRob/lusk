@@ -6,7 +6,7 @@ import type { FigureCell, FigureLevel } from '../figure/types'
 import { cleIndexCohorte } from '../figure/core/cohortes'
 import { evaluerChoix } from './evaluer'
 import { cellulesLuesConditions, type ContexteFiltre } from './registreConditions'
-import type { ChoixSpecData } from './types'
+import type { ChoixSpecData, ConditionRegleEntree } from './types'
 import { estConditionsRegle } from './validation'
 
 /**
@@ -57,6 +57,24 @@ export function specChoixDuNoeud(node: CahierNode): ChoixSpecData | null {
   return { conditions, branches }
 }
 
+/**
+ * Vrai quand une lecture de Conditions est EN VOL et pas encore acquise — UNE
+ * règle d’attente pour la Règle de Page et le Choix (#1632 item 7, ex-
+ * `pageRegleEnAttente`/`choixEnAttente` en double) : avec un jeu de clés en
+ * vol, seule une clé en vol et absente des cohortes attend ; sans jeu fourni
+ * (tests purs), toute Cellule pas encore acquise vaut attente.
+ */
+export function conditionsEnAttente(
+  conditions: Record<string, ConditionRegleEntree>,
+  ctx: ContexteFiltre,
+  clesEnVol?: ReadonlySet<string>,
+): boolean {
+  const necessaires = cellulesLuesConditions(conditions).map(({ cell, level }) => cleIndexCohorte(cell, level))
+  if (!necessaires.length) return false
+  if (clesEnVol) return necessaires.some((cle) => clesEnVol.has(cle) && !ctx.cohorts.has(cle))
+  return necessaires.some((cle) => !ctx.cohorts.has(cle))
+}
+
 /** Vrai si une condition du Choix est en vol (lecture en cours) - pas de choix, pas de figures. */
 export function choixEnAttente(
   node: CahierNode,
@@ -65,9 +83,26 @@ export function choixEnAttente(
 ): boolean {
   const spec = specChoixDuNoeud(node)
   if (!spec) return false
-  const necessaires = cellulesLuesConditions(spec.conditions).map(({ cell, level }) => cleIndexCohorte(cell, level))
-  if (!necessaires.length) return false
-  return necessaires.some((cle) => clesEnVol.has(cle) && !ctx.cohorts.has(cle))
+  return conditionsEnAttente(spec.conditions, ctx, clesEnVol)
+}
+
+/**
+ * L’évaluation complète d’un nœud Choix en UN passage (#1632 item 7) : une
+ * seule lecture de la spec, une seule attente, un seul `evaluerChoix` — les
+ * anciens `choixEnAttente` + `indexBrancheChoisie` appelaient l’attente deux
+ * fois et revalidaient la spec à chaque appel.
+ */
+export function evaluerNoeudChoix(
+  node: CahierNode,
+  territoire: Territoire | null | undefined,
+  ctx: ContexteFiltre,
+  clesEnVol: ReadonlySet<string>,
+): { indexChoisie: number | null; enAttente: boolean } {
+  const spec = specChoixDuNoeud(node)
+  if (!spec) return { indexChoisie: null, enAttente: false }
+  const enAttente = conditionsEnAttente(spec.conditions, ctx, clesEnVol)
+  if (enAttente) return { indexChoisie: null, enAttente }
+  return { indexChoisie: evaluerChoix(spec, territoire ?? null, ctx).brancheIndex, enAttente }
 }
 
 export function indexBrancheChoisie(
@@ -76,10 +111,7 @@ export function indexBrancheChoisie(
   ctx: ContexteFiltre,
   clesEnVol: ReadonlySet<string>,
 ): number | null {
-  const spec = specChoixDuNoeud(node)
-  if (!spec) return null
-  if (choixEnAttente(node, ctx, clesEnVol)) return null
-  return evaluerChoix(spec, territoire ?? null, ctx).brancheIndex
+  return evaluerNoeudChoix(node, territoire, ctx, clesEnVol).indexChoisie
 }
 
 function projeterNodes(
