@@ -718,14 +718,15 @@ function selectedFigureModel(): import('@/cahier/figure/grammar').FigureModel | 
   const cohorts = figureCtx.cohorts.value
   const discovery = figureCtx.discovery.value
   if (!reference || !discovery) return null
-  const base = JSON.stringify({ ...spec, colours: undefined })
+  const specResolue = resoudreSpecFigure(spec, figureCtx?.conditionsDuCahier?.value ?? LISTE_CONDITIONS_VIDE)
+  const base = JSON.stringify({ ...spec, colours: undefined, conditions: figureCtx?.conditionsDuCahier?.value ?? null })
   const couleurs = JSON.stringify(spec.colours ?? null)
   const memeDonnees = modeleCache !== null && base === modeleCacheBase &&
     cohorts === modeleCacheCohortes && reference === modeleCacheReference && discovery === modeleCacheDiscovery
   if (memeDonnees) {
     if (couleurs !== modeleCacheCouleurs) {
       modeleCacheCouleurs = couleurs
-      modeleCache = recolourFigure(modeleCache!, spec)
+      modeleCache = recolourFigure(modeleCache!, specResolue)
         ?? composeFigure({ spec: resoudreSpecFigure(spec, figureCtx?.conditionsDuCahier?.value ?? LISTE_CONDITIONS_VIDE), reference, cohorts, discovery, cahierTerritory: territoireDuCahier() })
     }
     return modeleCache
@@ -1322,6 +1323,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :figure-attrs="figureAttrs"
         :figure-mark-color="figureMarkColor"
         :figure-categories="figureCategories"
+        :conditions-du-cahier="figureCtx?.conditionsDuCahier?.value"
         :figure-colour-type="figureColourType"
         :figure-bars-axis="figureBarsAxis"
         :figure-courbe-axis="figureCourbeAxis"

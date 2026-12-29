@@ -4,7 +4,7 @@
  */
 
 import { paletteCategorielleParDefaut } from '../echellesCouleur'
-import type { CahierFigureSpec } from '../types'
+import type { CahierFigureSpecResolu } from '../types'
 import { computeNumericColourScale } from './echelleNumerique'
 import type { FigureModel } from './types'
 
@@ -14,7 +14,7 @@ import type { FigureModel } from './types'
  * seule la couleur est recalculée. Null quand le chemin complet est requis
  * (plus d'échelle numérique, ou aucune valeur de Couleur).
  */
-export function recolourFigure(model: FigureModel, spec: CahierFigureSpec): FigureModel | null {
+export function recolourFigure(model: FigureModel, spec: CahierFigureSpecResolu): FigureModel | null {
   // Catégoriel/référence (#1369 r18) : les points portent leur clé de catégorie ;
   // seules les teintes changent — personnalisées par clé, sinon palette par rang
   // de légende, exactement comme à la composition. Le chemin numérique reste

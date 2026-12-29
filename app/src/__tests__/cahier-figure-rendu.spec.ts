@@ -11,16 +11,16 @@ import CahierAnneauChart from '@/cahier/figure/anneau/CahierAnneauChart.vue'
 import { styleVariablesGlyphesLegende } from '@/cahier/figure/renduMarque'
 import { CAHIER_SCATTER_HEIGHTS } from '@/cahier/figure/marks/cahierScatterGeometry'
 import type { FigureModel } from '@/cahier/figure/core/types'
-import type { CahierFigureSpec } from '@/cahier/figure/types'
+import type { CahierFigureSpecResolu } from '@/cahier/figure/types'
 
 const specNuage = {
   mark: 'point',
   encodings: { colour: { kind: 'threshold', value: { resource: 'r', coordinates: { a: 'x' } } } },
-} as unknown as CahierFigureSpec
-const specNuageSansCouleur = { mark: 'point', encodings: {} } as unknown as CahierFigureSpec
+} as unknown as CahierFigureSpecResolu
+const specNuageSansCouleur = { mark: 'point', encodings: {} } as unknown as CahierFigureSpecResolu
 // #1539: source de couleur portée par encodings.colour.
-const specBarres = { mark: 'bar', encodings: { colour: { kind: 'source', par: 'cellule' } } } as unknown as CahierFigureSpec
-const specCourbe = { mark: 'line', encodings: { colour: { kind: 'source', par: 'territoire' } } } as unknown as CahierFigureSpec
+const specBarres = { mark: 'bar', encodings: { colour: { kind: 'source', par: 'cellule' } } } as unknown as CahierFigureSpecResolu
+const specCourbe = { mark: 'line', encodings: { colour: { kind: 'source', par: 'territoire' } } } as unknown as CahierFigureSpecResolu
 
 const modeleNuage = {
   mark: 'point',
@@ -285,7 +285,7 @@ describe('facette de rendu — respir du dessin de l’Espacement (#1613)', () =
 })
 
 describe('légende documentaire — couleur numérique (Nuage)', () => {
-  const specNuageCouleurNumerique = { mark: 'point', encodings: { colour: { resource: 'r', coordinates: { a: 'x' } } } } as unknown as CahierFigureSpec
+  const specNuageCouleurNumerique = { mark: 'point', encodings: { colour: { resource: 'r', coordinates: { a: 'x' } } } } as unknown as CahierFigureSpecResolu
   const modeleNuageCouleurNumerique = {
     mark: 'point',
     title: 'Nuage',

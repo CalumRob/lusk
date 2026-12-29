@@ -421,7 +421,8 @@ function ouvrirEditeurFigure(encoding?: string) {
   if (!discovery.value) void evaluation.assurerCatalogue()
   void evaluation.assurerReference()
 }
-function enregistrerFigure(spec: CahierFigureSpec, options?: { nue?: boolean }) {
+function enregistrerFigure(spec: CahierFigureSpec, options?: { nue?: boolean }, liste?: ListeConditionsCahier) {
+  if (liste) modifierCahier((c) => ({ ...c, conditions: liste }))
   const page = pageCourante.value
   if (editorRef.value && mode.value === 'modifier') {
     editorRef.value.insertFigure(spec, options)
@@ -430,7 +431,8 @@ function enregistrerFigure(spec: CahierFigureSpec, options?: { nue?: boolean }) 
   }
   constructeurOuvert.value = false
 }
-function appliquerFigure(spec: CahierFigureSpec) {
+function appliquerFigure(spec: CahierFigureSpec, _options?: unknown, liste?: ListeConditionsCahier) {
+  if (liste) modifierCahier((c) => ({ ...c, conditions: liste }))
   editorRef.value?.toolbarActions.applyFigureSpec(spec)
   figureEditOuvert.value = false
   figureEditEncoding.value = null
@@ -860,8 +862,10 @@ onBeforeRouteLeave(async () => { await flush() })
         :target-encoding="null"
         :reference="reference ?? []"
         :territoire="territoire"
+        :conditions-du-cahier="conditionsCahier"
+        :utilisations-conditions="utilisationsConditions"
         @retry="() => evaluation.reessayer()"
-        @save="enregistrerFigure"
+        @save="enregistrerFigure" 
         @cancel="constructeurOuvert = false"
       />
     </CahierDialog>
@@ -877,8 +881,10 @@ onBeforeRouteLeave(async () => { await flush() })
         :target-encoding="(figureEditEncoding as any)"
         :reference="reference ?? []"
         :territoire="territoire"
+        :conditions-du-cahier="conditionsCahier"
+        :utilisations-conditions="utilisationsConditions"
         @retry="() => evaluation.reessayer()"
-        @save="appliquerFigure"
+        @save="appliquerFigure" 
         @cancel="figureEditOuvert = false; figureEditEncoding = null"
       />
     </CahierDialog>

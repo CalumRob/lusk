@@ -18,7 +18,8 @@ import {
   figureBarresEmpilerSegmentsLabel, figureTerritoireSegmentsCountLabel,
 } from '@/cahier/content'
 import { cibleModeleDepuisSegment, selectionModeleDepuisSegments } from '../core/territoireOnglet'
-import { resoudreFiltre, texteAppercuFiltre, type FiltreSpecData } from '../core/filtre'
+import { texteAppercuFiltre, type FiltreSpecData } from '../core/filtre'
+import { expressionDepuisFiltreResolu, resoudreFiltreDepuisListe } from '../../conditions/listeCahier'
 import { axeCategorie, renommerCategorieFigure } from '../axesPresentation'
 import type { FigureModel } from '../grammar'
 import {
@@ -57,6 +58,8 @@ export interface ControleurPanneauBarres extends ControleurPanneau {
   definirCibleBarre(cible: CibleBarre): void
   celluleCourante(): FigureCell | null
   readonly uniteBarres: string | null
+  /** La liste des Conditions du Cahier en brouillon (#1654), pour la toile. */
+  conditionsDuCahier(): import('../../conditions/listeCahier').ListeConditionsCahier
   readonly porteeFiltre: 'figure' | 'segments'
   readonly segmentsFiltreChoisis: readonly string[]
   readonly partieBars: FigureBarsSpec
@@ -125,7 +128,7 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
       ? sousBarres(barsActives()).find((s) => idBarre(s.barre, s.indexPlat) === cible.barId)
       : undefined
     const stocke = cible ? sous?.barre.segments[cible.segmentIndex]?.filtre : undefined
-    const initial = stocke ? copieFiltre(stocke) : filtreVide()
+    const initial = stocke ? resoudreFiltreDepuisListe(stocke, env.conditionsDuCahier()).filtre : filtreVide()
     brouillonsFiltreSegments.value = { ...brouillonsFiltreSegments.value, [id]: copieFiltre(initial) }
     return copieFiltre(initial)
   }
@@ -237,7 +240,8 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
       const barId = idBarre(sous.barre, sous.indexPlat)
       sous.barre.segments.forEach((segment, segmentIndex) => {
         const cle = cleCibleSegment(barId, segmentIndex)
-        const filtre = effectifs[cle] ?? segment.filtre
+        const filtre = effectifs[cle]
+          ?? (segment.filtre ? resoudreFiltreDepuisListe(segment.filtre, env.conditionsDuCahier()).filtre : undefined)
         if (filtre) out[cle] = copieFiltre(filtre)
       })
     }
@@ -246,7 +250,7 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
   function appliquerFiltresSegments(spec: CahierFigureSpec): CahierFigureSpec {
     let next = spec
     for (const [cle, filtre] of Object.entries(filtresSegmentsEffectifs())) {
-      next = appliquerFiltreSegmentsBarres(next, [cle], filtre)
+      next = appliquerFiltreSegmentsBarres(next, [cle], expressionDepuisFiltreResolu(filtre) ?? '')
     }
     return next
   }
@@ -277,7 +281,7 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     for (const cible of cibles) {
       const segment = plats.find((s) => idBarre(s.barre, s.indexPlat) === cible.barId)
         ?.barre.segments[cible.segmentIndex]
-      const erreur = resoudreFiltre(segment?.filtre).erreur
+      const erreur = resoudreFiltreDepuisListe(segment?.filtre, env.conditionsDuCahier()).erreur
       if (erreur) return erreur.message
     }
     const clesModele = new Set(selectionModeleDepuisSegments(barsActives(), modele.bars, cibles))
@@ -486,7 +490,7 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
             Object.values(filtre.conditions).some((c) => !c.libre))
           || sousBarres(bars).some((sous) =>
             sous.barre.segments.some((segment) =>
-              segment.filtre && Object.values(segment.filtre.conditions).some((c) => !c.libre))),
+              segment.filtre && Object.values(resoudreFiltreDepuisListe(segment.filtre, env.conditionsDuCahier()).filtre.conditions).some((c) => !c.libre))),
       },
     ]
   }
@@ -571,6 +575,7 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     get cibleBarre() { return cibleBarre.value },
     definirCibleBarre(cible: CibleBarre): void { cibleBarre.value = cible },
     celluleCourante: () => celluleCouranteDe(env),
+    conditionsDuCahier: () => env.conditionsDuCahier(),
     get uniteBarres() { return uniteVerrouillee(barsActives(), env.discovery()) },
     get porteeFiltre() { return porteeFiltre.value },
     get segmentsFiltreChoisis() { return segmentsFiltreChoisis.value },
@@ -729,6 +734,7 @@ const libellesPartages = computed(() => {
     </section>
 
     <BarresCanvas
+      :conditions-du-cahier="ctl.conditionsDuCahier()"
       v-if="props.onglet === 'donnees' && props.activeEncoding !== 'colour'"
       class="choix-donnees__barres"
       :spec="ctl.partieBars"

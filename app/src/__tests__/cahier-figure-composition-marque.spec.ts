@@ -9,7 +9,7 @@ import type { AdmittedCohort } from '@/atelier/types'
 import { cellKey } from '@/atelier/state'
 import type { Territoire } from '@/payload/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
-import type { CahierFigureSpec, FigureCell } from '@/cahier/figure/types'
+import type { CahierFigureSpecResolu, FigureCell } from '@/cahier/figure/types'
 
 const reference: Territoire[] = [
   { territoire: '53', type: 'region', nom: 'Bretagne' } as unknown as Territoire,
@@ -49,28 +49,28 @@ function cohort(values: Array<{ territory: string; type: Territoire['type']; val
 
 const ctxVerbalisation: ContexteVerbalisationFiltre = { discovery, reference }
 
-function specNuage(): CahierFigureSpec {
-  return { ...figurePourPrereglage('nuage', 'region')!, encodings: { x: cell, y: cell } }
+function specNuage(): CahierFigureSpecResolu {
+  return { ...figurePourPrereglage('nuage', 'region')!, encodings: { x: cell, y: cell } } as unknown as CahierFigureSpecResolu
 }
-function specBarres(): CahierFigureSpec {
-  const base = figurePourPrereglage('barres', 'region')! as unknown as CahierFigureSpec & { bars: { bars: unknown[]; orientation: string; sort: string } }
+function specBarres(): CahierFigureSpecResolu {
+  const base = figurePourPrereglage('barres', 'region')! as unknown as CahierFigureSpecResolu & { bars: { bars: unknown[]; orientation: string; sort: string } }
   return {
     ...base,
     bars: { ...base.bars, bars: [{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell, territory: { kind: 'cahier' as const } }] }] }] },
-  } as unknown as CahierFigureSpec
+  } as unknown as CahierFigureSpecResolu
 }
-function specCourbe(): CahierFigureSpec {
-  const base = figurePourPrereglage('courbe', 'region')! as unknown as CahierFigureSpec & { courbe: unknown }
+function specCourbe(): CahierFigureSpecResolu {
+  const base = figurePourPrereglage('courbe', 'region')! as unknown as CahierFigureSpecResolu & { courbe: unknown }
   return {
     ...base,
     courbe: {
       axis: { kind: 'category' as const, categories: [{ key: '2020' }, { key: '2021' }] },
       series: [{ id: 's1', cell, territory: { kind: 'cahier' as const } }],
     },
-  } as unknown as CahierFigureSpec
+  } as unknown as CahierFigureSpecResolu
 }
 
-function composeBase(spec: CahierFigureSpec, cohorts: readonly AdmittedCohort[]): FigureModel {
+function composeBase(spec: CahierFigureSpecResolu, cohorts: readonly AdmittedCohort[]): FigureModel {
   return composeFigure({ spec, cohorts, discovery, reference })
 }
 
@@ -148,7 +148,7 @@ describe('Facette de composition par marque', () => {
       expression: 'A',
       auto: true,
     }
-    const base = figurePourPrereglage('barres', 'region')! as unknown as CahierFigureSpec & { bars: Record<string, unknown> }
+    const base = figurePourPrereglage('barres', 'region')! as unknown as CahierFigureSpecResolu & { bars: Record<string, unknown> }
     const spec = {
       ...base,
       bars: {
@@ -164,7 +164,7 @@ describe('Facette de composition par marque', () => {
           }],
         }],
       },
-    } as unknown as CahierFigureSpec
+    } as unknown as CahierFigureSpecResolu
     const verbalisation = verbaliserFiltre(filtreSegment, ctxVerbalisation)
     expect(verbalisation).toBeTruthy()
     const attendu = `Ma barre \u2014 Indicateur X : ${verbalisation}`
@@ -185,7 +185,7 @@ describe('Facette de composition par marque', () => {
       expression: 'A',
       auto: true,
     }
-    const spec: CahierFigureSpec = { ...specNuage(), rows: { kind: 'level', level: 'region' }, filtre }
+    const spec: CahierFigureSpecResolu = { ...specNuage(), rows: { kind: 'level', level: 'region' }, filtre }
     const disc = [
       ...discovery,
       { ...discovery[0], resource_id: 'r2', indicator_id: 'r2', label: 'Indicateur Z' } as FigureDiscoveryResource,
@@ -224,7 +224,7 @@ describe('Facette de composition par marque', () => {
       expression: 'A',
       auto: true,
     }
-    const specMembre: CahierFigureSpec = { ...specNuage(), rows: { kind: 'level', level: 'region' }, filtre: filtreMembre }
+    const specMembre: CahierFigureSpecResolu = { ...specNuage(), rows: { kind: 'level', level: 'region' }, filtre: filtreMembre }
     const filtreCohortCommuneWithSource = {
       key: `${cellKey(filtreCell)}|commune`,
       cell: filtreCell,
@@ -239,9 +239,9 @@ describe('Facette de composition par marque', () => {
   it('repli sur Nuage quand la part de la marque est absente (spec mark:bar sans bars / mark:line sans courbe)', () => {
     const barSansBars = { ...figurePourPrereglage('barres', 'region')!, bars: undefined }
     const courbeSansCourbe = { ...figurePourPrereglage('courbe', 'region')!, courbe: undefined }
-    expect(compositionMarquePourSpec(barSansBars as unknown as CahierFigureSpec).mark).toBe('point')
-    expect(compositionMarquePourSpec(courbeSansCourbe as unknown as CahierFigureSpec).mark).toBe('point')
-    const composed = composeFigure({ spec: barSansBars as unknown as CahierFigureSpec, cohorts: [cohort([{ territory: '53', type: 'region', value: 1 }])], discovery, reference })
+    expect(compositionMarquePourSpec(barSansBars as unknown as CahierFigureSpecResolu).mark).toBe('point')
+    expect(compositionMarquePourSpec(courbeSansCourbe as unknown as CahierFigureSpecResolu).mark).toBe('point')
+    const composed = composeFigure({ spec: barSansBars as unknown as CahierFigureSpecResolu, cohorts: [cohort([{ territory: '53', type: 'region', value: 1 }])], discovery, reference })
     // ne déréférence pas la part absente : compose via la facette nuage
     expect(composed.mark).toBe('bar')
     expect((composed as { bars?: unknown }).bars).toBeUndefined()

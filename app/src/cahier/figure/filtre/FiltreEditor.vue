@@ -1,16 +1,27 @@
 <script setup lang="ts">
 /**
- * L'éditeur du filtre de population (#1089 revue) : à gauche, les conditions
- * letterées A, B, C… en une ligne pleine chacune ; à droite, le réglage de
- * la condition choisie — bornes déplaçables et saisissables sur l'étendue observée
- * pour une variable numérique, catégories comptées pour un attribut de
- * référence. En bas, l'expression tapée verbatim (lettres, parenthèses,
- * ET/OU/NON en français ou en anglais), automatique tant que l'auteur n'y
- * a pas touché, validée avec sa position dès la frappe.
+ * L'éditeur du filtre de population (#1654, ADR-0060 décisions 1–2) :
+ * le filtre d'une figure n'est plus qu'une EXPRESSION sur les lettres de
+ * la liste des Conditions du Cahier, vide par défaut (aucune restriction).
+ * À gauche, les Conditions nommées par l'expression ; à droite, le réglage
+ * de la sélection — bornes sur l'étendue observée pour une variable
+ * numérique, catégories comptées pour un attribut de référence — et, par
+ * le bouton « Toutes les conditions du Cahier », la vue de toute la liste
+ * (choisir une Condition existante ou en créer une, « utilisée par… »,
+ * suppression refusée quand elle est encore nommée).
  *
- * Ce composant ne possède aucune donnée : il reçoit le brouillon du filtre
- * et les cohortes déjà lues, et rend chaque changement au parent. Rien
- * n'entre dans le document avant le « Valider » du dialogue.
+ * Interface (cf. PR #1654, « Interface de FiltreEditor ») :
+ * - en entrée : `modelValue` (l'expression, texte seul), `conditions`
+ *   (la liste du Cahier), `utilisations` (lettre → libellés d'usages) et le
+ *   contexte de lecture inchangé (niveaux, découverte, référence, cohortes) ;
+ * - en sortie : `update:modelValue` (nouvelle expression) et
+ *   `update:conditions` (nouvelle liste) — chaque création, modification
+ *   ou suppression d'une Condition sort par l'événement, jamais en place.
+ * Le composant ne possède aucune donnée durable : l'hôte tient le brouillon
+ * (expression + liste) et ne commit rien avant le « Valider » du dialogue.
+ * Modifier une Condition partagée la modifie partout ; « Modifier pour
+ * cette figure seulement » en copie une nouvelle lettre et la substitue
+ * dans la présente expression.
  */
 import { computed, nextTick, ref, watch } from 'vue'
 
@@ -18,13 +29,20 @@ import { celluleTexte, resourceForCell } from '@/atelier/celluleLabels'
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import {
+  ANNULER_LABEL,
   FIGURE_FILTRE_AJOUTER_CONDITION_LABEL, FIGURE_FILTRE_AUCUNE_CONDITION_TEXT,
   FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL, FIGURE_FILTRE_CONDITIONS_LABEL,
+  FIGURE_FILTRE_COPIE_FIGURE_LABEL, FIGURE_FILTRE_CREER_CONDITION_LABEL,
   FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES, FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS, FIGURE_FILTRE_EXPRESSION_LABEL,
-  FIGURE_FILTRE_EXPRESSION_MAX_LENGTH,
+  FIGURE_FILTRE_EXPRESSION_MAX_LENGTH, FIGURE_FILTRE_EXPRESSION_VIDE_AIDE_TEXT,
   FIGURE_FILTRE_EFFET_AUCUN_TEXT, FIGURE_FILTRE_EFFET_BARRES_VARIE_TEXT, FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT,
-  FIGURE_FILTRE_EFFET_LIBRE_TEXT,
+  FIGURE_FILTRE_EFFET_LIBRE_TEXT, FIGURE_FILTRE_LISTE_TITRE_LABEL,
+  FIGURE_FILTRE_MODIFIER_CONDITION_LABEL, FIGURE_FILTRE_CONDITION_NIVEAU_TEXT,
   FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE, FIGURE_FILTRE_RETIRER_CONDITION_LABEL,
+  FIGURE_FILTRE_SUPPRIMER_CONDITION_LABEL, FIGURE_FILTRE_TOUTES_CONDITIONS_LABEL,
+  FIGURE_FILTRE_UTILISER_CONDITION_LABEL,
+  REGLE_CONDITION_NOM_LABEL,
+  conditionEncoreUtiliseeLabel, conditionUtiliseeParLabel,
   figureFiltreEffetInclusionAutreNiveauLabel, figureFiltreEffetInclusionMemeNiveauLabel,
   figureFiltreEffetMembresBarresLabel, figureFiltreEffetMembresCourbesLabel, figureFiltreEffetRecalculLabel, figureFiltreRetientLabel,
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
@@ -35,13 +53,21 @@ import CartesConditions from '@/cahier/conditions/CartesConditions.vue'
 import ChampExpression from '@/cahier/conditions/ChampExpression.vue'
 import DetailCondition from '@/cahier/conditions/DetailCondition.vue'
 import SelecteurVariableCondition from '@/cahier/conditions/SelecteurVariableCondition.vue'
+import {
+  ajouterCondition, copierCondition, entreeFiltreDepuisTest,
+  lettresDeLaListe, lettresReferencees, modifierConditionDuCahier,
+  resoudreFiltreDepuisListe, retirerCondition as retirerDeLaListe,
+  testDepuisEntreeFiltre, type ListeConditionsCahier,
+} from '@/cahier/conditions/listeCahier'
+import type { ConditionRegleEntree } from '@/cahier/regles/types'
+import { verbaliserCondition } from '@/cahier/regles/registreConditions'
 
 import type { FigureDiscoveryResource } from '../discovery'
 import { cleIndexCohorte, indexCohorts } from '../core/cohortes'
 import {
-  ancetreAuNiveau, compterRetenusCondition, descendantsAuNiveau, effetPredicatFiltre, expressionAutomatique,
-  libelleConditionFiltre, rangNiveau, resoudreFiltre,
-  type FiltreConditionEntree, type FiltreSpecData,
+  ancetreAuNiveau, compterRetenusCondition, descendantsAuNiveau, effetPredicatFiltre,
+  libelleConditionFiltre, rangNiveau,
+  type FiltreConditionEntree,
 } from '../core/filtre'
 import {
   VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference,
@@ -51,7 +77,12 @@ import { FIGURE_LEVELS, type FigureLevel } from '../types'
 defineOptions({ name: 'FiltreEditor' })
 
 const props = withDefaults(defineProps<{
-  modelValue: FiltreSpecData
+  /** L'expression du filtre sur les lettres de la liste ; vide = aucune restriction. */
+  modelValue: string
+  /** La liste des Conditions du Cahier (lecture seule : tout changement sort en événement). */
+  conditions: ListeConditionsCahier
+  /** Les utilisations déjà connues de chaque lettre (« utilisée par… »), libellés fournis par l'hôte. */
+  utilisations?: Readonly<Record<string, readonly string[]>>
   niveauLignes: FigureLevel
   /**
    * Barres : niveau COMMUN des territoires de segments — l'effet se juge contre
@@ -78,73 +109,145 @@ const props = withDefaults(defineProps<{
    * territoire » n'existe que s'il résout l'attribut de la condition choisie.
    */
   territoire?: Territoire | null
-}>(), { chargement: false, apercu: null, territoire: null })
+}>(), { utilisations: () => ({}), chargement: false, apercu: null, territoire: null })
 
-const emit = defineEmits<{ 'update:modelValue': [filtre: FiltreSpecData] }>()
+const emit = defineEmits<{
+  'update:modelValue': [expression: string]
+  'update:conditions': [liste: ListeConditionsCahier]
+}>()
 
 const ctxVerbalisation = computed(() => ({ discovery: props.discovery, reference: props.reference }))
-const lettres = computed(() => Object.keys(props.modelValue.conditions).sort())
+const lettresListe = computed(() => lettresDeLaListe(props.conditions))
+const lettresReferenceesCourantes = computed(() =>
+  lettresReferencees(props.modelValue).filter((lettre) => props.conditions.entrees[lettre]))
 const lettreSelectionnee = ref<string | null>(null)
-watch(lettres, (nouvelles) => {
-  if (!lettreSelectionnee.value || !nouvelles.includes(lettreSelectionnee.value)) {
-    lettreSelectionnee.value = nouvelles[0] ?? null
+watch(lettresListe, (nouvelles) => {
+  if (lettreSelectionnee.value && !nouvelles.includes(lettreSelectionnee.value)) {
+    lettreSelectionnee.value = null
   }
-}, { immediate: true })
-
-const selectionnee = computed<{ lettre: string; entree: FiltreConditionEntree } | null>(() => {
-  const lettre = lettreSelectionnee.value
-  if (!lettre) return null
-  const entree = props.modelValue.conditions[lettre]
-  return entree ? { lettre, entree } : null
 })
 
-const erreurExpression = computed(() =>
-  Object.keys(props.modelValue.conditions).length ? resoudreFiltre(props.modelValue).erreur : null)
-const expressionAffichee = computed(() =>
-  props.modelValue.auto ? expressionAutomatique(props.modelValue.conditions) : props.modelValue.expression)
+const selectionnee = computed<{ lettre: string; entree: ConditionRegleEntree } | null>(() => {
+  const candidates = [
+    lettreSelectionnee.value,
+    lettresReferenceesCourantes.value[0],
+    lettresListe.value[0],
+  ]
+  for (const lettre of candidates) {
+    if (!lettre) continue
+    const entree = props.conditions.entrees[lettre]
+    if (entree) return { lettre, entree }
+  }
+  return null
+})
+/** L'entrée du moteur de filtre de la sélection (null pour une Condition de niveau). */
+const entreeFiltreSelection = computed<FiltreConditionEntree | null>(() =>
+  selectionnee.value ? entreeFiltreDepuisTest(selectionnee.value.entree.condition) : null)
 
-function clonerSpec(): FiltreSpecData {
-  const copie = JSON.parse(JSON.stringify(props.modelValue)) as FiltreSpecData
-  return { conditions: copie.conditions ?? {}, expression: copie.expression ?? '', auto: copie.auto !== false }
+const erreurExpression = computed(() =>
+  resoudreFiltreDepuisListe(props.modelValue, props.conditions).erreur)
+
+/* ------------------------------------------------------- texte d'expression */
+
+/** Les jetons d'un texte d'expression : mots, parenthèses (espaces perdus, reconstruits à la jointure). */
+function jetonsExpression(texte: string): string[] {
+  return texte.match(/[A-Za-zÀ-ÿ]+|\(|\)/g) ?? []
 }
-function emettre(next: FiltreSpecData): void {
-  if (next.auto) next.expression = expressionAutomatique(next.conditions)
-  emit('update:modelValue', next)
+
+function joindreJetons(jetons: string[]): string {
+  return jetons.join(' ').replace(/\( /g, '(').replace(/ \)/g, ')')
 }
-function avecEntree(lettre: string, entree: FiltreConditionEntree): void {
-  // Copie du seul chemin changé (la condition) : jamais de clonage JSON du spec entier.
-  emettre({ ...props.modelValue, conditions: { ...props.modelValue.conditions, [lettre]: entree } })
+
+const OPERATEURS_EXPRESSION = new Set(['ET', 'AND', 'OU', 'OR', 'NON', 'NOT'])
+
+/** Retire une lettre de l'expression et nettoie les opérateurs pendants — le texte restant reste lisible. */
+function retirerLettreDeExpression(texte: string, lettre: string): string {
+  let jetons = jetonsExpression(texte).filter((jeton) => jeton.toUpperCase() !== lettre.toUpperCase())
+  let change = true
+  while (change && jetons.length) {
+    change = false
+    // Opérateur en tête ou en queue, parenthèses vides, opérateur contre une parenthèse.
+    if (OPERATEURS_EXPRESSION.has(jetons[0]!.toUpperCase())) { jetons = jetons.slice(1); change = true; continue }
+    const dernier = jetons[jetons.length - 1]!
+    if (OPERATEURS_EXPRESSION.has(dernier.toUpperCase())) { jetons = jetons.slice(0, -1); change = true; continue }
+    const vide = jetons.findIndex((jeton, i) => jeton === '(' && jetons[i + 1] === ')')
+    if (vide >= 0) { jetons = [...jetons.slice(0, vide), ...jetons.slice(vide + 2)]; change = true; continue }
+    const contreOuvrante = jetons.findIndex((jeton, i) =>
+      jeton === '(' && OPERATEURS_EXPRESSION.has(jetons[i + 1]?.toUpperCase() ?? ''))
+    if (contreOuvrante >= 0) { jetons.splice(contreOuvrante + 1, 1); change = true; continue }
+    const contreFermante = jetons.findIndex((jeton, i) =>
+      jeton === ')' && OPERATEURS_EXPRESSION.has(jetons[i - 1]?.toUpperCase() ?? ''))
+    if (contreFermante > 0) { jetons.splice(contreFermante - 1, 1); change = true; continue }
+    const doubleOperateur = jetons.findIndex((jeton, i) =>
+      i > 0 && OPERATEURS_EXPRESSION.has(jeton.toUpperCase())
+      && OPERATEURS_EXPRESSION.has(jetons[i - 1]!.toUpperCase()))
+    if (doubleOperateur > 0) { jetons.splice(doubleOperateur - 1, 1); change = true; continue }
+  }
+  return joindreJetons(jetons)
+}
+
+/** Substitue une lettre par une autre dans le texte (copie « pour cette figure seulement »). */
+function remplacerLettreDansExpression(texte: string, ancienne: string, nouvelle: string): string {
+  return joindreJetons(jetonsExpression(texte).map((jeton) =>
+    jeton.toUpperCase() === ancienne.toUpperCase() ? nouvelle : jeton))
+}
+
+function ajouterLettreExpression(texte: string, lettre: string): string {
+  const base = texte.trim()
+  return base ? `${base} ET ${lettre}` : lettre
+}
+
+function surExpression(texte: string): void {
+  emit('update:modelValue', texte)
+}
+
+function retirerCarte(lettre: string): void {
+  emit('update:modelValue', retirerLettreDeExpression(props.modelValue, lettre))
+  if (lettreSelectionnee.value === lettre) lettreSelectionnee.value = null
 }
 
 /* ---------------------------------------------------------- lignes de conditions */
 
-function ligneCondition(entree: FiltreConditionEntree): string {
-  return `${libelleConditionFiltre(entree, ctxVerbalisation.value)} — mesurée sur ${FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE[entree.source.niveau]}`
+function lignePourLettre(lettre: string): string {
+  const entree = props.conditions.entrees[lettre]
+  if (!entree) return lettre
+  const nom = entree.nom?.trim()
+  const suffixeNiveau = entree.condition.kind === 'niveau'
+    ? ''
+    : ` — mesurée sur ${FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE[entree.condition.niveauMesure]}`
+  const base = entree.condition.kind === 'niveau'
+    ? verbaliserCondition(entree.condition, ctxVerbalisation.value)
+    : libelleConditionFiltre(entreeFiltreDepuisTest(entree.condition)!, ctxVerbalisation.value)
+  return `${nom ? `${nom} — ` : ''}${base}${suffixeNiveau}`
 }
 /** Le nom de la variable d'une condition : cliquable dans la ligne, il ouvre le sélecteur. */
-function nomVariable(entree: FiltreConditionEntree): string {
-  if (entree.source.kind === 'reference') {
-    return attributReference(entree.source.attribut)?.label ?? FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL
+function nomVariablePourLettre(lettre: string): string {
+  const entree = props.conditions.entrees[lettre]
+  if (!entree) return lettre
+  const converted = entreeFiltreDepuisTest(entree.condition)
+  if (!converted) return lignePourLettre(lettre)
+  if (converted.source.kind === 'reference') {
+    return attributReference(converted.source.attribut)?.label ?? FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL
   }
-  const ressource = resourceForCell(props.discovery, entree.source.cellule.resource)
-  return (ressource ? celluleTexte(ressource, entree.source.cellule) : '')
+  const ressource = resourceForCell(props.discovery, converted.source.cellule.resource)
+  return (ressource ? celluleTexte(ressource, converted.source.cellule) : '')
     || ressource?.label?.trim()
     || FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL
 }
-/** Les cartes partagées (`CartesConditions`) : ligne pleine + nom de variable cliquable, fournis par l'éditeur. */
-const entreesCartes = computed(() => lettres.value.map((lettre) => {
-  const entree = props.modelValue.conditions[lettre]!
-  return { lettre, ligne: ligneCondition(entree), nom: nomVariable(entree) }
-}))
-function ouvrirPourLettre(lettre: string): void {
-  lettreSelectionnee.value = lettre
-  ouvrirSelecteur({ mode: 'remplacement', lettre })
-}
+const entreesCartes = computed(() => lettresReferenceesCourantes.value.map((lettre) => ({
+  lettre,
+  ligne: lignePourLettre(lettre),
+  nom: nomVariablePourLettre(lettre),
+  valeurTexte: conditionUtiliseeParLabel(props.utilisations[lettre] ?? []),
+})))
 const phraseEffet = computed(() => {
   const sel = selectionnee.value
   if (!sel) return ''
-  if (sel.entree.libre) return FIGURE_FILTRE_EFFET_LIBRE_TEXT
-  if (sel.entree.condition.kind === 'dans' && sel.entree.condition.valeurs.length === 0) {
+  if (sel.entree.condition.kind === 'niveau') return FIGURE_FILTRE_CONDITION_NIVEAU_TEXT
+  const entree = entreeFiltreSelection.value
+  if (!entree) return FIGURE_FILTRE_CONDITION_NIVEAU_TEXT
+  if (entree.libre) return FIGURE_FILTRE_EFFET_LIBRE_TEXT
+  if (entree.condition.kind === 'dans' && entree.condition.valeurs.length === 0) {
     return FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT
   }
   // Barres (#1453 revue) : l'effet se juge contre le niveau des territoires
@@ -153,9 +256,9 @@ const phraseEffet = computed(() => {
   if (props.mode !== 'nuage' && !props.niveauSegment) {
     return FIGURE_FILTRE_EFFET_BARRES_VARIE_TEXT
   }
-  const mesure = sel.entree.source.niveau
+  const mesure = entree.source.niveau
   const niveauEffet = props.mode !== 'nuage' ? props.niveauSegment! : props.niveauLignes
-  const effet = effetPredicatFiltre({ kind: 'predicat', ...sel.entree }, niveauEffet, props.mode)
+  const effet = effetPredicatFiltre({ kind: 'predicat', ...entree }, niveauEffet, props.mode)
   if (effet === 'membres') {
     if (props.mode === 'courbe') return figureFiltreEffetMembresCourbesLabel(mesure)
     return props.mode === 'barres' || props.mode === 'anneau'
@@ -170,42 +273,69 @@ const phraseEffet = computed(() => {
   return FIGURE_FILTRE_EFFET_AUCUN_TEXT
 })
 
-function retirerCondition(lettre: string): void {
-  const next = clonerSpec()
-  delete next.conditions[lettre]
-  emettre(next)
+function fixerNom(lettre: string, nom: string): void {
+  emit('update:conditions', modifierConditionDuCahier(props.conditions, lettre, { nom: nom.trim() || null }))
+}
+
+function copierPourCetteFigure(): void {
+  const sel = selectionnee.value
+  if (!sel) return
+  const copie = copierCondition(props.conditions, sel.lettre)
+  if (!copie) return
+  emit('update:conditions', copie.liste)
+  emit('update:modelValue', remplacerLettreDansExpression(props.modelValue, sel.lettre, copie.lettre))
+  lettreSelectionnee.value = copie.lettre
+}
+
+/* ---------------------------------------------------------- vue de toute la liste */
+
+const vueListeOuverte = ref(false)
+const refusSuppression = ref<string | null>(null)
+
+function ouvrirListe(): void {
+  vueListeOuverte.value = true
+  refusSuppression.value = null
+}
+function fermerListe(): void {
+  vueListeOuverte.value = false
+}
+function utiliserDepuisListe(lettre: string): void {
+  emit('update:modelValue', ajouterLettreExpression(props.modelValue, lettre))
+  lettreSelectionnee.value = lettre
+  vueListeOuverte.value = false
+}
+function modifierDepuisListe(lettre: string): void {
+  lettreSelectionnee.value = lettre
+  vueListeOuverte.value = false
+}
+function supprimerDepuisListe(lettre: string): void {
+  const usages: string[] = []
+  if (lettresReferencees(props.modelValue).includes(lettre)) usages.push('le filtre en cours')
+  for (const usage of props.utilisations[lettre] ?? []) {
+    if (!usages.includes(usage)) usages.push(usage)
+  }
+  if (usages.length) {
+    refusSuppression.value = conditionEncoreUtiliseeLabel(lettre, usages)
+    return
+  }
+  refusSuppression.value = null
+  emit('update:conditions', retirerDeLaListe(props.conditions, lettre))
   if (lettreSelectionnee.value === lettre) lettreSelectionnee.value = null
 }
 
-function surExpression(texte: string): void {
-  const next = clonerSpec()
-  next.auto = false
-  next.expression = texte
-  emit('update:modelValue', next)
-}
-
 /* ---------------------------------------------------------- sélecteur de variable */
-/*
- * Le sélecteur lui-même est partagé (`SelecteurVariableCondition`) : il rend
- * le choix (référence, Cellule + coordonnées) et ce parent en fait une entrée
- * du filtre — niveau des lignes préféré, condition fraîche inerte.
- */
 
 const selecteurOuvert = ref<null | { mode: 'ajout' } | { mode: 'remplacement'; lettre: string }>(null)
 
-function ouvrirSelecteur(cible: NonNullable<typeof selecteurOuvert.value>): void {
-  selecteurOuvert.value = cible
+function ouvrirPourLettre(lettre: string): void {
+  lettreSelectionnee.value = lettre
+  vueListeOuverte.value = false
+  selecteurOuvert.value = { mode: 'remplacement', lettre }
 }
 function revenirAuDetail(): void {
   void nextTick(() => {
     document.querySelector('[data-filtre-detail]')?.scrollIntoView?.({ block: 'start', behavior: 'auto' })
   })
-}
-function lettreLibre(): string | null {
-  for (const code of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
-    if (!props.modelValue.conditions[code]) return code
-  }
-  return null
 }
 function niveauxPublies(ressource: FigureDiscoveryResource): FigureLevel[] {
   const autorises = ressource.allowed_levels
@@ -213,14 +343,28 @@ function niveauxPublies(ressource: FigureDiscoveryResource): FigureLevel[] {
     : [...FIGURE_LEVELS]
   return autorises.length ? autorises : [...FIGURE_LEVELS]
 }
-function commettreEntree(entree: FiltreConditionEntree): void {
+/**
+ * Une variable choisie devient un test de Condition : en ajout une nouvelle
+ * Condition (nouvelle lettre permanente, nommée par l'expression) ; en
+ * remplacement le test de la Condition choisie (partagé partout, nom gardé).
+ */
+function commettreVariable(entree: FiltreConditionEntree): void {
+  const test = testDepuisEntreeFiltre(entree)
   const cible = selecteurOuvert.value
-  if (!cible) return
-  const lettre = cible.mode === 'remplacement' ? cible.lettre : lettreLibre()
-  if (!lettre) return
-  avecEntree(lettre, entree)
+  if (!test || !cible) return
+  let lettre: string
+  if (cible.mode === 'remplacement') {
+    lettre = cible.lettre
+    emit('update:conditions', modifierConditionDuCahier(props.conditions, lettre, { condition: test }))
+  } else {
+    const ajout = ajouterCondition(props.conditions, test)
+    lettre = ajout.lettre
+    emit('update:conditions', ajout.liste)
+    emit('update:modelValue', ajouterLettreExpression(props.modelValue, lettre))
+  }
   lettreSelectionnee.value = lettre
   selecteurOuvert.value = null
+  vueListeOuverte.value = false
   revenirAuDetail()
 }
 function choisirReference(attributKey: string): void {
@@ -228,9 +372,7 @@ function choisirReference(attributKey: string): void {
   if (!attribut) return
   const niveaux = attribut.niveaux.filter((n) => categoriesReference(attribut, props.reference, n).length > 0)
   const niveau = niveaux.includes(props.niveauLignes) ? props.niveauLignes : niveaux[0] ?? attribut.niveaux[0]!
-  // Aucune catégorie pré-cochée (propriétaire) : une condition fraîche démarre
-  // sur l'ensemble vide — inerte/neutre tant que l'auteur ne coche rien.
-  commettreEntree({
+  commettreVariable({
     source: { kind: 'reference', attribut: attributKey, niveau },
     condition: { kind: 'dans', valeurs: [] },
   })
@@ -239,23 +381,12 @@ function onChoisirCellule(ressource: FigureDiscoveryResource, coordinates: Recor
   const publies = niveauxPublies(ressource)
   const niveau = publies.includes(props.niveauLignes) ? props.niveauLignes : publies[0]!
   const source = { kind: 'cellule' as const, cellule: { resource: ressource.resource_id, coordinates: { ...coordinates } }, niveau }
-  // Numérique fraîche : inerte tant qu'aucune borne n'est posée (slider ou saisie).
-  commettreEntree({ source, ...etatLibre() })
+  commettreVariable({ source, ...etatLibre() })
 }
 
 /* ---------------------------------------------------------- valeurs candidates et étendue observée */
 
-/**
- * Les territoires candidats de la figure, ramenés au niveau mesuré de la condition.
- * Mémoïsés par identité de la référence (WeakMap), niveau de lignes et niveau mesuré :
- * un rescannage de la référence par appel coûtait à chaque tick de glissière.
- */
 const cacheCandidats = new WeakMap<object, Map<string, Set<string>>>()
-/**
- * La source des candidats : aux Barres, les segments eux-mêmes (union de leurs
- * membres/contreparties — S1) ; sinon, les lignes de la figure. La clé de
- * mémoïsation suit la source, jamais le contenu des candidats.
- */
 function cleCandidats(): string {
   if ((props.mode === 'barres' || props.mode === 'anneau') && props.territoiresSegments?.length) {
     return `segments:${props.territoiresSegments.map((t) => `${t.type}:${t.territoire}`).join(',')}`
@@ -308,7 +439,6 @@ function calculerIdentifiantsCandidats(niveau: FigureLevel): Set<string> {
   return ids
 }
 
-/** Les valeurs affichées de la condition, sur les territoires candidats seulement. */
 function valeursCandidates(entree: FiltreConditionEntree): number[] {
   if (entree.source.kind !== 'cellule') return []
   const { cellule, niveau } = entree.source
@@ -329,18 +459,6 @@ interface EtendueCache {
   mediane: number
   nombre: number
 }
-/**
- * L'étendue observée (min · médiane · max) est calculée UNE fois par
- * (Cellule, niveau mesuré, ensemble de candidats) puis mise en cache :
- * déplacer une borne ne rescanner jamais les candidats. Une cohorte ABSENTE
- * n'est jamais mise en cache — son absence est un état de chargement, pas un
- * résultat (leçon #1089 retour 3 : un cache empoisonné par le calcul fait
- * avant l'arrivée de la cohorte la rendait invisible pour toujours).
- */
-/**
- * Clé O(1) : l'ensemble des candidats mémoïsé EST l'identité (référence, niveau de
- * lignes, niveau mesuré) — on s'en sert comme clé WeakMap, plus aucun tri+join des id.
- */
 const cacheEtendues = new WeakMap<Set<string>, Map<string, EtendueCache>>()
 function cohorteDe(entree: FiltreConditionEntree) {
   if (entree.source.kind !== 'cellule') return undefined
@@ -375,54 +493,50 @@ function etenduePour(entree: FiltreConditionEntree): EtendueCache | null {
   parCandidats.set(cle, calcule)
   return calcule
 }
-const cohorteSelection = computed(() => (selectionnee.value ? cohorteDe(selectionnee.value.entree) : undefined))
-const etendueSelectionComplete = computed(() => (selectionnee.value ? etenduePour(selectionnee.value.entree) : null))
+const cohorteSelection = computed(() => (entreeFiltreSelection.value ? cohorteDe(entreeFiltreSelection.value) : undefined))
+const etendueSelectionComplete = computed(() => (entreeFiltreSelection.value ? etenduePour(entreeFiltreSelection.value) : null))
 const etendueSelection = computed(() => {
   const e = etendueSelectionComplete.value
   return e && e.nombre ? { minimum: e.minimum, maximum: e.maximum } : null
 })
 const indexCohortes = computed(() => indexCohorts(props.cohorts))
-/**
- * Le compte retenu de la condition choisie SEULE (#1089 retour 5), au niveau
- * mesuré, sur les mêmes candidats que l'étendue : moteur du filtre, jamais un
- * second compteur. Libre ⇒ rien ; Cellule non lue ou non publiée ⇒ rien
- * (l'état de lecture ou « aucune valeur » est dit juste au-dessus).
- */
 const texteRetenuSelection = computed<string | null>(() => {
-  const sel = selectionnee.value
-  if (!sel || sel.entree.libre) return null
-  const { source } = sel.entree
+  const entree = entreeFiltreSelection.value
+  if (!entree || entree.libre) return null
+  const { source } = entree
   if (source.kind === 'cellule') {
     const cohort = indexCohortes.value.get(cleIndexCohorte(source.cellule, source.niveau))
     if (!cohort || cohort.availability.status !== 'available') return null
   }
   const ids = identifiantsCandidats(source.niveau)
   const candidats = props.reference.filter((t) => ids.has(t.territoire))
-  const compte = compterRetenusCondition(sel.entree, candidats, {
+  const compte = compterRetenusCondition(entree, candidats, {
     reference: props.reference, cohorts: indexCohortes.value, discovery: props.discovery,
     territoireFocal: props.territoire,
   })
   return compte ? figureFiltreRetientLabel(compte.retenus, compte.total, source.niveau) : null
 })
 const bornesSelection = computed(() => {
-  const sel = selectionnee.value
-  // L'entrée elle-même est l'état d'édition partagé (`{ condition, libre? }`).
-  return sel ? bornesDepuisCondition(sel.entree, etendueSelection.value) : null
+  const entree = entreeFiltreSelection.value
+  return entree ? bornesDepuisCondition(entree, etendueSelection.value) : null
 })
 function appliquerBornes(minimum: number, maximum: number): void {
   const sel = selectionnee.value
   const etendue = etendueSelection.value
-  if (!sel || !etendue || !Number.isFinite(minimum) || !Number.isFinite(maximum)) return
-  // Conversion partagée (`conditions/bornes.ts`) : une poignée au bout de
-  // l'étendue ne pose pas de borne de ce côté-là ; les deux aux extrémités
-  // rendent la condition libre (inerte), comme une condition fraîche. Le
-  // placeholder du format stocké ne naît que dans le helper.
+  if (!sel || sel.entree.condition.kind !== 'valeur' || !etendue || !Number.isFinite(minimum) || !Number.isFinite(maximum)) return
   const seuil = conditionDepuisBornes(minimum, maximum, etendue)
-  const entree: FiltreConditionEntree = { ...sel.entree, condition: seuil.condition }
-  if (seuil.libre) entree.libre = true
-  else delete entree.libre
-  avecEntree(sel.lettre, entree)
+  const { libre: _libreAvant, ...sansLibre } = sel.entree.condition
+  void _libreAvant
+  replaceTest(sel.lettre, {
+    ...sansLibre,
+    condition: seuil.condition,
+    ...(seuil.libre ? { libre: true as const } : {}),
+  })
 }
+function replaceTest(lettre: string, condition: ConditionRegleEntree['condition']): void {
+  emit('update:conditions', modifierConditionDuCahier(props.conditions, lettre, { condition }))
+}
+
 /* ---------------------------------------------------------- « mesurée sur » et catégories */
 
 function niveauxOptions(entree: FiltreConditionEntree): FigureLevel[] {
@@ -440,39 +554,49 @@ function niveauxOptions(entree: FiltreConditionEntree): FigureLevel[] {
 }
 function surNiveau(niveau: FigureLevel): void {
   const sel = selectionnee.value
-  if (!sel) return
-  const entree: FiltreConditionEntree = JSON.parse(JSON.stringify(sel.entree)) as FiltreConditionEntree
-  entree.source = { ...entree.source, niveau }
-  if (entree.source.kind === 'reference' && entree.condition.kind === 'dans') {
-    const attribut = attributReference(entree.source.attribut)
+  if (!sel || sel.entree.condition.kind === 'niveau') return
+  const test = sel.entree.condition
+  if (test.kind === 'attribut') {
+    const attribut = attributReference(test.attribut)
     const cles = attribut
       ? new Set(categoriesReference(attribut, props.reference, niveau).map((c) => c.key))
       : new Set<string>()
-    // Le sentinelle relatif (#1463) n'est pas une catégorie du niveau : il survit au changement.
-    entree.condition = {
-      kind: 'dans',
-      valeurs: entree.condition.valeurs.filter((v) => v === VALEUR_RELATIVE_TERRITOIRE || cles.has(v)),
-    }
+    replaceTest(sel.lettre, {
+      ...test,
+      niveauMesure: niveau,
+      valeurs: test.valeurs.filter((v) => v === VALEUR_RELATIVE_TERRITOIRE || cles.has(v)),
+    })
+    return
   }
-  avecEntree(sel.lettre, entree)
+  replaceTest(sel.lettre, { ...test, niveauMesure: niveau })
 }
 
 function basculerCategorie(cle: string, coche: boolean): void {
   const sel = selectionnee.value
-  if (!sel || sel.entree.condition.kind !== 'dans') return
+  if (!sel || sel.entree.condition.kind !== 'attribut') return
+  const test = sel.entree.condition
   const valeurs = coche
-    ? [...sel.entree.condition.valeurs, cle]
-    : sel.entree.condition.valeurs.filter((v) => v !== cle)
-  avecEntree(sel.lettre, { ...sel.entree, condition: { kind: 'dans', valeurs } })
+    ? [...test.valeurs, cle]
+    : test.valeurs.filter((v) => v !== cle)
+  replaceTest(sel.lettre, { ...test, valeurs })
 }
+
 </script>
 
 <template>
   <div class="filtre-editeur">
+    <div class="filtre-editeur__entete">
+      <button
+        type="button"
+        class="filtre-editeur__toutes"
+        data-filtre-toutes-conditions
+        @click="ouvrirListe"
+      >{{ FIGURE_FILTRE_TOUTES_CONDITIONS_LABEL }}</button>
+    </div>
     <div class="filtre-editeur__colonnes">
       <CartesConditions
         :entrees="entreesCartes"
-        :selectionnee="lettreSelectionnee"
+        :selectionnee="selectionnee?.lettre ?? null"
         :label="FIGURE_FILTRE_CONDITIONS_LABEL"
         :vide-texte="FIGURE_FILTRE_AUCUNE_CONDITION_TEXT"
         :ajouter-label="FIGURE_FILTRE_AJOUTER_CONDITION_LABEL"
@@ -480,66 +604,162 @@ function basculerCategorie(cle: string, coche: boolean): void {
         :choisir-variable-label="FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL"
         @selectionner="(lettre) => (lettreSelectionnee = lettre)"
         @choisir-variable="ouvrirPourLettre"
-        @retirer="retirerCondition"
-        @ajouter="ouvrirSelecteur({ mode: 'ajout' })"
+        @retirer="retirerCarte"
+        @ajouter="ouvrirListe"
       />
 
-      <section v-if="selectionnee || selecteurOuvert" class="filtre-editeur__droite" data-filtre-detail>
-        <DetailCondition
-          v-if="selectionnee && !selecteurOuvert"
-          :lettre="selectionnee.lettre"
-          :titre-ligne="ligneCondition(selectionnee.entree)"
-          :mode-detail="selectionnee.entree.source.kind === 'reference' ? 'categories' : 'numerique'"
-          :niveau="selectionnee.entree.source.niveau"
-          :niveaux-options="niveauxOptions(selectionnee.entree)"
-          :attribut-key="selectionnee.entree.source.kind === 'reference' ? selectionnee.entree.source.attribut : null"
-          :reference="reference"
-          :valeurs="selectionnee.entree.condition.kind === 'dans' ? selectionnee.entree.condition.valeurs : []"
-          :territoire-focal="territoire"
-          :etat-numerique="chargement && !cohorteSelection ? 'chargement' : !etendueSelection ? 'aucune-valeur' : 'pret'"
-          :etendue-complete="etendueSelectionComplete"
-          :bornes="bornesSelection"
-          :texte-retenus="texteRetenuSelection"
-          @niveau-change="surNiveau"
-          @basculer-categorie="basculerCategorie"
-          @commit-bornes="appliquerBornes"
-        >
-          <template #effet>{{ phraseEffet }}</template>
-        </DetailCondition>
+      <section
+        v-if="vueListeOuverte || selectionnee || selecteurOuvert"
+        class="filtre-editeur__droite"
+        data-filtre-detail
+      >
+        <div v-if="vueListeOuverte" class="filtre-editeur__liste" data-filtre-liste>
+          <p class="filtre-editeur__label">{{ FIGURE_FILTRE_LISTE_TITRE_LABEL }}</p>
+          <p v-if="!lettresListe.length" class="filtre-editeur__vide">{{ FIGURE_FILTRE_AUCUNE_CONDITION_TEXT }}</p>
+          <ul v-else class="filtre-editeur__liste-lignes">
+            <li v-for="lettre in lettresListe" :key="lettre" class="filtre-editeur__liste-ligne">
+              <span class="filtre-editeur__lettre">{{ lettre }}</span>
+              <span class="filtre-editeur__liste-texte">
+                {{ lignePourLettre(lettre) }}<span
+                  v-if="conditionUtiliseeParLabel(utilisations[lettre] ?? [])"
+                  class="filtre-editeur__condition-valeur"
+                > · {{ conditionUtiliseeParLabel(utilisations[lettre] ?? []) }}</span>
+              </span>
+              <span class="filtre-editeur__liste-actions">
+                <button
+                  v-if="!lettresReferenceesCourantes.includes(lettre)"
+                  type="button"
+                  class="filtre-editeur__liste-bouton"
+                  :data-filtre-utiliser-condition="lettre"
+                  @click="utiliserDepuisListe(lettre)"
+                >{{ FIGURE_FILTRE_UTILISER_CONDITION_LABEL }}</button>
+                <button
+                  type="button"
+                  class="filtre-editeur__liste-bouton"
+                  :data-filtre-modifier-condition="lettre"
+                  @click="modifierDepuisListe(lettre)"
+                >{{ FIGURE_FILTRE_MODIFIER_CONDITION_LABEL }}</button>
+                <button
+                  type="button"
+                  class="filtre-editeur__liste-bouton filtre-editeur__liste-bouton--supprimer"
+                  :data-filtre-supprimer-condition="lettre"
+                  @click="supprimerDepuisListe(lettre)"
+                >{{ FIGURE_FILTRE_SUPPRIMER_CONDITION_LABEL }}</button>
+              </span>
+            </li>
+          </ul>
+          <p v-if="refusSuppression" class="filtre-editeur__erreur" role="alert">{{ refusSuppression }}</p>
+          <p class="filtre-editeur__label">{{ FIGURE_FILTRE_CREER_CONDITION_LABEL }}</p>
+          <SelecteurVariableCondition
+            :discovery="discovery"
+            :reference="reference"
+            @choisir-reference="(cle) => { selecteurOuvert = { mode: 'ajout' }; choisirReference(cle) }"
+            @choisir-cellule="(r, c) => { selecteurOuvert = { mode: 'ajout' }; onChoisirCellule(r, c) }"
+          />
+          <button type="button" class="filtre-editeur__liste-bouton" @click="fermerListe">{{ ANNULER_LABEL }}</button>
+        </div>
 
-        <SelecteurVariableCondition
-          v-if="selecteurOuvert"
-          :discovery="discovery"
-          :reference="reference"
-          @choisir-reference="choisirReference"
-          @choisir-cellule="onChoisirCellule"
-        />
+        <template v-else>
+          <DetailCondition
+            v-if="selectionnee && !selecteurOuvert"
+            :lettre="selectionnee.lettre"
+            :titre-ligne="lignePourLettre(selectionnee.lettre)"
+            :mode-detail="selectionnee.entree.condition.kind === 'attribut' ? 'categories' : selectionnee.entree.condition.kind === 'valeur' ? 'numerique' : 'personnalise'"
+            :niveau="selectionnee.entree.condition.kind === 'niveau' ? undefined : selectionnee.entree.condition.niveauMesure"
+            :niveaux-options="entreeFiltreSelection ? niveauxOptions(entreeFiltreSelection) : []"
+            :attribut-key="selectionnee.entree.condition.kind === 'attribut' ? selectionnee.entree.condition.attribut : null"
+            :reference="reference"
+            :valeurs="selectionnee.entree.condition.kind === 'attribut' ? selectionnee.entree.condition.valeurs : []"
+            :territoire-focal="territoire"
+            :etat-numerique="chargement && !cohorteSelection ? 'chargement' : !etendueSelection ? 'aucune-valeur' : 'pret'"
+            :etendue-complete="etendueSelectionComplete"
+            :bornes="bornesSelection"
+            :texte-retenus="texteRetenuSelection"
+            @niveau-change="surNiveau"
+            @basculer-categorie="basculerCategorie"
+            @commit-bornes="appliquerBornes"
+          >
+            <template #effet>{{ phraseEffet }}</template>
+            <template #extra>
+              <label class="filtre-editeur__nom">
+                <span>{{ REGLE_CONDITION_NOM_LABEL }}</span>
+                <input
+                  type="text"
+                  class="filtre-editeur__nom-input"
+                  :value="selectionnee.entree.nom ?? ''"
+                  @input="fixerNom(selectionnee.lettre, ($event.target as HTMLInputElement).value)"
+                />
+              </label>
+              <button
+                type="button"
+                class="filtre-editeur__liste-bouton"
+                data-filtre-copie-figure
+                @click="copierPourCetteFigure"
+              >{{ FIGURE_FILTRE_COPIE_FIGURE_LABEL }}</button>
+            </template>
+            <template v-if="selectionnee.entree.condition.kind === 'niveau'" #personnalise>
+              <p class="filtre-editeur__vide">{{ FIGURE_FILTRE_CONDITION_NIVEAU_TEXT }}</p>
+            </template>
+          </DetailCondition>
+
+          <SelecteurVariableCondition
+            v-if="selecteurOuvert"
+            :discovery="discovery"
+            :reference="reference"
+            @choisir-reference="choisirReference"
+            @choisir-cellule="onChoisirCellule"
+          />
+        </template>
       </section>
     </div>
 
     <div class="filtre-editeur__expression">
       <ChampExpression
         :label="FIGURE_FILTRE_EXPRESSION_LABEL"
-        :texte="expressionAffichee"
+        :texte="modelValue"
         :erreur="erreurExpression"
         :apercu="apercu"
         :aide-operateurs="FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS"
         :aide-exemples="FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES"
         :maxlength="FIGURE_FILTRE_EXPRESSION_MAX_LENGTH"
         @update:texte="surExpression"
-      />
+      >
+        <template v-if="!modelValue.trim()" #apres>
+          <p class="filtre-editeur__aide">{{ FIGURE_FILTRE_EXPRESSION_VIDE_AIDE_TEXT }}</p>
+        </template>
+      </ChampExpression>
     </div>
   </div>
 </template>
 
 <style scoped>
 .filtre-editeur { display: grid; gap: var(--space-3); min-width: 0; max-width: 100%; color: var(--editorial-ink, var(--ink)); }
+.filtre-editeur__entete { display: flex; }
+.filtre-editeur__toutes { min-height: 2.2rem; padding: 0.35rem 0.8rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 600 0.9rem/1.3 var(--font-body); cursor: pointer; }
+.filtre-editeur__toutes:hover, .filtre-editeur__toutes:focus-visible { outline: none; font-weight: 700; }
 .filtre-editeur__colonnes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); min-width: 0; max-width: 100%; align-items: start; }
 .filtre-editeur__colonnes > * { min-width: 0; }
 .filtre-editeur__droite { display: grid; gap: var(--space-3); min-width: 0; }
 .filtre-editeur__expression { position: sticky; bottom: 0; z-index: 1; background: var(--paper); display: grid; gap: 6px; padding-top: var(--space-2); padding-bottom: var(--space-2); border-top: 1px solid var(--red-soft); }
+.filtre-editeur__label { display: block; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); margin: 0 0 4px; }
+.filtre-editeur__vide { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
+.filtre-editeur__aide { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
+.filtre-editeur__erreur { margin: 0; color: var(--red); font: var(--type-figure-legend); }
+.filtre-editeur__lettre { flex: 0 0 auto; font: 700 0.95rem/1.2 var(--font-body); color: var(--red); }
+.filtre-editeur__condition-valeur { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.filtre-editeur__liste { display: grid; gap: var(--space-3); min-width: 0; }
+.filtre-editeur__liste-lignes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.filtre-editeur__liste-ligne { display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 0.35rem 0.25rem; border-bottom: 1px solid var(--red-soft); }
+.filtre-editeur__liste-texte { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font: 400 0.9rem/1.35 var(--font-body); }
+.filtre-editeur__liste-actions { display: flex; flex-wrap: wrap; gap: 4px; flex: 0 0 auto; }
+.filtre-editeur__liste-bouton { min-height: 2rem; padding: 0.25rem 0.6rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.85rem/1.3 var(--font-body); cursor: pointer; }
+.filtre-editeur__liste-bouton:hover, .filtre-editeur__liste-bouton:focus-visible { outline: none; font-weight: 600; }
+.filtre-editeur__liste-bouton--supprimer { color: var(--red); }
+.filtre-editeur__nom { display: grid; gap: 2px; font: var(--type-figure-label); color: var(--text-secondary); min-width: 0; }
+.filtre-editeur__nom-input { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 2.2rem; padding: 0.4rem 0.55rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 400 0.95rem/1.35 var(--font-body); }
 
 @media (max-width: 760px) {
   .filtre-editeur__colonnes { grid-template-columns: 1fr; }
+  .filtre-editeur__liste-ligne { flex-wrap: wrap; }
 }
 </style>

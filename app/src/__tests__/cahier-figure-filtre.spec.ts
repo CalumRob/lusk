@@ -10,12 +10,12 @@ import { describe, expect, it } from 'vitest'
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import { cahierFigures, parseCahier } from '../cahier/cahier'
-import { figureSpecInvalidPath } from '../cahier/document'
+import { listeConditionsInvalidePath } from '../cahier/regles/validation'
 import { figureFiltreRetenusLabel } from '../cahier/content'
 import { cellulesLiees, composeFigure, figureSources } from '../cahier/figure/grammar'
 import { figureReads } from '../cahier/figure/read'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
-import type { CahierFigureSpec } from '../cahier/figure/types'
+import type { CahierFigureSpecResolu } from '../cahier/figure/types'
 import type { FigureTerritoryBinding } from '../cahier/figure/barres/types'
 import {
   analyserFiltrePourCible, ancetreAuNiveau, conditionTriFiltre, compterRetenusCondition, contrepartieAuNiveau, descendantsAuNiveau, effetPredicatFiltre, evaluerFiltre,
@@ -517,30 +517,23 @@ describe('filtre — prédicats relatifs au territoire (#1463)', () => {
     expect(mixte).not.toContain('@territoire')
   })
 
-  it('validateur : sentinelle accepté en référence « dans » seulement, sentinelles inconnus refusés par nom', () => {
-    const specAvec = (filtre: unknown) => ({
-      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
-      encodings: { x: population },
-      display: { },
-      texts: {}, filtre,
+  it('validateur de la liste : sentinelle relatif accepté en attribut, sentinelles inconnus refusés par nom (#1654)', () => {
+    const listeAvec = (valeurs: string[]) => ({
+      entrees: { A: { condition: { kind: 'attribut', attribut: 'epci', niveauMesure: 'commune', valeurs } } },
+      allouees: 1,
     })
-    const filtreDe = (source: unknown, valeurs: string[]) => ({
-      conditions: { A: { source, condition: { kind: 'dans', valeurs } } },
-      expression: 'A', auto: true,
-    })
-    const refEpci = { kind: 'reference', attribut: 'epci', niveau: 'commune' }
-    const cellCommune = { kind: 'cellule', cellule: population, niveau: 'commune' }
     // Sentinelle seul ou mêlé au fixe : stocké valide (aller-retour du stockage).
-    expect(figureSpecInvalidPath(specAvec(filtreDe(refEpci, ['@territoire'])))).toBeNull()
-    expect(figureSpecInvalidPath(specAvec(filtreDe(refEpci, ['@territoire', '200000001'])))).toBeNull()
-    // Sentinelle dans une condition Cellule : refusé, nommé avec son chemin.
-    const refuseCellule = figureSpecInvalidPath(specAvec(filtreDe(cellCommune, ['@territoire']))) ?? ''
-    expect(refuseCellule).toContain('figure.filtre.conditions.A.condition.valeurs')
-    expect(refuseCellule).toContain('@territoire')
-    // Sentinelle inconnu, même en référence : refusé par nom.
-    const refuseInconnu = figureSpecInvalidPath(specAvec(filtreDe(refEpci, ['@departement-outre']))) ?? ''
-    expect(refuseInconnu).toContain('figure.filtre.conditions.A.condition.valeurs')
+    expect(listeConditionsInvalidePath(listeAvec(['@territoire']), 'conditions')).toBeNull()
+    expect(listeConditionsInvalidePath(listeAvec(['@territoire', '200000001']), 'conditions')).toBeNull()
+    // Sentinelle inconnu : refusé par nom.
+    const refuseInconnu = listeConditionsInvalidePath(listeAvec(['@departement-outre']), 'conditions') ?? ''
     expect(refuseInconnu).toContain('@departement-outre')
+    // Une Valeur (Cellule) ne porte pas de « dans » : le sentinelle n'y a pas de sens, refusé.
+    const refuseCellule = listeConditionsInvalidePath({
+      entrees: { A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'dans', valeurs: ['@territoire'] } } } },
+      allouees: 1,
+    }, 'conditions')
+    expect(refuseCellule).not.toBeNull()
   })
 })
 
@@ -571,13 +564,13 @@ const cohortsNuage: AdmittedCohort[] = [
   cohorte(popCellule, 'epci', [['200000001', 35_000], ['200000002', 25_000]]),
 ]
 
-const specNuage: CahierFigureSpec = {
+const specNuage: CahierFigureSpecResolu = {
   prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
   encodings: { x: indX, y: indY },
   display: { },
   texts: {},
 }
-const composerNuage = (spec: CahierFigureSpec, extra: { focal?: string | null } = {}) =>
+const composerNuage = (spec: CahierFigureSpecResolu, extra: { focal?: string | null } = {}) =>
   composeFigure({
     spec, reference, cohorts: cohortsNuage, discovery: discoveryNuage,
     focusTerritoryId: extra.focal ?? null,
@@ -689,7 +682,7 @@ describe('filtre Nuage — inclusion des lignes', () => {
   })
 
   it('un filtre gagné n’écrit aucun drapeau : seul le nœud de sous-titre présent reçoit le texte (#1607)', () => {
-    const avecFiltre: CahierFigureSpec = { ...specNuage, filtre: ruralSeulement }
+    const avecFiltre: CahierFigureSpecResolu = { ...specNuage, filtre: ruralSeulement }
     expect(avecFiltre.display).toEqual({})
     const model = composerNuage(avecFiltre)
     expect(model.subtitle).toContain('Rural dispersé')
@@ -713,7 +706,7 @@ describe('filtre Nuage — cohorte entière et point focal (#1465)', () => {
 })
 
 describe('filtre Nuage — membres et EPCI entiers', () => {
-  const specEpci: CahierFigureSpec = { ...specNuage, rows: { kind: 'level', level: 'epci' } }
+  const specEpci: CahierFigureSpecResolu = { ...specNuage, rows: { kind: 'level', level: 'epci' } }
 
   it('points EPCI recalculés sur les communes passantes seulement', () => {
     const model = composerNuage({ ...specEpci, filtre: pop20000 })
@@ -787,7 +780,7 @@ describe('filtre Nuage — membres et EPCI entiers', () => {
   })
 
   it('repère variable : focal exclu par le filtre ⇒ aucun repère dessiné', () => {
-    const spec: CahierFigureSpec = {
+    const spec: CahierFigureSpecResolu = {
       ...specNuage, filtre: pop20000,
       reperes: { y: { cellule: indX } },
     }
@@ -798,7 +791,7 @@ describe('filtre Nuage — membres et EPCI entiers', () => {
   })
 
   it('repère variable : effet membres sur le focal ⇒ recalcul filtré, jamais la publiée', () => {
-    const specEpciRepere: CahierFigureSpec = {
+    const specEpciRepere: CahierFigureSpecResolu = {
       ...specNuage, rows: { kind: 'level', level: 'epci' }, filtre: pop20000,
       reperes: { y: { cellule: indX } },
     }
@@ -811,7 +804,7 @@ describe('filtre Nuage — membres et EPCI entiers', () => {
   })
 
   it('repère variable : effet membres incomputable ⇒ aucun repère, jamais la publiée', () => {
-    const specEpciRepere: CahierFigureSpec = {
+    const specEpciRepere: CahierFigureSpecResolu = {
       ...specNuage, rows: { kind: 'level', level: 'epci' }, filtre: pop20000,
       reperes: { y: { cellule: indX } },
     }
@@ -826,7 +819,7 @@ describe('filtre Nuage — membres et EPCI entiers', () => {
   })
 
   it('repère variable : expression invalide ⇒ aucun repère', () => {
-    const spec: CahierFigureSpec = {
+    const spec: CahierFigureSpecResolu = {
       ...specNuage,
       filtre: { conditions: pop20000.conditions, expression: 'Z', auto: false },
       reperes: { y: { cellule: indX } },
@@ -839,7 +832,7 @@ describe('filtre Nuage — membres et EPCI entiers', () => {
 
   it('repère variable : focal passant à son niveau propre ⇒ valeur publiée intacte', () => {
     const communeBRef = reference.find((t) => t.territoire === '22002')!
-    const spec: CahierFigureSpec = {
+    const spec: CahierFigureSpecResolu = {
       ...specNuage, filtre: pop20000,
       reperes: { y: { cellule: indX } },
     }
@@ -878,8 +871,8 @@ const cohortsBarresPonderees: AdmittedCohort[] = [
   cohorte(popCellule, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
 ]
 
-type BarreSpec = CahierFigureSpec['bars']
-function specBarres(filtre?: ReturnType<typeof enSpec>, barsList?: NonNullable<BarreSpec>['bars']): CahierFigureSpec {
+type BarreSpec = CahierFigureSpecResolu['bars']
+function specBarres(filtre?: ReturnType<typeof enSpec>, barsList?: NonNullable<BarreSpec>['bars']): CahierFigureSpecResolu {
   return {
     prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
     encodings: {}, display: { },
@@ -895,7 +888,7 @@ function specBarres(filtre?: ReturnType<typeof enSpec>, barsList?: NonNullable<B
   }
 }
 const communeARef = reference.find((t) => t.territoire === '22001')!
-const composerBarres = (spec: CahierFigureSpec, cohorts = cohortsBarres) =>
+const composerBarres = (spec: CahierFigureSpecResolu, cohorts = cohortsBarres) =>
   composeFigure({ spec, reference, cohorts, discovery: discoveryBarres, cahierTerritory: communeARef })
 const pop10000 = enSpec(pred({ condition: { kind: 'au-moins', valeur: 10_000 } }))
 
@@ -1039,7 +1032,7 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
 
   it('repère variable filtré : recalculé sur les passantes, jamais la publiée agrégée', () => {
     const spec = specBarres(pop10000)
-    const avecRepere: CahierFigureSpec = {
+    const avecRepere: CahierFigureSpecResolu = {
       ...spec,
       bars: { ...spec.bars!, reperes: { y: { cellule: voiture } } },
     }
@@ -1052,7 +1045,7 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
 
   it('repère variable incomputable sous filtre : aucun repère, jamais la valeur non filtrée', () => {
     const spec = specBarres(pop10000)
-    const avecRepere: CahierFigureSpec = {
+    const avecRepere: CahierFigureSpecResolu = {
       ...spec,
       bars: { ...spec.bars!, reperes: { y: { cellule: voiture } } },
     }
@@ -1065,7 +1058,7 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
 
   it('repère variable au niveau propre du prédicat : valeur publiée intacte', () => {
     const spec = specBarres(pop10000)
-    const avecRepere: CahierFigureSpec = {
+    const avecRepere: CahierFigureSpecResolu = {
       ...spec,
       bars: { ...spec.bars!, reperes: { y: { cellule: voiture } } },
     }
@@ -1077,7 +1070,7 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
 
 /* ------------------------------------------------- plan de lecture et sources */
 
-const clesLectures = (spec: CahierFigureSpec, niveauCahier?: any) =>
+const clesLectures = (spec: CahierFigureSpecResolu, niveauCahier?: any) =>
   figureReads(spec, niveauCahier).map((r) => `${r.cell.resource}|${r.level}`).sort()
 
 describe('filtre — plan de lecture', () => {
@@ -1100,7 +1093,7 @@ describe('filtre — plan de lecture', () => {
   })
 
   it('Nuage EPCI sur prédicat commune : encodages relus au niveau membre pour le recalcul', () => {
-    const specEpci: CahierFigureSpec = { ...specNuage, rows: { kind: 'level', level: 'epci' }, filtre: pop20000 }
+    const specEpci: CahierFigureSpecResolu = { ...specNuage, rows: { kind: 'level', level: 'epci' }, filtre: pop20000 }
     expect(clesLectures(specEpci)).toEqual([
       'ind_x|commune', 'ind_x|epci', 'ind_y|commune', 'ind_y|epci', 'population|commune',
     ])
@@ -1115,7 +1108,7 @@ describe('filtre — plan de lecture', () => {
 
   it('Barres : repère variable relu au niveau membre du prédicat (recalcul du repère)', () => {
     const spec = specBarres(pop10000)
-    const avecRepere: CahierFigureSpec = {
+    const avecRepere: CahierFigureSpecResolu = {
       ...spec,
       bars: { ...spec.bars!, reperes: { y: { cellule: { resource: 'ind_x', coordinates: {} } } } },
     }
@@ -1125,7 +1118,7 @@ describe('filtre — plan de lecture', () => {
   })
 
   it('Nuage : repère variable relu au niveau membre du prédicat (recalcul du repère)', () => {
-    const spec: CahierFigureSpec = {
+    const spec: CahierFigureSpecResolu = {
       ...specNuage, filtre: pop20000,
       reperes: { y: { cellule: { resource: 'acces_voiture', coordinates: {} } } },
     }
@@ -1146,11 +1139,12 @@ describe('filtre — plan de lecture', () => {
 
 /* ------------------------------------------- schéma du document (#1089 revue item 1) */
 
-describe('filtre — schéma fermé du document, aller-retour réel', () => {
-  const cahierAvecFiltre = (filtre: unknown) => ({
+describe('filtre — schéma fermé du document, aller-retour réel (#1654)', () => {
+  const cahierAvecFiltre = (filtre: unknown, conditions?: unknown) => ({
     schemaVersion: 3,
     id: 'cahier-filtre',
     title: 'Cahier filtré',
+    ...(conditions !== undefined ? { conditions } : {}),
     pages: [{
       id: 'page-1',
       title: 'Page',
@@ -1166,27 +1160,44 @@ describe('filtre — schéma fermé du document, aller-retour réel', () => {
               encodings: { x: indX, y: indY },
               display: { },
               texts: {},
-              filtre,
+              ...(filtre !== undefined ? { filtre } : {}),
             },
           },
         }],
       },
     }],
   })
-  const filtreStocke = {
-    conditions: {
-      A: { source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['7'] } },
-      B: { source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'entre', minimum: 1_000, maximum: 20_000 } },
+  const listeStockee = {
+    entrees: {
+      A: { condition: { kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: ['7'] } },
+      B: { condition: { kind: 'valeur', cellule: popCellule, niveauMesure: 'commune', condition: { kind: 'entre', minimum: 1_000, maximum: 20_000 } } },
     },
-    expression: 'A ET NON B',
-    auto: false,
+    allouees: 2,
   }
 
-  it('un Cahier filtré letteré survit à parseCahier, expression verbatim comprise', () => {
-    const relu = parseCahier(cahierAvecFiltre(filtreStocke))
+  it('liste au Cahier + expression dans la figure : aller-retour, résolution sur la liste', () => {
+    const relu = parseCahier(cahierAvecFiltre('A ET NON B', listeStockee))
     expect(relu.ok).toBe(true)
     if (!relu.ok) return
-    expect(cahierFigures(relu.cahier)[0]?.filtre).toEqual(filtreStocke)
+    expect(relu.cahier.conditions).toEqual(listeStockee)
+    expect(cahierFigures(relu.cahier)[0]?.filtre).toEqual({
+      conditions: {
+        A: { source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['7'] } },
+        B: { source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'entre', minimum: 1_000, maximum: 20_000 } },
+      },
+      expression: 'A ET NON B',
+      auto: false,
+    })
+  })
+
+  it('ancien format (conditions dans la figure) refusé sans conversion (décision 9)', () => {
+    const relu = parseCahier(cahierAvecFiltre({
+      conditions: { A: { source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 } } },
+      expression: 'A', auto: true,
+    }, listeStockee))
+    expect(relu.ok).toBe(false)
+    if (relu.ok) return
+    expect(relu.detail).toContain('figure.filtre')
   })
 
   it('ancien arbre sérialisé refusé (forme fermée du nouveau stockage)', () => {
@@ -1197,14 +1208,14 @@ describe('filtre — schéma fermé du document, aller-retour réel', () => {
   })
 
   it('expression invalide mais bien formée : acceptée au schéma (la Figure montrera l’erreur)', () => {
-    const relu = parseCahier(cahierAvecFiltre({ ...filtreStocke, expression: 'A ET Z' }))
+    const relu = parseCahier(cahierAvecFiltre('A ET Z', listeStockee))
     expect(relu.ok).toBe(true)
   })
 
-  it('condition inconnue refusée et nommée', () => {
-    const relu = parseCahier(cahierAvecFiltre({
-      conditions: { A: { source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'presque', valeur: 3 } } },
-      expression: 'A', auto: true,
+  it('condition de la liste de kind inconnu refusée et nommée', () => {
+    const relu = parseCahier(cahierAvecFiltre('A', {
+      entrees: { A: { condition: { kind: 'presque', valeur: 3 } } },
+      allouees: 1,
     }))
     expect(relu.ok).toBe(false)
     if (relu.ok) return
@@ -1212,72 +1223,72 @@ describe('filtre — schéma fermé du document, aller-retour réel', () => {
   })
 
   it('attribut de référence inconnu refusé et nommé', () => {
-    const relu = parseCahier(cahierAvecFiltre({
-      conditions: { A: { source: { kind: 'reference', attribut: 'attribut-bidon', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['x'] } } },
-      expression: 'A', auto: true,
+    const relu = parseCahier(cahierAvecFiltre('A', {
+      entrees: { A: { condition: { kind: 'attribut', attribut: 'attribut-bidon', niveauMesure: 'commune', valeurs: ['x'] } } },
+      allouees: 1,
     }))
     expect(relu.ok).toBe(false)
     if (relu.ok) return
-    expect(relu.detail).toContain('attribut-bidon')
+    expect(relu.detail).toContain('conditions.entrees.A.condition')
   })
 
   it('valeurs « dans » au-delà du plafond (64) refusées et nommées', () => {
-    const relu = parseCahier(cahierAvecFiltre({
-      conditions: { A: { source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' }, condition: { kind: 'dans', valeurs: Array.from({ length: 65 }, (_, i) => String(i)) } } },
-      expression: 'A', auto: true,
+    const relu = parseCahier(cahierAvecFiltre('A', {
+      entrees: { A: { condition: { kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: Array.from({ length: 65 }, (_, i) => String(i)) } } },
+      allouees: 1,
     }))
     expect(relu.ok).toBe(false)
     if (relu.ok) return
     expect(relu.detail).toContain('valeurs')
   })
 
-  it('clé de condition qui n’est pas une lettre refusée', () => {
-    const relu = parseCahier(cahierAvecFiltre({
-      conditions: { AB: { source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 } } },
-      expression: 'AB', auto: true,
+  it('clé de condition qui n’est pas une lettre refusée ; AA est une lettre permanente valide', () => {
+    const invalide = parseCahier(cahierAvecFiltre('1', {
+      entrees: { '1': { condition: { kind: 'niveau', niveaux: ['commune'] } } },
+      allouees: 2,
     }))
-    expect(relu.ok).toBe(false)
-    if (relu.ok) return
-    expect(relu.detail).toContain('conditions.AB')
+    expect(invalide.ok).toBe(false)
+    if (invalide.ok) return
+    expect(invalide.detail).toContain('entrees.1')
+    const valide = parseCahier(cahierAvecFiltre('AA', {
+      entrees: { AA: { condition: { kind: 'niveau', niveaux: ['commune'] } } },
+      allouees: 27,
+    }))
+    expect(valide.ok).toBe(true)
   })
 
   it('Cellule de condition mal formée refusée', () => {
-    const relu = parseCahier(cahierAvecFiltre({
-      conditions: { A: { source: { kind: 'cellule', cellule: { resource: 'population', coordinates: { detail: 42 } }, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 } } },
-      expression: 'A', auto: true,
+    const relu = parseCahier(cahierAvecFiltre('A', {
+      entrees: { A: { condition: { kind: 'valeur', cellule: { resource: 'population', coordinates: { detail: 42 } }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } } },
+      allouees: 1,
     }))
     expect(relu.ok).toBe(false)
   })
 
   it('entre inversé refusé et nommé', () => {
-    const relu = parseCahier(cahierAvecFiltre({
-      conditions: { A: { source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'entre', minimum: 20_000, maximum: 1_000 } } },
-      expression: 'A', auto: true,
+    const relu = parseCahier(cahierAvecFiltre('A', {
+      entrees: { A: { condition: { kind: 'valeur', cellule: popCellule, niveauMesure: 'commune', condition: { kind: 'entre', minimum: 20_000, maximum: 1_000 } } } },
+      allouees: 1,
     }))
     expect(relu.ok).toBe(false)
     if (relu.ok) return
-    expect(relu.detail).toContain('minimum')
+    expect(relu.detail).toContain('entrees.A.condition')
   })
 
   it('clé inconnue dans une condition refusée', () => {
-    const relu = parseCahier(cahierAvecFiltre({
-      conditions: { A: { source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 }, bidon: true } },
-      expression: 'A', auto: true,
+    const relu = parseCahier(cahierAvecFiltre('A', {
+      entrees: { A: { condition: { kind: 'valeur', cellule: popCellule, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 }, bidon: true } } },
+      allouees: 1,
     }))
     expect(relu.ok).toBe(false)
   })
 
-  it('condition libre acceptée au schéma ; libre non booléen refusé', () => {
-    const libre = {
-      conditions: { A: { source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 0 }, libre: true } },
-      expression: '', auto: true,
-    }
-    expect(parseCahier(cahierAvecFiltre(libre)).ok).toBe(true)
-    const invalide = parseCahier(cahierAvecFiltre({
-      conditions: { A: { source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 0 }, libre: 'oui' } },
-      expression: '', auto: true,
+  it('condition libre refusée au stockage : le libre est un état de brouillon seulement', () => {
+    const relu = parseCahier(cahierAvecFiltre('A', {
+      entrees: { A: { condition: { kind: 'valeur', cellule: popCellule, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 0 }, libre: true } } },
+      allouees: 1,
     }))
-    expect(invalide.ok).toBe(false)
+    expect(relu.ok).toBe(false)
   })
 
   it('sans filtre : le Cahier reste accepté comme avant', () => {
@@ -1492,7 +1503,7 @@ describe('filtre — agrégat absent tant que les composantes ne sont pas servie
     cohorte(indY, 'epci', [['200000001', 99], ['200000002', 88]]),
     cohorte(popCellule, 'epci', [['200000001', 35_000], ['200000002', 25_000]]),
   ]
-  const specEpciFiltre: CahierFigureSpec = {
+  const specEpciFiltre: CahierFigureSpecResolu = {
     ...specNuage, rows: { kind: 'level', level: 'epci' }, filtre: pop20000,
   }
 
@@ -1542,7 +1553,7 @@ describe('filtre — aperçu Barres avec générateur développé (#1488)', () =
     source: { kind: 'fixed', type: 'epci', id: '200000001' },
     level: 'commune',
   }
-  function specBarresGenerateur(filtre?: ReturnType<typeof enSpec>, filtreSegment?: ReturnType<typeof enSpec>): CahierFigureSpec {
+  function specBarresGenerateur(filtre?: ReturnType<typeof enSpec>, filtreSegment?: ReturnType<typeof enSpec>): CahierFigureSpecResolu {
     return specBarres(filtre, [{
       barres: [{
         id: 'b1',
@@ -1586,7 +1597,7 @@ describe('filtre — aperçu Barres avec générateur développé (#1488)', () =
   })
 
   it('spéc sauvegardée avec filtre déjà appliqué : même aperçu retenu à la réouverture', () => {
-    const sauvee = JSON.parse(JSON.stringify(specBarresGenerateur(pop10000))) as CahierFigureSpec
+    const sauvee = JSON.parse(JSON.stringify(specBarresGenerateur(pop10000))) as CahierFigureSpecResolu
     const reopened = composerBarres(sauvee)
     expect(texteAppercuFiltre(reopened)).toContain('1 commune retenue sur 2')
     expect(texteAppercuFiltre(reopened)).not.toContain('ne change pas les valeurs des barres')
@@ -1762,7 +1773,7 @@ describe('filtre — expression invalide stockée : erreur honnête, jamais non 
 
   it('Barres : segments absents avec la raison, jamais les valeurs publiées, repère absent', () => {
     const spec = specBarres(invalide)
-    const avecRepere: CahierFigureSpec = { ...spec, bars: { ...spec.bars!, reperes: { y: { cellule: voiture } } } }
+    const avecRepere: CahierFigureSpecResolu = { ...spec, bars: { ...spec.bars!, reperes: { y: { cellule: voiture } } } }
     const model = composeFigure({
       spec: avecRepere, reference, cohorts: cohortsBarresPonderees, discovery: discoveryBarres, cahierTerritory: null,
     })

@@ -64,5 +64,5 @@ export interface DescripteurMarque {
    * Entrées de catégorie de couleur issues du modèle (pour le sélecteur), ou null
    * si cette marque ne fournit pas de catégories par ce mécanisme.
    */
-  categoriesModele(spec: CahierFigureSpec, model: FigureModel | null): Array<{ key: string; categoryKey?: string; label: string; color: string; alpha?: number; missing?: boolean }> | null
+  categoriesModele(spec: CahierFigureSpec | import('../types').CahierFigureSpecResolu, model: FigureModel | null): Array<{ key: string; categoryKey?: string; label: string; color: string; alpha?: number; missing?: boolean }> | null
 }

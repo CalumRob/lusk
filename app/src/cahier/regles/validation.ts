@@ -62,6 +62,8 @@ function entreeConditionInvalidePath(entree: Record<string, unknown>, path: stri
   }
   const descripteur = descripteurCondition(condition.kind)!
   if (!hasOnlyKeys(condition, descripteur.clesAutorisees)) return `${path}.condition`
+  // Borne historique du Filtre (#1089) : au plus 64 valeurs catégorielles choisies.
+  if (Array.isArray(condition.valeurs) && condition.valeurs.length > 64) return `${path}.condition.valeurs`
   const formeErr = formeFermeeCondition(condition, `${path}.condition`)
   if (formeErr) return formeErr
   const erreurs = validerCondition(condition as unknown as ConditionRegleStockee)

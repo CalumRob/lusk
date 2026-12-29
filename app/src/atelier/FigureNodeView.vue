@@ -272,7 +272,7 @@ watch(
       if (coloursKey === lastColoursKey) return
       lastColoursKey = coloursKey
       // Une échelle change, pas les données : on recolore le modèle déjà composé.
-      const recoloured = modele.value ? recolourFigure(modele.value, s) : null
+      const recoloured = modele.value && specResolue.value ? recolourFigure(modele.value, specResolue.value) : null
       if (recoloured) { modele.value = recoloured; return }
       buildModel()
       return

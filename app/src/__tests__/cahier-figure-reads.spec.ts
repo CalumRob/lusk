@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { CahierFigureSpec, FigureCell } from '../cahier/figure/types'
+import type { CahierFigureSpecResolu, FigureCell } from '../cahier/figure/types'
 import { acquireFigureCohorts, planFigureReads } from '../cahier/figure/read'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
 import { creerApiV2Fixture, type RessourceV2Fixture } from './helpers/v2ApiFixture'
@@ -46,7 +46,7 @@ const ressources: RessourceV2Fixture[] = [
   },
 ]
 
-function figure(level: 'commune' | 'epci', x: FigureCell = aedar, y: FigureCell = age): CahierFigureSpec {
+function figure(level: 'commune' | 'epci', x: FigureCell = aedar, y: FigureCell = age): CahierFigureSpecResolu {
   return {
     prereglage: 'nuage',
     mark: 'point',

@@ -42,6 +42,7 @@ import type {
   FigureTerritoryBinding,
 } from '@/cahier/figure/barres/types'
 import { verbaliserFiltre } from '@/cahier/figure/core/filtre'
+import { LISTE_CONDITIONS_VIDE, resoudreFiltreDepuisListe, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
 import { idParentModele, libelleTerritoireBinding } from '@/cahier/figure/core/generateur'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import {
@@ -57,6 +58,8 @@ import NoteCibleToile from '@/cahier/figure/toile/NoteCibleToile.vue'
 
 const props = defineProps<{
   spec: FigureBarsSpec
+  /** La liste des Conditions du Cahier (#1654), pour verbaliser les filtres de segments. */
+  conditionsDuCahier?: ListeConditionsCahier
   modele: FigureBarsModel | null
   reference: readonly Territoire[]
   cahier: Territoire | null
@@ -404,8 +407,8 @@ function surNomGroupe(groupeId: string, libelle: string | null): void {
 function resumeFiltreSegment(segmentIndex: number): string | null {
   const filtre = barreChoisie.value?.segments[segmentIndex]?.filtre
   return filtre
-    ? verbaliserFiltre(filtre, { discovery: props.discovery ?? [], reference: props.reference })
-      ?? (filtre.expression?.trim() || null)
+    ? verbaliserFiltre(resoudreFiltreDepuisListe(filtre, props.conditionsDuCahier ?? LISTE_CONDITIONS_VIDE).filtre, { discovery: props.discovery ?? [], reference: props.reference })
+      ?? (filtre.trim() || null)
     : null
 }
 

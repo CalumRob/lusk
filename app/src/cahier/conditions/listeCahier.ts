@@ -312,6 +312,28 @@ export function resoudreSpecFigure(
   return resolu
 }
 
+/** La part Barres résolue depuis sa forme stockée (segments au filtre résolu). */
+export function resoudrePartBarres(
+  bars: import('../figure/barres/types').FigureBarsSpec,
+  liste: ListeConditionsCahier,
+): import('../figure/barres/types').FigureBarsSpecResolu {
+  return {
+    ...bars,
+    bars: groupesDesBarres(bars).map((groupe) => ({
+      ...groupe,
+      barres: groupe.barres.map((barre) => ({
+        ...barre,
+        segments: barre.segments.map((segment) => {
+          const { filtre: texte, ...sansFiltre } = segment
+          return texte?.trim()
+            ? { ...sansFiltre, filtre: resoudreFiltreDepuisListe(texte, liste).filtre }
+            : sansFiltre
+        }),
+      })),
+    })),
+  }
+}
+
 /** La spec stockée depuis la spec résolue : l'inverse exact de `resoudreSpecFigure`. */
 export function specStockeeDepuisResolue(spec: CahierFigureSpecResolu): CahierFigureSpec {
   const { filtre, bars, anneau, ...reste } = spec
@@ -351,6 +373,39 @@ export function specStockeeDepuisResolue(spec: CahierFigureSpecResolu): CahierFi
     }
   }
   return stockee
+}
+
+/**
+ * La liste minimale qui rend une spec résolue : chaque entrée de filtre
+ * résolu redevient une Condition de la liste, sous sa lettre. Couture
+ * inverse de `resoudreSpecFigure` — sert aux fixtures et aux conversions
+ * d'atelier qui n'ont que la forme résolue en main.
+ */
+export function listeConditionsDepuisSpecResolue(spec: CahierFigureSpecResolu): ListeConditionsCahier {
+  const entrees: Record<string, ConditionRegleEntree> = {}
+  let allouees = 0
+  const relever = (filtre: FiltreSpecData | undefined): void => {
+    if (!filtre) return
+    for (const [lettre, entreeFiltre] of Object.entries(filtre.conditions)) {
+      if (entrees[lettree]) continue
+      const test = testDepuisEntreeFiltre(entreeFiltre)
+      if (!test) continue
+      entrees[lettre] = { condition: test }
+      allouees = Math.max(allouees, indiceLettre(lettre) + 1)
+    }
+  }
+  relever(spec.filtre)
+  for (const groupe of spec.bars?.bars ?? []) {
+    for (const barre of groupe.barres) {
+      for (const segment of barre.segments) relever(segment.filtre)
+    }
+  }
+  for (const groupe of spec.anneau?.groupes ?? []) {
+    for (const ring of groupe.rings) {
+      for (const part of ring.parts) relever(part.filtre)
+    }
+  }
+  return { entrees, allouees }
 }
 
 /* ------------------------------------------------------------ utilisations */

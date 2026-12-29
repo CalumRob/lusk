@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
-import type { CahierFigureSpec } from '@/cahier/figure/types'
+import type { CahierFigureSpecResolu } from '@/cahier/figure/types'
 import { cellKey } from '@/atelier/state'
 
 const reference: Territoire[] = [
@@ -24,11 +24,11 @@ const cohorts: AdmittedCohort[] = [{
   key: cellKey(cell) + '|commune', cell, level: 'commune', availability: { status: 'available' },
   values: reference.filter((t) => t.type === 'commune').map((t, i) => ({ territory: t.territoire, type: 'commune', nom: t.nom, value: i + 1, status: 'measured', sources: [] })),
 }]
-const spec: CahierFigureSpec = {
+const spec: CahierFigureSpecResolu = {
   prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
   encodings: { x: cell, y: cell }, display: { }, texts: {},
 }
-const specEpci: CahierFigureSpec = { ...spec, rows: { kind: 'level', level: 'epci' } }
+const specEpci: CahierFigureSpecResolu = { ...spec, rows: { kind: 'level', level: 'epci' } }
 const cohortsEpci: AdmittedCohort[] = [{
   key: cellKey(cell) + '|epci', cell, level: 'epci', availability: { status: 'available' },
   values: reference.filter((t) => t.type === 'epci').map((t, i) => ({ territory: t.territoire, type: 'epci', nom: t.nom, value: i + 1, status: 'measured', sources: [] })),
@@ -48,7 +48,7 @@ describe('nuage — repères par axe (#1369 r15)', () => {
   })
 
   it('un repère variable se lit sur le territoire du Cahier et le suit (#1369 r16)', () => {
-    const specVariable: CahierFigureSpec = { ...spec, reperes: { y: { cellule: cell } } }
+    const specVariable: CahierFigureSpecResolu = { ...spec, reperes: { y: { cellule: cell } } }
     const communeB = reference.find((t) => t.territoire === '22002')!
     const communeA = reference.find((t) => t.territoire === '22001')!
     expect(composeFigure({ spec: specVariable, reference, cohorts, discovery, cahierTerritory: communeB }).reperes)
@@ -73,12 +73,12 @@ describe('nuage — Couleur par attribut de référence (#1369 r17)', () => {
     { territoire: '22', type: 'departement', nom: 'Département 22', epci: null, departement: null } as Territoire,
     { territoire: '29', type: 'departement', nom: 'Département 29', epci: null, departement: null } as Territoire,
   ]
-  const avecCouleur = (attribute: string, colours?: CahierFigureSpec['colours']): CahierFigureSpec => ({
+  const avecCouleur = (attribute: string, colours?: CahierFigureSpecResolu['colours']): CahierFigureSpecResolu => ({
     ...spec,
     encodings: { x: cell, y: cell, colour: { kind: 'reference', attribute } },
     ...(colours ? { colours } : {}),
   })
-  const composer = (s: CahierFigureSpec) => composeFigure({ spec: s, reference: ref2, cohorts, discovery })
+  const composer = (s: CahierFigureSpecResolu) => composeFigure({ spec: s, reference: ref2, cohorts, discovery })
 
   it('Littoral : remplissages par catégorie, légende C puis NC en libellés résolus', () => {
     const model = composer(avecCouleur('littoral'))
@@ -156,7 +156,7 @@ describe('nuage de points — cohorte entière, aucun groupe de comparaison (#14
   })
 
   it('les bornes de l’échelle de Couleur se calculent sur les points affichés (#1336)', () => {
-    const specColour: CahierFigureSpec = { ...spec, encodings: { x: cell, y: cell, colour: cell },
+    const specColour: CahierFigureSpecResolu = { ...spec, encodings: { x: cell, y: cell, colour: cell },
       colours: { scale: { preset: 'terracotta', mode: 'classes', classes: 5 } } }
     const model = composeFigure({ spec: specColour, reference, cohorts, discovery })
     expect(model.points.map((point) => point.key).sort()).toEqual(toutesLesCommunes)

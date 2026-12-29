@@ -64,8 +64,12 @@ import {
 } from './core/filtre'
 import { estChoixSourceCouleur, estReferenceCouleur } from './core/source'
 import {
-  copieFiltre, erreurExpressionDeFiltre, filtreVide, partieAnneauVide, partieBarsVide, partieCourbeVide,
+  copieFiltre, partieAnneauVide, partieBarsVide, partieCourbeVide,
 } from './panneaux'
+import {
+  clonerListeConditions, expressionDepuisFiltreResolu, LISTE_CONDITIONS_VIDE,
+  resoudreFiltreDepuisListe, resoudreSpecFigure, type ListeConditionsCahier,
+} from '../conditions/listeCahier'
 import { MODES_TERRITOIRE, type ModeTerritoire } from './core/territoireOnglet'
 import { PANNEAUX, type IdPanneau } from './panneaux/registre'
 import { SANS_MODIFS, type ControleurPanneau, type EnvironnementPanneau, type SelectionMultiplePanneau } from './panneaux'
@@ -94,10 +98,14 @@ const props = withDefaults(defineProps<{
   reference?: readonly Territoire[]
   /** Le territoire du Cahier : défaut des barres et niveau de lecture. */
   territoire?: Territoire | null
-}>(), { spec: null, targetEncoding: null, mode: 'figure', initiale: null, prereglages: () => FIGURE_PREREGLAGES, reference: () => [], territoire: null })
+  /** La liste des Conditions du Cahier (#1654) : le brouillon de filtre la porte par copie. */
+  conditionsDuCahier?: ListeConditionsCahier
+  /** Les utilisations stockées des lettres, pour « utilisée par… » et les refus de suppression. */
+  utilisationsConditions?: Readonly<Record<string, readonly string[]>>
+}>(), { spec: null, targetEncoding: null, mode: 'figure', initiale: null, prereglages: () => FIGURE_PREREGLAGES, reference: () => [], territoire: null, conditionsDuCahier: () => LISTE_CONDITIONS_VIDE, utilisationsConditions: () => ({}) })
 
 const emit = defineEmits<{
-  save: [spec: CahierFigureSpec, options?: OptionsInsertionFigure]
+  save: [spec: CahierFigureSpec, options?: OptionsInsertionFigure, liste?: ListeConditionsCahier]
   /** Mode variable : la Cellule choisie, rendue directement (jamais une Figure). */
   choisirVariable: [cellule: FigureCell]
   cancel: []
@@ -154,8 +162,16 @@ function appliquerAuBrouillonActif(operation: (spec: CahierFigureSpec) => Cahier
 }
 
 const activeEncoding = ref<FigureEncoding | null>(null)
-/** Le brouillon du filtre de population (#1089 revue) : rien n'entre dans le document avant Valider. */
-const draftFiltre = ref<FiltreSpecData>(filtreVide())
+/**
+ * Le brouillon du filtre de population (#1654) : l'expression et la liste
+ * des Conditions, portées en copie — rien n'entre dans le Cahier avant
+ * Valider, où la liste est rendue avec la Figure dans un seul commit.
+ */
+const draftExpression = ref('')
+const draftListe = ref<ListeConditionsCahier>(clonerListeConditions(LISTE_CONDITIONS_VIDE))
+/** Le filtre résolu du brouillon courant, pour les panneaux et l'aperçu (jamais stocké). */
+const filtreResoluCourant = computed<FiltreSpecData>(() =>
+  resoudreFiltreDepuisListe(draftExpression.value, draftListe.value).filtre)
 const onglet = ref<'donnees' | 'filtre' | 'territoire'>('donnees')
 /** Instantané du brouillon pour l'aperçu du filtre, rafraîchi avec un court délai (250 ms). */
 const brouillonApercu = ref<CahierFigureSpec | null>(null)
@@ -215,14 +231,14 @@ function resetDetail(): void {
 
 /** Erreur d'expression de filtre (buffer UI) : un filtre invalide ne doit jamais être commis. */
 function erreurExpressionFiltre(): { message: string } | null {
-  const active = erreurExpressionDeFiltre(draftFiltre.value)
+  const active = resoudreFiltreDepuisListe(draftExpression.value, draftListe.value).erreur
   if (active) return active
   return controleurActif.value.erreurFiltreSupplementaire?.() ?? null
 }
 
 /** Le brouillon du filtre de la figure : celui du panneau (portée segments) ou le buffer courant. */
 function filtreFigureActif(): FiltreSpecData {
-  return controleurActif.value.filtreFigure?.() ?? draftFiltre.value
+  return controleurActif.value.filtreFigure?.() ?? filtreResoluCourant.value
 }
 
 /** Commit le buffer de filtre dans le brouillon actif (figure, puis segments du panneau actif). */
@@ -231,7 +247,7 @@ function commettreBufferFiltreDansBrouillon(): void {
   if (erreurExpressionFiltre()) return
   const filtreFigure = filtreFigureActif()
   appliquerAuBrouillonActif((spec) => {
-    const next = definirFiltreFigure(spec, filtreFigure)
+    const next = definirFiltreFigure(spec, expressionDepuisFiltreResolu(filtreFigure) ?? null)
     return controleurActif.value.appliquerFiltresSegments?.(next) ?? next
   })
 }
@@ -253,7 +269,7 @@ const niveauSegmentBarres = computed<FigureLevel | null>(() => {
 function specApercu(): CahierFigureSpec {
   let spec = brouillonActif.value
   // Overlay du buffer de filtre (UI) pour l'aperçu live, sans commettre dans le brouillon.
-  spec = definirFiltreFigure(spec, filtreFigureActif())
+  spec = definirFiltreFigure(spec, expressionDepuisFiltreResolu(filtreFigureActif()) ?? null)
   return controleurActif.value.appliquerApercu?.(spec) ?? spec
 }
 
@@ -266,7 +282,7 @@ function specBrouillonActif(): CahierFigureSpec {
 const modeleBrouillon = computed<FigureModel | null>(() => {
   if (props.mode === 'variable') return null
   return composeFigure({
-    spec: brouillonEnRepereCourant(specBrouillonActif(), props.spec),
+    spec: resoudreSpecFigure(brouillonEnRepereCourant(specBrouillonActif(), props.spec), draftListe.value),
     reference: props.reference,
     cohorts: draftCohorts.value,
     discovery: props.discovery,
@@ -278,7 +294,7 @@ const modeleBrouillon = computed<FigureModel | null>(() => {
 const modeleApercuFiltre = computed<FigureModel | null>(() => {
   if (props.mode === 'variable' || !brouillonApercu.value) return null
   return composeFigure({
-    spec: brouillonEnRepereCourant(brouillonApercu.value, props.spec),
+    spec: resoudreSpecFigure(brouillonEnRepereCourant(brouillonApercu.value, props.spec), draftListe.value),
     reference: props.reference,
     cohorts: draftCohorts.value,
     discovery: props.discovery,
@@ -295,10 +311,11 @@ const apercuFiltreBrouillon = computed<string | null>(() => {
 const erreurFiltreBrouillon = computed(() => erreurExpressionFiltre())
 /** Verbalisation du filtre actif de la portée courante, ou null s'il n'y a aucune condition active. */
 const resumeFiltrePortee = computed<string | null>(() => {
-  const actives = Object.values(draftFiltre.value.conditions).filter((c) => !c.libre)
+  const resolu = filtreResoluCourant.value
+  const actives = Object.values(resolu.conditions).filter((c) => !c.libre)
   if (!actives.length) return null
-  return verbaliserFiltre(draftFiltre.value, { discovery: props.discovery, reference: props.reference })
-    ?? (draftFiltre.value.expression || null)
+  return verbaliserFiltre(resolu, { discovery: props.discovery, reference: props.reference })
+    ?? (draftExpression.value || null)
 })
 const resumeFiltreBrouillon = computed(() => resumeFiltrePortee.value ?? FIGURE_FILTRE_AUCUN_LABEL)
 
@@ -314,6 +331,8 @@ const contexteFiltreTerritoire = computed(() => ({
   chargement: valeursChargement.value,
   apercu: apercuFiltreBrouillon.value,
   territoire: props.territoire,
+  conditionsDuCahier: draftListe.value,
+  utilisations: props.utilisationsConditions,
 }))
 
 const ongletsActifs = computed<readonly OngletDonnee[]>(() => controleurActif.value.onglets)
@@ -335,9 +354,10 @@ const panneauComposantActif = computed(() => PANNEAUX[panelActif.value].composan
 function surOnglet(id: string): void {
   controleurActif.value.surOnglet(id)
 }
-function surDraftFiltre(next: FiltreSpecData): void {
-  draftFiltre.value = next
-  controleurActif.value.surDraftFiltre?.(next)
+function surDraftFiltre(next: { expression: string; liste: ListeConditionsCahier }): void {
+  draftExpression.value = next.expression
+  draftListe.value = next.liste
+  controleurActif.value.surDraftFiltre?.(filtreResoluCourant.value)
 }
 function surSelectionTerritoireFiltre(clesSegments: readonly string[]): void {
   controleurActif.value.surSelectionTerritoireFiltre?.(clesSegments)
@@ -976,7 +996,7 @@ const selectionCouleurIncomplet = computed(() => {
 })
 
 const canValidate = computed(() => {
-  const expressionDansLaBorne = (draftFiltre.value.expression?.length ?? 0) <= FIGURE_FILTRE_EXPRESSION_MAX_LENGTH
+  const expressionDansLaBorne = (draftExpression.value.length ?? 0) <= FIGURE_FILTRE_EXPRESSION_MAX_LENGTH
   if (erreurFiltreBrouillon.value || !expressionDansLaBorne) return false
   if (selectionCouleurIncomplet.value) return false
   if (props.mode === 'variable') return celluleValide(effectiveCell('colour'))
@@ -1034,8 +1054,9 @@ function validate(): void {
   const draft = brouillons.value[marqueActive.value]
   if (!controleurActif.value.estCompletPourValider(draft)) return
   // « Nue » n'accompagne que l'insertion : une Figure existante ne la reçoit jamais.
-  if (peutChoisirFigureNue.value && figureNue.value) emit('save', draft, { nue: true })
-  else emit('save', draft)
+  const listeComise = clonerListeConditions(draftListe.value)
+  if (peutChoisirFigureNue.value && figureNue.value) emit('save', draft, { nue: true }, listeComise)
+  else emit('save', draft, undefined, listeComise)
 }
 
 function onCancel(): void { emit('cancel') }
@@ -1078,7 +1099,7 @@ function onPrereglageChange(id: string): void {
     const cible = reporterVersMarque(cibleBase, source)
     brouillons.value = { ...brouillons.value, [markApres]: cible }
     marqueActive.value = markApres
-    draftFiltre.value = copieFiltre(filtreCourant)
+    draftExpression.value = expressionDepuisFiltreResolu(filtreCourant) ?? ''
     for (const c of controleurs.values()) c.synchroniserFiltreFigure?.(copieFiltre(filtreCourant))
     // Entrée dans la marque : resets d'UI et encodage initial appartiennent au panneau.
     controleurActif.value.entrerMarque(next)
@@ -1152,8 +1173,9 @@ const env: EnvironnementPanneau = {
   celluleValide: (cell, level) => celluleValide(cell, level),
   etatEncodage: (enc) => encodingStateLabel(enc),
   resumeFiltre: () => resumeFiltreBrouillon.value,
-  draftFiltre: () => draftFiltre.value,
-  setDraftFiltre: (f) => { draftFiltre.value = f },
+  conditionsDuCahier: () => draftListe.value,
+  draftFiltre: () => filtreResoluCourant.value,
+  setDraftFiltre: (f) => { draftExpression.value = expressionDepuisFiltreResolu(f) ?? '' },
   appliquerAuBrouillon: (op) => appliquerAuBrouillonActif(op),
   resetDetail: () => resetDetail(),
   selectEncoding: (enc) => selectEncoding(enc),
@@ -1210,7 +1232,8 @@ function initFromProps(): void {
     if (props.initiale) draftVariable = definirEncodage(draftVariable, 'colour', props.initiale)
     brouillons.value = { ...brouillons.value, [MARQUE_DEFAUT]: draftVariable }
     marqueActive.value = MARQUE_DEFAUT
-    draftFiltre.value = filtreVide()
+    draftExpression.value = ''
+    draftListe.value = clonerListeConditions(props.conditionsDuCahier)
     onglet.value = 'donnees'
     activeEncoding.value = 'colour'
     resetDetail()
@@ -1218,8 +1241,9 @@ function initFromProps(): void {
     return
   }
 
-  draftFiltre.value = props.spec?.filtre ? copieFiltre(props.spec.filtre) : filtreVide()
-  for (const c of controleurs.values()) c.synchroniserFiltreFigure?.(copieFiltre(draftFiltre.value))
+  draftExpression.value = props.spec?.filtre ?? ''
+  draftListe.value = clonerListeConditions(props.conditionsDuCahier)
+  for (const c of controleurs.values()) c.synchroniserFiltreFigure?.(copieFiltre(filtreResoluCourant.value))
   onglet.value = props.targetEncoding === 'filtre' ? 'filtre' : 'donnees'
   if (s) {
     const mark = marqueConnue(s.mark)
@@ -1250,7 +1274,7 @@ let sequenceValeurs = 0
 async function acquerirValeurs(): Promise<void> {
   if (props.mode === 'variable') return
   const { missing, kept } = planifierLecturesFigures(
-    [specBrouillonActif()], draftCohorts.value, props.territoire?.type ?? 'region', props.discovery,
+    [resoudreSpecFigure(specBrouillonActif(), draftListe.value)], draftCohorts.value, props.territoire?.type ?? 'region', props.discovery,
   )
   if (kept.length !== draftCohorts.value.length || kept.some((c, i) => c !== draftCohorts.value[i])) {
     draftCohorts.value = kept
@@ -1279,7 +1303,7 @@ async function acquerirValeurs(): Promise<void> {
  */
 function signatureLectures(): string {
   const { wantedKeys } = planifierLecturesFigures(
-    [specBrouillonActif()], [], props.territoire?.type ?? 'region', props.discovery,
+    [resoudreSpecFigure(specBrouillonActif(), draftListe.value)], [], props.territoire?.type ?? 'region', props.discovery,
   )
   return [...wantedKeys].sort().join('|')
 }
@@ -1291,7 +1315,7 @@ watch(
 /** L'aperçu du filtre suit le brouillon avec 250 ms de délai : les cases de l'histogramme sont en cache, la composition non. */
 watch(
   () => [
-    JSON.stringify(brouillonActif.value), JSON.stringify(draftFiltre.value), JSON.stringify(Object.fromEntries(
+    JSON.stringify(brouillonActif.value), JSON.stringify(filtreResoluCourant.value), JSON.stringify(draftListe.value), JSON.stringify(Object.fromEntries(
       Object.entries(encodagesActifs.value).map(([enc, cell]) => [enc, cell && 'resource' in cell ? cell : null]),
     )), niveauActif.value, props.open,
     controleurActif.value.signatureApercu?.() ?? '',
@@ -1374,8 +1398,11 @@ watch(() => props.open, (open) => {
       <FiltreEditor
         v-if="branchePleine === 'filtre'"
         class="choix-donnees__filtre"
-        :model-value="draftFiltre"
-        @update:model-value="surDraftFiltre"
+        :model-value="draftExpression"
+        :conditions="draftListe"
+        :utilisations="props.utilisationsConditions"
+        @update:model-value="(expression) => { draftExpression = expression }"
+        @update:conditions="(liste) => { draftListe = liste }"
         :niveau-lignes="niveauActif"
         :niveau-segment="niveauSegmentBarres"
         :territoires-segments="territoiresSegments"
@@ -1403,7 +1430,9 @@ watch(() => props.open, (open) => {
         :cohorts="draftCohorts"
         :filtre-figure="filtreFigureTerritoire"
         :filtres-segments="filtresSegmentsTerritoire"
-        :filtre-courant="draftFiltre"
+        :expression-courante="draftExpression"
+        :conditions-du-cahier="draftListe"
+        :utilisations-conditions="props.utilisationsConditions" 
         :filtre-resume="resumeFiltrePortee"
         :contexte-filtre="contexteFiltreTerritoire"
         :loading="valeursChargement"

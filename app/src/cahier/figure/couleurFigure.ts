@@ -15,7 +15,7 @@ import type { FigureModel } from './core/types'
 import { descripteurMarqueOptionnel } from './operations/registreMarques'
 import { paletteCategorielleParDefaut } from './echellesCouleur'
 import { memeSourceFigure } from './core/source'
-import type { CahierFigureSpec, FigureColours, FigureEncoding } from './types'
+import type { CahierFigureSpec, CahierFigureSpecResolu, FigureColours, FigureEncoding } from './types'
 
 type TypeCouleurFigure = 'numerique' | 'categoriel'
 
@@ -34,7 +34,7 @@ export function paletteCategorielleFigure(): readonly string[] {
  * Les catégories réelles d'une Couleur : celles que l'auteur a nommées, sinon
  * les entrées catégorielles du modèle composé (jamais l'entrée de série).
  */
-export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureModel | null): CategorieFigureCouleur[] {
+export function categoriesFigure(spec: CahierFigureSpec | CahierFigureSpecResolu | null, modele: FigureModel | null): CategorieFigureCouleur[] {
   if (!spec) return []
   const descripteur = descripteurMarqueOptionnel(spec.mark)
   const estModelePropre = descripteur?.legendeDepuisModelePropre ?? false
@@ -96,7 +96,7 @@ export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureMo
 /** Numérique si la Couleur porte des valeurs ou une échelle ; catégorielle sinon.
  * Des catégories stockées ne comptent que pour la variable courante : toute
  * édition qui change la Cellule de Couleur purge `colours` (#1369 r15). */
-export function typeCouleurFigure(spec: CahierFigureSpec | null, modele: FigureModel | null): TypeCouleurFigure | null {
+export function typeCouleurFigure(spec: CahierFigureSpec | CahierFigureSpecResolu | null, modele: FigureModel | null): TypeCouleurFigure | null {
   const descripteur = spec ? descripteurMarqueOptionnel(spec.mark) : undefined
   const natureCouleur = descripteur?.natureCouleur
   const toujoursCategoriel = natureCouleur === 'toujours-categorielle'
@@ -120,7 +120,7 @@ export function typeCouleurFigure(spec: CahierFigureSpec | null, modele: FigureM
  * bandes ou les graduations de l'échelle.
  */
 export function domaineCouleurFigure(
-  spec: CahierFigureSpec | null,
+  spec: CahierFigureSpec | CahierFigureSpecResolu | null,
   modele: FigureModel | null,
 ): { min: number; max: number } | null {
   if (!spec?.encodings?.colour) return null
