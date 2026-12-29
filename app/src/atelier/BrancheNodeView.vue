@@ -19,7 +19,7 @@ const props = defineProps(nodeViewProps)
 const ctxInject = inject<FigureContext | null>('cahierFigureContext', null)
 const territoireDirect = inject<{ value: Territoire | null } | null>('cahierTerritoire', null)
 function ctxFigure(): FigureContext | null {
-  return ctxInject ?? ((props.editor as any)?.storage?.cahierFigureContext ?? null)
+  return ctxInject ?? props.editor.storage.cahierFigureContext ?? null
 }
 
 // Tick réactif : mise à jour quand le document change (attrs du Choix parent, etc.)

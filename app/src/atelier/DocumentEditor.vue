@@ -195,8 +195,8 @@ const editor = useEditor({
       return filterSlice(slice)
     },
   },
-  onBeforeCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = true; (ed.storage as any).cahierFigureContext = figureCtx },
-  onCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = false; syncFigureDefaults(ed) },
+  onBeforeCreate: ({ editor: ed }) => { ed.storage.figureTextAuto.suppress = true; ed.storage.cahierFigureContext = figureCtx },
+  onCreate: ({ editor: ed }) => { ed.storage.figureTextAuto.suppress = false; syncFigureDefaults(ed) },
   onTransaction: () => { selTick.value++ },
   onUpdate: ({ editor: ed }) => {
     const json = ed.getJSON()
@@ -216,11 +216,11 @@ watch(() => props.modelValue, (v) => {
   // editor moved on (an automatic text synced in between). Replaying that echo
   // with `setContent` would rewind the document and drop the Figure selection.
   if (current !== next && !emisRecemment.includes(next)) {
-    ;(ed.storage as any).figureTextAuto.suppress = true
+    ed.storage.figureTextAuto.suppress = true
     try {
       ed.commands.setContent(avecSuiteApresFigure(v) as JSONContent, { emitUpdate: false })
     } finally {
-      ;(ed.storage as any).figureTextAuto.suppress = false
+      ed.storage.figureTextAuto.suppress = false
     }
   }
 })

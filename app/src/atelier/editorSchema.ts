@@ -480,9 +480,16 @@ const FigureSelectionTactileExt = Extension.create({
   },
 })
 
+declare module '@tiptap/core' {
+  interface Storage {
+    figureTextAuto: { suppress: boolean }
+    cahierFigureContext: import('./FigureNodeView.vue').FigureContext | null
+  }
+}
+
 const FigureTextAutoExt = Extension.create({
   name: 'figureTextAuto',
-  addStorage() {
+  addStorage(): { suppress: boolean } {
     return { suppress: false }
   },
   addProseMirrorPlugins() {
@@ -491,7 +498,7 @@ const FigureTextAutoExt = Extension.create({
       new Plugin({
         key: new PluginKey('figureTextAuto'),
         appendTransaction(transactions, _oldState, newState) {
-          if ((editor?.storage as any)?.figureTextAuto?.suppress) return null
+          if (editor?.storage.figureTextAuto.suppress) return null
           // Annuler / rétablir restaure l'état antérieur du document : le texte
           // redevient tel qu'il était (auto compris) au lieu d'être figé par
           // l'annulation elle-même.
