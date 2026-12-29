@@ -6,8 +6,9 @@ import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 import {
   NIVEAU_SINGULIER_LABELS,
   REGLE_CONDITION_ATTRIBUT_LABEL, REGLE_CONDITION_NIVEAU_LABEL, REGLE_CONDITION_RANG_LABEL, REGLE_CONDITION_VALEUR_LABEL,
+  REGLE_NIVEAU_MESURE_ARTICULE,
   REGLE_VALEUR_LIBRE_LABEL,
-  regleRangSurLabel,
+  regleRangComparaisonLabel, regleRangSurLabel,
 } from '../content'
 import { etatLibre } from '../conditions/bornes'
 import type { FigureCell, FigureLevel } from '../figure/types'
@@ -18,7 +19,7 @@ import type {
 
 import type { ContexteVerbalisationFiltre } from '../figure/core/filtreNotions'
 import {
-  contrepartieAuNiveau, filtrerTerritoiresParFiltre, indexDe, lecturesFiltre, libelleConditionFiltre, resoudreFiltre, resoudrePredicatSurTerritoire,
+  contrepartieAuNiveau, filtrerTerritoiresParFiltre, indexDe, lecturesFiltre, libelleConditionFiltre, minuscule, resoudreFiltre, resoudrePredicatSurTerritoire, verbaliserFiltre,
   type ContexteFiltre, type FiltrePredicat,
 } from '../figure/core/filtreNotions'
 import { cleIndexCohorte, resolveCohortValue } from '../figure/core/cohortes'
@@ -391,31 +392,22 @@ function comparaisonRangOk(condition: ConditionRang, info: { rang: { position: n
   return false
 }
 
-function verbaliserComparaisonRang(condition: ConditionRang): string {
-  const c = condition.comparaison
-  if (c.kind === 'top-pourcent') return 'dans les ' + c.pourcentage + ' premiers %'
-  if (c.kind === 'bottom-pourcent') return 'dans les ' + c.pourcentage + ' derniers %'
-  if (c.kind === 'rang-max') return 'rang <= ' + c.rang
-  if (c.kind === 'rang-min') return 'rang >= ' + c.rang
-  return ''
-}
-
 function validerComparaisonRang(condition: ConditionRang): string[] {
   const c: unknown = condition.comparaison
   if (!c || typeof c !== 'object' || Array.isArray(c)) return ['Une Condition Rang nomme une comparaison.']
   const o = c as Record<string, unknown>
   if (o.kind === 'top-pourcent' || o.kind === 'bottom-pourcent') {
     const keys = Object.keys(o).sort().join(',')
-    if (keys !== 'kind,pourcentage') return ['La comparaison de rang a une forme fermee (kind, pourcentage).']
+    if (keys !== 'kind,pourcentage') return ['La comparaison de rang a une forme fermée (kind, pourcentage).']
     if (typeof o.pourcentage !== 'number' || !Number.isFinite(o.pourcentage) || o.pourcentage <= 0 || o.pourcentage > 100) {
-      return ['Le pourcentage d une Condition Rang est un nombre entre 0 (exclu) et 100.']
+      return ['Le pourcentage d’une Condition Rang est un nombre entre 0 (exclu) et 100.']
     }
     return []
   }
   if (o.kind === 'rang-max' || o.kind === 'rang-min') {
     const keys = Object.keys(o).sort().join(',')
-    if (keys !== 'kind,rang') return ['La comparaison de rang a une forme fermee (kind, rang).']
-    if (typeof o.rang !== 'number' || !Number.isInteger(o.rang) || o.rang < 1) return ['Le rang d une Condition Rang est un entier >= 1.']
+    if (keys !== 'kind,rang') return ['La comparaison de rang a une forme fermée (kind, rang).']
+    if (typeof o.rang !== 'number' || !Number.isInteger(o.rang) || o.rang < 1) return ['Le rang d’une Condition Rang est un entier ≥ 1.']
     return []
   }
   return ['Comparaison de rang inconnue.']
@@ -437,6 +429,8 @@ const entreeRang: EntreeRegistreCondition<ConditionRang> = {
     valeurLue: (condition, territoire, ctx) => {
       const info = rangDuTerritoire(condition, territoire, ctx)
       if (!info || !info.rang) return null
+      // Même seuil que l’évaluateur : moins de 2 valeurs = Inconnu, jamais « rang 1 sur 1 ».
+      if (info.rang.eligibles < 2) return null
       return regleRangSurLabel(info.rang.position, info.rang.eligibles)
     },
   },
@@ -446,13 +440,13 @@ const entreeRang: EntreeRegistreCondition<ConditionRang> = {
     const cellule: unknown = condition.cellule
     if (!isFigureCell(cellule)) {
       if (typeof cellule !== 'object' || cellule === null || !('resource' in cellule) || typeof cellule.resource !== 'string' || !cellule.resource) {
-        erreurs.push('Une Condition Rang nomme une Cellule publiee (ressource).')
+        erreurs.push('Une Condition Rang nomme une Cellule publiée (ressource).')
       } else {
-        erreurs.push('Les coordonnees de la Cellule d une Condition Rang sont toutes textuelles.')
+        erreurs.push('Les coordonnées de la Cellule d’une Condition Rang sont toutes textuelles.')
       }
     }
     if (!estNiveauTerritorial(condition.niveauMesure)) {
-      erreurs.push('Niveau mesure inconnu : "' + String(condition.niveauMesure) + '".')
+      erreurs.push(`Niveau mesuré inconnu : « ${String(condition.niveauMesure)} ».`)
     }
     const groupeErr = validateFiltreSpec(condition.groupe, 'groupe')
     if (groupeErr) {
@@ -487,8 +481,17 @@ const entreeRang: EntreeRegistreCondition<ConditionRang> = {
   verbaliser: (condition, ctx) => {
     const ressource = resourceForCell(ctx.discovery, condition.cellule.resource)
     const nom = (ressource ? celluleTexte(ressource, condition.cellule) : '') || ressource?.label?.trim() || condition.cellule.resource || ''
-    const comp = verbaliserComparaisonRang(condition)
-    return (nom + ' : ' + comp).trim()
+    const comp = regleRangComparaisonLabel(condition.comparaison)
+    const tete = nom ? (comp ? `${nom} : ${comp}` : nom) : comp
+    // Le groupe (verbalisation du Filtre) et le niveau mesuré sont nommés, comme
+    // les autres kinds nomment leur variable et leur seuil — sans eux, « dans les
+    // 10 premiers % » ne dit ni de qui ni mesuré où (ADR-0057 : aucun groupe de Page).
+    const groupeTexte = verbaliserFiltre(condition.groupe, ctx)
+    const avecGroupe = groupeTexte
+      ? (tete ? `${tete} parmi ${minuscule(groupeTexte)}` : minuscule(groupeTexte))
+      : tete
+    if (!avecGroupe) return ''
+    return `${avecGroupe} — mesurée sur ${REGLE_NIVEAU_MESURE_ARTICULE[condition.niveauMesure]}`
   },
 }
 

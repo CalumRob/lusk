@@ -837,7 +837,8 @@ function libellePredicatFiltre(predicat: FiltrePredicat, ctx: ContexteVerbalisat
   }
 }
 
-function minuscule(texte: string): string {
+/** Le fragment en minuscule de phrase (acronyme préservé) — partagé par la verbalisation du Rang. */
+export function minuscule(texte: string): string {
   if (!texte) return texte
   const deuxieme = texte.charAt(1)
   if (deuxieme && deuxieme === deuxieme.toLocaleUpperCase('fr-FR') && deuxieme !== deuxieme.toLocaleLowerCase('fr-FR')) return texte

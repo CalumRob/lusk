@@ -7,7 +7,8 @@ import { rangMembre, rangs } from '../comparaison/loi'
 import type { ValeursAlignees } from '../comparaison/loi'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
 import { resoudreFiltre } from '../cahier/figure/core/filtreNotions'
-import { cellulesLuesConditions, descripteurCondition, evaluerCondition, porteUneCellule, remplaceCelluleCondition, resoudreGroupeRang, verbaliserCondition, validerCondition, cellulesLuesCondition } from '../cahier/regles/registreConditions'
+import { regleRangSurLabel } from '../cahier/content'
+import { cellulesLuesConditions, descripteurCondition, evaluerCondition, porteUneCellule, remplaceCelluleCondition, resoudreGroupeRang, valeurLueCondition, verbaliserCondition, validerCondition, cellulesLuesCondition } from '../cahier/regles/registreConditions'
 import { CONDITION_KINDS } from '../cahier/regles/types'
 import type { ConditionRang } from '../cahier/regles/types'
 
@@ -190,6 +191,58 @@ describe('Condition Rang - validation/verbalisation/cellules', () => {
     const cond = rangBase({ kind:'top-pourcent', pourcentage:10 })
     expect(verbaliserCondition(cond, ctx)).toContain('10')
     expect(cellulesLuesCondition(cond)).toEqual([{ cell: population, level: 'commune' }])
+  })
+
+  it('valeurLue : moins de 2 valeurs dans le groupe = Inconnu, jamais « rang 1 sur 1 »', () => {
+    const groupe = { conditions: { A: { source: { kind:'reference', attribut:'epci', niveau:'commune' }, condition: { kind:'dans', valeurs:['200000001'] } } }, expression:'A', auto:true } as any
+    const cond = rangBase({ kind:'rang-max', rang:1 }, groupe)
+    const cUnSeul = { ...ctx, cohorts: indexCohorts([cohorte(population,'commune',[['22001',100],['22002',null],['22003',null],['22004',null]])]) }
+    // Même cas que l’évaluation Inconnu (« moins de 2 territoires… ») : aucune valeur lue à afficher,
+    // le panneau montre alors la seule lecture « Inconnu » (valeurLue null, comme Valeur/Attribut).
+    expect(evaluerCondition(cond, sur('22001'), cUnSeul)).toBe('inconnu')
+    expect(valeurLueCondition(cond, sur('22001'), cUnSeul)).toBeNull()
+    // Groupe à 4 valeurs : le rang lu reste affiché.
+    expect(valeurLueCondition(cond, sur('22001'), ctx)).toBe('rang 1 sur 4')
+  })
+
+  it('verbalisation : nomme la Cellule, la comparaison (≤/≥ réels), le groupe et le niveau mesuré', () => {
+    const groupe = { conditions: { A: { source: { kind:'reference', attribut:'epci', niveau:'commune' }, condition: { kind:'dans', valeurs:['200000001'] } } }, expression:'A', auto:true } as any
+    const top = verbaliserCondition(rangBase({ kind:'top-pourcent', pourcentage:10 }, groupe), ctx)
+    expect(top).toContain('Population')
+    expect(top).toContain('dans les 10 premiers %')
+    expect(top).toContain('parmi')
+    expect(top).toContain('EPCI X')
+    expect(top).toContain('mesurée sur le territoire')
+
+    const rangMax = verbaliserCondition(rangBase({ kind:'rang-max', rang:3 }, groupe), ctx)
+    expect(rangMax).toContain('rang ≤ 3')
+    expect(rangMax).not.toContain('<=')
+    const rangMin = verbaliserCondition(rangBase({ kind:'rang-min', rang:2 }, groupe), ctx)
+    expect(rangMin).toContain('rang ≥ 2')
+    expect(rangMin).not.toContain('>=')
+
+    // Sans filtre de groupe : le niveau mesuré est toujours nommé (ancêtre compris).
+    const ancetre: ConditionRang = { kind:'rang', cellule: population, niveauMesure:'epci', groupe:{conditions:{},expression:'',auto:true}, comparaison:{kind:'rang-max',rang:1} }
+    expect(verbaliserCondition(ancetre, ctx)).toContain('mesurée sur son EPCI')
+    expect(verbaliserCondition(ancetre, ctx)).not.toContain('parmi')
+  })
+
+  it('messages de validation du Rang : accents et symboles réels, jamais l’ASCII du code', () => {
+    const base = rangBase({ kind:'rang-max', rang:1 })
+    expect(validerCondition({ ...base, comparaison: { kind:'rang-max', rang:0 } })[0]).toContain('≥ 1')
+    expect(validerCondition({ ...base, comparaison: { kind:'rang-max', rang:0 } })[0]).not.toContain('>=')
+    expect(validerCondition({ ...base, comparaison: { kind:'top-pourcent', pourcentage:10, extra:1 } as any })[0]).toContain('forme fermée')
+    expect(validerCondition({ ...base, cellule: { resource:'population', coordinates:{ annee: 2024 } } as any })[0]).toContain('coordonnées')
+    expect(validerCondition({ ...base, cellule: { resource:'population', coordinates:{ annee: 2024 } } as any })[0]).toContain('d’une')
+    expect(validerCondition({ ...base, cellule: { resource:'', coordinates:{} } })[0]).toContain('publiée')
+    expect(validerCondition({ ...base, niveauMesure: 'nimporte' as any })[0]).toContain('Niveau mesuré inconnu')
+  })
+
+  it('regleRangSurLabel : nombres formatés en français (séparateur de milliers)', () => {
+    expect(regleRangSurLabel(1, 4)).toBe('rang 1 sur 4')
+    expect(regleRangSurLabel(1, 1202)).toContain('1')
+    expect(regleRangSurLabel(1, 1202)).not.toContain('sur 1202')
+    expect(regleRangSurLabel(1, 1202)).toMatch(/sur 1\s+202/)
   })
 })
 

@@ -155,9 +155,11 @@ function ligneCondition(lettre: string): { ligne: string; nom: string } {
   if (condition.kind === 'niveau') return { ligne: base, nom: base }
   // L'ancêtre du territoire lui-même (« son EPCI »), jamais le pluriel du Filtre.
   const suffixe = ` — mesurée sur ${REGLE_NIVEAU_MESURE_ARTICULE[condition.niveauMesure]}`
+  // Un kind dont la verbalisation nomme déjà le niveau mesuré ne le répète pas.
+  const ligne = base.endsWith(suffixe) ? base : `${base}${suffixe}`
   if (condition.kind === 'attribut') {
     return {
-      ligne: `${base}${suffixe}`,
+      ligne,
       nom: attributReference(condition.attribut)?.label ?? FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
     }
   }
@@ -165,7 +167,7 @@ function ligneCondition(lettre: string): { ligne: string; nom: string } {
   const nom = (ressource ? celluleTexte(ressource, condition.cellule) : '')
     || ressource?.label?.trim()
     || FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL
-  return { ligne: `${base}${suffixe}`, nom }
+  return { ligne, nom }
 }
 
 const entreesCartes = computed<CarteCondition[]>(() => lettres.value.map((lettre) => ({

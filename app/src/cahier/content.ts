@@ -11,6 +11,7 @@
 import { formaterNombreFR } from '@/payload/selectors'
 
 import type { FigureAxisFormat, FigureAxisKey, FigureAxisKind, FigureLevel } from './figure/types'
+import type { ConditionComparaisonRang } from './regles/types'
 
 export const DEFAULT_CAHIER_TITLE = 'Cahier sans titre'
 export const DEFAULT_PAGE_TITLE = 'Page sans titre'
@@ -797,8 +798,8 @@ export const REGLE_CONDITION_NOM_LABEL = 'Nom (optionnel)'
 export const REGLE_CONDITION_RANG_LABEL = 'Rang dans un groupe'
 export const REGLE_RANG_GROUPE_LABEL = 'Groupe'
 export const REGLE_RANG_COMPARAISON_LABEL = 'Condition de rang'
-export const REGLE_RANG_TOP_POURCENT_LABEL = 'Dans les premiers %'
-export const REGLE_RANG_BOTTOM_POURCENT_LABEL = 'Dans les derniers %'
+export const REGLE_RANG_TOP_POURCENT_LABEL = 'Premiers % du groupe'
+export const REGLE_RANG_BOTTOM_POURCENT_LABEL = 'Derniers % du groupe'
 export const REGLE_RANG_MAX_LABEL = 'Rang au plus'
 export const REGLE_RANG_MIN_LABEL = 'Rang au moins'
 export const REGLE_RANG_POURCENTAGE_LABEL = 'Pourcentage'
@@ -806,7 +807,15 @@ export const REGLE_RANG_VALEUR_LABEL = 'Rang'
 export const REGLE_RANG_MODIFIER_GROUPE_LABEL = 'Modifier le groupe…'
 export const REGLE_RANG_GROUPE_DIALOGUE_LABEL = 'Groupe du rang'
 export function regleRangSurLabel(rang: number, total: number): string {
-  return 'rang ' + rang + ' sur ' + total
+  return `rang ${formaterNombreFR(rang)} sur ${formaterNombreFR(total)}`
+}
+/** La comparaison d’un Rang verbalisée pour l’auteur (« dans les 10 premiers % », « rang ≤ 3 »). */
+export function regleRangComparaisonLabel(comparaison: ConditionComparaisonRang): string {
+  if (comparaison.kind === 'top-pourcent') return `dans les ${formaterNombreFR(comparaison.pourcentage, 2)} premiers %`
+  if (comparaison.kind === 'bottom-pourcent') return `dans les ${formaterNombreFR(comparaison.pourcentage, 2)} derniers %`
+  if (comparaison.kind === 'rang-max') return `rang ≤ ${formaterNombreFR(comparaison.rang)}`
+  if (comparaison.kind === 'rang-min') return `rang ≥ ${formaterNombreFR(comparaison.rang)}`
+  return ''
 }
 export const REGLE_CONDITION_KIND_LABEL = 'Type de condition'
 export const REGLE_NIVEAU_MESURE_LABEL = 'Mesurée sur'

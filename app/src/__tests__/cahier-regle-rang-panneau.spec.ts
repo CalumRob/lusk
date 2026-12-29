@@ -112,6 +112,10 @@ describe('rang — panneau (lecture + affichage)', () => {
     // de la résolution partagée avec l’évaluateur (revenu ≥ 1 partout : 4 sur 4).
     expect(wrapper.text()).toMatch(/rang\s+1\s+sur\s+4/i)
     expect(wrapper.text()).toContain('Retient 4 communes sur 4')
+    // La ligne de la carte nomme le niveau mesuré une seule fois (verbalisation du Rang
+    // + suffixe du panneau ne se doublent pas).
+    const carteA = wrapper.findAll('li').find((li) => li.find('[data-filtre-condition-lettre="A"]').exists())!
+    expect(carteA.text().split('mesurée sur le territoire')).toHaveLength(2)
   })
 })
 
