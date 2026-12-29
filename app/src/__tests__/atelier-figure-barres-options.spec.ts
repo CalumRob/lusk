@@ -636,6 +636,58 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     }
   })
 
+  it('un dragstart du champ d’édition ne détourne ni la sélection de texte ailleurs ni le dragstart de Tiptap (#1646 revue 3)', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    try {
+      // Sélection de texte dans le titre — la Figure n'est PAS sélectionnée :
+      // le onDragStart de Tiptap (écouteur bulle du domaine, poignée sur tout
+      // le domaine) ne doit ni poser sa NodeSelection ni saisir une image de
+      // la Figure pour un drag né dans le champ.
+      let posTitre = -1
+      let tailleTitre = 0
+      vm.editor.state.doc.descendants((n: PMNode, p: number) => {
+        if (n.type.name === 'figureTitle' && posTitre < 0) { posTitre = p; tailleTitre = n.content.size }
+      })
+      expect(posTitre).toBeGreaterThan(-1)
+      vm.editor.commands.setTextSelection({ from: posTitre + 1, to: posTitre + 1 + tailleTitre })
+      const selectionAvant = { from: vm.editor.state.selection.from, to: vm.editor.state.selection.to }
+      expect(vm.editor.state.selection.node).toBeUndefined()
+      const avant = JSON.stringify(vm.editor.getJSON())
+      const etiquette = wrapper.find('[data-nom-barre]').element
+      etiquette.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+      await settle()
+      const champ = wrapper.find('[data-edition-nom]')
+      expect(champ.exists()).toBe(true)
+      // Le clic d'ouverture peut avoir replacé la sélection PM : on repose la
+      // sélection de texte, état précis du geste avant l'appui dans le champ.
+      vm.editor.commands.setTextSelection({ from: posTitre + 1, to: posTitre + 1 + tailleTitre })
+      const donnees = new Map<string, string>()
+      let imagesGlissees = 0
+      const stub = {
+        types: [],
+        files: [],
+        effectAllowed: 'uninitialized',
+        dropEffect: 'none',
+        setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
+        getData: (type: string) => donnees.get(type) ?? '',
+        clearData: () => donnees.clear(),
+        setDragImage: () => { imagesGlissees += 1 },
+      }
+      const depart = new MouseEvent('dragstart', { bubbles: true, cancelable: true })
+      Object.defineProperty(depart, 'dataTransfer', { value: stub })
+      champ.element.dispatchEvent(depart)
+      await settle()
+      expect(vm.editor.view.dragging).toBeNull()
+      expect(imagesGlissees).toBe(0)
+      expect(donnees.size).toBe(0)
+      expect(vm.editor.state.selection.node).toBeUndefined()
+      expect({ from: vm.editor.state.selection.from, to: vm.editor.state.selection.to }).toEqual(selectionAvant)
+      expect(JSON.stringify(vm.editor.getJSON())).toBe(avant)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('plain + teinté de la même variable : deux nœuds de légende, l’entrée éditée héritée survit une seule fois (#1452 revue)', async () => {
     const ck = cellKey(cell)
     const specTeinte = {
