@@ -40,13 +40,11 @@ async function monter(docInit: any) {
     setup() {
       const doc = ref(docInit)
       const edRef = ref<any>(null)
-      const tick = ref(0)
-      const onReady = () => { tick.value++ }
-      return { doc, edRef, territoire, referenceRef, cohorts, discovery, tick, onReady }
+      return { doc, edRef, territoire, referenceRef, cohorts, discovery }
     },
     template: `<div>
-      <DocumentEditor ref="edRef" :model-value="doc" :editable="true" @update:modelValue="doc = $event" @selection-update="onReady" />
-      <ChoixOutils :editor="edRef?.editor" :territoire="territoire" :reference="referenceRef" :cohorts="cohorts" :discovery="discovery" :tick="tick" />
+      <DocumentEditor ref="edRef" :model-value="doc" :editable="true" @update:modelValue="doc = $event" />
+      <ChoixOutils :editor="edRef?.editor" :territoire="territoire" :reference="referenceRef" :cohorts="cohorts" :discovery="discovery" />
     </div>`,
   })
 
@@ -64,7 +62,6 @@ async function monter(docInit: any) {
   const de = wrapper.findComponent(DocumentEditor)
   const vm: any = de.vm
   const ed = vm.editor?.value ?? vm.editor
-  ;(wrapper.vm as any).tick++
   await settle()
   return { wrapper, ed }
 }
@@ -84,9 +81,12 @@ function selectInsideBranche(ed: any, index: number) {
   }
 }
 
-async function bump(wrapper: any) {
-  await settle()
-  ;(wrapper.vm as any).tick++
+/**
+ * Attend la réaction réelle de l’éditeur (transactions/sélection lues par le
+ * composant lui-même) : aucun tick manuel — le câblage du test est celui de
+ * l’Atelier, qui ne passe aucun prop de version (#1632 item 2).
+ */
+async function stabiliser() {
   await settle()
 }
 
@@ -94,11 +94,11 @@ describe('ChoixOutils (#1632)', () => {
   it('insert Choix : deux Branches, dernière = Sinon', async () => {
     const { wrapper, ed } = await monter({ type: 'doc', content: [{ type: 'paragraph' }] })
     ed.commands.focus('end')
-    await bump(wrapper)
+    await stabiliser()
     const btn = wrapper.find('[data-choix-inserer]')
     expect(btn.exists()).toBe(true)
     await btn.trigger('click')
-    await bump(wrapper)
+    await stabiliser()
     const choix = (ed.getJSON().content as any[]).find((n: any) => n.type === 'choix')
     expect(choix).toBeTruthy()
     expect(choix.content).toHaveLength(2)
@@ -120,9 +120,9 @@ describe('ChoixOutils (#1632)', () => {
     let figPos = -1
     ed.state.doc.descendants((n: any, p: number) => { if (n.type.name === 'figure') { figPos = p; return false } })
     ed.commands.setNodeSelection(figPos)
-    await bump(wrapper)
+    await stabiliser()
     await wrapper.find('[data-choix-mettre-sous-condition]').trigger('click')
-    await bump(wrapper)
+    await stabiliser()
     const choix = (ed.getJSON().content as any[]).find((n: any) => n.type === 'choix')
     expect(choix).toBeTruthy()
     expect(choix.content).toHaveLength(2)
@@ -147,9 +147,9 @@ describe('ChoixOutils (#1632)', () => {
     expect(imgPos).toBeGreaterThanOrEqual(0)
     const { NodeSelection } = await import('@tiptap/pm/state')
     ed.view.dispatch(ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, imgPos)))
-    await bump(wrapper)
+    await stabiliser()
     await wrapper.find('[data-choix-mettre-sous-condition]').trigger('click')
-    await bump(wrapper)
+    await stabiliser()
     const json = ed.getJSON()
     const choix = (json.content as any[]).find((n: any) => n.type === 'choix')
     expect(choix).toBeTruthy()
@@ -169,7 +169,7 @@ describe('ChoixOutils (#1632)', () => {
     const { wrapper, ed } = await monter(doc)
 
     selectInsideBranche(ed, 0)
-    await bump(wrapper)
+    await stabiliser()
 
     // inside a Choix: insert/mettre-sous-condition disabled with reason
     const insertBtn = wrapper.find('[data-choix-inserer]')
@@ -184,63 +184,63 @@ describe('ChoixOutils (#1632)', () => {
     expect(ouvrirConditions.exists()).toBe(true)
     expect(ouvrirConditions.text()).toContain(CHOIX_CONDITIONS_LABEL)
     await ouvrirConditions.trigger('click')
-    await bump(wrapper)
+    await stabiliser()
     const dialogTitle = wrapper.find('#regle-panneau-titre')
     expect(dialogTitle.exists()).toBe(true)
     expect(dialogTitle.text()).toContain(CHOIX_CONDITIONS_TITRE_LABEL)
     // close dialog so it doesn't interfere
     const closeBtn = wrapper.find('[data-dialog-close], .cahier-dialog__close, button[aria-label="Fermer"]')
-    if (closeBtn.exists()) { await closeBtn.trigger('click'); await bump(wrapper) }
+    if (closeBtn.exists()) { await closeBtn.trigger('click'); await stabiliser() }
 
     // add a branch
     await wrapper.find('[data-choix-ajouter-branche]').trigger('click')
-    await bump(wrapper)
+    await stabiliser()
     let choix = (ed.getJSON().content as any[]).find((n: any) => n.type === 'choix')
     expect(choix.content).toHaveLength(3)
     expect(choix.content[2].attrs?.expression).toBeFalsy() // last still Sinon
 
     // rename current branch (first)
     selectInsideBranche(ed, 0)
-    await bump(wrapper)
+    await stabiliser()
     const nomInput = wrapper.find('[data-choix-nom-branche]')
     expect(nomInput.exists()).toBe(true)
     await nomInput.setValue('Ma branche')
-    await bump(wrapper)
+    await stabiliser()
     choix = (ed.getJSON().content as any[]).find((n: any) => n.type === 'choix')
     expect(choix.content[0].attrs?.nom).toBe('Ma branche')
 
     // move down (branch 0 -> 1)
     selectInsideBranche(ed, 0)
-    await bump(wrapper)
+    await stabiliser()
     expect(wrapper.find('[data-choix-descendre-branche]').attributes('disabled')).toBeUndefined()
     await wrapper.find('[data-choix-descendre-branche]').trigger('click')
-    await bump(wrapper)
+    await stabiliser()
     choix = (ed.getJSON().content as any[]).find((n: any) => n.type === 'choix')
     expect(choix.content[1].attrs?.nom).toBe('Ma branche')
     expect(choix.content[2].attrs?.expression).toBeFalsy() // last still Sinon
 
     // move up (branch 1 -> 0)
     selectInsideBranche(ed, 1)
-    await bump(wrapper)
+    await stabiliser()
     expect(wrapper.find('[data-choix-monter-branche]').attributes('disabled')).toBeUndefined()
     await wrapper.find('[data-choix-monter-branche]').trigger('click')
-    await bump(wrapper)
+    await stabiliser()
     choix = (ed.getJSON().content as any[]).find((n: any) => n.type === 'choix')
     expect(choix.content[0].attrs?.nom).toBe('Ma branche')
 
     // delete the named branch (not sinon, leaves 2)
     selectInsideBranche(ed, 0)
-    await bump(wrapper)
+    await stabiliser()
     expect(wrapper.find('[data-choix-retirer-branche]').attributes('disabled')).toBeUndefined()
     await wrapper.find('[data-choix-retirer-branche]').trigger('click')
-    await bump(wrapper)
+    await stabiliser()
     choix = (ed.getJSON().content as any[]).find((n: any) => n.type === 'choix')
     expect(choix.content).toHaveLength(2)
     expect(choix.content[1].attrs?.expression).toBeFalsy() // Sinon still last
 
     // select Sinon branch (last)
     selectInsideBranche(ed, 1)
-    await bump(wrapper)
+    await stabiliser()
     expect(wrapper.find('[data-choix-retirer-branche]').attributes('disabled')).toBeDefined()
     expect(wrapper.find('[data-choix-monter-branche]').attributes('disabled')).toBeDefined()
     expect(wrapper.find('[data-choix-descendre-branche]').attributes('disabled')).toBeDefined()
@@ -248,7 +248,7 @@ describe('ChoixOutils (#1632)', () => {
     const nomSinon = wrapper.find('[data-choix-nom-branche]')
     expect(nomSinon.exists()).toBe(true)
     await nomSinon.setValue('Autres')
-    await bump(wrapper)
+    await stabiliser()
     choix = (ed.getJSON().content as any[]).find((n: any) => n.type === 'choix')
     expect(choix.content[choix.content.length - 1].attrs?.nom).toBe('Autres')
     expect(choix.content[choix.content.length - 1].attrs?.expression).toBeFalsy()
@@ -270,7 +270,7 @@ describe('ChoixOutils (#1632)', () => {
     let choixPos = -1
     ed.state.doc.descendants((n: any, p: number) => { if (n.type.name === 'choix' && choixPos < 0) { choixPos = p; return false } })
     ed.commands.setTextSelection({ from, to: choixPos + 3 })
-    await bump(wrapper)
+    await stabiliser()
     const mettreBtn = wrapper.find('[data-choix-mettre-sous-condition]')
     expect(mettreBtn.attributes('disabled')).toBeDefined()
     expect(mettreBtn.attributes('title')).toBe(CHOIX_REFUS_IMBRIQUE_LABEL)
@@ -280,20 +280,20 @@ describe('ChoixOutils (#1632)', () => {
   it('le JSON produit par l’éditeur passe le validateur fermé et survit au store de l’appareil (#1632 item 1)', async () => {
     const { wrapper, ed } = await monter({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'avant' }] }] })
     ed.commands.focus('end')
-    await bump(wrapper)
+    await stabiliser()
     // Insérer un Choix par la commande d’édition, puis ajouter et renommer une Branche (aller-retour au nom vide).
     await wrapper.find('[data-choix-inserer]').trigger('click')
-    await bump(wrapper)
+    await stabiliser()
     selectInsideBranche(ed, 0)
-    await bump(wrapper)
+    await stabiliser()
     await wrapper.find('[data-choix-ajouter-branche]').trigger('click')
-    await bump(wrapper)
+    await stabiliser()
     selectInsideBranche(ed, 0)
-    await bump(wrapper)
+    await stabiliser()
     await wrapper.find('[data-choix-nom-branche]').setValue('Ma branche')
-    await bump(wrapper)
+    await stabiliser()
     await wrapper.find('[data-choix-nom-branche]').setValue('')
-    await bump(wrapper)
+    await stabiliser()
 
     const json = ed.getJSON()
     expect(documentInvalidPath(json)).toBeNull()
@@ -329,10 +329,50 @@ describe('ChoixOutils (#1632)', () => {
     ed.state.doc.descendants((n: any, p: number) => { if (n.type.name === 'image') { imgPos = p; return false } })
     const { NodeSelection } = await import('@tiptap/pm/state')
     ed.view.dispatch(ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, imgPos)))
-    await bump(wrapper)
+    await stabiliser()
     await wrapper.find('[data-choix-mettre-sous-condition]').trigger('click')
-    await bump(wrapper)
+    await stabiliser()
     expect(documentInvalidPath(ed.getJSON())).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('sans tick manuel : le groupe Choix suit le curseur (entrée, sortie, retour) et les actions visent les positions fraîches (#1632 item 2)', async () => {
+    const doc = {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'dehors' }] },
+        nouveauChoixDoc([{ type: 'paragraph', content: [{ type: 'text', text: 'dedans' }] }]),
+      ],
+    }
+    const { wrapper, ed } = await monter(doc)
+    // Le `reactiveState` de Tiptap/Vue ne se notifie qu’après deux rAF (voir
+    // `selTick` de DocumentEditor) : fenêtre occluse ou panneau en arrière-plan,
+    // il ne se notifie jamais — c’est la panne réelle de l’Atelier. On la rejoue
+    // en neutralisant rAF après le montage ; le composant doit réagir aux
+    // transactions de l’éditeur lui-même, sans ce canal.
+    vi.stubGlobal('requestAnimationFrame', () => 0)
+    // Curseur dehors (premier paragraphe) : pas de groupe Choix.
+    ed.commands.setTextSelection(2)
+    await stabiliser()
+    expect(wrapper.find('[data-choix-ajouter-branche]').exists()).toBe(false)
+    expect(wrapper.find('[data-choix-inserer]').attributes('disabled')).toBeUndefined()
+    // Curseur dedans : le groupe paraît et les actions post-édition voient la branche fraîche.
+    selectInsideBranche(ed, 0)
+    await stabiliser()
+    expect(wrapper.find('[data-choix-ajouter-branche]').exists()).toBe(true)
+    await wrapper.find('[data-choix-nom-branche]').setValue('Fraîche')
+    await stabiliser()
+    let choix = (ed.getJSON().content as any[]).find((n: any) => n.type === 'choix')
+    expect(choix.content[0].attrs?.nom).toBe('Fraîche')
+    // Curseur à nouveau dehors : le groupe disparaît sans aucun prop manuel.
+    ed.commands.setTextSelection(2)
+    await stabiliser()
+    expect(wrapper.find('[data-choix-ajouter-branche]').exists()).toBe(false)
+    // Et dedans à nouveau : le nom lu est celui du document courant.
+    selectInsideBranche(ed, 0)
+    await stabiliser()
+    expect((wrapper.find('[data-choix-nom-branche]').element as HTMLInputElement).value).toBe('Fraîche')
+    vi.unstubAllGlobals()
     wrapper.unmount()
   })
 })

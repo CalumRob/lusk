@@ -3,8 +3,9 @@
  * Outils Choix (#1632) — dev-only, rendus dans la boîte à outils.
  * Aucune action dessinée sur le contenu (ADR-0051).
  */
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Editor } from '@tiptap/core'
+import type { Node as PMNode } from '@tiptap/pm/model'
 
 import {
   CHOIX_AJOUTER_BRANCHE_LABEL,
@@ -31,6 +32,7 @@ import { estBrancheSinon, nouveauChoixDoc } from '@/cahier/regles/projectionChoi
 import { estConditionsRegle } from '@/cahier/regles/validation'
 import type { ConditionRegleEntree, RegleSpecData } from '@/cahier/regles/types'
 import type { Territoire } from '@/payload/types'
+import type { CelluleRefRead } from '@/cellules'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 
@@ -40,14 +42,37 @@ const props = defineProps<{
   reference?: readonly Territoire[]
   cohorts?: readonly AdmittedCohort[]
   discovery?: readonly FigureDiscoveryResource[]
-  demanderLectures?: (reads: readonly any[]) => Promise<void> | void
+  demanderLectures?: (reads: readonly CelluleRefRead[]) => Promise<void> | void
   erreurLecture?: string | null
-  tick?: number
 }>()
 
 const dev = import.meta.env.DEV
 
-function findChoix(ed: Editor): { pos: number; node: any; depth: number; index: number } | null {
+/**
+ * Version synchrone de l’éditeur (#1632 revue item 2) : le composant s’abonne
+ * lui-même aux transactions/sélections de l’éditeur qui lui est passé — aucun
+ * hôte n’a à se souvenir d’un prop `tick`. Même loi que `selTick` de
+ * `DocumentEditor` : le `reactiveState` de Tiptap/Vue ne se notifie qu’après
+ * deux rAF, qui ne tournent pas dans une fenêtre occluse ; ici la réaction est
+ * synchrone au dispatch, et les computed ci-dessous relisent des positions
+ * fraîches après chaque édition.
+ */
+const version = ref(0)
+watch(
+  () => props.editor,
+  (ed, _avant, onCleanup) => {
+    if (!ed) return
+    const maj = () => { version.value++ }
+    ed.on('transaction', maj)
+    ed.on('selectionUpdate', maj)
+    onCleanup(() => {
+      ed.off('transaction', maj)
+      ed.off('selectionUpdate', maj)
+    })
+  },
+)
+
+function findChoix(ed: Editor): { pos: number; node: PMNode; depth: number; index: number } | null {
   const { $from } = ed.state.selection
   for (let d = $from.depth; d > 0; d--) {
     const node = $from.node(d)
@@ -59,14 +84,14 @@ function findChoix(ed: Editor): { pos: number; node: any; depth: number; index: 
 }
 
 const choixCourant = computed(() => {
-  void props.tick
+  void version.value
   const ed = props.editor
   if (!dev || !ed) return null
   return findChoix(ed)
 })
 
 const selectionContientChoix = computed(() => {
-  void props.tick
+  void version.value
   const ed = props.editor
   if (!dev || !ed || choixCourant.value) return false
   const { from, to, empty } = ed.state.selection
@@ -78,7 +103,7 @@ const selectionContientChoix = computed(() => {
 const refusImbrique = computed(() => !!choixCourant.value || selectionContientChoix.value)
 
 const brancheCourante = computed(() => {
-  void props.tick
+  void version.value
   const ed = props.editor
   if (!dev || !ed) return null
   const { $from } = ed.state.selection
@@ -157,8 +182,8 @@ function deplacerBranche(delta: -1 | 1): void {
   if (estBrancheSinon(b.index, choix.node.childCount)) return
   const targetIndex = b.index + delta
   if (targetIndex < 0 || targetIndex >= choix.node.childCount - 1) return
-  const branches: any[] = []
-  choix.node.forEach((child: any) => branches.push(child))
+  const branches: PMNode[] = []
+  choix.node.forEach((child) => branches.push(child))
   const [moved] = branches.splice(b.index, 1)
   branches.splice(targetIndex, 0, moved)
   const nouveau = ed.state.schema.nodes.choix.create(choix.node.attrs, branches)
