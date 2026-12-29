@@ -11,6 +11,9 @@ import DocumentEditor from '../atelier/DocumentEditor.vue'
 import ChoixOutils from '../atelier/ChoixOutils.vue'
 import { CHOIX_CONDITIONS_LABEL, CHOIX_CONDITIONS_TITRE_LABEL, CHOIX_REFUS_IMBRIQUE_LABEL } from '@/cahier/content'
 import { nouveauChoixDoc } from '@/cahier/regles/projectionChoix'
+import { documentInvalidPath, CAHIER_SCHEMA_VERSION } from '@/cahier/document'
+import { parseCahier } from '@/cahier/cahier'
+import { createDeviceCahierStore } from '@/cahier/deviceStore'
 import type { Territoire } from '@/payload/types'
 import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
@@ -271,6 +274,65 @@ describe('ChoixOutils (#1632)', () => {
     const mettreBtn = wrapper.find('[data-choix-mettre-sous-condition]')
     expect(mettreBtn.attributes('disabled')).toBeDefined()
     expect(mettreBtn.attributes('title')).toBe(CHOIX_REFUS_IMBRIQUE_LABEL)
+    wrapper.unmount()
+  })
+
+  it('le JSON produit par l’éditeur passe le validateur fermé et survit au store de l’appareil (#1632 item 1)', async () => {
+    const { wrapper, ed } = await monter({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'avant' }] }] })
+    ed.commands.focus('end')
+    await bump(wrapper)
+    // Insérer un Choix par la commande d’édition, puis ajouter et renommer une Branche (aller-retour au nom vide).
+    await wrapper.find('[data-choix-inserer]').trigger('click')
+    await bump(wrapper)
+    selectInsideBranche(ed, 0)
+    await bump(wrapper)
+    await wrapper.find('[data-choix-ajouter-branche]').trigger('click')
+    await bump(wrapper)
+    selectInsideBranche(ed, 0)
+    await bump(wrapper)
+    await wrapper.find('[data-choix-nom-branche]').setValue('Ma branche')
+    await bump(wrapper)
+    await wrapper.find('[data-choix-nom-branche]').setValue('')
+    await bump(wrapper)
+
+    const json = ed.getJSON()
+    expect(documentInvalidPath(json)).toBeNull()
+    const brut = {
+      schemaVersion: CAHIER_SCHEMA_VERSION,
+      id: 'cahier-choix-editeur',
+      title: 'Cahier',
+      territoire: null,
+      pages: [{ id: 'p1', title: 'Page', document: json }],
+    }
+    const relu = parseCahier(brut)
+    expect(relu.ok).toBe(true)
+    const store = createDeviceCahierStore(window.localStorage)
+    window.localStorage.clear()
+    store.save(brut as never)
+    const charge = store.load('cahier-choix-editeur')
+    expect(charge).not.toBeNull()
+    expect(JSON.stringify(charge!.pages[0]!.document)).toContain('"type":"choix"')
+    wrapper.unmount()
+  })
+
+  it('« Mettre sous condition » produit aussi un JSON qui passe le validateur fermé (#1632 item 1)', async () => {
+    const doc = {
+      type: 'doc',
+      content: [
+        { type: 'paragraph' },
+        { type: 'image', attrs: { src: 'data:image/png;base64,abc', alt: 'test', width: 'full' } },
+        { type: 'paragraph' },
+      ],
+    }
+    const { wrapper, ed } = await monter(doc)
+    let imgPos = -1
+    ed.state.doc.descendants((n: any, p: number) => { if (n.type.name === 'image') { imgPos = p; return false } })
+    const { NodeSelection } = await import('@tiptap/pm/state')
+    ed.view.dispatch(ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, imgPos)))
+    await bump(wrapper)
+    await wrapper.find('[data-choix-mettre-sous-condition]').trigger('click')
+    await bump(wrapper)
+    expect(documentInvalidPath(ed.getJSON())).toBeNull()
     wrapper.unmount()
   })
 })

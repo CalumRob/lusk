@@ -66,7 +66,7 @@ export function regleSpecInvalidePath(value: unknown, path: string): string | nu
     if (!/^[A-Z]$/.test(lettre)) return lettrePath
     const entree = value.conditions[lettre]
     if (!isRecord(entree) || !hasOnlyKeys(entree, ['nom', 'condition'])) return lettrePath
-    if (entree.nom !== undefined && typeof entree.nom !== 'string') return `${lettrePath}.nom`
+    if (entree.nom !== undefined && entree.nom !== null && typeof entree.nom !== 'string') return `${lettrePath}.nom`
     const condition = entree.condition
     if (!isRecord(condition)) return `${lettrePath}.condition`
     if (!estConditionRegleStockee(condition)) {
@@ -95,7 +95,10 @@ function estConditionRegleStockee(value: unknown): value is ConditionRegleStocke
   return isRecord(value) && typeof value.kind === 'string' && descripteurCondition(value.kind) !== undefined
 }
 
-/** Valide la forme fermée d'un ensemble de Conditions lettrées (même schéma que RegleSpecData.conditions). */
+/**
+ * Valide la forme fermée d'un ensemble de Conditions lettrées (même schéma que RegleSpecData.conditions).
+ * Attribut optionnel `nom` : absent ≡ `null` (règle unique documentée à `brancheChoixInvalidePath`).
+ */
 export function conditionsRegleInvalidesPath(value: unknown, path: string): string | null {
   if (!isRecord(value)) return path
   const lettres = Object.keys(value)
@@ -105,7 +108,7 @@ export function conditionsRegleInvalidesPath(value: unknown, path: string): stri
     if (!/^[A-Z]$/.test(lettre)) return lettrePath
     const entree = value[lettre]
     if (!isRecord(entree) || !hasOnlyKeys(entree, ['nom', 'condition'])) return lettrePath
-    if (entree.nom !== undefined && typeof entree.nom !== 'string') return `${lettrePath}.nom`
+    if (entree.nom !== undefined && entree.nom !== null && typeof entree.nom !== 'string') return `${lettrePath}.nom`
     const condition = entree.condition
     if (!isRecord(condition)) return `${lettrePath}.condition`
     if (!estConditionRegleStockee(condition)) {
@@ -139,6 +142,17 @@ export function choixAttrsInvalidePath(value: unknown, path: string): string | n
   return null
 }
 
+/**
+ * Règle unique des attributs OPTIONNELS du Choix/de la Branche (#1632 revue) :
+ * absent ≡ `null`. L’éditeur (ProseMirror) matérialise chaque attribut
+ * déclaré avec sa valeur par défaut, donc un JSON d’éditeur porte
+ * `nom: null` / `expression: null` là où le format stocké les omet — même loi
+ * que `textAlign` des paragraphes/titres (`document.ts`), jamais une seconde
+ * règle. Les attributs REQUIS (`conditions` du Choix, `expression` d’une
+ * Branche hors « Sinon ») restent refusés à `null` : absent n’y vaut rien.
+ * Une chaîne vide reste une chaîne présente (un nom effacé dans l’éditeur
+ * s’écrit `null`, jamais `''`).
+ */
 export function brancheChoixInvalidePath(
   value: unknown,
   path: string,
@@ -146,10 +160,10 @@ export function brancheChoixInvalidePath(
 ): string | null {
   if (!isRecord(value)) return path
   if (!hasOnlyKeys(value, ['nom', 'expression'])) return path
-  if (value.nom !== undefined && typeof value.nom !== 'string') return `${path}.nom`
+  if (value.nom !== undefined && value.nom !== null && typeof value.nom !== 'string') return `${path}.nom`
   if (options.sinon) {
-    // « Sinon » : dernière branche, expression jamais évaluée — doit être absente.
-    if ('expression' in value && value.expression !== undefined) return `${path}.expression`
+    // « Sinon » : dernière branche, expression jamais évaluée — absente ou `null` (règle ci-dessus).
+    if (value.expression !== undefined && value.expression !== null) return `${path}.expression`
     return null
   }
   if (typeof value.expression !== 'string' || value.expression.length > 500) return `${path}.expression`
