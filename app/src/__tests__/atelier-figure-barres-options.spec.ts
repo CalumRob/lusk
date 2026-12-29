@@ -461,8 +461,8 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
         expect(vm.editor.state.selection.node).toBeUndefined()
         const donnees = new Map<string, string>()
         const stub = {
-          types: [] as string[],
-          files: [] as unknown[],
+          types: [],
+          files: [],
           effectAllowed: 'uninitialized',
           dropEffect: 'none',
           setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
@@ -525,8 +525,8 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
       const avant = JSON.stringify(vm.editor.getJSON())
       const donnees = new Map<string, string>()
       const stub = {
-        types: [] as string[],
-        files: [] as unknown[],
+        types: [],
+        files: [],
         effectAllowed: 'uninitialized',
         dropEffect: 'none',
         setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
@@ -582,8 +582,8 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
       expect(champ.exists()).toBe(true)
       const donnees = new Map<string, string>()
       const stub = {
-        types: [] as string[],
-        files: [] as unknown[],
+        types: [],
+        files: [],
         effectAllowed: 'uninitialized',
         dropEffect: 'none',
         setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
@@ -618,8 +618,8 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
       expect(vm.editor.state.selection.node?.type.name).toBe('figure')
       const donnees = new Map<string, string>()
       const pressePapier = {
-        types: [] as string[],
-        files: [] as unknown[],
+        types: [],
+        files: [],
         clearData: () => donnees.clear(),
         setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
         getData: (type: string) => donnees.get(type) ?? '',
