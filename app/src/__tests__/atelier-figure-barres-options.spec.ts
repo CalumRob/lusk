@@ -570,6 +570,72 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     }
   })
 
+  it('un dragstart né dans le champ d’édition d’un nom de barre reste un drag de texte du champ, pas un drag de la Figure (#1646 revue)', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    try {
+      const avant = JSON.stringify(vm.editor.getJSON())
+      // Ouvre la boîte d'édition en place du nom de la première barre.
+      const etiquette = wrapper.find('[data-nom-barre]').element
+      etiquette.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+      await settle()
+      const champ = wrapper.find('[data-edition-nom]')
+      expect(champ.exists()).toBe(true)
+      const donnees = new Map<string, string>()
+      const stub = {
+        types: [] as string[],
+        files: [] as unknown[],
+        effectAllowed: 'uninitialized',
+        dropEffect: 'none',
+        setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
+        getData: (type: string) => donnees.get(type) ?? '',
+        clearData: () => donnees.clear(),
+        setDragImage: () => undefined,
+      }
+      // Le navigateur émet ce dragstart pour un texte sélectionné dans le champ :
+      // le stopEvent de la Figure doit le laisser au champ (défaut Tiptap pour
+      // les contrôles) — ProseMirror ne doit ni sérialiser la Figure ni poser
+      // son view.dragging.
+      const depart = new MouseEvent('dragstart', { bubbles: true, cancelable: true })
+      Object.defineProperty(depart, 'dataTransfer', { value: stub })
+      champ.element.dispatchEvent(depart)
+      await settle()
+      expect(vm.editor.view.dragging).toBeNull()
+      expect(donnees.size).toBe(0)
+      expect(stub.effectAllowed).toBe('uninitialized')
+      expect(JSON.stringify(vm.editor.getJSON())).toBe(avant)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('copier une Figure sélectionnée dont l’événement copie cible la marge sérialise la Figure (#1646 revue)', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    try {
+      // Comportement gardé du stopEvent de la Figure : copy/cut/paste hors
+      // textes rendent false (le défaut Tiptap rendait true sur les marges,
+      // héritières de l'éditable) pour qu'une copie de la Figure sélectionnée
+      // aboutisse même quand l'événement cible la grille.
+      expect(vm.editor.state.selection.node?.type.name).toBe('figure')
+      const donnees = new Map<string, string>()
+      const pressePapier = {
+        types: [] as string[],
+        files: [] as unknown[],
+        clearData: () => donnees.clear(),
+        setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
+        getData: (type: string) => donnees.get(type) ?? '',
+      }
+      const evenement = new Event('copy', { bubbles: true, cancelable: true })
+      Object.defineProperty(evenement, 'clipboardData', { value: pressePapier })
+      wrapper.find('.cahier-figure-grid').element.dispatchEvent(evenement)
+      await settle()
+      expect(evenement.defaultPrevented).toBe(true)
+      expect(donnees.get('text/html') ?? '').toContain('data-cahier-figure')
+      expect(donnees.get('text/plain') ?? '').toContain('Rennes')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('plain + teinté de la même variable : deux nœuds de légende, l’entrée éditée héritée survit une seule fois (#1452 revue)', async () => {
     const ck = cellKey(cell)
     const specTeinte = {
