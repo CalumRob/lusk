@@ -483,7 +483,7 @@ const FigureSelectionTactileExt = Extension.create({
 declare module '@tiptap/core' {
   interface Storage {
     figureTextAuto: { suppress: boolean }
-    cahierFigureContext: import('./FigureNodeView.vue').FigureContext | null
+    cahierFigureContext: import('./contexteFigure').FigureContext | null
   }
 }
 

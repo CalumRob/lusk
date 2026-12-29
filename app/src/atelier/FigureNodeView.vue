@@ -1,11 +1,11 @@
 ﻿<script setup lang="ts">
-import { computed, getCurrentInstance, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch, type InjectionKey, type Ref } from 'vue'
+import { computed, getCurrentInstance, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref } from 'vue'
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
 
-import type { CelluleRefRead } from '@/cellules'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
+import { cleContexteFigureCahier } from './contexteFigure'
 import { nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
 import { setFigureAttrs } from './figureAttrs'
 import { META_SELECTION_FIGURE_TACTILE } from './figureSelection'
@@ -30,31 +30,6 @@ interface AttrsFigure {
   align?: AlignementFigure
   height?: HauteurFigure
 }
-
-export interface FigureContext {
-  reference: { value: readonly Territoire[] | null }
-  cohorts: { value: readonly AdmittedCohort[] }
-  discovery: { value: readonly FigureDiscoveryResource[] | null }
-  loading: { value: boolean }
-  erreur: { value: string | null }
-  editable: { value: boolean }
-  /**
-   * Lecture de Cellules hors plan critique courant (brouillons du panneau des
-   * Conditions), par le MÊME planificateur et la même acquisition que la vue
-   * (revue round 9) ; absente = l'appelant garde ses cohortes courantes.
-   */
-  demanderLectures?: (reads: readonly CelluleRefRead[]) => Promise<void>
-  /** Chargement propre aux lectures de brouillon du panneau — jamais celui de la Page (round 10). */
-  loadingBrouillon?: { value: boolean }
-  /** Erreur propre aux lectures de brouillon, montrée dans le panneau seulement. */
-  erreurBrouillon?: { value: string | null }
-  /** Territoire courant du Cahier (pour le marquage des Choix #1632). */
-  territoire?: { value: Territoire | null }
-  /** Clés de cohortes en vol (lecture en cours) pour les Choix #1632. */
-  clesEnVol?: { value: ReadonlySet<string> }
-}
-
-export const cleContexteFigureCahier: InjectionKey<FigureContext | null> = Symbol('cahierFigureContext')
 
 const props = defineProps(nodeViewProps)
 const ctx = inject(cleContexteFigureCahier, null)

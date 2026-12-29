@@ -12,7 +12,7 @@ import { evaluationChoix } from './choixEvaluation'
 import { estBrancheSinon } from '@/cahier/regles/projectionChoix'
 import { contexteEvaluationRegles, verbaliserRegle } from '@/cahier/regles/visibilitePage'
 import { estConditionsRegle } from '@/cahier/regles/validation'
-import { cleContexteFigureCahier, type FigureContext } from './FigureNodeView.vue'
+import { cleContexteFigureCahier, type FigureContext } from './contexteFigure'
 
 const props = defineProps(nodeViewProps)
 const ctxInject = inject(cleContexteFigureCahier, null)

@@ -31,7 +31,7 @@ import { elementsTextePourMarque } from '@/cahier/figure/elementsTexte'
 import type { CleDimensionPresentation } from '@/cahier/figure/miseEnPageStyle'
 import { descripteurMarqueOptionnel } from '@/cahier/figure/operations/registreMarques'
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
-import { cleContexteFigureCahier, type FigureContext } from './FigureNodeView.vue'
+import { cleContexteFigureCahier, type FigureContext } from './contexteFigure'
 import {
   ALIGNEMENT_FIGURE_DEFAUT, contenuTexteFigureInitialJson, HAUTEUR_FIGURE_DEFAUT, LARGEUR_FIGURE_DEFAUT,
   NOMS_MARQUES, NOMS_NOEUDS, NOMS_NOEUDS_TEXTE_FIGURE, nextFigureId, NOM_NOEUD_GROUPES_NOM_FIGURE,

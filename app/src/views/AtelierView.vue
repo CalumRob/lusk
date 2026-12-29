@@ -75,7 +75,7 @@ const ChoixOutils = import.meta.env.DEV ? defineAsyncComponent(() => import('@/a
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
 import { useLectureOrchestration } from '@/atelier/useLectureOrchestration'
 import { useReglesPages } from '@/cahier/regles/useReglesPages'
-import { cleContexteFigureCahier } from '@/atelier/FigureNodeView.vue'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 import type { RegleSpecData } from '@/cahier/regles/types'
 import { cahierFigures, cahierMontreSources, pageFigures } from '@/cahier/cahier'
 import LigneSource from '@/components/LigneSource.vue'

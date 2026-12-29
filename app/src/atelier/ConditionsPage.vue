@@ -15,7 +15,7 @@ import { composantConditionsPage } from '@/cahier/chargerComposantConditionsPage
 import type { CahierPage } from '@/cahier/cahier'
 import type { RegleSpecData } from '@/cahier/regles/types'
 import type { Territoire } from '@/payload/types'
-import { cleContexteFigureCahier } from './FigureNodeView.vue'
+import { cleContexteFigureCahier } from './contexteFigure'
 
 const page = inject<Ref<CahierPage> | null>('reglePageCourante', null)
 const territoireInjecte = inject<Ref<Territoire | null> | null>('cahierTerritoire', null)
