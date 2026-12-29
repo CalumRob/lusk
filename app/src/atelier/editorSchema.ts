@@ -16,6 +16,7 @@ import { TableMap, addColumn, addRow } from 'prosemirror-tables'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { isHistoryTransaction } from '@tiptap/pm/history'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
+import type { Node as PMNode } from '@tiptap/pm/model'
 
 import {
   ALIGNEMENT_FIGURE_DEFAUT, ALIGNEMENTS_TEXTE,
@@ -581,9 +582,58 @@ const FigureTextAutoExt = Extension.create({
   },
 })
 
+/**
+ * La structure fermée d’un Choix dans le schéma éditeur (#1632 revue item 4) —
+ * la même que le validateur (`document.ts` : contenu de Branche = blocs d’une
+ * Page SANS Choix, au moins deux Branches, dernière = « Sinon ») :
+ * - le contenu d’une Branche liste les types de blocs autorisés sans `choix`
+ *   ni `branche` (le groupe `block` les inclut, il ne peut pas les exclure) ;
+ * - `branche branche+` exige au moins deux Branches ;
+ * - « dernière = Sinon sans expression » dépend des attributs, pas du contenu :
+ *   le plugin `cahierChoixGuard` ci-dessous la fait respecter sur TOUTE
+ *   transaction (collage, glisser, commandes, annuler) — le schéma seul ne le
+ *   peut pas, et le bouton de la boîte à outils ne couvre que ses propres clics.
+ */
+const CONTENU_BRANCHE = '(paragraph | heading | bulletList | orderedList | table | figure | image)+'
+
+function choixStructureInvalide(node: PMNode, dansBranche: boolean): boolean {
+  if (node.type.name === 'choix') {
+    if (dansBranche || node.childCount < 2) return true
+    for (let i = 0; i < node.childCount; i += 1) {
+      if (node.child(i).type.name !== 'branche') return true
+    }
+    const derniere = node.lastChild
+    const expression = derniere ? (derniere.attrs as Record<string, unknown>).expression : undefined
+    if (expression !== null && expression !== undefined && expression !== '') return true
+  }
+  const enfantDansBranche = dansBranche || node.type.name === 'branche'
+  let invalide = false
+  node.forEach((child) => {
+    if (!invalide && choixStructureInvalide(child, enfantDansBranche)) invalide = true
+  })
+  return invalide
+}
+
+const GardeChoixExt = Extension.create({
+  name: 'cahierChoixGuard',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('cahierChoixGuard'),
+        // Seam unique pour paste/drag/commandes/annuler : une transaction dont
+        // le document résultant viole la structure Choix n’est jamais appliquée.
+        filterTransaction(tr) {
+          if (!tr.docChanged) return true
+          return !choixStructureInvalide(tr.doc, false)
+        },
+      }),
+    ]
+  },
+})
+
 const BrancheNode = Node.create({
   name: 'branche',
-  content: 'block+',
+  content: CONTENU_BRANCHE,
   defining: true,
   addAttributes() {
     return {
@@ -601,7 +651,7 @@ const BrancheNode = Node.create({
 const ChoixNode = Node.create({
   name: 'choix',
   group: 'block',
-  content: 'branche+',
+  content: 'branche branche+',
   defining: true,
   isolating: true,
   addAttributes() {
@@ -645,6 +695,7 @@ export function extensionsCahier(): Extensions {
     ImageNode,
     BrancheNode,
     ChoixNode,
+    GardeChoixExt,
     TableExt.configure({ resizable: true, allowTableNodeSelection: true, cellMinWidth: 48 }),
     TableRow,
     TableCellExt,

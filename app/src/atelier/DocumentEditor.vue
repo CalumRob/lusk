@@ -43,8 +43,9 @@ import {
   planNomsGroupesDialogue, reconcilierNomsGroupes, sansLibellesGroupesAnneau,
   specDialogueAvecNomsGroupes, type GroupeNomModele, type NomGroupeDocument,
 } from '@/cahier/figure/anneau/noms'
-import { insererChoix, mettreSelectionSousCondition } from './pmJson'
-import { nouveauChoixDoc } from '@/cahier/regles/projectionChoix'
+// Choix (#1632) : aucune entrée d’édition exposée par l’éditeur — le seul chemin
+// gardé est `pmJson` via `ChoixOutils` (boîte dev-only) ; un second wrapper ici
+// serait une seconde implémentation non gardée des mêmes actions.
 import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
 import type { CahierFigureSpec, FigureDisplay, FigureEncoding, FigureSpacing, OptionsInsertionFigure } from '@/cahier/figure/types'
 import {
@@ -1264,19 +1265,7 @@ const toolbarActions = {
   },
 }
 
-function insertChoix(): void {
-  const ed = editor.value
-  if (!ed) return
-  insererChoix(ed, nouveauChoixDoc())
-}
-
-function mettreSousCondition(): void {
-  const ed = editor.value
-  if (!ed) return
-  mettreSelectionSousCondition(ed, (contenu) => nouveauChoixDoc(contenu))
-}
-
-defineExpose({ insertFigure, insertChoix, mettreSousCondition, editor, isPhone, toolbarState, toolbarActions })
+defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
 </script>
 
 <template>

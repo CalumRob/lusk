@@ -375,4 +375,44 @@ describe('ChoixOutils (#1632)', () => {
     vi.unstubAllGlobals()
     wrapper.unmount()
   })
+
+  it('le schéma refuse un Choix collé/glissé dans une Branche, une Branche « Sinon » retirée et une dernière Branche avec expression (#1632 item 4)', async () => {
+    const doc = { type: 'doc', content: [nouveauChoixDoc([{ type: 'paragraph', content: [{ type: 'text', text: 'dedans' }] }])] }
+    const { wrapper, ed } = await monter(doc)
+    const compterChoix = (noeud: any): number => (noeud.type === 'choix' ? 1 : 0) + (Array.isArray(noeud.content) ? noeud.content.reduce((n: number, c: any) => n + compterChoix(c), 0) : 0)
+
+    // Collage d’un Choix le curseur dans la première Branche (chemin d’insertion
+    // de l’éditeur, celui du paste) : aucun Choix imbriqué ne doit en ressortir,
+    // et le document reste dans le schéma fermé.
+    selectInsideBranche(ed, 0)
+    await stabiliser()
+    ed.commands.insertContent(nouveauChoixDoc([{ type: 'paragraph' }]))
+    await stabiliser()
+    const choixImbriques = (noeud: any, dansBranche: boolean): number =>
+      (noeud.type === 'choix' && dansBranche ? 1 : 0)
+      + (Array.isArray(noeud.content) ? noeud.content.reduce((n: number, c: any) => n + choixImbriques(c, dansBranche || noeud.type === 'branche'), 0) : 0)
+    expect(choixImbriques(ed.getJSON(), false)).toBe(0)
+    expect(documentInvalidPath(ed.getJSON())).toBeNull()
+
+    // Retrait de la Branche « Sinon » : il resterait une seule Branche — refusé.
+    const avantRetrait = JSON.stringify(ed.getJSON())
+    let choixPos = -1
+    ed.state.doc.descendants((n: any, p: number) => { if (n.type.name === 'choix') { choixPos = p; return false } })
+    const choixNode = ed.state.doc.nodeAt(choixPos)
+    const sinon = choixNode.lastChild
+    const sinonPos = choixPos + choixNode.nodeSize - 1 - sinon.nodeSize
+    ed.view.dispatch(ed.state.tr.delete(sinonPos, sinonPos + sinon.nodeSize))
+    await stabiliser()
+    expect(JSON.stringify(ed.getJSON())).toBe(avantRetrait)
+
+    // Un Choix dont la dernière Branche porte une expression n’est pas un « Sinon » — refusé à l’insertion.
+    const avantFaux = compterChoix(ed.getJSON())
+    const fauxSinon = nouveauChoixDoc([{ type: 'paragraph' }]) as any
+    fauxSinon.content[1].attrs = { expression: 'A' }
+    const noeudFaux = ed.state.schema.nodeFromJSON(fauxSinon)
+    ed.view.dispatch(ed.state.tr.insert(ed.state.doc.content.size, noeudFaux))
+    await stabiliser()
+    expect(compterChoix(ed.getJSON())).toBe(avantFaux)
+    wrapper.unmount()
+  })
 })
