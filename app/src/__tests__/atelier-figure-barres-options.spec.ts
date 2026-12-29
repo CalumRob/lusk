@@ -445,9 +445,14 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
       let vu = 0
       vm.editor.view.dom.addEventListener('mousedown', () => { vu += 1 })
       const barre = wrapper.find('[data-barre="0"]').element as HTMLElement
-      barre.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }))
+      const evenement = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })
+      barre.dispatchEvent(evenement)
       await settle()
       expect(vu).toBe(1)
+      // Ni arrêt ni preventDefault : un preventDefault seul (sans arrêt) laisserait
+      // passer ce test de propagation mais annulerait le dragstart navigateur et
+      // ProseMirror convertirait le geste en sélection de texte (#1646).
+      expect(evenement.defaultPrevented).toBe(false)
       expect(vm.editor.state.selection.node?.type.name).toBe('figure')
     } finally {
       wrapper.unmount()
