@@ -9,8 +9,10 @@ import { flushPromises } from '@vue/test-utils'
 import { effectScope, nextTick, ref, type Ref } from 'vue'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import type { AdmittedCohort, CelluleRefRead } from '@/cellules'
-import type { Cahier, CahierPage } from '@/cahier/cahier'
+import type { AdmittedCohort, CellRef, CelluleLevel, CelluleRefRead } from '@/cellules'
+import { CAHIER_SCHEMA_VERSION, type Cahier, type CahierPage } from '@/cahier/cahier'
+import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
 import {
   FIGURE_REFERENCE_INDISPONIBLE_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
 } from '@/cahier/content'
@@ -45,8 +47,8 @@ const tick = async (): Promise<void> => {
 }
 
 const cohorte = (
-  cell: { resource: string; coordinates: Record<string, string> },
-  level: string,
+  cell: CellRef,
+  level: CelluleLevel,
   valeurs: Array<readonly [string, number]>,
 ): AdmittedCohort => ({
   key: cleIndexCohorte(cell, level),
@@ -56,14 +58,14 @@ const cohorte = (
   values: valeurs.map(([territory, value]) => ({
     territory, type: level, nom: territory, value, status: 'measured', sources: [],
   })),
-}) as never
+})
 
-const pagePlain = (id: string, extra: Record<string, unknown> = {}): CahierPage => ({
+const pagePlain = (id: string, extra: Partial<CahierPage> = {}): CahierPage => ({
   id,
   title: `Page ${id}`,
   document: { type: 'doc', content: [] },
   ...extra,
-}) as unknown as CahierPage
+})
 
 const regleValeur = (seuil: number): RegleSpecData => ({
   conditions: {
@@ -82,16 +84,16 @@ const regleAttribut = (): RegleSpecData => ({
 })
 
 const cahierDe = (id: string, pages: CahierPage[], territoireId = '22001'): Cahier => ({
-  schemaVersion: 1,
+  schemaVersion: CAHIER_SCHEMA_VERSION,
   id,
   title: 'Cahier',
   pages,
   territoire: { type: 'commune', id: territoireId, nom: 'Commune A' },
-}) as unknown as Cahier
+})
 
 interface FauxChargeurs {
   references: Array<Differe<Territoire[]>>
-  catalogues: Array<Differe<never[]>>
+  catalogues: Array<Differe<FigureDiscoveryResource[]>>
   lectures: Array<{ reads: readonly CelluleRefRead[]; deferred: Differe<AdmittedCohort[]> }>
   contours: Array<{ niveau: string; deferred: Differe<CollectionMasque | null> }>
 }
@@ -123,7 +125,7 @@ function monterSession(
       return deferred.promesse
     },
     chargerCatalogue: () => {
-      const deferred = differe<never[]>()
+      const deferred = differe<FigureDiscoveryResource[]>()
       faux.catalogues.push(deferred)
       return deferred.promesse
     },
@@ -210,17 +212,17 @@ describe('Évaluation du Cahier — en attente ≠ Inconnu (#1645)', () => {
 describe('Évaluation du Cahier — chaque fait lu une fois', () => {
   it('Figure et Règle sur la même Cellule : une seule lecture, dédupliquée ; les ticks suivants ne relisent pas', async () => {
     const faux = fauxChargeurs()
-    const figureSpec = {
+    const figureSpec: CahierFigureSpec = {
       prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
       encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'autre', coordinates: {} } },
       display: {}, texts: {},
-    } as never
-    const pageFigure = {
+    }
+    const pageFigure: CahierPage = {
       id: 'figure',
       title: 'Page figure',
       document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: figureSpec } }] },
       regle: regleValeur(1),
-    } as unknown as CahierPage
+    }
     const cahierRef = ref<Cahier | null>(cahierDe('c1', [pageFigure]))
     const territoireRef = ref<Territoire | null>(communeA)
     const session = monterSession(cahierRef, territoireRef, faux)
@@ -237,9 +239,9 @@ describe('Évaluation du Cahier — chaque fait lu une fois', () => {
     expect(cles).toContain('population|commune')
 
     // Plusieurs ticks / dérivations sans changement de fait : aucune relecture.
-    cahierRef.value = { ...cahierRef.value!, title: 'Cahier renommé' } as Cahier
+    cahierRef.value = { ...cahierRef.value!, title: 'Cahier renommé' }
     await tick()
-    cahierRef.value = { ...cahierRef.value!, pages: [...cahierRef.value!.pages] } as Cahier
+    cahierRef.value = { ...cahierRef.value!, pages: [...cahierRef.value!.pages] }
     await tick()
     expect(faux.lectures).toHaveLength(1)
 
@@ -261,7 +263,7 @@ describe('Évaluation du Cahier — chaque fait lu une fois', () => {
     expect(faux.contours[0]!.niveau).toBe('communes')
     expect(session.etatContour('communes')?.etat).toBe('en-cours')
 
-    const collection = { type: 'FeatureCollection', features: [] } as unknown as CollectionMasque
+    const collection: CollectionMasque = { type: 'FeatureCollection', features: [] }
     faux.contours[0]!.deferred.resoudre(collection)
     await tick()
     expect(session.etatContour('communes')).toEqual({ etat: 'lu', valeur: collection })
@@ -344,7 +346,7 @@ describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel
     expect(session.pageEnAttente(cahierRef.value!.pages[0]!)).toBe(false)
 
     // Aucune relance automatique, même après de nouveaux ticks de dérivation.
-    cahierRef.value = { ...cahierRef.value!, pages: [...cahierRef.value!.pages] } as Cahier
+    cahierRef.value = { ...cahierRef.value!, pages: [...cahierRef.value!.pages] }
     await tick()
     await tick()
     expect(faux.lectures).toHaveLength(1)
