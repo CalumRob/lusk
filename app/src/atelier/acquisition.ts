@@ -100,7 +100,7 @@ export function planifierLecturesPage(
   projection?: ProjectionLecture,
 ): { missing: CelluleRefRead[] } {
   const figures = projection
-    ? (documentFigures(projeterDocumentChoix(page.document, projection.territoire, projection.ctx, projection.clesEnVol)) as ReturnType<typeof pageFigures>)
+    ? documentFigures(projeterDocumentChoix(page.document, projection.territoire, projection.ctx, projection.clesEnVol))
     : pageFigures(page)
   const { missing } = planifierLecturesFigures(figures, cohorts, niveauCahier, discovery)
   const have = new Set(cohorts.map((c) => cohortKey(c.cell, c.level)))
@@ -171,7 +171,7 @@ export function acquireDocumentCellules(
   projection?: ProjectionLecture,
 ): Promise<AdmittedCohort[]> {
   const figures = projection
-    ? cahier.pages.flatMap((p) => documentFigures(projeterDocumentChoix(p.document, projection.territoire, projection.ctx, projection.clesEnVol)) as unknown as ReturnType<typeof pageFigures>)
+    ? cahier.pages.flatMap((p) => documentFigures(projeterDocumentChoix(p.document, projection.territoire, projection.ctx, projection.clesEnVol)))
     : cahierFigures(cahier)
   return acquireFigureCohorts(figures, options, niveauCahier, discovery)
 }

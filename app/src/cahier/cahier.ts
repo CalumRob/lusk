@@ -196,7 +196,7 @@ export function pageHasContent(page: CahierPage): boolean {
 
 /** Les Figures d'une Page, dans l'ordre de lecture. */
 export function pageFigures(page: CahierPage): CahierFigureSpec[] {
-  return documentFigures(page.document) as CahierFigureSpec[]
+  return documentFigures(page.document)
 }
 
 /** Les Figures d'un Cahier, toutes Pages confondues. */

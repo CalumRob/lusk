@@ -1,3 +1,4 @@
+import type { CahierFigureSpec } from './figure/types'
 ﻿/**
  * The Cahier document (ADR-0052): a Page body is the editor's document JSON
  * under a closed Lusk schema. Pure module: no Tiptap import, no Vue, no I/O.
@@ -904,12 +905,19 @@ export function documentInvalidPath(value: unknown): string | null {
   return null
 }
 
+function isFigureSpec(value: unknown): value is CahierFigureSpec {
+  return isRecord(value) && 'mark' in value && typeof value.mark === 'string'
+}
+
 /** Walk a document and collect figure specs. */
-export function documentFigures(doc: CahierDocument): unknown[] {
-  const out: unknown[] = []
+export function documentFigures(doc: CahierDocument): CahierFigureSpec[] {
+  const out: CahierFigureSpec[] = []
   const walk = (node: unknown): void => {
     if (!isRecord(node)) return
-    if (node.type === 'figure' && isRecord(node.attrs)) out.push(node.attrs.spec)
+    if (node.type === 'figure' && isRecord(node.attrs)) {
+      const spec = node.attrs.spec
+      if (isFigureSpec(spec)) out.push(spec)
+    }
     if (Array.isArray(node.content)) for (const child of node.content) walk(child)
   }
   walk(doc)
