@@ -33,7 +33,7 @@ import { descripteurMarqueOptionnel } from '@/cahier/figure/operations/registreM
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
 import {
-  ALIGNEMENT_FIGURE_DEFAUT, contenuTexteFigureInitialJson, HAUTEUR_FIGURE_DEFAUT, LARGEUR_FIGURE_DEFAUT,
+  ALIGNEMENT_FIGURE_DEFAUT, contenuTexteFigureInitialJson, figureSpecInvalidPath, HAUTEUR_FIGURE_DEFAUT, LARGEUR_FIGURE_DEFAUT,
   NOMS_MARQUES, NOMS_NOEUDS, NOMS_NOEUDS_TEXTE_FIGURE, nextFigureId, NOM_NOEUD_GROUPES_NOM_FIGURE,
   NOM_NOEUD_NOM_GROUPE_FIGURE, ORDRE_NOEUDS_CONTENU_FIGURE, type CahierDocument, type CahierNode,
 } from '@/cahier/document'
@@ -437,7 +437,7 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
   state.doc.descendants((node, pos) => {
     if (node.type.name !== 'figure') return
     const spec = (node.attrs as any).spec as CahierFigureSpec | undefined
-    if (!spec) return
+    if (!spec || figureSpecInvalidPath(spec) !== null) return
     const model = composeFigure({ spec, reference, cohorts, discovery, cahierTerritory: territoireDuCahier() })
     if (model) {
     const defaults = textesParDefautDeFigure(model, (model?.sources?.entries ?? []) as any, { loading, ecrit: {} })
@@ -683,7 +683,7 @@ function selectedFigureModel(): import('@/cahier/figure/grammar').FigureModel | 
   const ed = editor.value
   const found = ed ? findFigureSelection(ed) : null
   const spec = found ? specEffectiveDeFigure(found.node, found.node.attrs.spec as CahierFigureSpec | undefined) : null
-  if (!spec || !figureCtx) return null
+  if (!spec || figureSpecInvalidPath(spec) !== null || !figureCtx) return null
   const reference = figureCtx.reference.value
   const cohorts = figureCtx.cohorts.value
   const discovery = figureCtx.discovery.value

@@ -28,12 +28,14 @@ import {
   NOM_NOEUD_NOM_GROUPE_FIGURE,
   ORDRE_NOEUDS_CONTENU_FIGURE,
   PADDINGS_CELLULE,
+  figureSpecInvalidPath,
   styleDeCellule,
 } from '@/cahier/document'
 
 import FigureNodeView from './FigureNodeView.vue'
 import FigureLegendEntryNodeView from './FigureLegendEntryNodeView.vue'
 import { figureSelectionTactilePlugin } from './figureSelection'
+import { figureDropPlugin } from './figureDrop'
 
 const NIVEAUX_TITRE = NIVEAUX_TITRE_DOC
 
@@ -431,6 +433,32 @@ function stopEventFigure({ event }: { event: Event }): boolean {
   return true
 }
 
+/**
+ * Le HTML sérialisé d'une Figure ne porte pas sa spec (l'attribut objet devient
+ * « [object Object] » dans le presse-papiers) : sans spec JSON valide dans
+ * l'attribut, le nœud est refusé plutôt que reconstruit invalide — un dépôt
+ * ou un collage de ce HTML dégrade en textes, jamais en Figure cassée (#1646).
+ */
+function specFigureDepuisHtml(el: HTMLElement): unknown {
+  const brut = el.getAttribute('spec')
+  if (!brut) return null
+  let spec: unknown
+  try {
+    spec = JSON.parse(brut)
+  } catch {
+    return null
+  }
+  return figureSpecInvalidPath(spec) === null ? spec : null
+}
+
+function attrsFigureDepuisHtml(el: HTMLElement): Record<string, unknown> | false {
+  // Refus du nœud entier sans spec valide ; la valeur de l'attribut spec elle-même
+  // vient de son parseHTML (l'injection d'attributs de Tiptap écrase le
+  // getAttrs de la règle par la chaîne DOM brute).
+  if (specFigureDepuisHtml(el) === null) return false
+  return {}
+}
+
 const FigureNode = Node.create({
   name: 'figure',
   group: 'block',
@@ -440,14 +468,14 @@ const FigureNode = Node.create({
   selectable: true,
   addAttributes() {
     return {
-      spec: { default: null },
+      spec: { default: null, parseHTML: specFigureDepuisHtml },
       width: { default: LARGEUR_FIGURE_DEFAUT },
       align: { default: ALIGNEMENT_FIGURE_DEFAUT },
       height: { default: HAUTEUR_FIGURE_DEFAUT },
       id: { default: null },
     }
   },
-  parseHTML() { return [{ tag: 'figure[data-cahier-figure]' }] },
+  parseHTML() { return [{ tag: 'figure[data-cahier-figure]', getAttrs: attrsFigureDepuisHtml }] },
   renderHTML({ HTMLAttributes }) { return ['figure', mergeAttributes(HTMLAttributes, { 'data-cahier-figure': '', 'data-largeur': String(HTMLAttributes.width ?? LARGEUR_FIGURE_DEFAUT), 'data-align': String(HTMLAttributes.align ?? ALIGNEMENT_FIGURE_DEFAUT), 'data-hauteur': String(HTMLAttributes.height ?? HAUTEUR_FIGURE_DEFAUT) }), 0] },
   addNodeView() { return VueNodeViewRenderer(FigureNodeView, { stopEvent: stopEventFigure }) },
 })
@@ -515,6 +543,13 @@ const FigureSelectionTactileExt = Extension.create({
   name: 'figureSelectionTactile',
   addProseMirrorPlugins() {
     return [figureSelectionTactilePlugin()]
+  },
+})
+
+const FigureDropExt = Extension.create({
+  name: 'figureDropRestaure',
+  addProseMirrorPlugins() {
+    return [figureDropPlugin()]
   },
 })
 
@@ -629,6 +664,7 @@ export function extensionsCahier(): Extensions {
     TextAlignExt,
     FigureTextAutoExt,
     FigureSelectionTactileExt,
+    FigureDropExt,
     FigureTitleNode,
     FigureSubtitleNode,
     FigureAxisXNode,
