@@ -896,6 +896,59 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     }
   })
 
+  it('la largeur d’image se relit depuis data-largeur au round-trip et retombe au défaut hors vocabulaire (#1646 revue 7)', async () => {
+    const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
+    const image = { type: 'image', attrs: { src: 'x.png', alt: 'a', width: 'half' } }
+    const { wrapper, vm } = await monter([paragraphe('Avant'), image, paragraphe('Apres')], false)
+    try {
+      const coller = async (html: string) => {
+        vm.editor.commands.setTextSelection(vm.editor.state.doc.content.size)
+        const pressePapier = {
+          types: [],
+          files: [],
+          clearData: () => undefined,
+          setData: () => undefined,
+          getData: (type: string) => (type === 'text/html' ? html : ''),
+        }
+        const evColle = new Event('paste', { bubbles: true, cancelable: true })
+        Object.defineProperty(evColle, 'clipboardData', { value: pressePapier })
+        vm.editor.view.dom.dispatchEvent(evColle)
+        await settle()
+      }
+      // Copie réelle de l'image sélectionnée : le HTML sérialisé porte data-largeur.
+      let posImage = -1
+      vm.editor.state.doc.descendants((n: PMNode, p: number) => { if (n.type.name === 'image' && posImage < 0) posImage = p })
+      expect(posImage).toBeGreaterThan(-1)
+      vm.editor.commands.setNodeSelection(posImage)
+      const donnees = new Map<string, string>()
+      const pressePapierCopie = {
+        types: [],
+        files: [],
+        clearData: () => donnees.clear(),
+        setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
+        getData: (type: string) => donnees.get(type) ?? '',
+      }
+      const evCopie = new Event('copy', { bubbles: true, cancelable: true })
+      Object.defineProperty(evCopie, 'clipboardData', { value: pressePapierCopie })
+      vm.editor.view.dom.dispatchEvent(evCopie)
+      await settle()
+      const html = donnees.get('text/html') ?? ''
+      expect(html).toContain('data-largeur="half"')
+      await coller(html)
+      const images = () => (vm.editor.getJSON().content ?? []).filter((n: { type: string }) => n.type === 'image')
+      expect(images()).toHaveLength(2)
+      expect((images()[1].attrs as { width: string }).width).toBe('half')
+      // Largeur hors vocabulaire (étrangère) : défaut, document toujours valide.
+      await coller('<figure data-cahier-image="" width="huge" data-largeur="huge"><div class="cahier-image__stub">Image à choisir</div></figure>')
+      const apres = images()
+      expect(apres).toHaveLength(3)
+      expect((apres[2].attrs as { width: string }).width).toBe('full')
+      expect(documentInvalidPath(vm.editor.getJSON())).toBeNull()
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('le JSON de spec survit aux caractères à échapper (guillemets, <, &, non-ASCII) au round-trip presse-papiers (#1646 revue 6)', async () => {
     const titrePiegee = 'Il dit "bonjour" <b> & café — 100 %'
     const figPiege = JSON.parse(JSON.stringify(figureTerritoires)) as { attrs: { spec: { texts: Record<string, string> }; width: string; align: string; height: string; id: string }; content: Array<{ type: string; attrs: Record<string, unknown>; content?: unknown }> }
