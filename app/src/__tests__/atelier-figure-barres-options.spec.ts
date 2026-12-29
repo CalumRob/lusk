@@ -14,6 +14,9 @@ import type { Node as PMNode } from '@tiptap/pm/model'
 
 import DocumentEditor from '../atelier/DocumentEditor.vue'
 import { cellKey } from '../atelier/state'
+import { documentInvalidPath } from '@/cahier/document'
+import { figureTextContentFromSpec } from '@/cahier/conversion'
+import { figurePourPrereglage } from '@/cahier/figure/prereglages'
 
 const cell = { resource: 'ra', coordinates: {} }
 // #1539: couleur portée par encodings.colour (plus bars.colourSource).
@@ -743,55 +746,94 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     }
   })
 
-  it('copier-coller une Figure dans le même éditeur la reconstruit à l’identique via le presse-papiers réel (#1646)', async () => {
+  it('copier-coller chaque espèce de Figure (textes formatés) la reconstruit à l’identique via le presse-papiers réel, document valide (#1646 revue 6)', async () => {
     const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
-    const { wrapper, vm } = await monter([paragraphe('Avant'), figureTerritoires, paragraphe('Apres')])
-    try {
-      const figuresAvant = (vm.editor.getJSON().content ?? []).filter((n: { type: string }) => n.type === 'figure')
-      expect(figuresAvant).toHaveLength(1)
-      // Copie réelle : le handler copy de PM sérialise la sélection (Figure).
-      const donnees = new Map<string, string>()
-      const pressePapierCopie = {
-        types: [],
-        files: [],
-        clearData: () => donnees.clear(),
-        setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
-        getData: (type: string) => donnees.get(type) ?? '',
+    const formate = (fig: unknown) => {
+      const clone = JSON.parse(JSON.stringify(fig)) as { content: Array<{ type: string; attrs: Record<string, unknown>; content?: unknown }> }
+      const titre = clone.content.find((n) => n.type === 'figureTitle')!
+      titre.attrs = { auto: false, textAlign: 'center' }
+      titre.content = [{
+        type: 'text', text: 'Titre formaté',
+        marks: [
+          { type: 'bold' },
+          { type: 'textStyle', attrs: { color: 'rgb(255, 0, 0)', fontSize: '20px', fontFamily: 'Manrope' } },
+          { type: 'highlight', attrs: { color: '#ff0' } },
+        ],
+      }]
+      return clone
+    }
+    const specCourbe = {
+      prereglage: 'courbe', mark: 'line',
+      rows: { kind: 'level', level: 'commune' },
+      encodings: {}, display: { points: true, names: true }, texts: {},
+      courbe: { series: [{ id: 'serie-a', cell: { resource: 'ra', coordinates: {} }, territory: { kind: 'cahier' } }], axe: 'horizon', nameSource: 'cellule' },
+    }
+    const figureCourbe = { type: 'figure', attrs: { spec: specCourbe, width: 'full', align: 'left', height: 'normal', id: 'fig-courbe' }, content: textes() }
+    const specAnneau = {
+      ...figurePourPrereglage('anneau', 'commune')!,
+      anneau: {
+        groupes: [{ id: 'g1', rings: [{ id: 'r1', parts: [{ cell: { resource: 'ra', coordinates: {} }, territory: { kind: 'cahier' } }], tourComplet: { kind: 'somme' } }] }],
+        echelle: 'chacun-le-sien', tri: 'manuel',
+      },
+    }
+    const figureAnneau = { type: 'figure', attrs: { spec: specAnneau, width: 'full', align: 'left', height: 'normal', id: 'fig-anneau' }, content: figureTextContentFromSpec(specAnneau) }
+    const cas: Array<[string, unknown]> = [
+      ['barres', formate(figure)],
+      ['nuage', formate(figureNuage)],
+      ['courbe', formate(figureCourbe)],
+      ['anneau', formate(figureAnneau)],
+    ]
+    const sansAuto = (n: unknown): unknown => {
+      if (Array.isArray(n)) return n.map(sansAuto)
+      if (n !== null && typeof n === 'object') {
+        return Object.fromEntries(Object.entries(n).filter(([k]) => k !== 'auto').map(([k, v]) => [k, sansAuto(v)]))
       }
-      const evCopie = new Event('copy', { bubbles: true, cancelable: true })
-      Object.defineProperty(evCopie, 'clipboardData', { value: pressePapierCopie })
-      vm.editor.view.dom.dispatchEvent(evCopie)
-      await settle()
-      const html = donnees.get('text/html') ?? ''
-      expect(html).toContain('data-cahier-figure')
-      expect(html).not.toContain('[object Object]')
-      // Collage réel en fin de document, à travers transformPastedHTML.
-      vm.editor.commands.setTextSelection(vm.editor.state.doc.content.size)
-      const pressePapierColle = {
-        types: [],
-        files: [],
-        clearData: () => undefined,
-        setData: () => undefined,
-        getData: (type: string) => (type === 'text/html' ? html : donnees.get(type) ?? ''),
-      }
-      const evColle = new Event('paste', { bubbles: true, cancelable: true })
-      Object.defineProperty(evColle, 'clipboardData', { value: pressePapierColle })
-      vm.editor.view.dom.dispatchEvent(evColle)
-      await settle()
-      const figuresApres = (vm.editor.getJSON().content ?? []).filter((n: { type: string }) => n.type === 'figure')
-      expect(figuresApres).toHaveLength(2)
-      // Identité de la Figure (spec, attributs, textes) ; les drapeaux auto sont
-      // l'état de l'éditeur, basculés par toute transaction d'insertion.
-      const sansAuto = (n: unknown): unknown => {
-        if (Array.isArray(n)) return n.map(sansAuto)
-        if (n !== null && typeof n === 'object') {
-          return Object.fromEntries(Object.entries(n).filter(([k]) => k !== 'auto').map(([k, v]) => [k, sansAuto(v)]))
+      return n
+    }
+    for (const [nom, fig] of cas) {
+      const { wrapper, vm } = await monter([paragraphe('Avant'), fig, paragraphe('Apres')])
+      try {
+        const figuresAvant = (vm.editor.getJSON().content ?? []).filter((n: { type: string }) => n.type === 'figure')
+        expect(figuresAvant, nom).toHaveLength(1)
+        expect(documentInvalidPath(vm.editor.getJSON()), nom).toBeNull()
+        // Copie réelle : le handler copy de PM sérialise la sélection (Figure).
+        const donnees = new Map<string, string>()
+        const pressePapierCopie = {
+          types: [],
+          files: [],
+          clearData: () => donnees.clear(),
+          setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
+          getData: (type: string) => donnees.get(type) ?? '',
         }
-        return n
+        const evCopie = new Event('copy', { bubbles: true, cancelable: true })
+        Object.defineProperty(evCopie, 'clipboardData', { value: pressePapierCopie })
+        vm.editor.view.dom.dispatchEvent(evCopie)
+        await settle()
+        const html = donnees.get('text/html') ?? ''
+        expect(html, nom).toContain('data-cahier-figure')
+        expect(html, nom).not.toContain('[object Object]')
+        // Collage réel en fin de document, à travers transformPastedHTML.
+        vm.editor.commands.setTextSelection(vm.editor.state.doc.content.size)
+        const pressePapierColle = {
+          types: [],
+          files: [],
+          clearData: () => undefined,
+          setData: () => undefined,
+          getData: (type: string) => (type === 'text/html' ? html : donnees.get(type) ?? ''),
+        }
+        const evColle = new Event('paste', { bubbles: true, cancelable: true })
+        Object.defineProperty(evColle, 'clipboardData', { value: pressePapierColle })
+        vm.editor.view.dom.dispatchEvent(evColle)
+        await settle()
+        const figuresApres = (vm.editor.getJSON().content ?? []).filter((n: { type: string }) => n.type === 'figure')
+        expect(figuresApres, nom).toHaveLength(2)
+        // Identité de la Figure (spec, attributs, textes, formatage) ; les
+        // drapeaux auto sont l'état de l'éditeur, basculés par l'insertion.
+        expect(sansAuto(figuresApres[1]), nom).toEqual(sansAuto(figuresAvant[0]))
+        expect(documentInvalidPath(vm.editor.getJSON()), nom).toBeNull()
+      } finally {
+        wrapper.unmount()
       }
-      expect(sansAuto(figuresApres[1])).toEqual(sansAuto(figuresAvant[0]))
-    } finally {
-      wrapper.unmount()
     }
   })
 
@@ -820,20 +862,80 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     }
   })
 
-  it('une Figure à spec invalide n’entre jamais dans le document de l’éditeur (#1646)', async () => {
+  it('coller un corpus HTML hostile/étranger laisse un document que documentInvalidPath accepte (#1646 revue 6)', async () => {
     const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
-    const figureInvalide = {
-      type: 'figure',
-      attrs: { spec: { mark: 'point', prereglage: 'nuage' }, width: 'full', align: 'left', height: 'normal', id: 'fig-invalide' },
-      content: textes(),
-    }
-    const { wrapper, vm } = await monter([paragraphe('Avant'), figureInvalide, paragraphe('Apres')], false)
+    const { wrapper, vm } = await monter([paragraphe('Avant')], false)
     try {
-      const types = (vm.editor.getJSON().content ?? []).map((n: { type: string }) => n.type)
-      expect(types).toEqual(['paragraph', 'paragraph'])
-      expect(wrapper.find('[data-cahier-figure]').exists()).toBe(false)
-      expect(() => vm.toolbarState).not.toThrow()
-      expect(vm.toolbarState.figureSpec).toBeNull()
+      vm.editor.commands.setTextSelection(vm.editor.state.doc.content.size)
+      const corpus = [
+        '<p class="MsoNormal" style="text-align:start;margin:0cm">Word <b>gras</b> <span style="color:#FF0000;font-size:22pt;font-family:Calibri">rouge</span></p>',
+        '<h5>Petit titre</h5>',
+        '<p style="text-align:banana">Alignement hors vocabulaire</p>',
+        '<table><tbody><tr><td style="padding:13px;background-color:notacolor;border-width:9px;vertical-align:banana" colspan="x">Cellule</td></tr></tbody></table>',
+        '<figure data-cahier-figure="" spec="{&quot;mark&quot;:&quot;line&quot;}" width="banana" id="fig-z"><p data-figure-text="figureTitle">Titre corrompu</p></figure>',
+        '<figure data-cahier-image="" width="huge"><img src="x" alt="x"></figure>',
+        '<p><a href="https://example.com">Lien</a> <mark style="background-color:rgb(0,255,0)">surligné</mark></p>',
+        '<ul><li>Item</li></ul>',
+        '<script>alert(1)</script>',
+      ].join('')
+      const pressePapier = {
+        types: [],
+        files: [],
+        clearData: () => undefined,
+        setData: () => undefined,
+        getData: (type: string) => (type === 'text/html' ? corpus : ''),
+      }
+      const evColle = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(evColle, 'clipboardData', { value: pressePapier })
+      vm.editor.view.dom.dispatchEvent(evColle)
+      await settle()
+      expect(documentInvalidPath(vm.editor.getJSON())).toBeNull()
+      expect(JSON.stringify(vm.editor.getJSON())).not.toContain('alert(1)')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('le JSON de spec survit aux caractères à échapper (guillemets, <, &, non-ASCII) au round-trip presse-papiers (#1646 revue 6)', async () => {
+    const titrePiegee = 'Il dit "bonjour" <b> & café — 100 %'
+    const figPiege = JSON.parse(JSON.stringify(figureTerritoires)) as { attrs: { spec: { texts: Record<string, string> }; width: string; align: string; height: string; id: string }; content: Array<{ type: string; attrs: Record<string, unknown>; content?: unknown }> }
+    figPiege.attrs.spec.texts = { title: titrePiegee }
+    const titre = figPiege.content.find((n) => n.type === 'figureTitle')!
+    titre.attrs = { auto: false, textAlign: 'left' }
+    titre.content = [{ type: 'text', text: titrePiegee }]
+    const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
+    const { wrapper, vm } = await monter([paragraphe('Avant'), figPiege, paragraphe('Apres')])
+    try {
+      const donnees = new Map<string, string>()
+      const pressePapierCopie = {
+        types: [],
+        files: [],
+        clearData: () => donnees.clear(),
+        setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
+        getData: (type: string) => donnees.get(type) ?? '',
+      }
+      const evCopie = new Event('copy', { bubbles: true, cancelable: true })
+      Object.defineProperty(evCopie, 'clipboardData', { value: pressePapierCopie })
+      vm.editor.view.dom.dispatchEvent(evCopie)
+      await settle()
+      const html = donnees.get('text/html') ?? ''
+      vm.editor.commands.setTextSelection(vm.editor.state.doc.content.size)
+      const pressePapierColle = {
+        types: [],
+        files: [],
+        clearData: () => undefined,
+        setData: () => undefined,
+        getData: (type: string) => (type === 'text/html' ? html : donnees.get(type) ?? ''),
+      }
+      const evColle = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(evColle, 'clipboardData', { value: pressePapierColle })
+      vm.editor.view.dom.dispatchEvent(evColle)
+      await settle()
+      const figures = (vm.editor.getJSON().content ?? []).filter((n: { type: string }) => n.type === 'figure')
+      expect(figures).toHaveLength(2)
+      expect((figures[1].attrs as { spec: { texts: Record<string, string> } }).spec.texts.title).toBe(titrePiegee)
+      expect(JSON.stringify(vm.editor.getJSON())).toContain('café')
+      expect(documentInvalidPath(vm.editor.getJSON())).toBeNull()
     } finally {
       wrapper.unmount()
     }
