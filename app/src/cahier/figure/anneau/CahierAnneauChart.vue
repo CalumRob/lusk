@@ -31,6 +31,8 @@ const props = withDefaults(defineProps<{
   anneau: FigureAnneauModel
   title?: string
   loading?: boolean
+  /** L'échec de lecture des valeurs (#1653 revue) : prime sur le texte vide. */
+  errorText?: string
   /** Hauteur de la Figure (Compacte / Normale / Haute) : règle le diamètre de l'anneau (#1595). */
   height?: HauteurFigure
   /** Densité résolue (#1613) : le respir du dessin s'ajoute à la Hauteur, sans la remplacer. */
@@ -42,6 +44,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   title: '',
   loading: false,
+  errorText: '',
   height: 'normal',
   espacement: 'normal',
   selectable: false,
@@ -173,8 +176,8 @@ const ariaLabel = computed(() => figureAnneauDescriptionLabel(
       @touche-segment="(key, touche, modifs) => emit('toucheSegment', key, touche, modifs)"
       @clic-ailleurs="emit('clicAilleurs')"
     />
-    <p v-if="vide && !props.loading && props.anneau.emptyText" class="cahier-anneau__vide" role="status">
-      {{ props.anneau.emptyText }}
+    <p v-if="vide && !props.loading && (props.errorText || props.anneau.emptyText)" class="cahier-anneau__vide" :role="props.errorText ? 'alert' : 'status'">
+      {{ props.errorText || props.anneau.emptyText }}
     </p>
     <ul v-if="notes.length" class="cahier-anneau__notes" role="status">
       <li v-for="note in notes" :key="note.key">{{ note.texte }}</li>

@@ -179,6 +179,7 @@ onUnmounted(() => { detruit = true; jetonFichier = null })
             :discovery="discovery ?? []"
             :loading="evaluation.enAttente.value"
             :erreur="erreurLectures"
+            :erreur-figure="(spec) => evaluation.erreurFigure(spec)"
             :en-attente="reglesPages.estEnAttente(page.id)"
             :peut-reessayer="true"
             :territoire="territoire"

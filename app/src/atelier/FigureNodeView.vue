@@ -19,7 +19,7 @@ import { cohortKey } from '@/atelier/figureReadPlan'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
-import { FIGURE_VALEURS_CHARGEMENT_TEXT, figurePlotLabel } from '@/cahier/content'
+import { FIGURE_RETENTER_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, figurePlotLabel } from '@/cahier/content'
 import { descripteurRenduOptionnel, styleVariablesGlyphesLegende } from '@/cahier/figure/renduMarque'
 import { ecartHauteurDessinFigure, resoudreEspacementFigure } from '@/cahier/figure/espacement'
 
@@ -44,6 +44,12 @@ export interface FigureContext {
    * (revue round 9) ; absente = l'appelant garde ses cohortes courantes.
    */
   demanderLectures?: (reads: readonly CelluleRefRead[]) => Promise<void>
+  /**
+   * L'échec propre à chaque figure (#1653 revue) : prime sur `erreur` au
+   * niveau du nœud, avec `reessayer` pour relancer les lectures en échec.
+   */
+  erreurFigure?: (spec: CahierFigureSpec) => string | null
+  reessayer?: () => void
   /** Chargement propre aux lectures de brouillon du panneau — jamais celui de la Page (round 10). */
   loadingBrouillon?: { value: boolean }
   /** Erreur propre aux lectures de brouillon, montrée dans le panneau seulement. */
@@ -285,6 +291,10 @@ function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
   }
 }
 const domainKey = computed(() => JSON.stringify(spec.value?.encodings ?? {}))
+/** L'échec propre à cette figure (#1653 revue) : prime sur l'erreur globale du contexte. */
+const erreurFigureSpec = computed(() =>
+  spec.value && ctx?.erreurFigure ? ctx.erreurFigure(spec.value) : null,
+)
 const plotLabel = computed(() => figurePlotLabel(modele.value?.points.length ?? 0, modele.value?.title ?? 'Figure'))
 
 const rendu = computed(() => {
@@ -309,7 +319,7 @@ const propsRendu = computed<Record<string, unknown> | null>(() => {
     espacement: espacement.value,
     plotLabel: plotLabel.value,
     loading: Boolean(ctx?.loading.value),
-    erreur: ctx?.erreur.value ?? null,
+    erreur: erreurFigureSpec.value ?? ctx?.erreur.value ?? null,
     editable: Boolean(ctx?.editable.value),
     domainKey: domainKey.value,
     scatterPoints: scatterPoints.value,
@@ -415,6 +425,13 @@ const layoutStyle = computed<Record<string, string>>(() => ({
         <p v-else class="cahier-figure-node__placeholder">{{ ctx?.loading.value ? FIGURE_VALEURS_CHARGEMENT_TEXT : 'Figure' }}</p>
       </div>
 
+      <!-- L'échec de cette figure, nommé avec son action (#1653 revue) :
+           jamais un cadre vide muet, distinct du « pas de donnée » légitime. -->
+      <p v-if="erreurFigureSpec && ctx?.reessayer" class="cahier-figure-node__echec" role="alert">
+        {{ erreurFigureSpec }}
+        <button type="button" class="cahier-figure-node__reessayer" @click="ctx.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
+      </p>
+
       <!-- L'échelle de couleur est la légende : elle vit avec son nœud (#1607). -->
       <CahierColourScaleLegend v-if="modele && legendPresent && modele.colourLegend" :legend="modele.colourLegend" />
 
@@ -429,6 +446,22 @@ const layoutStyle = computed<Record<string, string>>(() => ({
    graphique gardent leur propre curseur texte (règle du composant de graphique). */
 .cahier-figure-chart-area { user-select: none; cursor: pointer; }
 .cahier-figure-chart-area :deep(svg) { user-select: none; }
+.cahier-figure-node__echec {
+  margin: var(--space-2, 8px) 0 0;
+  color: var(--editorial-muted, var(--muted, #666));
+  font-size: 13px;
+}
+.cahier-figure-node__reessayer {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--accent-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.cahier-figure-node__reessayer:hover { color: var(--accent-hover); }
+.cahier-figure-node__reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureAxisX"]),
 .cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureAxisY"]),
 .cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureLegend"]) { display: none; }

@@ -30,7 +30,8 @@ import {
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/contenu/decouverteV2'
 import { catalogue as chargerCatalogueV2, reference as chargerReferenceV2 } from '@/donnees'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
-import type { FigureCell, FigureLevel } from '@/cahier/figure/types'
+import { figureReads } from '@/cahier/figure/read'
+import type { CahierFigureSpec, FigureCell, FigureLevel } from '@/cahier/figure/types'
 import { chargerContours, type NiveauContour } from '@/geo/chargerMasques'
 import type { CollectionMasque } from '@/geo/types'
 import type { Territoire } from '@/payload/types'
@@ -80,6 +81,11 @@ export interface EvaluationCahier {
   /** LA définition de « en attente » d'une Page à Règle (#1653, #1645). */
   pageEnAttente: (page: CahierPage) => boolean
   etatCellule: (cell: FigureCell, level: FigureLevel) => EtatFait | undefined
+  /**
+   * L'échec propre à une figure (#1653 revue) : texte des valeurs de figure si
+   * une de ses Cellules (par `lectures()`, inchangée) est en échec, sinon null.
+   */
+  erreurFigure: (spec: CahierFigureSpec) => string | null
   /** Lectures supplémentaires (brouillon du panneau) : même état, même génération. */
   demanderLectures: (reads: readonly CelluleRefRead[]) => Promise<void>
   demanderContour: (niveau: NiveauContour) => void
@@ -273,31 +279,45 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     if (entrees.length) fixerCellules(entrees)
   }
 
+  /**
+   * Lance les lectures manquantes par ressource (#1653 revue figure) : un
+   * échec réseau sur une ressource ne condamne que ses propres faits — la
+   * Règle lue sur une autre ressource se règle normalement. La couche
+   * Cellules déduplique déjà les requêtes par ressource en dessous.
+   */
   function lancerManquantes(demandes: readonly CelluleRefRead[]): void {
     if (detruit || !demandes.length) return
     const manquantes = demandes.filter((demande) => !cellules.value.has(cleDe(demande)))
     if (!manquantes.length) return
     fixerCellules(manquantes.map((demande) => [cleDe(demande), { etat: 'en-cours' }] as const))
-    const controleur = new AbortController()
-    controleurs.add(controleur)
-    const generationAuLancement = generation
-    void lireCellules(manquantes, controleur.signal)
-      .then((lues) => {
-        if (detruit || generationAuLancement !== generation) return
-        const parCle = new Map(lues.map((cohorte) => [cohortKey(cohorte.cell, cohorte.level), cohorte]))
-        fixerCellules(manquantes.map((demande) => {
-          const cle = cleDe(demande)
-          const cohorte = parCle.get(cle)
-          return [cle, cohorte ? { etat: 'lu', cohorte } : { etat: 'lu' }] as const
-        }))
-      })
-      .catch(() => {
-        if (detruit || generationAuLancement !== generation) return
-        fixerCellules(manquantes.map((demande) => [cleDe(demande), { etat: 'echec' }] as const))
-      })
-      .finally(() => {
-        controleurs.delete(controleur)
-      })
+    const groupes = new Map<string, CelluleRefRead[]>()
+    for (const demande of manquantes) {
+      const groupe = groupes.get(demande.cell.resource) ?? []
+      groupe.push(demande)
+      groupes.set(demande.cell.resource, groupe)
+    }
+    for (const groupe of groupes.values()) {
+      const controleur = new AbortController()
+      controleurs.add(controleur)
+      const generationAuLancement = generation
+      void lireCellules(groupe, controleur.signal)
+        .then((lues) => {
+          if (detruit || generationAuLancement !== generation) return
+          const parCle = new Map(lues.map((cohorte) => [cohortKey(cohorte.cell, cohorte.level), cohorte]))
+          fixerCellules(groupe.map((demande) => {
+            const cle = cleDe(demande)
+            const cohorte = parCle.get(cle)
+            return [cle, cohorte ? { etat: 'lu', cohorte } : { etat: 'lu' }] as const
+          }))
+        })
+        .catch(() => {
+          if (detruit || generationAuLancement !== generation) return
+          fixerCellules(groupe.map((demande) => [cleDe(demande), { etat: 'echec' }] as const))
+        })
+        .finally(() => {
+          controleurs.delete(controleur)
+        })
+    }
   }
 
   /**
@@ -404,6 +424,14 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     return cellules.value.get(cohortKey(cell, level))?.etat
   }
 
+  function erreurFigure(spec: CahierFigureSpec): string | null {
+    const niveau = sources.territoire()?.type ?? null
+    const reads = figureReads(spec, niveau, discovery.value ?? undefined)
+    return reads.some((read) => cellules.value.get(cleDe(read))?.etat === 'echec')
+      ? FIGURE_VALEURS_INDISPONIBLES_TEXT
+      : null
+  }
+
   function celluleReglee(cell: FigureCell, level: FigureLevel): boolean {
     const etat = etatCellule(cell, level)
     return etat === 'lu' || etat === 'echec'
@@ -504,6 +532,7 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     brouillonErreur,
     pageEnAttente,
     etatCellule,
+    erreurFigure,
     demanderLectures,
     demanderContour,
     etatContour,

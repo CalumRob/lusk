@@ -20,6 +20,7 @@ export const renduCourbe: DescripteurRenduMarque = {
       heightPx: CAHIER_SCATTER_HEIGHTS[ctx.height] + ecartHauteurDessinFigure(ctx.espacement),
       mode: 'modele',
       loading: ctx.loading,
+      errorText: ctx.erreur ?? '',
       yTitle: ctx.axisYText,
       onGeometry: ctx.onGeometry,
     }
@@ -33,6 +34,7 @@ export const renduCourbe: DescripteurRenduMarque = {
       heightPx: CAHIER_SCATTER_HEIGHTS[ctx.height] + ecartHauteurDessinFigure(ctx.espacement),
       mode: 'lecteur',
       loading: ctx.loading,
+      errorText: ctx.erreur ?? '',
       yTitle: ctx.axisYText,
       onGeometry: ctx.onGeometry,
     }

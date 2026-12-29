@@ -21,6 +21,7 @@ export const renduBarres: DescripteurRenduMarque = {
       mode: 'modele',
       editableLabels: ctx.editable,
       loading: ctx.loading,
+      errorText: ctx.erreur ?? '',
       yTitle: ctx.axisYText,
       onGeometry: ctx.onGeometry,
       onEditBarLabel: ctx.onEditBarLabel,
@@ -36,6 +37,7 @@ export const renduBarres: DescripteurRenduMarque = {
       heightPx: CAHIER_SCATTER_HEIGHTS[ctx.height] + ecartHauteurDessinFigure(ctx.espacement),
       mode: 'lecteur',
       loading: ctx.loading,
+      errorText: ctx.erreur ?? '',
       yTitle: ctx.axisYText,
       onGeometry: ctx.onGeometry,
     }

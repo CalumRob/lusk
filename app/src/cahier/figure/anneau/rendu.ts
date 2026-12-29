@@ -17,6 +17,7 @@ export const renduAnneau: DescripteurRenduMarque = {
       height: ctx.height,
       espacement: ctx.espacement,
       loading: ctx.loading,
+      errorText: ctx.erreur ?? '',
     }
   },
   propsLecteur(ctx) {
@@ -27,6 +28,7 @@ export const renduAnneau: DescripteurRenduMarque = {
       height: ctx.height,
       espacement: ctx.espacement,
       loading: ctx.loading,
+      errorText: ctx.erreur ?? '',
     }
   },
   legendeDocumentaire(_spec, modele) {

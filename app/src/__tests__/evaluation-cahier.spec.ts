@@ -233,20 +233,22 @@ describe('Évaluation du Cahier — chaque fait lu une fois', () => {
     faux.references[0]!.resoudre(atelierReferenceFixture)
     await tick()
 
-    expect(faux.lectures).toHaveLength(1)
-    const reads = faux.lectures[0]!.reads
-    const cles = reads.map((r) => `${r.cell.resource}|${r.level}`)
+    // Une lecture par ressource (isolation des échecs), mais chaque fait une
+    // seule fois au total : les clés lues sont uniques, figure et Règle confondues.
+    const cles = faux.lectures.flatMap((appel) => appel.reads.map((r) => `${r.cell.resource}|${r.level}`))
     expect(new Set(cles).size).toBe(cles.length)
     expect(cles).toContain('population|commune')
+    expect(cles).toContain('autre|commune')
 
     // Plusieurs ticks / dérivations sans changement de fait : aucune relecture.
+    const appelsAvant = faux.lectures.length
     cahierRef.value = { ...cahierRef.value!, title: 'Cahier renommé' }
     await tick()
     cahierRef.value = { ...cahierRef.value!, pages: [...cahierRef.value!.pages] }
     await tick()
-    expect(faux.lectures).toHaveLength(1)
+    expect(faux.lectures).toHaveLength(appelsAvant)
 
-    faux.lectures[0]!.deferred.resoudre([])
+    for (const appel of faux.lectures) appel.deferred.resoudre([])
     await tick()
     expect(session.etatCellule(population, 'commune')).toBe('lu')
   })
@@ -496,10 +498,58 @@ describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel
     expect(faux.catalogues).toHaveLength(2)
     faux.catalogues[1]!.resoudre([])
     await tick()
-    expect(faux.lectures).toHaveLength(1)
-    faux.lectures[0]!.deferred.resoudre([])
+    expect(faux.lectures.length).toBeGreaterThan(0)
+    for (const appel of faux.lectures) appel.deferred.resoudre([])
     await tick()
     expect(session.etatCellule(population, 'commune')).toBe('lu')
+    expect(session.erreurLectures.value).toBeNull()
+  })
+
+  it('Règle sur R qui réussit, figure sur F qui échoue : la Règle se règle, seule la figure est en échec nommé, Réessayer ne relit que F (#1653 revue figure)', async () => {
+    const faux = fauxChargeurs()
+    const figureSpec: CahierFigureSpec = {
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: { resource: 'autre', coordinates: {} }, y: { resource: 'population', coordinates: {} } },
+      display: {}, texts: {},
+    }
+    const pageFigure: CahierPage = {
+      id: 'figure',
+      title: 'Page figure',
+      document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: figureSpec } }] },
+      regle: regleValeur(20_000),
+    }
+    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pageFigure]))
+    const territoireRef = ref<Territoire | null>(communeA)
+    const session = monterSession(cahierRef, territoireRef, faux)
+
+    await tick()
+    faux.catalogues[0]!.resoudre([])
+    faux.references[0]!.resoudre(atelierReferenceFixture)
+    await tick()
+
+    const appelPopulation = faux.lectures.find((a) => a.reads.some((r) => r.cell.resource === 'population'))!
+    const appelAutre = faux.lectures.find((a) => a.reads.some((r) => r.cell.resource === 'autre'))!
+    appelAutre.deferred.rejeter(new Error('boom figure'))
+    appelPopulation.deferred.resoudre([cohorte(population, 'commune', [['22001', 25_000]])])
+    await tick()
+
+    // La Règle (population) est lue et réglée : la Page n'est pas en attente.
+    expect(session.etatCellule(population, 'commune')).toBe('lu')
+    expect(session.pageEnAttente(pageFigure)).toBe(false)
+    // Seule la figure est en échec, nommé côté figure.
+    expect(session.etatCellule({ resource: 'autre', coordinates: {} }, 'commune')).toBe('echec')
+    expect(session.erreurFigure(figureSpec)).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(session.erreurLectures.value).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+
+    const appelsAvant = faux.lectures.length
+    session.reessayer()
+    await tick()
+    const nouveaux = faux.lectures.slice(appelsAvant)
+    expect(nouveaux).toHaveLength(1)
+    expect(nouveaux[0]!.reads.map((r) => r.cell.resource)).toEqual(['autre'])
+    nouveaux[0]!.deferred.resoudre([])
+    await tick()
+    expect(session.erreurFigure(figureSpec)).toBeNull()
     expect(session.erreurLectures.value).toBeNull()
   })
 

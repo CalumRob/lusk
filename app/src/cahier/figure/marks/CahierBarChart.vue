@@ -105,11 +105,14 @@ const props = withDefaults(defineProps<{
   toile?: boolean
   /** Les segments sont des éléments de sélection focusables au clavier (#1578). */
   segmentsSelectionnables?: boolean
+  /** L'échec de lecture des valeurs (#1653 revue) : prime sur le texte vide. */
+  errorText?: string
 }>(), {
   title: '',
   height: 'normal',
   mode: 'lecteur',
   loading: false,
+  errorText: '',
   yTitle: '',
   interactive: false,
   editableLabels: false,
@@ -1449,8 +1452,8 @@ const description = computed(() => {
       </template>
     </CahierFigureFrame>
 
-    <p v-if="montrerMessage" class="cahier-barres__vide" role="status">
-      {{ loading ? 'Chargement des valeurs…' : (bars.emptyText ?? FIGURE_BARRES_NON_DISPONIBLE_LABEL) }}
+    <p v-if="montrerMessage" class="cahier-barres__vide" :role="errorText && !loading ? 'alert' : 'status'">
+      {{ loading ? 'Chargement des valeurs…' : ((errorText || bars.emptyText) ?? FIGURE_BARRES_NON_DISPONIBLE_LABEL) }}
     </p>
   </div>
 </template>

@@ -394,7 +394,7 @@ const figureEditable = computed(() => mode.value === 'modifier')
 
 provide('cahierTerritoire', territoire)
 
-provide('cahierFigureContext', { reference, cohorts, discovery, loading: enAttente, erreur: erreurLectures, editable: figureEditable, demanderLectures: evaluation.demanderLectures, loadingBrouillon: evaluation.brouillonEnChargement, erreurBrouillon: evaluation.brouillonErreur })
+provide('cahierFigureContext', { reference, cohorts, discovery, loading: enAttente, erreur: erreurLectures, editable: figureEditable, demanderLectures: evaluation.demanderLectures, erreurFigure: (spec: CahierFigureSpec) => evaluation.erreurFigure(spec), reessayer: () => evaluation.reessayer(), loadingBrouillon: evaluation.brouillonEnChargement, erreurBrouillon: evaluation.brouillonErreur })
 
 const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.flatMap(pageFigures), cohorts.value, discovery.value ?? []))
 
@@ -761,6 +761,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 :discovery="discovery ?? []"
                 :loading="enAttente"
                 :erreur="erreurLectures"
+                :erreur-figure="(spec) => evaluation.erreurFigure(spec)"
                 :en-attente="reglesPages.estEnAttente(pageAffichee.id)"
                 :peut-reessayer="true"
                 :territoire="territoire"

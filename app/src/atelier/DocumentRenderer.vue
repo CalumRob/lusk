@@ -21,7 +21,7 @@ import {
   type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox,
 } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
-import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
+import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, FIGURE_RETENTER_LABEL, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
 import { descripteurRenduOptionnel } from '@/cahier/figure/renduMarque'
 import {
   appliquerLibellesLegacy, entreesNomsGroupesContenu, libellesGroupesLegacy, reconcilierNomsGroupes,
@@ -42,6 +42,13 @@ const props = defineProps<{
   discovery: readonly FigureDiscoveryResource[]
   loading?: boolean
   erreur?: string | null
+  /**
+   * L'échec propre à chaque figure (#1653 revue) : prime sur `erreur` au
+   * niveau du nœud — la figure montre son texte nommé et son « Réessayer ».
+   */
+  erreurFigure?: (spec: CahierFigureSpec) => string | null
+  /** Relance les lectures en échec (l'Évaluation, côté hôte). */
+  surReessayer?: () => void
   territoire?: Territoire | null
   /**
    * Les liens ordinaires ne se rendent que dans un fichier publié du dépôt
@@ -74,6 +81,8 @@ const CahierDocNodes = defineComponent({
     discovery: { type: Array as PropType<readonly any[]>, default: () => [] },
     loading: { type: Boolean, default: false },
     erreur: { type: String, default: undefined as any },
+    erreurFigure: { type: Function as PropType<(spec: CahierFigureSpec) => string | null>, default: undefined },
+    surReessayer: { type: Function as PropType<() => void>, default: undefined },
     territoire: { type: Object as PropType<Territoire | null>, default: null },
     liensPublies: { type: Boolean, default: false },
   },
@@ -218,6 +227,9 @@ const CahierDocNodes = defineComponent({
               + ecartHauteurDessinFigure(resoudreEspacementFigure(spec)),
           )
           const rendu = descripteurRenduOptionnel(spec.mark)
+          // L'échec propre à CETTE figure prime sur l'erreur globale de la
+          // page (#1653 revue) : la figure nomme son échec et propose « Réessayer ».
+          const erreurFigureSpec = props.erreurFigure?.(spec) ?? props.erreur ?? null
           const legendeDoc = rendu?.legendeDocumentaire(spec, model) ?? null
           // Noms de groupe Anneau (#1600) : même loi partagée que l'éditeur et
           // la conversion ; hors Anneau ou sans groupe, rien n'est rendu même si
@@ -361,7 +373,7 @@ const CahierDocNodes = defineComponent({
                         espacement: resoudreEspacementFigure(spec),
                         plotLabel: figurePlotLabel(model.points.length, model.title),
                         loading: Boolean(props.loading),
-                        erreur: props.erreur ?? null,
+                        erreur: erreurFigureSpec,
                         domainKey: JSON.stringify(spec.encodings ?? {}),
                         scatterPoints: points,
                         describe,
@@ -376,7 +388,19 @@ const CahierDocNodes = defineComponent({
               (hasLegend && model.colourLegend)
                 ? h(CahierColourScaleLegend, { legend: model.colourLegend })
                 : null,
-            ])
+            ]),
+            // L'échec de CETTE figure, nommé avec son action (#1653 revue) :
+            // jamais un cadre vide muet, distinct du « pas de donnée » légitime.
+            (erreurFigureSpec && props.surReessayer)
+              ? h('p', { class: 'cahier-figure-echec', role: 'alert' }, [
+                  `${erreurFigureSpec} `,
+                  h('button', {
+                    type: 'button',
+                    class: 'cahier-figure-reessayer',
+                    onClick: () => props.surReessayer?.(),
+                  }, FIGURE_RETENTER_LABEL),
+                ])
+              : null,
           ])
         }
         case 'image': {
@@ -430,6 +454,8 @@ const CahierDocNodes = defineComponent({
       :discovery="discovery"
       :loading="loading"
       :erreur="erreur ?? undefined"
+      :erreur-figure="erreurFigure"
+      :sur-reessayer="surReessayer"
       :territoire="territoire ?? null"
       :liens-publies="liensPublies ?? false"
     />
@@ -438,4 +464,20 @@ const CahierDocNodes = defineComponent({
 
 <style scoped>
 .cahier-doc-root { min-width: 0; }
+.cahier-figure-echec {
+  margin: var(--space-2, 8px) 0 0;
+  color: var(--editorial-muted, var(--muted, #666));
+  font-size: 13px;
+}
+.cahier-figure-reessayer {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--accent-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.cahier-figure-reessayer:hover { color: var(--accent-hover); }
+.cahier-figure-reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 </style>

@@ -72,11 +72,14 @@ const props = withDefaults(defineProps<{
   selectedSeries?: readonly string[] | null
   /** La toile : aucune infobulle (le panneau de la toile montre déjà la valeur). */
   toile?: boolean
+  /** L'échec de lecture des valeurs (#1653 revue) : prime sur le texte vide. */
+  errorText?: string
 }>(), {
   title: '',
   height: 'normal',
   mode: 'lecteur',
   loading: false,
+  errorText: '',
   yTitle: '',
   interactive: false,
   selectionSeule: false,
@@ -665,8 +668,8 @@ const description = computed(() => figureCourbeDescriptionLabel(
       </template>
     </CahierFigureFrame>
 
-    <p v-if="montrerMessage" class="cahier-courbe__vide" role="status">
-      {{ loading ? FIGURE_VALEURS_CHARGEMENT_TEXT : (courbe.emptyText ?? FIGURE_BARRES_NON_DISPONIBLE_LABEL) }}
+    <p v-if="montrerMessage" class="cahier-courbe__vide" :role="errorText && !loading ? 'alert' : 'status'">
+      {{ loading ? FIGURE_VALEURS_CHARGEMENT_TEXT : ((errorText || courbe.emptyText) ?? FIGURE_BARRES_NON_DISPONIBLE_LABEL) }}
     </p>
   </div>
 </template>

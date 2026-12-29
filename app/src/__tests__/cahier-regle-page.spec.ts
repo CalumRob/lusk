@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { planifierLecturesCritiques, planifierLecturesPage } from '@/atelier/acquisition'
 import { cellKey } from '@/atelier/state'
 import { CAHIER_SCHEMA_VERSION, parseCahier, type Cahier, type CahierPage } from '../cahier/cahier'
+import type { CahierFigureSpec } from '../cahier/figure/types'
 import { encodeCahierFragment } from '../cahier/fragment'
 import { createDeviceCahierStore } from '../cahier/deviceStore'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
@@ -1198,6 +1199,159 @@ describe('règle de Page — Cahier publié : échec de lecture réglé, Page é
 /* ------------------------------------------- Évaluation du Cahier (#1653) */
 
 describe('Évaluation du Cahier — vues : en attente garde la place, l’échec se réessaie', () => {
+  const pageNuage = (id: string, titre: string, x: string, y: string): CahierPage => {
+    const spec: CahierFigureSpec = {
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: { resource: x, coordinates: {} }, y: { resource: y, coordinates: {} } },
+      display: {}, texts: {},
+    }
+    return {
+      id, title: titre,
+      document: { type: 'doc', content: [{ type: 'figure', attrs: { spec } }] },
+    }
+  }
+
+  const apiFigureBloquee = (refuser: { actif: boolean; appels?: number }) => {
+    const base = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [
+        {
+          id: 'population', unit: 'hab.', composable: true,
+          parNiveau: { commune: [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]] },
+        },
+        {
+          id: 'densite', unit: 'hab/km²', composable: true,
+          parNiveau: { commune: [['22001', 100], ['22002', 200], ['29001', 150]] },
+        },
+      ],
+    })
+    // Bloqué façon navigateur : la requête rejette, aucune réponse ne revient.
+    return vi.fn((url: string | URL | Request) => {
+      const texte = String(url)
+      if (texte.startsWith('/api/v2/values/densite')) refuser.appels = (refuser.appels ?? 0) + 1
+      if (refuser.actif && texte.startsWith('/api/v2/values/densite')) {
+        return Promise.reject(new TypeError('Failed to fetch'))
+      }
+      return base(texte)
+    })
+  }
+
+  it('figure seule en échec (sans Règle) : la figure montre le texte nommé + « Réessayer » en Modifier et Aperçu, jamais un cadre vide silencieux (#1653 revue figure)', { timeout: 30_000 }, async () => {
+    const refuser = { actif: true }
+    vi.stubGlobal('fetch', apiFigureBloquee(refuser))
+    const cahier: Cahier = {
+      ...cahierIntegre(),
+      id: 'cahier-figure-echec',
+      pages: [pageNuage('p1', 'Page figure', 'population', 'densite')],
+    }
+    const wrapper = await monterAtelier(cahier)
+
+    // Modifier : l'échec est visible DANS la figure, avec son action.
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-cahier-figure]').exists()).toBe(true)
+      expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    const figureModif = wrapper.findAll('[data-cahier-figure]').find((f) => f.text().includes(FIGURE_VALEURS_INDISPONIBLES_TEXT))!
+    expect(figureModif.findAll('button').some((b) => b.text() === FIGURE_RETENTER_LABEL)).toBe(true)
+    // Aucun point dessiné sur un échec (jamais un cadre vide muet).
+    expect(wrapper.findAll('.cahier-scatter-points circle')).toHaveLength(0)
+
+    // Aperçu : même visibilité au niveau de la figure.
+    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    await apercu!.trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(wrapper.find('[data-cahier-figure]').findAll('button').some((b) => b.text() === FIGURE_RETENTER_LABEL)).toBe(true)
+
+    // Débloqué + « Réessayer » : une relecture, les points paraissent, l'erreur se lève.
+    refuser.actif = false
+    const bouton = wrapper.findAll('button').find((b) => b.text() === FIGURE_RETENTER_LABEL)!
+    await bouton.trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('.cahier-scatter-points circle').length).toBeGreaterThan(0)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    expect(refuser.appels).toBe(2)
+    expect(wrapper.find('[data-cahier-figure]').text()).not.toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(wrapper.findAll('.cahier-scatter-points circle').length).toBeGreaterThan(0)
+  })
+
+  it('figure Barres seule en échec : l’échec s’affiche dans la figure, pas « Données non disponibles pour ce territoire » (#1653 revue figure)', { timeout: 30_000 }, async () => {
+    const refuser = { actif: true }
+    vi.stubGlobal('fetch', apiFigureBloquee(refuser))
+    const specBarres: CahierFigureSpec = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
+      encodings: { colour: { kind: 'source', par: 'territoire' } }, display: {}, texts: {},
+      bars: {
+        bars: [{ barres: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }] }],
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
+      },
+    }
+    const pageBarres: CahierPage = {
+      id: 'p1', title: 'Page barres',
+      document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: specBarres } }] },
+    }
+    const cahier: Cahier = { ...cahierIntegre(), id: 'cahier-barres-echec', pages: [pageBarres] }
+    const wrapper = await monterAtelier(cahier)
+    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    await apercu!.trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-cahier-figure]').exists()).toBe(true)
+      expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-cahier-figure]').text()).not.toContain('Données non disponibles pour ce territoire')
+    expect(wrapper.find('[data-cahier-figure]').findAll('button').some((b) => b.text() === FIGURE_RETENTER_LABEL)).toBe(true)
+
+    refuser.actif = false
+    const bouton = wrapper.findAll('button').find((b) => b.text() === FIGURE_RETENTER_LABEL)!
+    await bouton.trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-cahier-figure]').text()).not.toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+  })
+
+  it('Cahier publié : figure seule en échec — texte nommé + « Réessayer » dans la figure, relecture qui dessine (#1653 revue figure)', { timeout: 30_000 }, async () => {
+    const refuser = { actif: true }
+    const analyse = parseCahier({
+      schemaVersion: CAHIER_SCHEMA_VERSION,
+      id: 'cahier-publie-figure-echec',
+      title: 'Cahier publié',
+      territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
+      pages: [pageNuage('p1', 'Page figure', 'population', 'densite')],
+    })
+    if (!analyse.ok) throw new Error(analyse.detail)
+    const cahier = analyse.cahier
+    const identite = await identiteContenu(cahier)
+    const fetchBloque = apiFigureBloquee(refuser)
+    vi.stubGlobal('fetch', (url: string | URL | Request) => {
+      const texte = String(url)
+      if (texte.includes(`/cahiers/${identite}.json`)) {
+        return Promise.resolve(new Response(JSON.stringify(cahier), { status: 200, headers: { 'content-type': 'application/json' } }))
+      }
+      return fetchBloque(texte)
+    })
+
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(`/cahiers/${identite}`)
+    await router.isReady()
+    const wrapper = mount(CahierPublieView, { props: { identite }, global: { plugins: [router] } })
+    wrappers.push(wrapper)
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-cahier-figure]').exists()).toBe(true)
+      expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-cahier-figure]').findAll('button').some((b) => b.text() === FIGURE_RETENTER_LABEL)).toBe(true)
+
+    refuser.actif = false
+    const bouton = wrapper.findAll('button').find((b) => b.text() === FIGURE_RETENTER_LABEL)!
+    await bouton.trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-cahier-figure]').text()).not.toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(wrapper.findAll('.cahier-scatter-points circle').length).toBeGreaterThan(0)
+  })
+
   it('Cahier publié : « Aucune page ne s’applique » n’apparaît jamais avant le règlement des lectures (client différé)', async () => {
     const regleValeur: RegleSpecData = {
       conditions: {
