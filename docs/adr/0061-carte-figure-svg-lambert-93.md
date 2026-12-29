@@ -4,7 +4,7 @@
 - **Related:** ADR-0008 and ADR-0018 (the standalone `/carte`'s GeoJSON + MapLibre + Etalab basemap,
   unchanged), ADR-0046, ADR-0051, ADR-0055 (the shared colour engine), ADR-0056 (Filtre de
   population), ADR-0058 (figure facets and operations), ADR-0059 and ADR-0060 (Conditions); CONTEXT.md « Figure »,
-  « Carte (figure) », « Cadre (de carte) », « Limites (d'une carte) », « Condition ».
+  « Carte (figure) », « Cadre (de carte) », « Contours (d'une carte) », « Remplissage (d'une carte) », « Condition ».
 
 ## Context
 
