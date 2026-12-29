@@ -1206,13 +1206,13 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
       expression: 'A',
       auto: false,
     }
-    const cahier = {
+    const cahier: Cahier = {
       schemaVersion: CAHIER_SCHEMA_VERSION,
       id: 'cahier-publie-attente',
       title: 'Cahier publié',
       territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
       pages: [figurePage('p1', 'Page population', regleValeur)],
-    } as unknown as Cahier
+    }
     const identite = await identiteContenu(cahier)
     const baseApi = creerApiV2Fixture({
       reference: atelierReferenceFixture,
@@ -1261,7 +1261,7 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
         return new Promise<Response>((resoudre) => { enAttente.push({ url: texte, resoudre }) })
       }
       return base(texte)
-    }) as never
+    })
     vi.stubGlobal('fetch', fetchMock)
 
     const regleAttribut: RegleSpecData = {
@@ -1271,11 +1271,11 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
       expression: 'A',
       auto: false,
     }
-    const cahier = {
+    const cahier: Cahier = {
       ...cahierIntegre(),
       id: 'cahier-regle-attribut-attente',
       pages: [figurePage('p1', 'Page visible'), figurePage('p2', 'Page attribut', regleAttribut)],
-    } as unknown as Cahier
+    }
     const wrapper = await monterAtelier(cahier)
     const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
     await apercu!.trigger('click')
@@ -1316,7 +1316,7 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
         return new Response(JSON.stringify({ detail: { message: 'boom catalogue' } }), { status: 500 })
       }
       return base(texte)
-    }) as never
+    })
     vi.stubGlobal('fetch', fetchMock)
 
     const regleValeur: RegleSpecData = {
@@ -1326,11 +1326,11 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
       expression: 'A',
       auto: false,
     }
-    const cahier = {
+    const cahier: Cahier = {
       ...cahierIntegre(),
       id: 'cahier-regle-catalogue-echec',
       pages: [figurePage('p1', 'Page visible'), figurePage('p2', 'Page population', regleValeur)],
-    } as unknown as Cahier
+    }
     const wrapper = await monterAtelier(cahier)
 
     // Échec réglé : en Modifier la Page est listée, estompée (Non/Inconnu),
@@ -1372,13 +1372,13 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
       expression: 'A',
       auto: false,
     }
-    const cahier = {
+    const cahier: Cahier = {
       schemaVersion: CAHIER_SCHEMA_VERSION,
       id: 'cahier-publie-catalogue-echec',
       title: 'Cahier publié',
       territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
       pages: [figurePage('p1', 'Page population', regleValeur)],
-    } as unknown as Cahier
+    }
     const identite = await identiteContenu(cahier)
     const baseApi = creerApiV2Fixture({
       reference: atelierReferenceFixture,

@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { acquireDocumentCellules } from '@/atelier/acquisition'
 import type { AdmittedCohort } from '@/atelier/types'
-import { CAHIER_SCHEMA_VERSION, type Cahier } from '@/cahier/cahier'
+import { CAHIER_SCHEMA_VERSION, type Cahier, type CahierPage } from '@/cahier/cahier'
 import { encodeCahierFragment } from '@/cahier/fragment'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { createDeviceCahierStore } from '@/cahier/deviceStore'
@@ -50,7 +50,7 @@ function figureSpec(x: string, y: string): CahierFigureSpec {
   }
 }
 
-function pageAvecFigure(id: string, titre: string, x: string, y: string) {
+function pageAvecFigure(id: string, titre: string, x: string, y: string): CahierPage {
   return {
     id,
     title: titre,
@@ -67,7 +67,7 @@ const CAHIER_TROIS_PAGES: Cahier = {
     pageAvecFigure('p2', 'Page deux', 'p2x', 'p2y'),
     pageAvecFigure('p3', 'Page trois', 'p3x', 'p3y'),
   ],
-} as unknown as Cahier
+}
 
 let wrappers: Array<{ unmount: () => void }> = []
 
@@ -212,7 +212,7 @@ describe('Atelier - ordre de chargement des pages (#1544)', () => {
         pageAvecFigure('pb', 'Page B', 'p2x', 'p2y'),
         pageAvecFigure('pa', 'Page A', 'p1x', 'p1y'),
       ],
-    } as unknown as Cahier
+    }
 
     const { fetchMock, enAttente, base } = apiDifferee()
     vi.stubGlobal('fetch', fetchMock)
@@ -274,7 +274,7 @@ describe('Atelier - ordre de chargement des pages (#1544)', () => {
         pageAvecFigure('pb', 'Page B', 'p2x', 'p2y'),
         pageAvecFigure('pa', 'Page A', 'p1x', 'p1y'),
       ],
-    } as unknown as Cahier
+    }
 
     const { fetchMock, enAttente, base } = apiDifferee()
     vi.stubGlobal('fetch', fetchMock)
