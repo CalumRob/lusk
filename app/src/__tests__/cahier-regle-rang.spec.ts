@@ -6,6 +6,7 @@ import type { Territoire } from '@/payload/types'
 import { rangMembre, rangs } from '../comparaison/loi'
 import type { ValeursAlignees } from '../comparaison/loi'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
+import { resoudreFiltre } from '../cahier/figure/core/filtreNotions'
 import { cellulesLuesConditions, descripteurCondition, evaluerCondition, porteUneCellule, remplaceCelluleCondition, verbaliserCondition, validerCondition, cellulesLuesCondition } from '../cahier/regles/registreConditions'
 import { CONDITION_KINDS } from '../cahier/regles/types'
 import type { ConditionRang } from '../cahier/regles/types'
@@ -236,14 +237,20 @@ describe('Condition Rang - revue', () => {
     expect(d?.editeur.defaut().kind).toBe('rang')
   })
 
-  it('refuse groupe invalide et comparaison avec cle extra; expression groupe suit la politique Filtre (pas un refus de schema)', () => {
+  it('refuse groupe invalide, comparaison avec cle extra et expression de groupe inparsable (même refus que l’expression de la Règle)', () => {
     const base = rangBase({ kind:'top-pourcent', pourcentage:10 })
     // groupe mal forme (condition invalide)
     expect(validerCondition({ ...base, groupe: { conditions: { A: { source: { kind:'reference', attribut:'nope', niveau:'commune' }, condition: { kind:'dans', valeurs:['x'] } } }, expression:'A', auto:true } as any }).length).toBeGreaterThan(0)
     // cle extra sur comparaison
     expect(validerCondition({ ...base, comparaison: { kind:'top-pourcent', pourcentage:10, extra:1 } as any }).length).toBeGreaterThan(0)
-    // auto=false avec expression mauvaise: politique Filtre = pas un refus de schema
-    expect(validerCondition({ ...base, groupe: { conditions: { A: { source: { kind:'reference', attribut:'epci', niveau:'commune' }, condition: { kind:'dans', valeurs:['200000001'] } } }, expression:'A ET', auto:false } as any })).toEqual([])
+    // auto=false avec expression inparsable : refusée, avec le message du parseur partagé du Filtre
+    // (resoudreFiltre → parserExpressionLettres, le même que resoudreRegle pour la Règle elle-même).
+    const groupeInparsable = { conditions: { A: { source: { kind:'reference', attribut:'epci', niveau:'commune' }, condition: { kind:'dans', valeurs:['200000001'] } } }, expression:'A ET', auto:false } as any
+    const { erreur } = resoudreFiltre(groupeInparsable)
+    expect(erreur).not.toBeNull()
+    expect(validerCondition({ ...base, groupe: groupeInparsable })).toContain(erreur!.message)
+    // Même expression fautive ignorée en auto (le texte suit les Conditions, jamais parsé tel quel).
+    expect(validerCondition({ ...base, groupe: { ...groupeInparsable, auto: true } })).toEqual([])
   })
 
   it('cellulesLues inclut la cellule classee et les cellules du filtre de groupe (planification)', () => {

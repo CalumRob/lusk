@@ -429,6 +429,14 @@ const entreeRang: EntreeRegistreCondition<ConditionRang> = {
     const groupeErr = validateFiltreSpec(condition.groupe, 'groupe')
     if (groupeErr) {
       erreurs.push('Groupe de rang invalide.')
+    } else {
+      // Même refus que l'expression de la Règle (validation.ts) : une expression
+      // de groupe inparsable ne se charge jamais — sans ce garde, la Condition
+      // vaudrait Inconnu partout et sa Page disparaîtrait en silence. Le parse
+      // est celui du Filtre (resoudreFiltre → parserExpressionLettres), jamais
+      // un second parseur ; en mode auto, le texte tapé est ignoré comme lui.
+      const { erreur } = resoudreFiltre(condition.groupe)
+      if (erreur) erreurs.push(erreur.message)
     }
     erreurs.push(...validerComparaisonRang(condition))
     return erreurs

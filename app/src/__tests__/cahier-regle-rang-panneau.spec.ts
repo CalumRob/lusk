@@ -197,6 +197,12 @@ describe('rang — groupe inparsable', () => {
     expect(erreur).not.toBeNull()
     expect(wrapper.text()).toContain(erreur!.message)
     expect(wrapper.text()).not.toMatch(/Retient \d+/)
+
+    // Même refus que l'expression de la Règle : l'erreur est dans la liste du panneau
+    // et « Appliquer » est désactivé tant que l'expression du groupe est inparsable.
+    expect(wrapper.text()).toContain('À corriger avant d’appliquer')
+    const boutonAppliquer = wrapper.get('[data-conditions-page-appliquer]').element as HTMLButtonElement
+    expect(boutonAppliquer.disabled).toBe(true)
   })
 })
 
