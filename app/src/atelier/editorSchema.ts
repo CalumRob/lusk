@@ -602,7 +602,7 @@ function choixStructureInvalide(node: PMNode, dansBranche: boolean): boolean {
       if (node.child(i).type.name !== 'branche') return true
     }
     const derniere = node.lastChild
-    const expression = derniere ? (derniere.attrs as Record<string, unknown>).expression : undefined
+    const expression: unknown = derniere ? derniere.attrs.expression : undefined
     if (expression !== null && expression !== undefined && expression !== '') return true
   }
   const enfantDansBranche = dansBranche || node.type.name === 'branche'

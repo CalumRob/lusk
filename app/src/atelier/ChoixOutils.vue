@@ -146,7 +146,7 @@ const expressionsBranches = computed<string[]>(() => {
   if (!c) return []
   const expressions: string[] = []
   for (let i = 0; i < c.node.childCount - 1; i += 1) {
-    const expression = (c.node.child(i).attrs as Record<string, unknown>).expression
+    const expression: unknown = c.node.child(i).attrs.expression
     if (typeof expression === 'string') expressions.push(expression)
   }
   return expressions

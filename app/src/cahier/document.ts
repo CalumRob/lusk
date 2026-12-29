@@ -1,4 +1,4 @@
-﻿import type { CahierFigureSpec } from './figure/types'
+import type { CahierFigureSpec } from './figure/types'
 /**
  * The Cahier document (ADR-0052): a Page body is the editor's document JSON
  * under a closed Lusk schema. Pure module: no Tiptap import, no Vue, no I/O.
