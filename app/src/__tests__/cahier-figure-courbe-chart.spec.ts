@@ -325,6 +325,7 @@ describe('Aperçu — la Courbe se rend depuis le document (#1471)', () => {
       loading: ref(false),
       erreur: ref<string | null>(null),
       editable: ref(true),
+      territoire: ref(atelierReferenceFixture.find((t) => t.territoire === '22001')!),
     }
     const doc = ref(JSON.parse(JSON.stringify(document)))
     const Harness = defineComponent({
@@ -336,7 +337,6 @@ describe('Aperçu — la Courbe se rend depuis le document (#1471)', () => {
       global: {
         provide: {
           [cleContexteFigureCahier]: ctx,
-          cahierTerritoire: ref(atelierReferenceFixture.find((t) => t.territoire === '22001')!),
         },
       },
     })
@@ -377,6 +377,7 @@ describe('Aperçu — la Courbe se rend depuis le document (#1471)', () => {
       loading: ref(false),
       erreur: ref<string | null>(null),
       editable: ref(true),
+      territoire: ref(atelierReferenceFixture.find((t) => t.territoire === '22001')!),
     }
     const doc = ref(JSON.parse(JSON.stringify(document)))
     const Harness = defineComponent({
@@ -388,7 +389,6 @@ describe('Aperçu — la Courbe se rend depuis le document (#1471)', () => {
       global: {
         provide: {
           [cleContexteFigureCahier]: ctx,
-          cahierTerritoire: ref(atelierReferenceFixture.find((t) => t.territoire === '22001')!),
         },
       },
     })

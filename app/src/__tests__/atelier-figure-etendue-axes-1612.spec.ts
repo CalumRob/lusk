@@ -643,6 +643,7 @@ describe('Atelier — l’étendue posée dans le dialogue s’applique en direc
       loading: ref(false),
       erreur: ref<string | null>(null),
       editable: ref(true),
+      territoire: ref(territoire),
     }
     const doc = ref<CahierDocument>(documentPour(specBarres()))
     const Harness = defineComponent({
@@ -676,7 +677,7 @@ describe('Atelier — l’étendue posée dans le dialogue s’applique en direc
     })
     const wrapper = mount(Harness, {
       global: {
-        provide: { [cleContexteFigureCahier]: ctx, cahierTerritoire: ref(territoire) },
+        provide: { [cleContexteFigureCahier]: ctx },
         stubs: { teleport: true },
       },
     })

@@ -529,6 +529,7 @@ describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1
         loading: ref(false),
         erreur: ref<string | null>(null),
         editable: ref(true),
+        territoire: ref(cahier),
       }
       const doc = ref(JSON.parse(JSON.stringify(documentPour(height))))
       const Harness = defineComponent({
@@ -540,7 +541,6 @@ describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1
         global: {
           provide: {
             [cleContexteFigureCahier]: ctx,
-            cahierTerritoire: ref(cahier),
           },
         },
       })
@@ -718,6 +718,7 @@ describe('Anneau — Total d’un indicateur de bout en bout (#1581)', () => {
       loading: ref(false),
       erreur: ref<string | null>(null),
       editable: ref(true),
+      territoire: ref(cahier),
     }
     const doc = ref(JSON.parse(JSON.stringify(documentFigure)))
     const Harness = defineComponent({
@@ -729,7 +730,6 @@ describe('Anneau — Total d’un indicateur de bout en bout (#1581)', () => {
       global: {
         provide: {
           [cleContexteFigureCahier]: ctx,
-          cahierTerritoire: ref(cahier),
         },
       },
     })

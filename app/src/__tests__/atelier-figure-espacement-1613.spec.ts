@@ -422,6 +422,7 @@ async function settle(): Promise<void> {
 }
 
 async function monterEditeurAvecDialogue(nodeFigure: CahierNode) {
+  const territoireCahier = ref(territoire)
   const ctx = {
     reference: ref(reference),
     cohorts: ref(cohorts),
@@ -429,8 +430,8 @@ async function monterEditeurAvecDialogue(nodeFigure: CahierNode) {
     loading: ref(false),
     erreur: ref<string | null>(null),
     editable: ref(true),
+    territoire: territoireCahier,
   }
-  const territoireCahier = ref(territoire)
   const doc = ref<CahierDocument>({ type: 'doc', content: [nodeFigure] })
   const Harness = defineComponent({
     components: { DocumentEditor, DialoguePresentationFigure },
@@ -466,7 +467,7 @@ async function monterEditeurAvecDialogue(nodeFigure: CahierNode) {
     `,
   })
   const wrapper = mount(Harness, {
-    global: { provide: { [cleContexteFigureCahier]: ctx, cahierTerritoire: territoireCahier }, stubs: { teleport: true } },
+    global: { provide: { [cleContexteFigureCahier]: ctx }, stubs: { teleport: true } },
   })
   montages.push(wrapper)
   await settle()

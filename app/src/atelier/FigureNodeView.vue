@@ -1,5 +1,5 @@
 ﻿<script setup lang="ts">
-import { computed, getCurrentInstance, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref } from 'vue'
+import { computed, getCurrentInstance, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
 
 import type { AdmittedCohort } from '@/atelier/types'
@@ -157,13 +157,15 @@ const legendPresent = computed(() => aEnfant('figureLegend'))
 const chartFirst = computed(() => !aEnfant('figureTitle') && !aEnfant('figureSubtitle'))
 const axisYPresent = computed(() => aEnfant('figureAxisY'))
 
-const cahierTerritoire = inject<Ref<Territoire | null>>('cahierTerritoire', ref<Territoire | null>(null))
+// Même mécanisme que BrancheNodeView (#1632 item 7) : le territoire vient du
+// contexte de Figure injecté, jamais d’une clé chaîne séparée.
+const territoireCahier = computed<Territoire | null>(() => ctx?.territoire?.value ?? null)
 // Aucun groupe de comparaison de Page ne restreint plus les lignes (#1465) :
 // le territoire du Cahier reste focal pour la seule mise en évidence, et
 // seulement quand la Figure lit à sa maille (#1274). Filtré hors population,
 // il est absent comme les autres lignes.
 const focusTerritoryId = computed<string | null>(() => {
-  const territoire = cahierTerritoire?.value ?? null
+  const territoire = territoireCahier.value ?? null
   if (!territoire || !spec.value) return null
   return territoire.type === figureReadLevel(spec.value) ? territoire.territoire : null
 })
@@ -176,7 +178,7 @@ let lastCohortSig = ''
 let lastTerritoireSig: string | null = null
 function cohortSig(s: CahierFigureSpec, cohorts: readonly AdmittedCohort[]): string {
   const byKey = new Map(cohorts.map((cohort) => [cohortKey(cohort.cell, cohort.level), cohort]))
-  return figureReads(s, cahierTerritoire?.value?.type ?? null, ctx?.discovery.value ?? []).map((read) => {
+  return figureReads(s, territoireCahier.value?.type ?? null, ctx?.discovery.value ?? []).map((read) => {
     const cohort = byKey.get(cohortKey(read.cell, read.level))
     return cohort ? `${cohort.key}:${cohort.availability.status}:${cohort.values.length}|` : 'none|'
   }).join('')
@@ -189,7 +191,7 @@ function buildModel(): void {
   if (!s || !ctx || !reference || !discovery) { modele.value = null; return }
   modele.value = composeFigure({ spec: s, reference, cohorts, discovery,
     focusTerritoryId: focusTerritoryId.value,
-    cahierTerritory: cahierTerritoire?.value ?? null })
+    cahierTerritory: territoireCahier.value ?? null })
 }
 const myCohortSig = computed(() => {
   const s = spec.value
@@ -201,7 +203,7 @@ watch(
     const s = spec.value
     if (!s || !ctx) return null
     return [s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.bars, s.courbe, s.anneau, s.reperes, s.colours, s.axes, s.display?.points === true, s.display?.names !== false, ctx.reference.value, myCohortSig.value, ctx.discovery.value,
-      cahierTerritoire?.value?.territoire ?? null, cahierTerritoire?.value?.type ?? null] as const
+      territoireCahier.value?.territoire ?? null, territoireCahier.value?.type ?? null] as const
   },
   () => {
     const s = spec.value

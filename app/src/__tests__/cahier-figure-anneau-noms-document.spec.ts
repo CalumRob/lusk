@@ -161,6 +161,7 @@ async function monterEditeur(doc: CahierDocument, options: { loading?: boolean }
     loading: ref(options.loading ?? false),
     erreur: ref<string | null>(null),
     editable: ref(true),
+    territoire: ref(cahier),
   }
   const docRef = ref(JSON.parse(JSON.stringify(doc)) as CahierDocument)
   const Harness = defineComponent({
@@ -169,7 +170,7 @@ async function monterEditeur(doc: CahierDocument, options: { loading?: boolean }
     template: '<DocumentEditor :model-value="doc" :editable="true" @update:modelValue="doc = $event" />',
   })
   const wrapper = mount(Harness, {
-    global: { provide: { [cleContexteFigureCahier]: ctx, cahierTerritoire: ref(cahier) }, stubs: { teleport: true } },
+    global: { provide: { [cleContexteFigureCahier]: ctx }, stubs: { teleport: true } },
   })
   await settle()
   const vm = wrapper.findComponent(DocumentEditor).vm as any

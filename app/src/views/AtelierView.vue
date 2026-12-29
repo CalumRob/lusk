@@ -413,9 +413,6 @@ let detruit = false
 
 const figureEditable = computed(() => mode.value === 'modifier')
 
-provide('cahierTerritoire', territoire)
-
-
 provide(cleContexteFigureCahier, { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures, editable: figureEditable, demanderLectures: demanderLecturesComplementaires, loadingBrouillon: lecturesBrouillonEnChargement, erreurBrouillon: erreurLecturesBrouillon, territoire, clesEnVol: lecturesEnVol.cles })
 
 async function chargerLaReference(): Promise<void> {
@@ -572,7 +569,7 @@ async function assurerDonneesFigures(): Promise<void> {
 const signatureFigures = computed(() => JSON.stringify([figuresDuCahier.value, pages.value.map((p) => p.regle ?? null)]))
 watch([signatureFigures, pageSelectionnee, territoireNiveau, () => territoire.value?.territoire, versionLecture], () => { void assurerDonneesFigures() })
 
-const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.flatMap(pageFigures), cohorts.value as any, (discovery.value ?? []) as any))
+const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.flatMap(pageFigures), cohorts.value, discovery.value ?? []))
 
 /* -------------------------------------------------------- figure builder */
 

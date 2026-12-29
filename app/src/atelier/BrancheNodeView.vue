@@ -15,10 +15,13 @@ import { estConditionsRegle } from '@/cahier/regles/validation'
 import { cleContexteFigureCahier, type FigureContext } from './contexteFigure'
 
 const props = defineProps(nodeViewProps)
+// Un seul mécanisme (#1632 item 7) : la clé typée du contexte de Figure, que
+// Tiptap transmet aux vues de nœud via les provides de l’EditorContent —
+// aucun repli `editor.storage` (il ne pouvait pas secourir une injection
+// absente : le storage était alimenté par la même injection), aucune clé chaîne.
 const ctxInject = inject(cleContexteFigureCahier, null)
-const territoireDirect = inject<{ value: Territoire | null } | null>('cahierTerritoire', null)
 function ctxFigure(): FigureContext | null {
-  return ctxInject ?? props.editor.storage.cahierFigureContext ?? null
+  return ctxInject
 }
 
 // Tick réactif : mise à jour quand le document change (attrs du Choix parent, etc.)
@@ -29,7 +32,7 @@ onBeforeUnmount(() => { props.editor.off('transaction', onTransaction) })
 // re-run once context/storage is ready
 void Promise.resolve().then(() => { tick.value++ })
 
-const territoire = computed<Territoire | null>(() => (ctxFigure()?.territoire?.value ?? territoireDirect?.value) ?? null)
+const territoire = computed<Territoire | null>(() => ctxFigure()?.territoire?.value ?? null)
 
 const contexte = computed(() => contexteEvaluationRegles({
   reference: ctxFigure()?.reference?.value ?? [],

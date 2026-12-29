@@ -97,7 +97,6 @@ async function monter(opts: {
     attachTo: document.body,
     global: {
       provide: {
-        cahierTerritoire: territoire,
         [cleContexteFigureCahier]: { reference: referenceRef, cohorts, discovery, loading, erreur, editable, territoire, clesEnVol },
       },
       stubs: { teleport: true },

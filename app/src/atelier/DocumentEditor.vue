@@ -4,8 +4,6 @@
  * lazy-loaded so Aperçu never pulls Tiptap into its path.
  */
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { Ref } from 'vue'
-import type { Territoire } from '@/payload/types'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import type { Editor, JSONContent } from '@tiptap/core'
 import { Fragment } from '@tiptap/pm/model'
@@ -196,7 +194,7 @@ const editor = useEditor({
       return filterSlice(slice)
     },
   },
-  onBeforeCreate: ({ editor: ed }) => { ed.storage.figureTextAuto.suppress = true; ed.storage.cahierFigureContext = figureCtx },
+  onBeforeCreate: ({ editor: ed }) => { ed.storage.figureTextAuto.suppress = true },
   onCreate: ({ editor: ed }) => { ed.storage.figureTextAuto.suppress = false; syncFigureDefaults(ed) },
   onTransaction: () => { selTick.value++ },
   onUpdate: ({ editor: ed }) => {
@@ -391,8 +389,7 @@ const textAlign = computed(() => {
   return String(attrs || 'left')
 })
 const figureCtx = inject(cleContexteFigureCahier, null)
-const cahierTerritoire = inject<Ref<Territoire | null> | null>('cahierTerritoire', null)
-function territoireDuCahier() { return cahierTerritoire?.value ?? null }
+function territoireDuCahier() { return figureCtx?.territoire?.value ?? null }
 
 const META_AUTO_SYNC = 'cahierFigureAutoSync'
 

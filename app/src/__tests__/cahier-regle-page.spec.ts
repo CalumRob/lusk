@@ -773,11 +773,11 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
       global: {
         provide: {
           reglePageCourante: refVue(pageAvecRegle('p2', regleNiveau(['region']))),
-          cahierTerritoire: refVue(territoireCommune),
           [cleContexteFigureCahier]: {
             reference: refVue(atelierReferenceFixture),
             cohorts: refVue([]),
             discovery: refVue(atelierDiscoveryFixture),
+            territoire: refVue(territoireCommune),
           },
           appliquerReglePage: vi.fn(),
         },

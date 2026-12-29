@@ -415,6 +415,7 @@ async function monterEditeurAvecDialogue(
 ) {
   const listeCohorts = contexte.cohorts ?? cohorts
   const listeDiscovery = contexte.discovery ?? discovery
+  const territoireCahier = ref(reference[0] ?? null)
   const ctx = {
     reference: ref(reference),
     cohorts: ref(listeCohorts),
@@ -422,8 +423,8 @@ async function monterEditeurAvecDialogue(
     loading: ref(false),
     erreur: ref<string | null>(null),
     editable: ref(true),
+    territoire: territoireCahier,
   }
-  const territoireCahier = ref(reference[0] ?? null)
   const doc = ref<CahierDocument>({ type: 'doc', content: [nodeFigure] })
   const Harness = defineComponent({
     components: { DocumentEditor, DialoguePresentationFigure },
@@ -480,7 +481,7 @@ async function monterEditeurAvecDialogue(
   })
   const wrapper = mount(Harness, {
     global: {
-      provide: { [cleContexteFigureCahier]: ctx, cahierTerritoire: territoireCahier },
+      provide: { [cleContexteFigureCahier]: ctx },
       stubs: { teleport: true },
     },
   })
