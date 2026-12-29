@@ -93,7 +93,7 @@ describe('useLectureOrchestration (#1632)', () => {
 
   it('chargerPlanCritique (H2) : une lecture périmée ne touche ni le chargement ni l’erreur — le plus récent reste propriétaire', async () => {
     const cohorts = ref<AdmittedCohort[]>([])
-    const { chargerPlanCritique } = useLectureOrchestration({ cohorts, detruit: () => false }) as any
+    const { chargerPlanCritique } = useLectureOrchestration({ cohorts, detruit: () => false })
     const acquire = vi.mocked(acquireCelluleRefs)
     acquire.mockReset()
     const autre = { cell: { resource: 'densite', coordinates: {} }, level: 'commune' as const }
