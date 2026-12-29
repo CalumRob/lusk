@@ -52,7 +52,7 @@ const orchestration = useLectureOrchestration({
   cohorts,
   detruit: () => detruit,
 })
-const { lecturesEnVol, voieCritique, lancerLectures, annulerTout } = orchestration
+const { lecturesEnVol, annulerTout } = orchestration
 const lecturesEnChargement = ref(false)
 const erreurLectures = ref<string | null>(null)
 
@@ -169,13 +169,15 @@ async function planifierFigures(c: Cahier, active: () => boolean = () => !detrui
     if (active()) lecturesEnChargement.value = false
     return
   }
-  const aLire = orchestration.lecturesEligibles(refs)
-  if (!aLire.length) return
-  lecturesEnChargement.value = true
-  const issue = await lancerLectures(voieCritique, aLire, true)
+  // Complétion partagée (orchestration, H2) : une issue périmée laisse le
+  // chargement à la passe la plus récente — plus de copie locale de cette loi.
   if (!active()) return
-  if (issue === 'echec') erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
-  lecturesEnChargement.value = false
+  await orchestration.chargerPlanCritique({
+    manquantes: refs,
+    mettreChargement: (v) => { lecturesEnChargement.value = v },
+    mettreErreur: (v) => { erreurLectures.value = v },
+    texteErreur: FIGURE_VALEURS_INDISPONIBLES_TEXT,
+  })
 }
 
 const cleUtilisateurPlan = computed(() => (cahier.value
@@ -186,24 +188,17 @@ const cleUtilisateurPlan = computed(() => (cahier.value
     cahier.value.pages.map((p) => [p.id, p.regle ?? null, empreintePlanDocument(p.document)]),
   ])
   : ''))
-const signaturePlan = computed(() => {
-  const utilisateur = cleUtilisateurPlan.value
-  const c = cahier.value
-  if (!c || !discovery.value) return `${utilisateur}|pas-pret`
-  const { missing } = planifierLecturesCritiques(
-    c.pages, null, cohorts.value, c.territoire?.type ?? null, discovery.value, [], projectionCourante(),
-  )
-  const cles = missing.map((r) => cohortKey(r.cell, r.level))
-  return JSON.stringify([utilisateur, orchestration.identifiantCohortes(cohorts.value), cles])
-})
-let cleUtilisateurVue = ''
-watch(signaturePlan, () => {
-  const utilisateur = cleUtilisateurPlan.value
-  if (utilisateur !== cleUtilisateurVue) {
-    cleUtilisateurVue = utilisateur
-    orchestration.reinitialiserTentatives()
-  }
-  if (cahier.value) void planifierFigures(cahier.value)
+orchestration.surveillerPlan({
+  cleUtilisateur: () => cleUtilisateurPlan.value,
+  clesRequises: () => {
+    const c = cahier.value
+    if (!c || !discovery.value) return null
+    const { missing } = planifierLecturesCritiques(
+      c.pages, null, cohorts.value, c.territoire?.type ?? null, discovery.value, [], projectionCourante(),
+    )
+    return missing.map((r) => cohortKey(r.cell, r.level))
+  },
+  charger: () => (cahier.value ? planifierFigures(cahier.value) : undefined),
 })
 
 watch(() => props.identite, () => {
@@ -217,7 +212,7 @@ watch(() => props.identite, () => {
   reference.value = null
   discovery.value = null
   cohorts.value = []
-  lecturesEnVol.reinitialiser()
+  // (lecturesEnVol déjà réinitialisé par annulerTout — pas de second reset, J2.)
   erreurLectures.value = null
   lecturesEnChargement.value = false
   void charger(generation)

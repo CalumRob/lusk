@@ -1,4 +1,4 @@
-import type { Ref } from 'vue'
+import { computed, watch, type Ref } from 'vue'
 
 import { acquireCelluleRefs } from '@/cellules'
 import type { CelluleRefRead } from '@/cellules'
@@ -141,5 +141,66 @@ export function useLectureOrchestration(opts: {
     lecturesEnVol.reinitialiser()
   }
 
-  return { lecturesEnVol, voieCritique, voieBrouillon, lancerLectures, fusionnerCohorts, annulerTout, lecturesEligibles, reinitialiserTentatives, identifiantCohortes }
+  /**
+   * La complétion d’une passe critique, UNE fois pour les deux vues (#1632
+   * H2/J2) : éligibles → chargement → lancement → états terminaux. Une issue
+   * `perimee` (passe supplantée par une plus récente sur la même voie) ne
+   * touche NI le chargement NI l’erreur : la passe la plus récente en reste
+   * propriétaire — l’ancien code de CahierPublieView éteignait le chargement
+   * pendant que la nouvelle lecture tournait encore.
+   */
+  async function chargerPlanCritique(args: {
+    manquantes: readonly CelluleRefRead[]
+    mettreChargement: (valeur: boolean) => void
+    mettreErreur: (valeur: string | null) => void
+    texteErreur: string
+    apresSucces?: () => void | Promise<void>
+  }): Promise<'appliquee' | 'echec' | 'perimee' | 'aucune'> {
+    const aLire = lecturesEligibles(args.manquantes)
+    if (!aLire.length) return 'aucune'
+    args.mettreChargement(true)
+    args.mettreErreur(null)
+    const issue = await lancerLectures(voieCritique, aLire, true)
+    if (issue === 'perimee') return issue
+    args.mettreChargement(false)
+    if (issue === 'echec') {
+      args.mettreErreur(args.texteErreur)
+      return issue
+    }
+    await args.apresSucces?.()
+    return issue
+  }
+
+  /**
+   * La surveillance réactive du plan, UNE implémentation pour les deux vues
+   * (#1632 J2) : la signature (section utilisateur + identité des cohortes +
+   * clés requises fournies par la vue) replanifie via `charger` à chaque
+   * changement ; un changement de section utilisateur rouvre les tentatives
+   * avant la passe. `clesRequises` rend `null` quand le plan n’est pas encore
+   * calculable (référence/découverte absentes) — la signature « pas-pret »
+   * change alors à l’arrivée de la découverte.
+   */
+  function surveillerPlan(args: {
+    cleUtilisateur: () => string
+    clesRequises: () => readonly string[] | null
+    charger: () => Promise<unknown> | void
+  }): void {
+    const signature = computed(() => {
+      const utilisateur = args.cleUtilisateur()
+      const cles = args.clesRequises()
+      if (cles === null) return `${utilisateur}|pas-pret`
+      return JSON.stringify([utilisateur, identifiantCohortes(opts.cohorts.value), cles])
+    })
+    let cleVue = ''
+    watch(signature, () => {
+      const utilisateur = args.cleUtilisateur()
+      if (utilisateur !== cleVue) {
+        cleVue = utilisateur
+        reinitialiserTentatives()
+      }
+      void args.charger()
+    })
+  }
+
+  return { lecturesEnVol, voieCritique, voieBrouillon, lancerLectures, fusionnerCohorts, annulerTout, lecturesEligibles, reinitialiserTentatives, identifiantCohortes, chargerPlanCritique, surveillerPlan }
 }

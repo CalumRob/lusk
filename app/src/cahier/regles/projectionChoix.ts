@@ -75,22 +75,12 @@ export function conditionsEnAttente(
   return necessaires.some((cle) => !ctx.cohorts.has(cle))
 }
 
-/** Vrai si une condition du Choix est en vol (lecture en cours) - pas de choix, pas de figures. */
-export function choixEnAttente(
-  node: CahierNode,
-  ctx: ContexteFiltre,
-  clesEnVol: ReadonlySet<string>,
-): boolean {
-  const spec = specChoixDuNoeud(node)
-  if (!spec) return false
-  return conditionsEnAttente(spec.conditions, ctx, clesEnVol)
-}
-
 /**
  * L’évaluation complète d’un nœud Choix en UN passage (#1632 item 7) : une
  * seule lecture de la spec, une seule attente, un seul `evaluerChoix` — les
- * anciens `choixEnAttente` + `indexBrancheChoisie` appelaient l’attente deux
- * fois et revalidaient la spec à chaque appel.
+ * anciens appels séparés attente/index appelaient l’attente deux fois et
+ * revalidaient la spec à chaque appel. (L’export `choixEnAttente`, sans
+ * consommateur hors tests en J4, a été retiré : `enAttente` vit ici.)
  */
 export function evaluerNoeudChoix(
   node: CahierNode,

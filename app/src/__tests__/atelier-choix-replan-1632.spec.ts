@@ -184,4 +184,73 @@ describe('Choix — replans sur signature de plan (#1632 item 3)', () => {
     expect(nombreAppels(fetchMock, 'resbad1632')).toBe(1)
     wrapper.unmount()
   })
+
+  it('une vraie cohorte de Condition Valeur qui arrive fait basculer la Branche retenue : sa Figure part exactement une fois (J3)', async () => {
+    const base = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [
+        ressource('pop1632', 30_000),
+        ressource('resa1632', 0.1),
+        ressource('resb1632', 0.2),
+      ],
+    })
+    const enAttentePop: Array<{ url: string; resoudre: (reponse: Response) => void }> = []
+    const fetchMock = vi.fn((url: string | URL | Request) => {
+      const texte = String(url)
+      if (texte.includes('/api/v2/values/pop1632')) {
+        return new Promise<Response>((resoudre) => { enAttentePop.push({ url: texte, resoudre }) })
+      }
+      return base(texte)
+    }) as unknown as FakeFetchV2
+    const resultat = parseCahier({
+      schemaVersion: CAHIER_SCHEMA_VERSION,
+      id: 'c-choix-valeur',
+      title: 'Choix Valeur',
+      territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
+      pages: [{
+        id: 'p1', title: 'Page',
+        document: {
+          type: 'doc',
+          content: [{
+            type: 'choix',
+            attrs: {
+              conditions: {
+                A: {
+                  condition: {
+                    kind: 'valeur', cellule: { resource: 'pop1632', coordinates: {} },
+                    niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 },
+                  },
+                },
+              },
+            },
+            content: [
+              { type: 'branche', attrs: { expression: 'A' }, content: [para('branche a'), figure('resa1632')] },
+              { type: 'branche', attrs: {}, content: [para('branche sinon'), figure('resb1632')] },
+            ],
+          }],
+        },
+      }],
+    })
+    if (!resultat.ok) throw new Error(`fixture invalide : ${resultat.detail}`)
+    const wrapper = await monterPublie(resultat.cahier, fetchMock)
+    // Premier plan : la Condition pop1632 est différée — la Branche A (resa) n’est pas encore lue.
+    await attendreQue(() => nombreAppels(fetchMock, 'resb1632') >= 1)
+    await stabiliser(wrapper)
+    expect(nombreAppels(fetchMock, 'resa1632')).toBe(0)
+
+    // La cohorte de Condition arrive (30 000 ≥ 20 000 : A devient Oui) : la
+    // signature du plan change, la Figure de la Branche A part une fois.
+    for (let tour = 0; tour < 3; tour += 1) {
+      for (const attente of enAttentePop.splice(0)) attente.resoudre(await base(attente.url))
+      await stabiliser(wrapper)
+    }
+    await attendreQue(() => nombreAppels(fetchMock, 'resa1632') >= 1)
+    await stabiliser(wrapper)
+    await stabiliser(wrapper)
+    expect(nombreAppels(fetchMock, 'pop1632')).toBe(1)
+    expect(nombreAppels(fetchMock, 'resa1632')).toBe(1)
+    expect(wrapper.find('[data-page="p1"]').text()).toContain('branche a')
+    expect(wrapper.find('[data-page="p1"]').text()).not.toContain('branche sinon')
+    wrapper.unmount()
+  })
 })

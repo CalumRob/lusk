@@ -91,6 +91,40 @@ describe('useLectureOrchestration (#1632)', () => {
     expect(lecturesEligibles([autre])).toEqual([autre])
   })
 
+  it('chargerPlanCritique (H2) : une lecture périmée ne touche ni le chargement ni l’erreur — le plus récent reste propriétaire', async () => {
+    const cohorts = ref<AdmittedCohort[]>([])
+    const { chargerPlanCritique } = useLectureOrchestration({ cohorts, detruit: () => false }) as any
+    const acquire = vi.mocked(acquireCelluleRefs)
+    acquire.mockReset()
+    const autre = { cell: { resource: 'densite', coordinates: {} }, level: 'commune' as const }
+    const cohorteDensite = { key: 'densite', cell: autre.cell, level: 'commune', availability: { status: 'available' }, values: [] } as any
+    let resoudre1!: (v: AdmittedCohort[]) => void
+    let resoudre2!: (v: AdmittedCohort[]) => void
+    acquire
+      .mockReturnValueOnce(new Promise<AdmittedCohort[]>((r) => { resoudre1 = r }))
+      .mockReturnValueOnce(new Promise<AdmittedCohort[]>((r) => { resoudre2 = r }))
+    const chargements: boolean[] = []
+    const erreurs: Array<string | null> = []
+    const args = (manquantes: unknown[]) => ({
+      manquantes,
+      mettreChargement: (v: boolean) => { chargements.push(v) },
+      mettreErreur: (v: string | null) => { erreurs.push(v) },
+      texteErreur: 'boom',
+    })
+    const p1 = chargerPlanCritique(args([refRead]))
+    const p2 = chargerPlanCritique(args([autre]))
+    // La seconde passe périme la première (même voie) ; sa résolution tardive
+    // ne doit pas éteindre le chargement de la seconde.
+    resoudre1([cohortePop()])
+    await expect(p1).resolves.toBe('perimee')
+    expect(chargements).not.toContain(false)
+    resoudre2([cohorteDensite])
+    await expect(p2).resolves.toBe('appliquee')
+    expect(chargements).toEqual([true, true, false])
+    expect(erreurs).toEqual([null, null])
+    expect(cohorts.value).toHaveLength(1)
+  })
+
   it('remplacement d’une même clé : la fusion remplace, la signature bouge par identité de tableau, jamais de boucle', async () => {
     const cohorts = ref<AdmittedCohort[]>([])
     const { lancerLectures, voieCritique, lecturesEligibles, identifiantCohortes } = useLectureOrchestration({

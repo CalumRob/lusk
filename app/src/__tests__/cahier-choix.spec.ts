@@ -297,7 +297,7 @@ describe('Choix (#1632) - actions toolbox (document)', () => {
 
 describe('Choix (#1632) - marquage (meme evaluation que la projection)', () => {
   it('territoire commune => branche 1 retenue, region => Sinon, sans territoire => null', async () => {
-    const { indexBrancheChoisie, choixEnAttente } = await import('@/cahier/regles/projectionChoix')
+    const { indexBrancheChoisie, evaluerNoeudChoix } = await import('@/cahier/regles/projectionChoix')
     const doc = docAvecChoix(choixNode([
       branche('A', [para('a')]),
       branche(undefined, [para('sinon')]),
@@ -308,17 +308,17 @@ describe('Choix (#1632) - marquage (meme evaluation que la projection)', () => {
     expect(indexBrancheChoisie(node, commune, ctxCommune, new Set())).toBe(0)
     expect(indexBrancheChoisie(node, region, ctxRegion, new Set())).toBe(1)
     expect(indexBrancheChoisie(node, null, ctxCommune, new Set())).toBe(1)
-    expect(choixEnAttente(node, ctxCommune, new Set())).toBe(false)
+    expect(evaluerNoeudChoix(node, commune, ctxCommune, new Set()).enAttente).toBe(false)
   })
 
   it('en attente (valeur en vol) => pas de branche choisie (marquage en attente)', async () => {
-    const { indexBrancheChoisie, choixEnAttente } = await import('@/cahier/regles/projectionChoix')
+    const { indexBrancheChoisie, evaluerNoeudChoix } = await import('@/cahier/regles/projectionChoix')
     const population = { resource: 'pop-attente', coordinates: {} }
     const conditionsValeur = { A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } } }
     const node = choixNode([branche('A', [para('a')]), branche(undefined, [para('s')])], conditionsValeur) as any
     const cle = cleIndexCohorte(population as any, 'commune')
     const ctxAttente = contexteEvaluationRegles({ reference, cohorts: [], discovery: [], territoire: commune })
-    expect(choixEnAttente(node, ctxAttente, new Set([cle]))).toBe(true)
+    expect(evaluerNoeudChoix(node, commune, ctxAttente, new Set([cle]))).toEqual({ indexChoisie: null, enAttente: true })
     expect(indexBrancheChoisie(node, commune, ctxAttente, new Set([cle]))).toBeNull()
   })
 })

@@ -514,26 +514,21 @@ async function lireFigures(): Promise<void> {
     void prefetcherAutresPages(page.id)
     return
   }
-  // Ni chargées, ni en vol, ni déjà tentées dans cette section utilisateur
-  // (orchestration unique) : une passe en vol ou un échec antérieur ne relance
-  // rien — le chargement en cours garde la main sur ses états.
-  const aLire = orchestration.lecturesEligibles(missing)
-  if (!aLire.length) return
-  lecturesEnChargement.value = true
-  erreurLectures.value = null
-  const issue = await lancerLectures(voieCritique, aLire, true)
-  if (issue === 'perimee') return
-  lecturesEnChargement.value = false
-  if (issue === 'echec') {
-    // Cohortes existantes conservées ; les clés tentées attendent la section
-    // utilisateur suivante (signature du plan : mode/territoire/page/document).
-    erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
-    return
-  }
-  // Dessine la page visible avant de commencer la précharge des autres pages.
-  await nextTick()
-  if (detruit) return
-  prefetcherAutresPages(page.id)
+  // Complétion partagée (orchestration, H2) : ni chargées/en vol/déjà tentées
+  // ne partent ; une issue périmée ne touche ni chargement ni erreur.
+  // Cohortes existantes conservées sur échec ; les clés tentées attendent la
+  // section utilisateur suivante (signature du plan).
+  await orchestration.chargerPlanCritique({
+    manquantes: missing,
+    mettreChargement: (v) => { lecturesEnChargement.value = v },
+    mettreErreur: (v) => { erreurLectures.value = v },
+    texteErreur: FIGURE_VALEURS_INDISPONIBLES_TEXT,
+    // Dessine la page visible avant de commencer la précharge des autres pages.
+    apresSucces: async () => {
+      await nextTick()
+      if (!detruit) prefetcherAutresPages(page.id)
+    },
+  })
 }
 
 async function assurerDonneesFigures(): Promise<void> {
@@ -566,24 +561,17 @@ const cleUtilisateurPlan = computed(() => JSON.stringify([
   territoireNiveau.value,
   pages.value.map((p) => [p.id, p.regle ?? null, empreintePlanDocument(p.document)]),
 ]))
-const signaturePlan = computed(() => {
-  const utilisateur = cleUtilisateurPlan.value
-  if (!reference.value || !discovery.value || !pages.value.length) return `${utilisateur}|pas-pret`
-  const projection = projectionLectureApercu()
-  const { missing } = planifierLecturesCritiques(
-    pages.value, pageCourante.value.id, cohorts.value, territoireNiveau.value, discovery.value, [], projection,
-  )
-  const cles = missing.map((r) => cohortKey(r.cell, r.level))
-  return JSON.stringify([utilisateur, orchestration.identifiantCohortes(cohorts.value), cles])
-})
-let cleUtilisateurVue = ''
-watch(signaturePlan, () => {
-  const utilisateur = cleUtilisateurPlan.value
-  if (utilisateur !== cleUtilisateurVue) {
-    cleUtilisateurVue = utilisateur
-    orchestration.reinitialiserTentatives()
-  }
-  void assurerDonneesFigures()
+orchestration.surveillerPlan({
+  cleUtilisateur: () => cleUtilisateurPlan.value,
+  clesRequises: () => {
+    if (!reference.value || !discovery.value || !pages.value.length) return null
+    const projection = projectionLectureApercu()
+    const { missing } = planifierLecturesCritiques(
+      pages.value, pageCourante.value.id, cohorts.value, territoireNiveau.value, discovery.value, [], projection,
+    )
+    return missing.map((r) => cohortKey(r.cell, r.level))
+  },
+  charger: () => assurerDonneesFigures(),
 })
 
 const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.flatMap(pageFigures), cohorts.value, discovery.value ?? []))
