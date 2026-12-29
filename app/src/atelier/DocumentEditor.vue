@@ -43,6 +43,7 @@ import {
   planNomsGroupesDialogue, reconcilierNomsGroupes, sansLibellesGroupesAnneau,
   specDialogueAvecNomsGroupes, type GroupeNomModele, type NomGroupeDocument,
 } from '@/cahier/figure/anneau/noms'
+import { insererChoix, mettreSelectionSousCondition } from './pmJson'
 import { nouveauChoixDoc } from '@/cahier/regles/projectionChoix'
 import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
 import type { CahierFigureSpec, FigureDisplay, FigureEncoding, FigureSpacing, OptionsInsertionFigure } from '@/cahier/figure/types'
@@ -1266,19 +1267,13 @@ const toolbarActions = {
 function insertChoix(): void {
   const ed = editor.value
   if (!ed) return
-  ed.chain().focus().insertContent(nouveauChoixDoc() as any).run()
+  insererChoix(ed, nouveauChoixDoc())
 }
 
 function mettreSousCondition(): void {
   const ed = editor.value
   if (!ed) return
-  const { from, to, empty } = ed.state.selection
-  const json = empty ? { type: 'paragraph' } : (ed.state.doc.slice(from, to).content.toJSON() as any[])
-  const contenu = Array.isArray(json) && json.length ? json : [{ type: 'paragraph' }]
-  if (contenu.some((n: any) => n && n.type === 'choix')) return
-  const noeud = nouveauChoixDoc(contenu as any)
-  if (empty) ed.chain().focus().insertContent(noeud as any).run()
-  else ed.chain().focus().insertContentAt({ from, to }, noeud as any).run()
+  mettreSelectionSousCondition(ed, (contenu) => nouveauChoixDoc(contenu))
 }
 
 defineExpose({ insertFigure, insertChoix, mettreSousCondition, editor, isPhone, toolbarState, toolbarActions })

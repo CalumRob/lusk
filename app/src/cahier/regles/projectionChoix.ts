@@ -1,4 +1,5 @@
-﻿import type { Territoire } from '@/payload/types'
+﻿import type { JSONContent } from '@tiptap/core'
+import type { Territoire } from '@/payload/types'
 
 import type { CahierDocument, CahierNode } from '../document'
 import type { FigureCell, FigureLevel } from '../figure/types'
@@ -115,15 +116,16 @@ export function projeterDocumentChoix(
 }
 
 /** Constructeur unique d'un Choix par défaut (2 branches, dernière = Sinon). */
-export function nouveauChoixDoc(contenuPremiereBranche: CahierNode[] = [{ type: 'paragraph' }]): CahierNode {
+export function nouveauChoixDoc(contenuPremiereBranche: JSONContent[] = [{ type: 'paragraph' }]): JSONContent {
+  const contenu = contenuPremiereBranche.length > 0 ? contenuPremiereBranche : [{ type: 'paragraph' }]
   return {
     type: 'choix',
     attrs: { conditions: { A: { condition: { kind: 'niveau', niveaux: ['commune'] } } } },
     content: [
-      { type: 'branche', attrs: { expression: 'A' }, content: contenuPremiereBranche.length ? contenuPremiereBranche : [{ type: 'paragraph' }] },
+      { type: 'branche', attrs: { expression: 'A' }, content: contenu },
       { type: 'branche', attrs: {}, content: [{ type: 'paragraph' }] },
     ],
-  } as CahierNode
+  }
 }
 
 /** Collecte les lectures de conditions de tous les Choix d'un document. */
