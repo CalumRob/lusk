@@ -906,7 +906,7 @@ export function documentInvalidPath(value: unknown): string | null {
 }
 
 function isFigureSpec(value: unknown): value is CahierFigureSpec {
-  return isRecord(value) && 'mark' in value && typeof value.mark === 'string'
+  return figureSpecInvalidPath(value) === null
 }
 
 /** Walk a document and collect figure specs. */
