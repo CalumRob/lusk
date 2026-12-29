@@ -1254,6 +1254,9 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
     await stabiliser(wrapper)
     const figureModif = wrapper.findAll('[data-cahier-figure]').find((f) => f.text().includes(FIGURE_VALEURS_INDISPONIBLES_TEXT))!
     expect(figureModif.findAll('button').some((b) => b.text() === FIGURE_RETENTER_LABEL)).toBe(true)
+    // Page entière (round 4) : exactement UNE alerte et UN « Réessayer », dans la figure.
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(1)
     // Aucun point dessiné sur un échec (jamais un cadre vide muet).
     expect(wrapper.findAll('.cahier-scatter-points circle')).toHaveLength(0)
 
@@ -1263,6 +1266,8 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
     await stabiliser(wrapper)
     expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
     expect(wrapper.find('[data-cahier-figure]').findAll('button').some((b) => b.text() === FIGURE_RETENTER_LABEL)).toBe(true)
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(1)
 
     // Débloqué + « Réessayer » : une relecture, les points paraissent, l'erreur se lève.
     refuser.actif = false
@@ -1301,9 +1306,9 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
       expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
     }, { timeout: 10_000, interval: 50 })
     await stabiliser(wrapper)
-    // Un seul propriétaire du message : le nœud de la figure (une alerte, un bouton).
-    expect(wrapper.find('[data-cahier-figure]').findAll('[role="alert"]')).toHaveLength(1)
-    expect(wrapper.find('[data-cahier-figure]').findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(1)
+    // Page entière : une seule alerte et un seul « Réessayer » (round 4).
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(1)
 
     refuser.actif = false
     const bouton = wrapper.findAll('button').find((b) => b.text() === FIGURE_RETENTER_LABEL)!
@@ -1344,6 +1349,9 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
     }, { timeout: 10_000, interval: 50 })
     await stabiliser(wrapper)
     expect(wrapper.find('[data-cahier-figure]').findAll('button').some((b) => b.text() === FIGURE_RETENTER_LABEL)).toBe(true)
+    // Page entière : une seule alerte et un seul « Réessayer » (round 4).
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(1)
 
     refuser.actif = false
     const bouton = wrapper.findAll('button').find((b) => b.text() === FIGURE_RETENTER_LABEL)!
@@ -1674,6 +1682,82 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
     expect(figure.text()).not.toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
     expect(figure.findAll('[role="alert"]')).toHaveLength(0)
     expect(figure.findAll('button').some((b) => b.text() === FIGURE_RETENTER_LABEL)).toBe(false)
+  })
+
+  it('Règle en échec ET figure en échec : exactement deux alertes et deux « Réessayer » sur toute la page, une par propriétaire (#1653 revue round 4)', { timeout: 30_000 }, async () => {
+    const refuser: { actif: boolean; appels?: number } = { actif: true }
+    vi.stubGlobal('fetch', apiFigureBloquee(refuser))
+    const regleDensite: RegleSpecData = {
+      conditions: {
+        A: { condition: { kind: 'valeur', cellule: { resource: 'densite', coordinates: {} }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 50 } } },
+      },
+      expression: 'A',
+      auto: false,
+    }
+    const pageFigure: CahierPage = {
+      ...pageNuage('p1', 'Page figure', 'population', 'densite'),
+      regle: regleDensite,
+    }
+    const cahier: Cahier = { ...cahierIntegre(), id: 'cahier-regle-figure-echecs', pages: [pageFigure] }
+    const wrapper = await monterAtelier(cahier)
+
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain(EVALUATION_REGLE_ECHEC_TEXT)
+      expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+
+    // Page entière : l'alerte de page (Règle) + l'alerte de figure — deux chacune.
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(2)
+    expect(wrapper.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(2)
+    expect(wrapper.find('[data-cahier-figure]').findAll('[role="alert"]')).toHaveLength(1)
+
+    // Un « Réessayer » (débloqué) relit les faits en échec des deux côtés.
+    refuser.actif = false
+    const bouton = wrapper.findAll('button').find((b) => b.text() === FIGURE_RETENTER_LABEL)!
+    await bouton.trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('.cahier-scatter-points circle').length).toBeGreaterThan(0)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(0)
+  })
+
+  it('Dialogue Présentation : l’aperçu montre l’échec propre de la figure + « Réessayer » (#1653 revue round 4)', { timeout: 30_000 }, async () => {
+    const { default: DialoguePresentationFigure } = await import('../cahier/figure/DialoguePresentationFigure.vue')
+    const spec: CahierFigureSpec = {
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'densite', coordinates: {} } },
+      display: {}, texts: {},
+    }
+    const hote = document.createElement('div')
+    document.body.appendChild(hote)
+    wrappers.push({ unmount: () => hote.remove() })
+    const wrapper = mount(DialoguePresentationFigure, {
+      attachTo: hote,
+      global: { stubs: { teleport: true } },
+      props: {
+        open: true,
+        figureNode: { type: 'figure', attrs: { spec, id: 'fig-dialogue', width: 'full', align: 'left', height: 'normal' }, content: [] },
+        reference: atelierReferenceFixture,
+        cohorts: [],
+        discovery: atelierDiscoveryFixture,
+        loading: false,
+        erreurFigure: () => FIGURE_VALEURS_INDISPONIBLES_TEXT,
+      },
+    })
+    wrappers.push(wrapper)
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-presentation-apercu]').exists()).toBe(true)
+      expect(wrapper.find('[data-presentation-apercu]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    const apercuEl = wrapper.find('[data-presentation-apercu]')
+    expect(apercuEl.findAll('[role="alert"]')).toHaveLength(1)
+    const bouton = apercuEl.findAll('button').find((b) => b.text() === FIGURE_RETENTER_LABEL)
+    expect(bouton).toBeTruthy()
+    await bouton!.trigger('click')
+    expect(wrapper.emitted('reessayer')).toHaveLength(1)
   })
 
   it('grep : plus aucun mécanisme d’attente hors l’Évaluation dans les vues ; l’ancienne orchestration est supprimée (#1653)', () => {

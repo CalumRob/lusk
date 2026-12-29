@@ -389,22 +389,21 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
   })
 
   /**
-   * Le message d'échec du plan, nommé par genre de fait (#1653 revue item 2) :
-   * référence, catalogue, Cellules de Règle ou valeurs de figure — jamais le
-   * vocabulaire de l'atelier sur une surface de lecteur.
+   * Le message d'échec AU NIVEAU PAGE (#1653 revue round 4), nommé par genre :
+   * catalogue, référence, Cellules de Règle — jamais les Cellules de figure,
+   * dont l'échec appartient à la figure elle-même (`erreurFigure`). Deux
+   * propriétaires, deux messages : la bannière de page ne redouble jamais
+   * une alerte de marque.
    */
   const erreurLectures = computed<string | null>(() => {
     // Catalogue d'abord : la lecture de la référence passe par lui — quand les
     // deux sont en échec, le catalogue est la cause à nommer.
     if (etatCatalogue.value === 'echec') return EVALUATION_CATALOGUE_ECHEC_TEXT
     if (etatReference.value === 'echec') return EVALUATION_REFERENCE_ECHEC_TEXT
-    const enEchec = demandesCritiquesHorsBrouillon.value.filter(
-      (demande) => cellules.value.get(cleDe(demande))?.etat === 'echec',
+    const regleEnEchec = demandesCritiquesHorsBrouillon.value.some(
+      (demande) => clesRegles.value.has(cleDe(demande)) && cellules.value.get(cleDe(demande))?.etat === 'echec',
     )
-    if (!enEchec.length) return null
-    return enEchec.some((demande) => clesRegles.value.has(cleDe(demande)))
-      ? EVALUATION_REGLE_ECHEC_TEXT
-      : FIGURE_VALEURS_INDISPONIBLES_TEXT
+    return regleEnEchec ? EVALUATION_REGLE_ECHEC_TEXT : null
   })
 
   const brouillonEnChargement = computed(() =>

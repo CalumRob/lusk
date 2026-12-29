@@ -891,7 +891,7 @@ onBeforeRouteLeave(async () => { await flush() })
         :cohorts="cohorts"
         :discovery="discovery ?? []"
         :loading="enAttente"
-        :erreur="erreurLectures"
+        :erreur-figure="(spec) => evaluation.erreurFigure(spec)"
         :territoire="territoire"
         :figure-mark-color="editorRef?.toolbarState?.figureMarkColor"
         :figure-categories="editorRef?.toolbarState?.figureCategories"
@@ -910,6 +910,7 @@ onBeforeRouteLeave(async () => { await flush() })
         @set-axis-presentation="(axe: 'x' | 'y', change: ChangementPresentationAxe) => editorRef?.toolbarActions.setFigureAxisPresentation(axe, change)"
         @set-category-label="(axe: 'x' | 'y', cle: string, libelle: string | null) => editorRef?.toolbarActions.setFigureCategoryLabel(axe, cle, libelle)"
         @reset="() => editorRef?.toolbarActions.reinitialiserPresentation()"
+        @reessayer="evaluation.reessayer()"
         @close="presentationOuverte = false"
       />
     </CahierDialog>

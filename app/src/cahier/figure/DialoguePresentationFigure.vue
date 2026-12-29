@@ -168,7 +168,11 @@ const props = withDefaults(defineProps<{
   cohorts?: readonly AdmittedCohort[]
   discovery?: readonly FigureDiscoveryResource[]
   loading?: boolean
-  erreur?: string | null
+  /**
+   * L'échec propre à la figure (#1653 revue round 4) : même canal que les
+   * vues — l'aperçu montre l'échec de CETTE figure avec « Réessayer ».
+   */
+  erreurFigure?: (spec: CahierFigureSpec) => string | null
   territoire?: Territoire | null
   /** Couleurs résolues par l'hôte (Atelier) ; sans elles, le dialogue les résout depuis le nœud. */
   figureMarkColor?: string | null
@@ -182,7 +186,7 @@ const props = withDefaults(defineProps<{
   cohorts: () => [],
   discovery: () => [],
   loading: false,
-  erreur: null,
+  erreurFigure: undefined,
   territoire: null,
   dimensionInitiale: null,
 })
@@ -201,6 +205,7 @@ const emit = defineEmits<{
   setCategoryLabel: [axe: FigureAxisKey, cle: string, libelle: string | null]
   reset: []
   close: []
+  reessayer: []
 }>()
 
 const spec = computed<CahierFigureSpec | null>(() => {
@@ -727,7 +732,8 @@ const documentApercu = computed<CahierDocument>(() => ({ type: 'doc', content: [
           :cohorts="props.cohorts"
           :discovery="props.discovery"
           :loading="props.loading"
-          :erreur="props.erreur"
+          :erreur-figure="props.erreurFigure"
+          :sur-reessayer="() => emit('reessayer')"
           :territoire="props.territoire"
         />
       </section>

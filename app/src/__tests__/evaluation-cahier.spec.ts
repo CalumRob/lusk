@@ -536,10 +536,10 @@ describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel
     // La Règle (population) est lue et réglée : la Page n'est pas en attente.
     expect(session.etatCellule(population, 'commune')).toBe('lu')
     expect(session.pageEnAttente(pageFigure)).toBe(false)
-    // Seule la figure est en échec, nommé côté figure.
+    // Seule la figure est en échec, nommé côté figure — pas au niveau page.
     expect(session.etatCellule({ resource: 'autre', coordinates: {} }, 'commune')).toBe('echec')
     expect(session.erreurFigure(figureSpec)).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
-    expect(session.erreurLectures.value).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(session.erreurLectures.value).toBeNull()
 
     const appelsAvant = faux.lectures.length
     session.reessayer()
@@ -575,7 +575,9 @@ describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel
     await tick()
     faux.lectures[0]!.deferred.rejeter(new Error('boom figure'))
     await tick()
-    expect(session.erreurLectures.value).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    // L'échec de figure ne remonte pas au message de page : il est porté par la figure.
+    expect(session.erreurFigure(figureSpec)).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(session.erreurLectures.value).toBeNull()
   })
 
   it('fait inexistant pour le territoire : lu sans cohorte, absent sans message', async () => {
