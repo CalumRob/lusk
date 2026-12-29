@@ -304,17 +304,20 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
   })
 
   const brouillonEnChargement = computed(() =>
-    [...brouillon.value.keys()].some((cle) => {
+    etatCatalogue.value !== 'echec'
+    && [...brouillon.value.keys()].some((cle) => {
       const etat = cellules.value.get(cle)
       return !etat || etat.etat === 'en-cours'
     }),
   )
 
-  const brouillonErreur = computed<string | null>(() =>
-    [...brouillon.value.keys()].some((cle) => cellules.value.get(cle)?.etat === 'echec')
-      ? FIGURE_VALEURS_INDISPONIBLES_TEXT
-      : null,
-  )
+  const brouillonErreur = computed<string | null>(() => {
+    const enEchec = [...brouillon.value.keys()].some((cle) => cellules.value.get(cle)?.etat === 'echec')
+    // Catalogue en échec : les lectures du brouillon ne peuvent pas partir —
+    // l'échec est réglé et nommé ici aussi, jamais un « en cours » bloqué.
+    const bloqueParCatalogue = etatCatalogue.value === 'echec' && brouillon.value.size > 0
+    return enEchec || bloqueParCatalogue ? FIGURE_VALEURS_INDISPONIBLES_TEXT : null
+  })
 
   function etatCellule(cell: FigureCell, level: FigureLevel): EtatFait | undefined {
     return cellules.value.get(cohortKey(cell, level))?.etat
@@ -343,8 +346,8 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     if (reglees()) return Promise.resolve()
     const generationAuLancement = generation
     return new Promise<void>((resolve) => {
-      const stop = watch(cellules, () => {
-        if (generationAuLancement !== generation || reglees()) { stop(); resolve() }
+      const stop = watch([cellules, etatCatalogue], () => {
+        if (generationAuLancement !== generation || reglees() || etatCatalogue.value === 'echec') { stop(); resolve() }
       })
     })
   }

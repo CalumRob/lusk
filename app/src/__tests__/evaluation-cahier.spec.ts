@@ -381,6 +381,23 @@ describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel
     expect(session.pageEnAttente(cahierRef.value!.pages[0]!)).toBe(false)
   })
 
+  it('brouillon quand le catalogue échoue : la demande se règle (erreur du brouillon), jamais « en cours » bloqué', async () => {
+    const faux = fauxChargeurs()
+    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pagePlain('p1')]))
+    const territoireRef = ref<Territoire | null>(communeA)
+    const session = monterSession(cahierRef, territoireRef, faux)
+
+    const demande = session.demanderLectures([{ cell: population, level: 'commune' }])
+    await tick()
+    expect(faux.catalogues).toHaveLength(1)
+    faux.catalogues[0]!.rejeter(new Error('catalogue boom'))
+    await tick()
+    await expect(demande).resolves.toBeUndefined()
+    expect(session.brouillonEnChargement.value).toBe(false)
+    expect(session.brouillonErreur.value).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(faux.lectures).toHaveLength(0)
+  })
+
   it('fait inexistant pour le territoire : lu sans cohorte, absent sans message', async () => {
     const faux = fauxChargeurs()
     const cahierRef = ref<Cahier | null>(cahierDe('c1', [pagePlain('valeur', { regle: regleValeur(20_000) })]))
