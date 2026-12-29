@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
 import { NodeSelection } from '@tiptap/pm/state'
-import { DOMParser, type Node as PMNode } from '@tiptap/pm/model'
+import type { Node as PMNode } from '@tiptap/pm/model'
 
 /**
  * #1369 — une option de Barres (orientation, échelle, tri, repère, nom,
@@ -688,7 +688,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     }
   })
 
-  it('un dépôt dont le dragging PM a été perdu (Firefox) déplace quand même la Figure, sans copie reconstruite du HTML (#1646)', async () => {
+  it('un dépôt dont le dragging PM a été perdu retombe sur une copie valide de la Figure (sémantique PM), jamais un crash (#1646)', async () => {
     const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
     const { wrapper, vm } = await monter([
       paragraphe('Avant la figure'),
@@ -719,10 +719,10 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
       barre.dispatchEvent(depart)
       await settle()
       expect(vm.editor.view.dragging?.slice.content.firstChild?.type.name).toBe('figure')
-      // Condition du trace Firefox : le dragging PM est perdu avant le drop
-      // (dragend anticipé ou handler dragstart non abouti). Sans restauration,
-      // handleDrop retombe sur le parsing du HTML sérialisé — une copie de
-      // Figure reconstruite, spec invalide, qui casse la page.
+      // Condition du trace Firefox : le dragging PM est perdu avant le drop.
+      // handleDrop retombe alors sur le HTML sérialisé : ce doit être une
+      // copie VALIDE de la Figure (sémantique propre de PM hors dragging),
+      // jamais une spec invalide ni un crash.
       vm.editor.view.dragging = null
       posStub = { pos: vm.editor.state.doc.content.size, inside: -1, affinity: 0 }
       const paragraphes = wrapper.findAll('.ProseMirror > p')
@@ -731,9 +731,9 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
       Object.defineProperty(depot, 'dataTransfer', { value: stub })
       derniere.dispatchEvent(depot)
       await settle()
-      const apresTypes = (vm.editor.getJSON().content ?? []).map((n: { type: string }) => n.type)
-      expect(apresTypes.filter((t: string) => t === 'figure')).toHaveLength(1)
-      expect(apresTypes.indexOf('figure')).toBeGreaterThan(1)
+      const figures = (vm.editor.getJSON().content ?? []).filter((n: { type: string }) => n.type === 'figure')
+      expect(figures).toHaveLength(2)
+      expect((figures[1].attrs as { spec: unknown }).spec).toEqual(specTerritoires)
       expect(JSON.stringify(vm.editor.getJSON())).not.toContain('[object Object]')
       expect(vm.editor.commands.undo()).toBe(true)
       await settle()
@@ -743,64 +743,88 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     }
   })
 
-  it('le HTML sérialisé d’une Figure à spec illisible ne reconstruit pas de nœud figure (#1646)', async () => {
-    const { wrapper, vm } = await monter([figureTerritoires])
+  it('copier-coller une Figure dans le même éditeur la reconstruit à l’identique via le presse-papiers réel (#1646)', async () => {
+    const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
+    const { wrapper, vm } = await monter([paragraphe('Avant'), figureTerritoires, paragraphe('Apres')])
     try {
-      const parser = DOMParser.fromSchema(vm.editor.schema)
-      const sliceDepuis = (html: string) => {
-        const conteneur = document.createElement('div')
-        conteneur.innerHTML = html
-        return parser.parseSlice(conteneur)
+      const figuresAvant = (vm.editor.getJSON().content ?? []).filter((n: { type: string }) => n.type === 'figure')
+      expect(figuresAvant).toHaveLength(1)
+      // Copie réelle : le handler copy de PM sérialise la sélection (Figure).
+      const donnees = new Map<string, string>()
+      const pressePapierCopie = {
+        types: [],
+        files: [],
+        clearData: () => donnees.clear(),
+        setData: (type: string, valeur: string) => { donnees.set(type, valeur) },
+        getData: (type: string) => donnees.get(type) ?? '',
       }
-      const typesDe = (slice: { content: { descendants: (f: (n: PMNode) => void) => void } }) => {
-        const types: string[] = []
-        slice.content.descendants((n: PMNode) => { types.push(n.type.name) })
-        return types
+      const evCopie = new Event('copy', { bubbles: true, cancelable: true })
+      Object.defineProperty(evCopie, 'clipboardData', { value: pressePapierCopie })
+      vm.editor.view.dom.dispatchEvent(evCopie)
+      await settle()
+      const html = donnees.get('text/html') ?? ''
+      expect(html).toContain('data-cahier-figure')
+      expect(html).not.toContain('[object Object]')
+      // Collage réel en fin de document, à travers transformPastedHTML.
+      vm.editor.commands.setTextSelection(vm.editor.state.doc.content.size)
+      const pressePapierColle = {
+        types: [],
+        files: [],
+        clearData: () => undefined,
+        setData: () => undefined,
+        getData: (type: string) => (type === 'text/html' ? html : donnees.get(type) ?? ''),
       }
-      // Forme produite par le sérialiseur PM sur presse-papiers/drop :
-      // l'attribut spec (objet) y devient "[object Object]".
-      const illisible = sliceDepuis('<figure data-cahier-figure spec="[object Object]" width="full" align="left" height="normal" id="fig-x"><p data-figure-text="figureTitle" data-auto="true">Titre copie</p></figure>')
-      expect(typesDe(illisible)).not.toContain('figure')
-      // Un spec JSON valide dans l'attribut se reconstruit à l'identique.
-      const conteneur = document.createElement('div')
-      const el = document.createElement('figure')
-      el.setAttribute('data-cahier-figure', '')
-      el.setAttribute('spec', JSON.stringify(specTerritoires))
-      el.setAttribute('width', 'half')
-      el.setAttribute('align', 'left')
-      el.setAttribute('height', 'normal')
-      el.setAttribute('id', 'fig-y')
-      const titre = document.createElement('p')
-      titre.setAttribute('data-figure-text', 'figureTitle')
-      titre.setAttribute('data-auto', 'true')
-      titre.textContent = 'Titre'
-      el.appendChild(titre)
-      conteneur.appendChild(el)
-      const lisible = parser.parseSlice(conteneur)
-      expect(typesDe(lisible)).toContain('figure')
-      let specReconstruite: unknown = null
-      let largeurReconstruite: unknown = null
-      lisible.content.descendants((n: PMNode) => {
-        if (n.type.name === 'figure') { specReconstruite = n.attrs.spec; largeurReconstruite = n.attrs.width }
-      })
-      expect(specReconstruite).toEqual(specTerritoires)
-      expect(largeurReconstruite).toBe('half')
+      const evColle = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(evColle, 'clipboardData', { value: pressePapierColle })
+      vm.editor.view.dom.dispatchEvent(evColle)
+      await settle()
+      const figuresApres = (vm.editor.getJSON().content ?? []).filter((n: { type: string }) => n.type === 'figure')
+      expect(figuresApres).toHaveLength(2)
+      expect(figuresApres[1]).toEqual(figuresAvant[0])
     } finally {
       wrapper.unmount()
     }
   })
 
-  it('une Figure à spec invalide se monte sans casser la page (#1646)', async () => {
+  it('coller un HTML de Figure à spec corrompue dégrade en textes, sans Figure ni crash (#1646)', async () => {
+    const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
+    const { wrapper, vm } = await monter([paragraphe('Avant'), figureTerritoires, paragraphe('Apres')])
+    try {
+      vm.editor.commands.setTextSelection(vm.editor.state.doc.content.size)
+      const htmlCorrompu = '<figure data-cahier-figure="" spec="[object Object]" width="full" align="left" height="normal" id="fig-x"><p data-figure-text="figureTitle" data-auto="true">Titre copie</p></figure>'
+      const pressePapier = {
+        types: [],
+        files: [],
+        clearData: () => undefined,
+        setData: () => undefined,
+        getData: (type: string) => (type === 'text/html' ? htmlCorrompu : ''),
+      }
+      const evColle = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(evColle, 'clipboardData', { value: pressePapier })
+      vm.editor.view.dom.dispatchEvent(evColle)
+      await settle()
+      const figures = (vm.editor.getJSON().content ?? []).filter((n: { type: string }) => n.type === 'figure')
+      expect(figures).toHaveLength(1)
+      expect(JSON.stringify(vm.editor.getJSON())).toContain('Titre copie')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('une Figure à spec invalide n’entre jamais dans le document de l’éditeur (#1646)', async () => {
+    const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
     const figureInvalide = {
       type: 'figure',
       attrs: { spec: { mark: 'point', prereglage: 'nuage' }, width: 'full', align: 'left', height: 'normal', id: 'fig-invalide' },
       content: textes(),
     }
-    const { wrapper, vm } = await monter([figureInvalide])
+    const { wrapper, vm } = await monter([paragraphe('Avant'), figureInvalide, paragraphe('Apres')])
     try {
-      expect(wrapper.find('[data-cahier-figure]').exists()).toBe(true)
       const types = (vm.editor.getJSON().content ?? []).map((n: { type: string }) => n.type)
-      expect(types).toContain('figure')
+      expect(types).toEqual(['paragraph', 'paragraph'])
+      expect(wrapper.find('[data-cahier-figure]').exists()).toBe(false)
+      expect(() => vm.toolbarState).not.toThrow()
+      expect(vm.toolbarState.figureSpec).toBeNull()
     } finally {
       wrapper.unmount()
     }
