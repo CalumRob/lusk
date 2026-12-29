@@ -185,7 +185,7 @@ test_that("la dissolution par EPCI recolle les communes sur leurs bords partagé
   membres <- communes$geometry[communes$territoire %in% c("22001", "22002")]
   ecart <- sf::st_sym_difference(
     dissous$geometry[dissous$territoire == "200000001"], sf::st_union(membres))
-  expect_identical(as.numeric(sf::st_area(ecart)), 0)
+  expect_identical(sum(as.numeric(sf::st_area(ecart))), 0)
   # les noms viennent de la référence
   expect_identical(dissous$nom[dissous$territoire == "200000001"], "EPCI X")
 })
@@ -215,10 +215,10 @@ test_that("une commune hors zonage (bv_id NA) n'entre dans aucun contour bv (#16
 test_that("la couverture geometry/référence est complète sur le fixture sain (#1664)", {
   communes <- fixture_carres_2154()
   ref <- fixture_reference_geometrie()
-  contours <- list(
-    epci = dissoudre_par_appartenance(communes, ref, "epci", "epci"),
-    bv = dissoudre_par_appartenance(communes, ref, "bv", "bv_id")
-  )
+  contours <- lapply(types_contours_reference(ref), function(tc) {
+    dissoudre_par_appartenance(communes, ref, tc$type, tc$colonne)
+  })
+  names(contours) <- vapply(types_contours_reference(ref), `[[`, "", "type")
   expect_true(verifier_couverture_geometrie(ref, communes$territoire, contours))
 })
 
