@@ -106,7 +106,7 @@ function onFigureDragStart(event: DragEvent): void {
   // et la sélection de texte en cours ne produisent pas de dragstart : ils
   // restent inchangés. Hors textes, la poignée Tiptap du domaine
   // (data-drag-handle) possède déjà ce geste ; les contrôles natifs gardent
-  // leurs drags.
+  // tous leurs événements, drags compris (stopEventFigure, editorSchema).
   if (typeof props.getPos !== 'function') return
   const raw = event.target as Node | null
   const target = (raw instanceof Element ? raw : raw?.parentElement) as HTMLElement | null

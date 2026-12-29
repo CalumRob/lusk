@@ -413,15 +413,20 @@ const CONTENU_FIGURE = ORDRE_NOEUDS_CONTENU_FIGURE.map((type) => `${type}?`).joi
  * `true` pour tout `target.isContentEditable` : aucun MouseDown PM, aucun
  * drag. Ici, hors textes éditables et contrôles natifs, mousedown et drag
  * appartiennent à ProseMirror (qui amorce le glisser du nœud draggable et
- * sérialise au dragstart) ; le reste suit le défaut Tiptap.
+ * sérialise au dragstart). Les contrôles gardent tous leurs événements,
+ * drags compris : sans cela, le dragstart d'un texte sélectionné dans le
+ * champ d'édition d'un nom serait sérialisé en Figure par ProseMirror.
+ * Copie/coupe/collage hors textes rendent false délibérément (le défaut
+ * Tiptap rendait true sur les marges héritières de l'éditable) pour qu'une
+ * Figure sélectionnée se copie même quand l'événement cible la grille.
+ * Le reste suit le défaut Tiptap.
  */
 function stopEventFigure({ event }: { event: Event }): boolean {
   const target = event.target instanceof Element ? event.target : null
   if (!target) return false
   if (target.closest('.cahier-figure-texts')) return false
-  const estDrag = event.type.startsWith('drag') || event.type === 'drop'
-  if (target.closest('button, a, input, select, textarea') && !estDrag) return true
-  if (event.type === 'mousedown' || estDrag) return false
+  if (target.closest('button, a, input, select, textarea')) return true
+  if (event.type === 'mousedown' || event.type.startsWith('drag') || event.type === 'drop') return false
   if (event.type === 'copy' || event.type === 'paste' || event.type === 'cut') return false
   return true
 }
