@@ -32,8 +32,9 @@ import {
 import { cleCibleSegment, normaliserPartBarres } from '@/cahier/figure/barres/types'
 import type { FigureBarModel, FigureBarGroupModel, FigureBarsModel } from '@/cahier/figure/barres/types'
 import type {
-  CahierFigureSpec, FigureBar, FigureBarGroup, FigureBarsSpec,
+  CahierFigureSpec, CahierFigureSpecResolu, FigureBarGroupResolu, FigureBarResolu, FigureBarsSpec, FigureBarsSpecResolu,
 } from '@/cahier/figure/types'
+import { resoudreSpecFigure, specStockeeAvecListeDepuisResolue } from '@/cahier/conditions/listeCahier'
 import type { Territoire } from '@/payload/types'
 import { apiV2DepuisDecouverte, type FakeFetchV2 } from './helpers/v2ApiFixture'
 
@@ -155,26 +156,26 @@ const libre: FiltreSpecData = {
 function barre(
   id: string,
   filtre?: FiltreSpecData,
-  territory: FigureBar['segments'][number]['territory'] = { kind: 'fixed', type: 'region', id: '53' },
-): FigureBar {
+  territory: FigureBarResolu['segments'][number]['territory'] = { kind: 'fixed', type: 'region', id: '53' },
+): FigureBarResolu {
   return {
     id,
     segments: [{ cell: voiture, territory, ...(filtre ? { filtre } : {}) }],
   }
 }
 
-function groupe(id: string, barres: FigureBar | FigureBar[], extra: Partial<FigureBarGroup> = {}): FigureBarGroup {
+function groupe(id: string, barres: FigureBarResolu | FigureBarResolu[], extra: Partial<FigureBarGroupResolu> = {}): FigureBarGroupResolu {
   return { id, barres: Array.isArray(barres) ? barres : [barres], ...extra }
 }
 
-function barsSpec(groupes: FigureBarGroup[]): FigureBarsSpec {
+function barsSpec(groupes: FigureBarGroupResolu[]): FigureBarsSpecResolu {
   return {
     bars: groupes, orientation: 'colonnes', sort: 'manuel', sortSousBarres: 'manuel', percentScale: false,
     nameSource: 'territoire',
   }
 }
 
-function specBarres(filtre: FiltreSpecData | undefined, groupes: FigureBarGroup[]): CahierFigureSpec {
+function specBarres(filtre: FiltreSpecData | undefined, groupes: FigureBarGroupResolu[]): CahierFigureSpecResolu {
   return {
     prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
     encodings: {}, display: displayedByDefault(), texts: {},
@@ -183,7 +184,11 @@ function specBarres(filtre: FiltreSpecData | undefined, groupes: FigureBarGroup[
   }
 }
 
-function composer(spec: CahierFigureSpec) {
+/** La part Barres stockée des groupes résolus, pour les ops pures du brouillon. */
+const barsStockees = (groupes: FigureBarGroupResolu[]) =>
+  specStockeeAvecListeDepuisResolue(specBarres(undefined, groupes)).spec.bars!
+
+function composer(spec: CahierFigureSpecResolu) {
   const cahier = reference.find((t) => t.territoire === '22001')!
   const model = composeFigure({ spec, reference, cohorts, discovery, cahierTerritory: cahier })
   expect(model.bars).toBeTruthy()
@@ -436,7 +441,7 @@ describe('filtres par barre — cumul figure ∧ barre (#1453)', () => {
 })
 
 describe('filtres par segment — deux segments d’une même barre (#1488)', () => {
-  function specDeuxSegments(filtreFigure?: FiltreSpecData): CahierFigureSpec {
+  function specDeuxSegments(filtreFigure?: FiltreSpecData): CahierFigureSpecResolu {
     return specBarres(filtreFigure, [groupe('g1', [{
       id: 'b1',
       segments: [
@@ -498,53 +503,46 @@ describe('filtres par segment — deux segments d’une même barre (#1488)', ()
 
 describe('brouillon — filtres de segment copiés profondément (#1488)', () => {
   it('appliquer : copie profonde par segment choisi, les autres intacts, la spec d’entrée inchangée', () => {
-    const base = barsSpec([
+    const base = barsStockees([
       groupe('g1', [barre('g1'), barre('g1b')]),
       groupe('g2', barre('g2', rural)),
       groupe('g3', barre('g3')),
     ])
-    const next = appliquerFiltreSegments(base, [cleCibleSegment('g1', 0), cleCibleSegment('g3', 0)], littoralC)
-    expect(next.bars[0]!.barres[0]!.segments[0]!.filtre).toEqual(littoralC)
+    const next = appliquerFiltreSegments(base, [cleCibleSegment('g1', 0), cleCibleSegment('g3', 0)], 'B')
+    expect(next.bars[0]!.barres[0]!.segments[0]!.filtre).toBe('B')
     expect(next.bars[0]!.barres[1]!.segments[0]!.filtre).toBeUndefined()
-    expect(next.bars[2]!.barres[0]!.segments[0]!.filtre).toEqual(littoralC)
-    expect(next.bars[1]!.barres[0]!.segments[0]!.filtre).toEqual(rural)
+    expect(next.bars[2]!.barres[0]!.segments[0]!.filtre).toBe('B')
+    expect(next.bars[1]!.barres[0]!.segments[0]!.filtre).toBe('A')
     expect(base.bars[0]!.barres[0]!.segments[0]!.filtre).toBeUndefined()
-    // Indépendance : modifier un segment ne touche ni l'autre ni le brouillon source.
-    const valeurs1 = (next.bars[0]!.barres[0]!.segments[0]!.filtre!.conditions.A!.condition as { valeurs: string[] }).valeurs
-    valeurs1.push('NC')
-    expect((next.bars[2]!.barres[0]!.segments[0]!.filtre!.conditions.A!.condition as { valeurs: string[] }).valeurs).toEqual(['C'])
-    expect((littoralC.conditions.A!.condition as { valeurs: string[] }).valeurs).toEqual(['C'])
-    expect(next.bars[0]!.barres[0]!.segments[0]!.filtre).not.toBe(next.bars[2]!.barres[0]!.segments[0]!.filtre)
-    expect(next.bars[0]!.barres[0]!.segments[0]!.filtre!.conditions.A).not.toBe(next.bars[2]!.barres[0]!.segments[0]!.filtre!.conditions.A)
   })
 
   it('deux segments d’une même barre portent des filtres indépendants (clé barId::rang)', () => {
-    const base = barsSpec([groupe('g1', [{
+    const base = barsStockees([groupe('g1', [{
       id: 'b1',
       segments: [
         { cell: voiture, territory: { kind: 'fixed', type: 'region', id: '53' } },
         { cell: popCellule, territory: { kind: 'fixed', type: 'region', id: '53' } },
       ],
     }])])
-    const next = appliquerFiltreSegments(base, [cleCibleSegment('b1', 1)], littoralC)
+    const next = appliquerFiltreSegments(base, [cleCibleSegment('b1', 1)], 'B')
     expect(next.bars[0]!.barres[0]!.segments[0]!.filtre).toBeUndefined()
-    expect(next.bars[0]!.barres[0]!.segments[1]!.filtre).toEqual(littoralC)
+    expect(next.bars[0]!.barres[0]!.segments[1]!.filtre).toBe('B')
     expect(base.bars[0]!.barres[0]!.segments[1]!.filtre).toBeUndefined()
   })
 
   it('appliquer un brouillon vide retire le filtre du segment choisi, seulement lui', () => {
-    const base = barsSpec([
+    const base = barsStockees([
       groupe('g1', [barre('b1', littoralC), barre('b2', rural)]),
       groupe('g2', barre('b3', rural)),
     ])
-    const next = appliquerFiltreSegments(base, [cleCibleSegment('b1', 0)], { conditions: {}, expression: '', auto: true })
+    const next = appliquerFiltreSegments(base, [cleCibleSegment('b1', 0)], '')
     expect(next.bars[0]!.barres[0]!.segments[0]!.filtre).toBeUndefined()
-    expect(next.bars[0]!.barres[1]!.segments[0]!.filtre).toEqual(rural)
-    expect(next.bars[1]!.barres[0]!.segments[0]!.filtre).toEqual(rural)
+    expect(next.bars[0]!.barres[1]!.segments[0]!.filtre).toBe('B')
+    expect(next.bars[1]!.barres[0]!.segments[0]!.filtre).toBe('B')
   })
 
   it('retirer le filtre d’un segment ne touche que ce segment (même dans une barre à deux segments)', () => {
-    const base = barsSpec([
+    const base = barsStockees([
       groupe('g1', [barre('b1', littoralC), barre('b2', rural)]),
       groupe('g2', [{
         id: 'b3',
@@ -555,15 +553,15 @@ describe('brouillon — filtres de segment copiés profondément (#1488)', () =>
       }]),
     ])
     const next = retirerFiltreSegment(base, cleCibleSegment('b3', 1))
-    expect(next.bars[0]!.barres[0]!.segments[0]!.filtre).toEqual(littoralC)
-    expect(next.bars[0]!.barres[1]!.segments[0]!.filtre).toEqual(rural)
-    expect(next.bars[1]!.barres[0]!.segments[0]!.filtre).toEqual(littoralC)
+    expect(next.bars[0]!.barres[0]!.segments[0]!.filtre).toBe('A')
+    expect(next.bars[0]!.barres[1]!.segments[0]!.filtre).toBe('B')
+    expect(next.bars[1]!.barres[0]!.segments[0]!.filtre).toBe('A')
     expect(next.bars[1]!.barres[0]!.segments[1]!.filtre).toBeUndefined()
-    expect(base.bars[1]!.barres[0]!.segments[1]!.filtre).toEqual(rural)
+    expect(base.bars[1]!.barres[0]!.segments[1]!.filtre).toBe('B')
   })
 
   it('territoire collectif : tous les segments des barres nommées changent, les autres non, en une écriture', () => {
-    const base: FigureBarsSpec = {
+    const baseResolue: FigureBarsSpecResolu = {
       bars: [
         groupe('g1', [
           { id: 'b1', segments: [{ cell: popCellule, territory: { kind: 'cahier' } }] },
@@ -580,6 +578,10 @@ describe('brouillon — filtres de segment copiés profondément (#1488)', () =>
       orientation: 'colonnes', sort: 'manuel', percentScale: false,
       nameSource: 'cellule',
     }
+    const base = specStockeeAvecListeDepuisResolue({
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
+      encodings: {}, display: displayedByDefault(), texts: {}, bars: baseResolue,
+    }).spec.bars!
     const cible = { kind: 'fixed' as const, type: 'region' as const, id: '53' }
     const next = definirTerritoireBarres(base, ['b1', 'b2', 'b3'], cible)
     expect(next.bars[0]!.barres[0]!.segments[0]!.territory).toEqual(cible)
@@ -597,7 +599,7 @@ describe('brouillon — filtres de segment copiés profondément (#1488)', () =>
 
 /* ------------------------------------------------------ schéma et aller-retour */
 
-function docAvecBars(bars: unknown, filtre?: FiltreSpecData) {
+function docAvecBars(bars: unknown, filtre?: unknown) {
   return {
     type: 'doc',
     content: [{
@@ -625,16 +627,20 @@ function docAvecBars(bars: unknown, filtre?: FiltreSpecData) {
 
 describe('schéma, migration et aller-retour des filtres de segment (#1488)', () => {
   it('un document groupé avec filtres de segment valide et se recharge à l’identique', () => {
-    const bars = barsSpec([
+    const groupes = [
       groupe('g1', [barre('b1', littoralC), barre('b2', rural)]),
       groupe('g2', barre('b3')),
-    ])
-    expect(documentInvalidPath(docAvecBars(bars, rural))).toBeNull()
+    ]
+    const bars = barsStockees(groupes)
+    expect(documentInvalidPath(docAvecBars(bars, 'A'))).toBeNull()
     const recharge = JSON.parse(JSON.stringify(bars)) as FigureBarsSpec
     expect(recharge).toEqual(bars)
     expect(normaliserPartBarres(recharge)).toEqual(bars)
-    const avant = composer(specBarres(rural, bars.bars))
-    const apres = composer(specBarres(rural, recharge.bars))
+    const avant = composer(specBarres(rural, groupes))
+    const apres = composer(resoudreSpecFigure(
+      specStockeeAvecListeDepuisResolue(specBarres(rural, groupes)).spec,
+      specStockeeAvecListeDepuisResolue(specBarres(rural, groupes)).liste,
+    ))
     expect(apres.groupes!.map((g) => g.barres.map((b) => b.segments[0]!.membresRetenus)))
       .toEqual(avant.groupes!.map((g) => g.barres.map((b) => b.segments[0]!.membresRetenus)))
   })
@@ -660,20 +666,15 @@ describe('schéma, migration et aller-retour des filtres de segment (#1488)', ()
     const migre = normaliserPartBarres(legacy)
     const [b1, b2] = migre.bars[0]!.barres
     expect('filtre' in (b1 as object)).toBe(false)
-    expect(b1!.segments[0]!.filtre).toEqual(rural)
-    expect(b1!.segments[1]!.filtre).toEqual(rural)
-    expect(b1!.segments[0]!.filtre).not.toBe(b1!.segments[1]!.filtre)
-    expect(b1!.segments[0]!.filtre!.conditions.A).not.toBe(b1!.segments[1]!.filtre!.conditions.A)
+    expect(b1!.segments[0]!.filtre).toBe('A')
+    expect(b1!.segments[1]!.filtre).toBe('A')
     // Absent reste absent.
     expect(b2!.segments[0]!.filtre).toBeUndefined()
     // Idempotente : une seconde normalisation rend le même objet/spec.
     const encore = normaliserPartBarres(migre)
     expect(encore).toBe(migre)
     expect(encore).toEqual(migre)
-    // Indépendance : muter un segment migré ne fuit pas sur l'autre.
-    ;(b1!.segments[0]!.filtre!.conditions.A!.condition as { valeurs: string[] }).valeurs.push('NC')
-    expect((b1!.segments[1]!.filtre!.conditions.A!.condition as { valeurs: string[] }).valeurs).toEqual(['7'])
-    expect((rural.conditions.A!.condition as { valeurs: string[] }).valeurs).toEqual(['7'])
+    // Les expressions sont des chaînes : aucun aliasing possible entre segments.
   })
 
   it('migration à la lecture : parseCahier migre un ancien filtre de barre avant de valider et le rouvre', () => {
@@ -693,7 +694,7 @@ describe('schéma, migration et aller-retour des filtres de segment (#1488)', ()
     }
     const cahier = {
       schemaVersion: 3, id: 'cahier-legacy', title: 'Ancien',
-      pages: [{ id: 'page-1', title: 'Page', document: docAvecBars(legacyBars, rural) }],
+      pages: [{ id: 'page-1', title: 'Page', document: docAvecBars(legacyBars) }],
     }
     const parsed = parseCahier(JSON.parse(JSON.stringify(cahier)))
     expect(parsed.ok).toBe(true)
@@ -701,20 +702,19 @@ describe('schéma, migration et aller-retour des filtres de segment (#1488)', ()
     const spec = ((parsed.cahier as any).pages[0].document.content[0]).attrs.spec as CahierFigureSpec
     const barreLue = spec.bars!.bars[0]!.barres[0]!
     expect('filtre' in (barreLue as object)).toBe(false)
-    expect(barreLue.segments[0]!.filtre).toEqual(littoralC)
-    expect(barreLue.segments[1]!.filtre).toEqual(littoralC)
-    expect(barreLue.segments[0]!.filtre).not.toBe(barreLue.segments[1]!.filtre)
+    expect(barreLue.segments[0]!.filtre).toBe('A')
+    expect(barreLue.segments[1]!.filtre).toBe('A')
     // Rechargement à l'identique après migration : plus rien à migrer.
     const reopened = parseCahier(JSON.parse(JSON.stringify(parsed.cahier)))
     expect(reopened.ok).toBe(true)
     if (!reopened.ok) return
     const specRelue = ((reopened.cahier as any).pages[0].document.content[0]).attrs.spec as CahierFigureSpec
-    expect(specRelue.bars!.bars[0]!.barres[0]!.segments[0]!.filtre).toEqual(littoralC)
+    expect(specRelue.bars!.bars[0]!.barres[0]!.segments[0]!.filtre).toBe('A')
     expect(documentInvalidPath(((reopened.cahier as any).pages[0].document))).toBeNull()
   })
 
   it('un document groupé sans filtre de segment est inchangé par la normalisation', () => {
-    const bars = barsSpec([groupe('g1', barre('b1')), groupe('g2', barre('b2'))])
+    const bars = barsStockees([groupe('g1', barre('b1')), groupe('g2', barre('b2'))])
     expect(normaliserPartBarres(bars)).toEqual(bars)
     expect(documentInvalidPath(docAvecBars(bars))).toBeNull()
     const plat = {
@@ -733,11 +733,10 @@ describe('schéma, migration et aller-retour des filtres de segment (#1488)', ()
         A: { source: { kind: 'reference', attribut: 'attribut-inconnu', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['C'] } },
       },
       expression: 'A', auto: true,
-    }
+    } as unknown as string
     const chemin = documentInvalidPath(docAvecBars(altereAttribut))
     expect(chemin).toBeTruthy()
     expect(chemin).toContain('figure.bars.bars[0].barres[0].segments[0].filtre')
-    expect(chemin).toContain('attribut')
 
     const altereCle = JSON.parse(JSON.stringify(bars)) as any
     altereCle.bars[0].barres[0].segments[0].filtre.clefEnTrop = true
@@ -819,7 +818,7 @@ const pop20000: FiltreSpecData = {
   expression: 'A', auto: true,
 }
 
-function specUI(over: { filtre?: FiltreSpecData; groupes: FigureBarGroup[] }): CahierFigureSpec {
+function specUI(over: { filtre?: FiltreSpecData; groupes: FigureBarGroupResolu[] }): CahierFigureSpecResolu {
   return {
     prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
     encodings: {}, display: displayedByDefault(), texts: {},
@@ -837,8 +836,8 @@ const COMMUNE_UI = { kind: 'fixed', type: 'commune', id: '22001' } as const
 function barrePopUI(
   id: string,
   filtre?: FiltreSpecData,
-  territory: FigureBar['segments'][number]['territory'] = REGION_UI,
-): FigureBar {
+  territory: FigureBarResolu['segments'][number]['territory'] = REGION_UI,
+): FigureBarResolu {
   return {
     id,
     segments: [{ cell: popCellule, territory, ...(filtre ? { filtre } : {}) }],
@@ -853,15 +852,17 @@ async function choisirViaTerritoire(w: any, cles: readonly string[]): Promise<vo
   await attendreAcquisitions()
 }
 
-function groupePop(id: string, libelle: string, barres: FigureBar | FigureBar[]): FigureBarGroup {
+function groupePop(id: string, libelle: string, barres: FigureBarResolu | FigureBarResolu[]): FigureBarGroupResolu {
   return { id, libelle, barres: Array.isArray(barres) ? barres : [barres] }
 }
 
-function monterChoix(spec: CahierFigureSpec, territoire: Territoire | null = referenceUI[5]!) {
+function monterChoix(spec: CahierFigureSpecResolu, territoire: Territoire | null = referenceUI[5]!) {
+  const convertie = specStockeeAvecListeDepuisResolue(spec)
   const wrapper = mount(DataChooser, {
     props: {
       open: true, discovery, loading: false, error: null,
-      level: 'commune', spec, targetEncoding: 'filtre',
+      level: 'commune', spec: convertie.spec, targetEncoding: 'filtre',
+      conditionsDuCahier: convertie.liste,
       prereglages: FIGURE_PREREGLAGES, reference: referenceUI, territoire,
     },
   })
@@ -954,16 +955,11 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     await boutonParTexte(w, 'Valider').trigger('click')
     const sauvegarde = w.emitted('save')?.at(-1)?.[0] as CahierFigureSpec
     expect(sauvegarde).toBeTruthy()
-    // Figure entière inchangée.
-    expect(sauvegarde.filtre).toEqual(pop20000)
+    // Figure entière inchangée (format stocké : expression seule, #1654).
+    expect(sauvegarde.filtre).toBe('A')
     const [b1, b2] = sauvegarde.bars!.bars[0]!.barres
-    expect(b1!.segments[0]!.filtre?.expression).toBe('NON A')
+    expect(b1!.segments[0]!.filtre).toBe('NON A')
     expect(b2!.segments[0]!.filtre).toEqual(b1!.segments[0]!.filtre)
-    // Copies indépendantes : toucher b1 ne touche ni b2 ni le brouillon d'origine.
-    expect(b1!.segments[0]!.filtre).not.toBe(b2!.segments[0]!.filtre)
-    expect(b1!.segments[0]!.filtre!.conditions.A).not.toBe(b2!.segments[0]!.filtre!.conditions.A)
-    ;(b1!.segments[0]!.filtre!.conditions.A!.condition as { valeurs: string[] }).valeurs.push('NC')
-    expect((b2!.segments[0]!.filtre!.conditions.A!.condition as { valeurs: string[] }).valeurs).toEqual(['C'])
     // La spec d'entrée n'a pas été mutée par le dialogue.
     expect(spec.bars!.bars[0]!.barres[0]!.segments[0]!.filtre!.expression).toBe('A')
   })
@@ -976,9 +972,9 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     await champ.trigger('input')
     await boutonParTexte(w, 'Valider').trigger('click')
     const sauvegarde = w.emitted('save')?.at(-1)?.[0] as CahierFigureSpec
-    expect(sauvegarde.filtre?.expression).toBe('NON A')
-    expect(sauvegarde.bars!.bars[0]!.barres[0]!.segments[0]!.filtre).toEqual(littoralC)
-    expect(sauvegarde.bars!.bars[0]!.barres[1]!.segments[0]!.filtre).toEqual(pop20000)
+    expect(sauvegarde.filtre).toBe('NON A')
+    expect(sauvegarde.bars!.bars[0]!.barres[0]!.segments[0]!.filtre).toBe('B')
+    expect(sauvegarde.bars!.bars[0]!.barres[1]!.segments[0]!.filtre).toBe('A')
   })
 
   it('Annuler en portée barres : rien n’est commité, la spec d’entrée est intacte', async () => {
@@ -1043,7 +1039,7 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     await champFigure.trigger('input')
     // Aller à la barre 1 (son brouillon démarre de son filtre stocké)…
     await segmentCanva(w, 'b1').trigger('click')
-    expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
+    expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('B')
     expect(w.text()).toContain('littorale')
     // …éditer la barre, revenir à la figure : l'édition de figure est toujours là.
     const champBarre = w.find('[data-filtre-expression]')
@@ -1070,7 +1066,7 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     await segmentCanva(w, 'b1').trigger('click')
     expect(w.text()).toContain('littorale')
     expect(w.text()).not.toContain('population ≥')
-    expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
+    expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('B')
     // Décocher b1 : b2 seule, son édition NON A est conservée dans son brouillon.
     await segmentCanva(w, 'b1').trigger('click')
     expect(w.text()).toContain('population ≥')
@@ -1118,11 +1114,9 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     await boutonParTexte(w, 'Valider').trigger('click')
     const sauvegarde = w.emitted('save')?.at(-1)?.[0] as CahierFigureSpec
     const [b1, b2, b3] = sauvegarde.bars!.bars[0]!.barres
-    expect(b1!.segments[0]!.filtre?.expression).toBe('A')
-    expect(b2!.segments[0]!.filtre?.expression).toBe('NON A')
+    expect(b1!.segments[0]!.filtre).toBe('A')
+    expect(b2!.segments[0]!.filtre).toBe('NON A')
     expect(b3!.segments[0]!.filtre).toBeUndefined()
-    expect(b1!.segments[0]!.filtre).not.toBe(b2!.segments[0]!.filtre)
-    expect(b1!.segments[0]!.filtre!.conditions.A).not.toBe(b2!.segments[0]!.filtre!.conditions.A)
     // La spec d'entrée reste intacte (aucune barre n'avait de filtre).
     expect(spec.bars!.bars[0]!.barres.every((b) => b.segments.every((s) => s.filtre === undefined))).toBe(true)
   })
@@ -1137,8 +1131,8 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     await boutonParTexte(w, 'Valider').trigger('click')
     const sauvegarde = w.emitted('save')?.at(-1)?.[0] as CahierFigureSpec
     const [b1, b2] = sauvegarde.bars!.bars[0]!.barres
-    expect(b1!.segments[0]!.filtre).toEqual(littoralC)
-    expect(b2!.segments[0]!.filtre).toEqual(pop20000)
+    expect(b1!.segments[0]!.filtre).toBe('B')
+    expect(b2!.segments[0]!.filtre).toBe('A')
   })
 
   it('multi-sélection PUIS édition : le brouillon courant est copié sur chaque barre sélectionnée', async () => {
@@ -1152,10 +1146,8 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     await boutonParTexte(w, 'Valider').trigger('click')
     const sauvegarde = w.emitted('save')?.at(-1)?.[0] as CahierFigureSpec
     const [b1, b2] = sauvegarde.bars!.bars[0]!.barres
-    expect(b1!.segments[0]!.filtre?.expression).toBe('NON A')
+    expect(b1!.segments[0]!.filtre).toBe('NON A')
     expect(b2!.segments[0]!.filtre).toEqual(b1!.segments[0]!.filtre)
-    expect(b1!.segments[0]!.filtre).not.toBe(b2!.segments[0]!.filtre)
-    expect(b1!.segments[0]!.filtre!.conditions.A).not.toBe(b2!.segments[0]!.filtre!.conditions.A)
   })
 
   it('multi-édition puis ajout d’une troisième barre : le brouillon multi est scellé sur b1+b2, b3 reste intacte', async () => {
@@ -1182,11 +1174,10 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     await boutonParTexte(w, 'Valider').trigger('click')
     const sauvegarde = w.emitted('save')?.at(-1)?.[0] as CahierFigureSpec
     const [b1, b2, b3] = sauvegarde.bars!.bars[0]!.barres
-    expect(b1!.segments[0]!.filtre?.expression).toBe('NON A')
-    expect(b2!.segments[0]!.filtre?.expression).toBe('NON A')
-    expect(b1!.segments[0]!.filtre).not.toBe(b2!.segments[0]!.filtre)
+    expect(b1!.segments[0]!.filtre).toBe('NON A')
+    expect(b2!.segments[0]!.filtre).toBe('NON A')
     expect(b3!.segments[0]!.filtre).toBeUndefined()
-    expect(sauvegarde.filtre).toEqual(pop20000)
+    expect(sauvegarde.filtre).toBe('A')
   })
 
   it('aperçu de figure : l’erreur d’une barre non choisie n’y paraît pas', async () => {
@@ -1252,7 +1243,7 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
         id: 'b1',
         segments: [{ cell: popCellule, territory: generateur, placement: 'dans-groupe' }],
       }])],
-    }))) as CahierFigureSpec
+    }))) as CahierFigureSpecResolu
     const w = monterChoix(sauvee)
     await attendreApercu()
     const apercu = w.find('[data-filtre-apercu]')
@@ -1343,10 +1334,9 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     await boutonParTexte(w, 'Valider').trigger('click')
     const sauvegarde = w.emitted('save')?.at(-1)?.[0] as CahierFigureSpec
     const [seg0, seg1] = sauvegarde.bars!.bars[0]!.barres[0]!.segments
-    expect(seg0!.filtre?.expression).toBe('A')
-    expect(seg1!.filtre?.expression).toBe('NON A')
+    expect(seg0!.filtre).toBe('A')
+    expect(seg1!.filtre).toBe('NON A')
     expect(seg0!.filtre).not.toBe(seg1!.filtre)
-    expect(seg0!.filtre!.conditions.A).not.toBe(seg1!.filtre!.conditions.A)
   })
 
   it('portée segments : multi-sélection de deux segments d’une même barre puis édition copie sur chacun', async () => {
@@ -1371,22 +1361,22 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     await boutonParTexte(w, 'Valider').trigger('click')
     const sauvegarde = w.emitted('save')?.at(-1)?.[0] as CahierFigureSpec
     const [seg0, seg1] = sauvegarde.bars!.bars[0]!.barres[0]!.segments
-    expect(seg0!.filtre?.expression).toBe('A')
-    expect(seg1!.filtre?.expression).toBe('A')
-    expect(seg0!.filtre).not.toBe(seg1!.filtre)
-    expect(seg0!.filtre!.conditions.A).not.toBe(seg1!.filtre!.conditions.A)
+    expect(seg0!.filtre).toBe('A')
+    expect(seg1!.filtre).toBe('A')
   })
 
   it('Nuage : aucun sélecteur de portée (filtre de figure seul, comme avant)', async () => {
-    const spec: CahierFigureSpec = {
+    const spec: CahierFigureSpecResolu = {
       prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
       encodings: { x: { resource: 'ind_x', coordinates: {} }, y: { resource: 'population', coordinates: {} } },
       display: displayedByDefault(), texts: {}, filtre: rural,
     }
+    const convertie = specStockeeAvecListeDepuisResolue(spec)
     const wrapper = mount(DataChooser, {
       props: {
         open: true, discovery, loading: false, error: null,
-        level: 'commune', spec, targetEncoding: 'filtre',
+        level: 'commune', spec: convertie.spec, targetEncoding: 'filtre',
+        conditionsDuCahier: convertie.liste,
         prereglages: FIGURE_PREREGLAGES, reference: referenceUI, territoire: referenceUI[5]!,
       },
     })
@@ -1402,12 +1392,12 @@ describe('phrase d’effet des Barres sur territoires résolus (#1453 revue 1)',
   // lit la région de la référence (resoudreTerritoire) — le prédicat commune
   // y a un effet membres, jamais « sans effet ». Lignes aux communes : le
   // niveau de lignes ne doit jamais servir de repli pour les Barres.
-  function specCahierLie(over: { filtre?: FiltreSpecData; filtreBarre?: FiltreSpecData }): CahierFigureSpec {
-    const barreCahier: FigureBar = {
+  function specCahierLie(over: { filtre?: FiltreSpecData; filtreBarre?: FiltreSpecData }): CahierFigureSpecResolu {
+    const barreCahier: FigureBarResolu = {
       id: 'b1',
       segments: [{ cell: popCellule, territory: { kind: 'cahier' }, ...(over.filtreBarre ? { filtre: over.filtreBarre } : {}) }],
     }
-    const groupeCahier: FigureBarGroup = {
+    const groupeCahier: FigureBarGroupResolu = {
       id: 'g1', libelle: 'Créneau du Cahier',
       barres: [barreCahier],
     }
@@ -1462,7 +1452,8 @@ describe('phrase d’effet des Barres sur territoires résolus (#1453 revue 1)',
   it('territoires de segments irrésolus : phrase neutre, jamais le niveau de lignes', () => {
     const w = mount(FiltreEditor, {
       props: {
-        modelValue: pop20000, niveauLignes: 'commune', mode: 'barres',
+        modelValue: 'A', conditions: specStockeeAvecListeDepuisResolue(specBarres(pop20000, [])).liste,
+        niveauLignes: 'commune', mode: 'barres',
         niveauSegment: null, territoiresSegments: [],
         discovery, reference: referenceUI, cohorts: [],
       },
@@ -1476,7 +1467,7 @@ describe('phrase d’effet des Barres sur territoires résolus (#1453 revue 1)',
 })
 
 /** Un modèle de rendu minimal fidèle aux ids stables de la toile (pour cliquer les barres en test). */
-function modelePour(spec: FigureBarsSpec): FigureBarsModel {
+function modelePour(spec: import('@/cahier/figure/barres/types').FigureBarsSpec): FigureBarsModel {
   let sourceIndex = 0
   const groupes: FigureBarGroupModel[] = spec.bars.map((groupe, indexGroupe) => {
     const barres: FigureBarModel[] = groupe.barres.map((barre) => {
@@ -1501,10 +1492,15 @@ function modelePour(spec: FigureBarsSpec): FigureBarsModel {
 }
 
 describe('toile — résumé et « Retirer le filtre » par segment (#1488)', () => {
-  function monterCanvas(spec: FigureBarsSpec) {
+  function monterCanvas(specResolue: FigureBarsSpecResolu) {
+    const convertie = specStockeeAvecListeDepuisResolue({
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
+      encodings: {}, display: displayedByDefault(), texts: {}, bars: specResolue,
+    })
+    const spec = convertie.spec.bars!
     const wrapper = mount(BarresCanvas, {
       props: {
-        spec, modele: modelePour(spec), reference: referenceUI, cahier: null,
+        spec, conditionsDuCahier: convertie.liste, modele: modelePour(spec), reference: referenceUI, cahier: null,
         discovery, unite: 'hab.', loading: false, cible: { kind: 'nouvelle' } as const,
       },
     })
@@ -1513,7 +1509,7 @@ describe('toile — résumé et « Retirer le filtre » par segment (#1488)', ()
   }
 
   it('le panneau résume le filtre du segment et le retire du seul segment choisi (même dans un groupe)', async () => {
-    const spec: FigureBarsSpec = {
+    const spec: FigureBarsSpecResolu = {
       bars: [
         {
           id: 'g1',
@@ -1537,12 +1533,12 @@ describe('toile — résumé et « Retirer le filtre » par segment (#1488)', ()
     await bouton.trigger('click')
     const next = w.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
     expect(next.bars[1]!.barres[0]!.segments[0]!.filtre).toBeUndefined()
-    expect(next.bars[0]!.barres[0]!.segments[0]!.filtre).toEqual(littoralC)
-    expect(next.bars[0]!.barres[1]!.segments[0]!.filtre).toEqual(rural)
+    expect(next.bars[0]!.barres[0]!.segments[0]!.filtre).toBe('A')
+    expect(next.bars[0]!.barres[1]!.segments[0]!.filtre).toBe('B')
   })
 
   it('deux segments d’une même barre : chaque filtre a son résumé et son Retirer, les autres restent', async () => {
-    const spec: FigureBarsSpec = {
+    const spec: FigureBarsSpecResolu = {
       bars: [{
         id: 'g1',
         barres: [{
@@ -1566,12 +1562,12 @@ describe('toile — résumé et « Retirer le filtre » par segment (#1488)', ()
     expect(boutons).toHaveLength(2)
     await boutons[1]!.trigger('click')
     const next = w.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
-    expect(next.bars[0]!.barres[0]!.segments[0]!.filtre).toEqual(littoralC)
+    expect(next.bars[0]!.barres[0]!.segments[0]!.filtre).toBe('A')
     expect(next.bars[0]!.barres[0]!.segments[1]!.filtre).toBeUndefined()
   })
 
   it('sans filtre sur le segment choisi : aucun bouton ni résumé', async () => {
-    const spec: FigureBarsSpec = {
+    const spec: FigureBarsSpecResolu = {
       bars: [{ id: 'g1', barres: [{ id: 'a', segments: [{ cell: popCellule, territory: { kind: 'cahier' } }] }] }],
       orientation: 'colonnes', sort: 'manuel', percentScale: false,
       nameSource: 'cellule',
@@ -1584,7 +1580,7 @@ describe('toile — résumé et « Retirer le filtre » par segment (#1488)', ()
 })
 
 describe('toile — sélection multiple et territoire collectif (#1453)', () => {
-  function specQuatreBarres(): FigureBarsSpec {
+  function specQuatreBarres(): FigureBarsSpecResolu {
     return {
       bars: [
         {
@@ -1610,10 +1606,15 @@ describe('toile — sélection multiple et territoire collectif (#1453)', () => 
     }
   }
 
-  function monterCollectif(spec: FigureBarsSpec) {
+  function monterCollectif(specResolue: FigureBarsSpecResolu) {
+    const convertie = specStockeeAvecListeDepuisResolue({
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
+      encodings: {}, display: displayedByDefault(), texts: {}, bars: specResolue,
+    })
+    const spec = convertie.spec.bars!
     const wrapper = mount(BarresCanvas, {
       props: {
-        spec, modele: modelePour(spec), reference: referenceUI, cahier: referenceUI[5]!,
+        spec, conditionsDuCahier: convertie.liste, modele: modelePour(spec), reference: referenceUI, cahier: referenceUI[5]!,
         unite: 'hab.', loading: false, cible: { kind: 'nouvelle' } as const,
       },
     })
@@ -1686,11 +1687,12 @@ describe('rangée Données — Retirer ne retire que le filtre de figure (#1453)
         ]),
       ],
     })
+    const convertie = specStockeeAvecListeDepuisResolue(spec)
     const doc = {
       type: 'doc',
       content: [{
         type: 'figure',
-        attrs: { id: 'fig-retrait-barres', spec, width: 'full', align: 'left', height: 'normal' },
+        attrs: { id: 'fig-retrait-barres', spec: convertie.spec, width: 'full', align: 'left', height: 'normal' },
         content: [
           { type: 'figureTitle', attrs: { auto: true } },
           { type: 'figureSubtitle', attrs: { auto: true } },
@@ -1704,6 +1706,7 @@ describe('rangée Données — Retirer ne retire que le filtre de figure (#1453)
     const ctx = {
       reference: ref<any>(referenceUI), cohorts: ref<any[]>([]), discovery: ref<any>(discovery),
       loading: ref(false), erreur: ref<string | null>(null), editable: ref(true),
+      conditionsDuCahier: ref(convertie.liste),
     }
     const docRef = ref(doc as any)
     const Harness = defineComponent({
@@ -1734,7 +1737,7 @@ describe('rangée Données — Retirer ne retire que le filtre de figure (#1453)
     ;(wrapper.findComponent(DocumentEditor).vm as any).toolbarActions.removeFigureFilter()
     await attendreTicks()
     expect(specFigure().filtre).toBeUndefined()
-    expect(specFigure().bars!.bars[0]!.barres[0]!.segments[0]!.filtre).toEqual(littoralC)
-    expect(specFigure().bars!.bars[0]!.barres[1]!.segments[0]!.filtre).toEqual(rural)
+    expect(specFigure().bars!.bars[0]!.barres[0]!.segments[0]!.filtre).toBe('B')
+    expect(specFigure().bars!.bars[0]!.barres[1]!.segments[0]!.filtre).toBe('A')
   })
 })

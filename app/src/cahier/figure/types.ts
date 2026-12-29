@@ -226,7 +226,7 @@ export const ESPACEMENT_FIGURE_DEFAUT: FigureSpacing = 'normal'
 
 import type { FigureAnneauSpec, FigureAnneauSpecResolu } from './anneau/types'
 
-export type { FigureBar, FigureBarGroup, FigureBarsSpec } from './barres/types'
+export type { FigureBar, FigureBarGroup, FigureBarsSpec, FigureBarGroupResolu, FigureBarResolu, FigureBarsSpecResolu } from './barres/types'
 
 export type { FigureReperes } from './repere/types'
 /* ------------------------------------------------------ Courbe (#1471) */

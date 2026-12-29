@@ -126,12 +126,20 @@ watch(lettresListe, (nouvelles) => {
     lettreSelectionnee.value = null
   }
 })
+// Changement de portée ou de brouillon (l'expression vient de l'hôte) : la
+// sélection explicite d'une autre portée ne doit pas fuiter dans celle-ci.
+watch(() => props.modelValue, (nouvelle) => {
+  if (lettreSelectionnee.value && !lettresReferencees(nouvelle).includes(lettreSelectionnee.value)) {
+    lettreSelectionnee.value = null
+  }
+})
 
 const selectionnee = computed<{ lettre: string; entree: ConditionRegleEntree } | null>(() => {
+  // Jamais la première de la liste hors expression : le détail ne montre
+  // que la sélection explicite ou une lettre nommée par l'expression.
   const candidates = [
     lettreSelectionnee.value,
     lettresReferenceesCourantes.value[0],
-    lettresListe.value[0],
   ]
   for (const lettre of candidates) {
     if (!lettre) continue

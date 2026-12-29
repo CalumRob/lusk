@@ -376,36 +376,82 @@ export function specStockeeDepuisResolue(spec: CahierFigureSpecResolu): CahierFi
 }
 
 /**
- * La liste minimale qui rend une spec résolue : chaque entrée de filtre
- * résolu redevient une Condition de la liste, sous sa lettre. Couture
- * inverse de `resoudreSpecFigure` — sert aux fixtures et aux conversions
- * d'atelier qui n'ont que la forme résolue en main.
+ * La forme stockée d'une spec résolue AVEC sa liste de Conditions : couture
+ * inverse de `resoudreSpecFigure` pour qui n'a que la forme résolue en main
+ * (fixtures). Chaque entrée de filtre résolu redevient une Condition de la
+ * liste ; deux entrées de MÊME lettre mais de tests différents (lettres
+ * locales de l'ancien format) sont renumérotées — la seconde reçoit une
+ * lettre neuve et les expressions sont réécrites en conséquence, jamais
+ * fusionnées en silence.
  */
-export function listeConditionsDepuisSpecResolue(spec: CahierFigureSpecResolu): ListeConditionsCahier {
+export function specStockeeAvecListeDepuisResolue(spec: CahierFigureSpecResolu): {
+  spec: CahierFigureSpec
+  liste: ListeConditionsCahier
+} {
   const entrees: Record<string, ConditionRegleEntree> = {}
+  const lettresParTest = new Map<string, string>()
   let allouees = 0
-  const relever = (filtre: FiltreSpecData | undefined): void => {
-    if (!filtre) return
-    for (const [lettre, entreeFiltre] of Object.entries(filtre.conditions)) {
-      if (entrees[lettree]) continue
-      const test = testDepuisEntreeFiltre(entreeFiltre)
+  const convertir = (filtre: FiltreSpecData | undefined): string | undefined => {
+    if (!filtre || !Object.keys(filtre.conditions).length) return undefined
+    const correspondance = new Map<string, string>()
+    for (const lettre of Object.keys(filtre.conditions).sort((a, b) => indiceLettre(a) - indiceLettre(b))) {
+      const test = testDepuisEntreeFiltre(filtre.conditions[lettre]!)
       if (!test) continue
-      entrees[lettre] = { condition: test }
-      allouees = Math.max(allouees, indiceLettre(lettre) + 1)
+      const cle = `${lettre}|${JSON.stringify(test)}`
+      let nouvelle = lettresParTest.get(cle)
+      if (!nouvelle) {
+        nouvelle = lettrePourIndice(allouees)
+        allouees += 1
+        lettresParTest.set(cle, nouvelle)
+        entrees[nouvelle] = { condition: test }
+      }
+      correspondance.set(lettre, nouvelle)
+    }
+    if (!correspondance.size) return undefined
+    const texte = filtre.auto ? expressionAutomatique(filtre.conditions) : (filtre.expression ?? '')
+    return texte.replace(/[A-Za-zÀ-ÿ]+/g, (mot) => correspondance.get(mot.toUpperCase()) ?? mot)
+  }
+  const stockee = specStockeeDepuisResolue(spec)
+  const filtreFigure = convertir(spec.filtre)
+  if (filtreFigure !== undefined) stockee.filtre = filtreFigure
+  else delete stockee.filtre
+  if (spec.bars && stockee.bars) {
+    const groupesResolus = spec.bars.bars
+    stockee.bars = {
+      ...stockee.bars,
+      bars: stockee.bars.bars.map((groupe, indexGroupe) => ({
+        ...groupe,
+        barres: groupe.barres.map((barre, indexBarre) => ({
+          ...barre,
+          segments: barre.segments.map((segment, indexSegment) => {
+            const texte = convertir(groupesResolus[indexGroupe]?.barres[indexBarre]?.segments[indexSegment]?.filtre)
+            const { filtre: _avant, ...sansFiltre } = segment
+            void _avant
+            return texte !== undefined ? { ...sansFiltre, filtre: texte } : sansFiltre
+          }),
+        })),
+      })),
     }
   }
-  relever(spec.filtre)
-  for (const groupe of spec.bars?.bars ?? []) {
-    for (const barre of groupe.barres) {
-      for (const segment of barre.segments) relever(segment.filtre)
+  if (spec.anneau && stockee.anneau) {
+    const groupesResolus = spec.anneau.groupes
+    stockee.anneau = {
+      ...stockee.anneau,
+      groupes: stockee.anneau.groupes.map((groupe, indexGroupe) => ({
+        ...groupe,
+        rings: groupe.rings.map((ring, indexRing) => ({
+          ...ring,
+          parts: ring.parts.map((part, indexPart) => {
+            const texte = convertir(groupesResolus[indexGroupe]?.rings[indexRing]?.parts[indexPart]?.filtre)
+            const { filtre: _avant, ...sansFiltre } = part
+            void _avant
+            return texte !== undefined ? { ...sansFiltre, filtre: texte } : sansFiltre
+          }),
+        })),
+      })),
     }
   }
-  for (const groupe of spec.anneau?.groupes ?? []) {
-    for (const ring of groupe.rings) {
-      for (const part of ring.parts) relever(part.filtre)
-    }
-  }
-  return { entrees, allouees }
+  return { spec: stockee, liste: { entrees, allouees } }
 }
 
 /* ------------------------------------------------------------ utilisations */

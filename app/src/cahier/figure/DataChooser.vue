@@ -354,9 +354,12 @@ const panneauComposantActif = computed(() => PANNEAUX[panelActif.value].composan
 function surOnglet(id: string): void {
   controleurActif.value.surOnglet(id)
 }
-function surDraftFiltre(next: { expression: string; liste: ListeConditionsCahier }): void {
-  draftExpression.value = next.expression
-  draftListe.value = next.liste
+function surDraftFiltre(expression: string): void {
+  draftExpression.value = expression
+  controleurActif.value.surDraftFiltre?.(filtreResoluCourant.value)
+}
+function surDraftListe(liste: ListeConditionsCahier): void {
+  draftListe.value = liste
   controleurActif.value.surDraftFiltre?.(filtreResoluCourant.value)
 }
 function surSelectionTerritoireFiltre(clesSegments: readonly string[]): void {
@@ -1401,8 +1404,8 @@ watch(() => props.open, (open) => {
         :model-value="draftExpression"
         :conditions="draftListe"
         :utilisations="props.utilisationsConditions"
-        @update:model-value="(expression) => { draftExpression = expression }"
-        @update:conditions="(liste) => { draftListe = liste }"
+        @update:model-value="surDraftFiltre"
+        @update:conditions="surDraftListe"
         :niveau-lignes="niveauActif"
         :niveau-segment="niveauSegmentBarres"
         :territoires-segments="territoiresSegments"
@@ -1441,6 +1444,7 @@ watch(() => props.open, (open) => {
         @update:courbe="surCourbe"
         @update:anneau="surAnneau"
         @maj-filtre="surDraftFiltre"
+        @maj-conditions="surDraftListe" 
         @maj-portee-filtre="surSelectionTerritoireFiltre"
       />
       <div v-else-if="branchePleine === 'debut'" class="choix-donnees__debut">

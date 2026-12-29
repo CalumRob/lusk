@@ -182,7 +182,8 @@ const emit = defineEmits<{
   'update:bars': [spec: FigureBarsSpec]
   'update:courbe': [spec: FigureCourbeSpec]
   'update:anneau': [spec: FigureAnneauSpec]
-  'maj-filtre': [maj: { expression: string; liste: ListeConditionsCahier }]
+  'maj-filtre': [expression: string]
+  'maj-conditions': [liste: ListeConditionsCahier]
   'maj-portee-filtre': [clesSegments: string[]]
 }>()
 
@@ -566,10 +567,10 @@ const porteeFiltreLibelle = computed<string>(() => {
 })
 
 function majFiltre(expression: string): void {
-  emit('maj-filtre', { expression, liste: props.conditionsDuCahier })
+  emit('maj-filtre', expression)
 }
 function majConditions(liste: ListeConditionsCahier): void {
-  emit('maj-filtre', { expression: props.expressionCourante, liste })
+  emit('maj-conditions', liste)
 }
 
 const selectionModeleBarres = computed(() => selectionModeleDepuisSegments(props.bars, props.modeleBarres, ciblesSegmentsChoisies.value))
