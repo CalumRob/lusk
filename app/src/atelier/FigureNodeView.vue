@@ -86,24 +86,37 @@ function selectFigureNode(event: Event): void {
 }
 
 function onFigurePointerDown(event: PointerEvent): void {
+  // Souris : rien — le mousedown compatible doit atteindre ProseMirror, dont
+  // MouseDown amorce le glisser du nœud draggable (mightDrag, sans sélection de
+  // texte née du canvas, #1452) ; un preventDefault ici tuerait ce mousedown
+  // avant sa naissance (#1646). Tactile/pen seulement : sélection tactile de la
+  // Figure (#1589), sans plage DOM native sur ses textes.
+  if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return
   if (!shouldSelectFigure(event)) return
   selectFigureNode(event)
-  // Même frontière que le mousedown (#1452 revue) : ProseMirror amorce aussi sa
-  // sélection au glisser depuis pointerdown — elle ne doit jamais naître ici.
   event.preventDefault()
   event.stopPropagation()
 }
 
-function onFigureMouseDown(event: MouseEvent): void {
-  if (!shouldSelectFigure(event)) return
+function onFigureDragStart(event: DragEvent): void {
+  // Un dragstart né dans un texte de la Figure porte la Figure entière (#1646) :
+  // jamais le seul texte sélectionné, qui se déposait en copie dans la cible.
+  // En capture, avant le handler dragstart de ProseMirror (bulle sur son
+  // domaine), pour qu'il sérialise la NodeSelection posée ici. Le clic (caret)
+  // et la sélection de texte en cours ne produisent pas de dragstart : ils
+  // restent inchangés. Hors textes, la poignée Tiptap du domaine
+  // (data-drag-handle) possède déjà ce geste ; les contrôles natifs gardent
+  // leurs drags.
+  if (typeof props.getPos !== 'function') return
+  const raw = event.target as Node | null
+  const target = (raw instanceof Element ? raw : raw?.parentElement) as HTMLElement | null
+  if (!target) return
+  if (target.closest('button, a, input, select, textarea')) return
+  if (!target.closest('.cahier-figure-texts')) return
+  const pos = props.getPos()
+  const sel = props.editor.state.selection
+  if (sel instanceof NodeSelection && sel.from === pos) return
   selectFigureNode(event)
-  // Prevent ProseMirror from moving selection away from the node on mouse/touch click,
-  // and stop its own drag-selection setup: a drag starting in the chart zone must
-  // never grow into a text selection spanning the figure texts (#1452 revue).
-  // (The mousedown preventDefault already barred native node-drag from here;
-  // moving a block stays on its grip handle.)
-  event.preventDefault()
-  event.stopPropagation()
 }
 
 function onFigureClick(event: MouseEvent): void {
@@ -128,14 +141,14 @@ onMounted(() => {
   boundEl = resolveWrapperEl()
   if (boundEl) {
     boundEl.addEventListener('pointerdown', onFigurePointerDown, { capture: true })
-    boundEl.addEventListener('mousedown', onFigureMouseDown, { capture: true })
+    boundEl.addEventListener('dragstart', onFigureDragStart, { capture: true })
     boundEl.addEventListener('click', onFigureClick, { capture: true })
   }
 })
 onBeforeUnmount(() => {
   if (boundEl) {
     boundEl.removeEventListener('pointerdown', onFigurePointerDown, { capture: true })
-    boundEl.removeEventListener('mousedown', onFigureMouseDown, { capture: true })
+    boundEl.removeEventListener('dragstart', onFigureDragStart, { capture: true })
     boundEl.removeEventListener('click', onFigureClick, { capture: true })
   }
   boundEl = null
@@ -381,11 +394,16 @@ const layoutStyle = computed<Record<string, string>>(() => ({
 </script>
 
 <template>
+  <!-- data-drag-handle sur tout le domaine (#1646) : la poignée de Tiptap.
+       Sans elle, son stopEvent prévenait le dragstart (cible = domaine) ou le
+       laissait au navigateur (cible intérieure) — ProseMirror ne sérialisait
+       jamais le nœud et le dépôt copiant les textes en résultait. -->
   <NodeViewWrapper
     ref="wrapper"
     as="figure"
     class="cahier-figure-node"
     data-cahier-figure
+    data-drag-handle
     :data-figure-uid="uid"
     :style="[figureStyle, layoutStyle, markStyle]"
     :data-largeur="width"
