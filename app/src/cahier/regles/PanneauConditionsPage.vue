@@ -67,6 +67,7 @@ import {
   cellulesLuesConditions, descripteurCondition, validerCondition, valeurLueCondition, verbaliserCondition,
 } from './registreConditions'
 import { contexteEvaluationRegles, lettresInutiliseesRegle } from './visibilitePage'
+import { messageExpressionBrancheInvalide } from './validation'
 import { CONDITION_KINDS, type ConditionRegleStockee, type RegleSpecData } from './types'
 
 const props = withDefaults(defineProps<{
@@ -89,7 +90,14 @@ const props = withDefaults(defineProps<{
   demanderLectures?: (reads: readonly CelluleRefRead[]) => Promise<void> | void
   /** L'erreur des lectures de brouillon, propre au panneau (jamais celle de la Page). */
   erreurLecture?: string | null
-}>(), { regle: null, mode: 'page', aideTexte: undefined, territoire: null, reference: () => [], cohorts: () => [], discovery: () => [], chargement: false, erreurLecture: null })
+  /**
+   * Mode Choix (#1632 item 5) : les expressions des Branches hors « Sinon »,
+   * lues sur les Conditions du brouillon — retirer/renommer une Condition qu’une
+   * expression utilise la refuserait au validateur, donc « Appliquer » reste
+   * désactivé avec la raison du parseur partagé tant qu’elle dure.
+   */
+  expressionsBranche?: readonly string[]
+}>(), { regle: null, mode: 'page', aideTexte: undefined, territoire: null, reference: () => [], cohorts: () => [], discovery: () => [], chargement: false, erreurLecture: null, expressionsBranche: () => [] })
 
 const emit = defineEmits<{ appliquer: [regle: RegleSpecData | undefined] }>()
 
@@ -450,6 +458,13 @@ const erreurs = computed<string[]>(() => {
     const { erreur } = resoudreRegle(brouillon.value)
     if (erreur) liste.push(erreur.message)
   }
+  if (props.mode === 'choix') {
+    for (const expression of props.expressionsBranche) {
+      if (!expression.trim()) continue
+      const message = messageExpressionBrancheInvalide(expression, brouillon.value.conditions)
+      if (message) liste.push(`Branche « ${expression} » : ${message}`)
+    }
+  }
   return liste
 })
 const erreurExpression = computed(() => {
@@ -604,7 +619,7 @@ function retirerRegle(): void {
         </section>
 
         <div class="regle-panneau__actions">
-          <button v-if="props.regle" type="button" class="regle-panneau__retirer-regle" @click="retirerRegle">
+          <button v-if="props.regle && props.mode !== 'choix'" type="button" class="regle-panneau__retirer-regle" @click="retirerRegle">
             {{ REGLE_RETIRER_LABEL }}
           </button>
           <button type="button" class="regle-panneau__annuler" @click="fermer">{{ ANNULER_LABEL }}</button>

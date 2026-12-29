@@ -153,6 +153,25 @@ export function choixAttrsInvalidePath(value: unknown, path: string): string | n
  * Une chaîne vide reste une chaîne présente (un nom effacé dans l’éditeur
  * s’écrit `null`, jamais `''`).
  */
+/**
+ * Le message du parseur partagé quand une expression de Branche ne se lit pas
+ * sur les Conditions données (lettre absente, syntaxe) — UNE lecture, réutilisée
+ * par le validateur fermé, le panneau des Conditions du Choix et l’écrivain de
+ * la boîte à outils (#1632 item 5) : jamais une seconde copie de cette loi.
+ */
+export function messageExpressionBrancheInvalide(
+  expression: string,
+  conditions: Record<string, ConditionRegleEntree>,
+): string | null {
+  const resolu = parserExpressionLettres<ConditionRegleEntree, { kind: 'predicat'; lettre: string }>(
+    expression,
+    conditions,
+    (lettre) => ({ kind: 'predicat', lettre }),
+    { exigerToutesLesLettres: false },
+  )
+  return resolu.ok ? null : resolu.erreur.message
+}
+
 export function brancheChoixInvalidePath(
   value: unknown,
   path: string,
@@ -167,12 +186,6 @@ export function brancheChoixInvalidePath(
     return null
   }
   if (typeof value.expression !== 'string' || value.expression.length > 500) return `${path}.expression`
-  const resolu = parserExpressionLettres<ConditionRegleEntree, { kind: 'predicat'; lettre: string }>(
-    value.expression,
-    options.conditions,
-    (lettre) => ({ kind: 'predicat', lettre }),
-    { exigerToutesLesLettres: false },
-  )
-  if (!resolu.ok) return `${path}.expression`
+  if (messageExpressionBrancheInvalide(value.expression, options.conditions)) return `${path}.expression`
   return null
 }

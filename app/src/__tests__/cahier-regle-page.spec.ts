@@ -1203,3 +1203,56 @@ describe('règle de Page — Cahier publié : échec de lecture réglé, Page é
   })
 })
 
+/* ------------------------------------------- Choix : panneau des Conditions (#1632 item 5) */
+
+describe('panneau des Conditions en mode Choix (#1632 item 5)', () => {
+  const regleAB: RegleSpecData = {
+    conditions: {
+      A: { condition: { kind: 'niveau', niveaux: ['commune'] } },
+      B: { condition: { kind: 'niveau', niveaux: ['region'] } },
+    },
+    expression: 'A',
+    auto: true,
+  }
+
+  it('en mode Choix, « Retirer la règle » n’existe pas (un Choix garde ses Conditions)', async () => {
+    const wrapper = mount(PanneauConditionsPage, {
+      props: {
+        regle: regleAB, mode: 'choix', territoire: null,
+        reference: atelierReferenceFixture, cohorts: [], discovery: atelierDiscoveryFixture,
+      },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    expect(wrapper.find('.regle-panneau__retirer-regle').exists()).toBe(false)
+    wrapper.unmount()
+
+    // Garde-fou du mode Page : le retrait y reste offert.
+    const page = mount(PanneauConditionsPage, {
+      props: {
+        regle: regleAB, mode: 'page', territoire: null,
+        reference: atelierReferenceFixture, cohorts: [], discovery: atelierDiscoveryFixture,
+      },
+    })
+    await page.get('[data-conditions-page-ouvrir]').trigger('click')
+    expect(page.find('.regle-panneau__retirer-regle').exists()).toBe(true)
+    page.unmount()
+  })
+
+  it('retirer une Condition encore utilisée par une expression de Branche bloque l’application avec sa raison', async () => {
+    const wrapper = mount(PanneauConditionsPage, {
+      props: {
+        regle: regleAB, mode: 'choix', territoire: null,
+        reference: atelierReferenceFixture, cohorts: [], discovery: atelierDiscoveryFixture,
+        expressionsBranche: ['A ET B'],
+      },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    await wrapper.get('[data-filtre-retirer-condition="B"]').trigger('click')
+    const appliquer = wrapper.get('[data-conditions-page-appliquer]').element as HTMLButtonElement
+    expect(appliquer.disabled).toBe(true)
+    expect(wrapper.text()).toContain('B')
+    expect(wrapper.emitted('appliquer')).toBeUndefined()
+    wrapper.unmount()
+  })
+})
+

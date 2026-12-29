@@ -29,7 +29,7 @@ import { parserExpressionLettres } from '@/cahier/figure/core/filtreNotions'
 import PanneauConditionsPage from '@/cahier/regles/PanneauConditionsPage.vue'
 import { insererChoix, mettreSelectionSousCondition } from './pmJson'
 import { estBrancheSinon, nouveauChoixDoc } from '@/cahier/regles/projectionChoix'
-import { estConditionsRegle } from '@/cahier/regles/validation'
+import { estConditionsRegle, messageExpressionBrancheInvalide } from '@/cahier/regles/validation'
 import type { ConditionRegleEntree, RegleSpecData } from '@/cahier/regles/types'
 import type { Territoire } from '@/payload/types'
 import type { CelluleRefRead } from '@/cellules'
@@ -137,12 +137,34 @@ function mettreSousCondition(): void {
   mettreSelectionSousCondition(ed, (contenu) => nouveauChoixDoc(contenu))
 }
 
+/**
+ * Les expressions des Branches hors « Sinon » du Choix courant, lues sur le
+ * nœud vivant — celles que le panneau doit garder lisibles (item 5).
+ */
+const expressionsBranches = computed<string[]>(() => {
+  const c = choixCourant.value
+  if (!c) return []
+  const expressions: string[] = []
+  for (let i = 0; i < c.node.childCount - 1; i += 1) {
+    const expression = (c.node.child(i).attrs as Record<string, unknown>).expression
+    if (typeof expression === 'string') expressions.push(expression)
+  }
+  return expressions
+})
+
 function appliquerConditionsChoix(regle: RegleSpecData | undefined): void {
   const ed = props.editor
   const c = choixCourant.value
   if (!ed || !c) return
-  const conditions = regle?.conditions ?? {}
-  const tr = ed.state.tr.setNodeMarkup(c.pos, undefined, { ...c.node.attrs, conditions })
+  // Écrivain (#1632 item 5) : jamais de Choix aux Conditions vides (le panneau
+  // ne propose d’ailleurs plus « Retirer la règle » en mode Choix), et jamais de
+  // Conditions qui orphelineraient l’expression d’une Branche — le même refus
+  // que le panneau, même parseur, avant tout dispatch.
+  if (!regle || Object.keys(regle.conditions).length === 0) return
+  for (const expression of expressionsBranches.value) {
+    if (expression.trim() && messageExpressionBrancheInvalide(expression, regle.conditions)) return
+  }
+  const tr = ed.state.tr.setNodeMarkup(c.pos, undefined, { ...c.node.attrs, conditions: regle.conditions })
   ed.view.dispatch(tr)
 }
 
@@ -160,8 +182,12 @@ function ajouterBranche(): void {
   if (!ed || !c) return
   const last = c.node.lastChild
   if (!last) return
+  // Première lettre EXISTANTE des Conditions du Choix (#1632 item 5) : « A »
+  // en dur désignerait une Condition absente dès qu’elle a été retirée/renommée.
+  const lettre = Object.keys(conditionsChoix.value).sort()[0]
+  if (!lettre) return
   const insertPos = c.pos + c.node.nodeSize - 1 - last.nodeSize
-  const branche = ed.state.schema.nodes.branche.create({ expression: 'A' }, ed.state.schema.nodes.paragraph.create())
+  const branche = ed.state.schema.nodes.branche.create({ expression: lettre }, ed.state.schema.nodes.paragraph.create())
   ed.view.dispatch(ed.state.tr.insert(insertPos, branche))
 }
 
@@ -256,6 +282,7 @@ const erreurExpression = computed(() => {
         :discovery="discovery ?? []"
         :demander-lectures="demanderLectures"
         :erreur-lecture="erreurLecture ?? null"
+        :expressions-branche="expressionsBranches"
         @appliquer="appliquerConditionsChoix"
       />
       <button type="button" class="ed-btn" data-choix-ajouter-branche @click="ajouterBranche">{{ CHOIX_AJOUTER_BRANCHE_LABEL }}</button>

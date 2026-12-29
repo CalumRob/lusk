@@ -9,6 +9,7 @@ vi.mock('@/cahier/figure/grammar', () => ({
 
 import DocumentEditor from '../atelier/DocumentEditor.vue'
 import ChoixOutils from '../atelier/ChoixOutils.vue'
+import PanneauConditionsPage from '../cahier/regles/PanneauConditionsPage.vue'
 import { CHOIX_CONDITIONS_LABEL, CHOIX_CONDITIONS_TITRE_LABEL, CHOIX_REFUS_IMBRIQUE_LABEL } from '@/cahier/content'
 import { nouveauChoixDoc } from '@/cahier/regles/projectionChoix'
 import { documentInvalidPath, CAHIER_SCHEMA_VERSION } from '@/cahier/document'
@@ -413,6 +414,67 @@ describe('ChoixOutils (#1632)', () => {
     ed.view.dispatch(ed.state.tr.insert(ed.state.doc.content.size, noeudFaux))
     await stabiliser()
     expect(compterChoix(ed.getJSON())).toBe(avantFaux)
+    wrapper.unmount()
+  })
+
+  it('ajouterBranche prend la première lettre EXISTANTE, jamais « A » en dur (#1632 item 5)', async () => {
+    const doc = {
+      type: 'doc',
+      content: [{
+        type: 'choix',
+        attrs: { conditions: { B: { condition: { kind: 'niveau', niveaux: ['region'] } } } },
+        content: [
+          { type: 'branche', attrs: { expression: 'B' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'region' }] }] },
+          { type: 'branche', attrs: {}, content: [{ type: 'paragraph' }] },
+        ],
+      }],
+    }
+    const { wrapper, ed } = await monter(doc)
+    selectInsideBranche(ed, 0)
+    await stabiliser()
+    await wrapper.find('[data-choix-ajouter-branche]').trigger('click')
+    await stabiliser()
+    const choix = (ed.getJSON().content as any[]).find((n: any) => n.type === 'choix')
+    expect(choix.content).toHaveLength(3)
+    expect(choix.content[1].attrs?.expression).toBe('B')
+    expect(documentInvalidPath(ed.getJSON())).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('l’écrivain refuse des Conditions vides ou orphelines d’une expression de Branche (#1632 item 5)', async () => {
+    const doc = {
+      type: 'doc',
+      content: [{
+        type: 'choix',
+        attrs: {
+          conditions: {
+            A: { condition: { kind: 'niveau', niveaux: ['commune'] } },
+            B: { condition: { kind: 'niveau', niveaux: ['region'] } },
+          },
+        },
+        content: [
+          { type: 'branche', attrs: { expression: 'A ET B' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'les deux' }] }] },
+          { type: 'branche', attrs: {}, content: [{ type: 'paragraph' }] },
+        ],
+      }],
+    }
+    const { wrapper, ed } = await monter(doc)
+    selectInsideBranche(ed, 0)
+    await stabiliser()
+    const avant = JSON.stringify(ed.getJSON())
+    const panneau = wrapper.findComponent(PanneauConditionsPage)
+    expect(panneau.exists()).toBe(true)
+    // Émission directe (le panneau la bloquerait déjà) : l’écrivain doit refuser seul.
+    await panneau.vm.$emit('appliquer', undefined)
+    await stabiliser()
+    expect(JSON.stringify(ed.getJSON())).toBe(avant)
+    await panneau.vm.$emit('appliquer', {
+      conditions: { A: { condition: { kind: 'niveau', niveaux: ['commune'] } } },
+      expression: 'A',
+      auto: true,
+    })
+    await stabiliser()
+    expect(JSON.stringify(ed.getJSON())).toBe(avant)
     wrapper.unmount()
   })
 })
