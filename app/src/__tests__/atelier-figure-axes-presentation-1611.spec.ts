@@ -27,6 +27,7 @@ import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 import { cellKey } from '@/atelier/state'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
 const reference: Territoire[] = atelierReferenceFixture
 const cellX = { resource: 'rx', coordinates: {} }
@@ -779,7 +780,7 @@ describe('Atelier — les réglages d’axes s’appliquent en direct au documen
     })
     const wrapper = mount(Harness, {
       global: {
-        provide: { cahierFigureContext: ctx, cahierTerritoire: ref(territoire) },
+        provide: { [cleContexteFigureCahier]: ctx, cahierTerritoire: ref(territoire) },
         stubs: { teleport: true },
       },
     })

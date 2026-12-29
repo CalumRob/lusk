@@ -17,6 +17,7 @@ vi.mock('@/cahier/figure/grammar', () => ({
 }))
 
 import DocumentEditor from '../atelier/DocumentEditor.vue'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
 const SPEC_A = {
   prereglage: 'nuage',
@@ -86,7 +87,7 @@ describe('figure attribute changes keep automatic texts automatic (#1327)', () =
       template: `<DocumentEditor ref="ed" :model-value="doc" :editable="editable" @update:modelValue="doc = $event" />`,
     })
     const wrapper = mount(Harness, {
-      global: { provide: { cahierFigureContext: { reference, cohorts, discovery, loading, erreur, editable } }, stubs: { teleport: true } },
+      global: { provide: { [cleContexteFigureCahier]: { reference, cohorts, discovery, loading, erreur, editable } }, stubs: { teleport: true } },
     })
     await settle()
 

@@ -36,6 +36,7 @@ import type {
 } from '@/cahier/figure/types'
 import type { Territoire } from '@/payload/types'
 import { apiV2DepuisDecouverte, type FakeFetchV2 } from './helpers/v2ApiFixture'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
 /* ------------------------------------------------------------------ fixtures */
 
@@ -1711,7 +1712,7 @@ describe('rangée Données — Retirer ne retire que le filtre de figure (#1453)
       setup() { return { docRef } },
       template: '<DocumentEditor ref="ed" :model-value="docRef" :editable="true" @update:modelValue="docRef = $event" />',
     })
-    const wrapper = mount(Harness, { global: { provide: { cahierFigureContext: ctx }, stubs: { teleport: true } } })
+    const wrapper = mount(Harness, { global: { provide: { [cleContexteFigureCahier]: ctx }, stubs: { teleport: true } } })
     montages.push(wrapper)
     await attendreTicks()
     const ed = (wrapper.findComponent(DocumentEditor).vm as any).editor

@@ -18,6 +18,7 @@ import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 import { cellKey } from '@/atelier/state'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
 const cellX = { resource: 'rx', coordinates: {} }
 const cellY = { resource: 'ry', coordinates: {} }
@@ -81,7 +82,7 @@ async function monterEditeur(doc: CahierDocument) {
     setup() { return { docRef } },
     template: '<DocumentEditor ref="ed" :model-value="docRef" :editable="true" @update:modelValue="docRef = $event" />',
   })
-  const wrapper = mount(Harness, { global: { provide: { cahierFigureContext: ctx }, stubs: { teleport: true } } })
+  const wrapper = mount(Harness, { global: { provide: { [cleContexteFigureCahier]: ctx }, stubs: { teleport: true } } })
   await settle()
   const vm = wrapper.findComponent(DocumentEditor).vm as any
   const ed = vm.editor

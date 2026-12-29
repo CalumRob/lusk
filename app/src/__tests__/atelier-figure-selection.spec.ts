@@ -16,6 +16,7 @@ vi.mock('@/cahier/figure/grammar', () => ({
 }))
 
 import DocumentEditor from '../atelier/DocumentEditor.vue'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
 const cell = (resource: string) => ({ resource, coordinates: {} })
 const SPEC_BARRES = {
@@ -59,7 +60,7 @@ async function monter(content: unknown[]) {
     setup() { return { doc } },
     template: '<DocumentEditor ref="ed" :model-value="doc" :editable="true" @update:modelValue="doc = $event" />',
   })
-  const wrapper = mount(Harness, { global: { provide: { cahierFigureContext: ctx }, stubs: { teleport: true } } })
+  const wrapper = mount(Harness, { global: { provide: { [cleContexteFigureCahier]: ctx }, stubs: { teleport: true } } })
   await settle()
   const vm = wrapper.findComponent(DocumentEditor).vm as any
   const ed = vm.editor

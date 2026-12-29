@@ -13,6 +13,7 @@ import { textesParDefautDeFigure } from '@/cahier/figure/defaultTexts'
 import type { Territoire } from '@/payload/types'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { displayedByDefault } from '@/cahier/figure/types'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
 const reference: Territoire[] = [
   { territoire: '22001', type: 'commune', nom: 'Commune A', epci: '200000001', departement: '22' },
@@ -73,7 +74,7 @@ describe('écrivain unique — sync des textes auto', () => {
       setup() { return { docRef } },
       template: '<DocumentEditor ref="ed" :model-value="docRef" :editable="true" @update:modelValue="docRef = $event" />',
     })
-    const wrapper = mount(Harness, { global: { provide: { cahierFigureContext: ctx }, stubs: { teleport: true } } })
+    const wrapper = mount(Harness, { global: { provide: { [cleContexteFigureCahier]: ctx }, stubs: { teleport: true } } })
     montages.push(wrapper)
     await attendreTicks()
 

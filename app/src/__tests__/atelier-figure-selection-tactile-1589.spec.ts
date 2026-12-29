@@ -11,6 +11,7 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state'
  */
 import DocumentEditor from '../atelier/DocumentEditor.vue'
 import { cellKey } from '../atelier/state'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
 const cell = { resource: 'ra', coordinates: {} }
 const SPEC = {
@@ -62,7 +63,7 @@ async function monter(content: unknown[]) {
     setup() { return { doc: ref({ type: 'doc', content } as any) } },
     template: '<DocumentEditor ref="ed" :model-value="doc" :editable="true" @update:modelValue="doc = $event" />',
   })
-  const wrapper = mount(Harness, { attachTo: document.body, global: { provide: { cahierFigureContext: ctx }, stubs: { teleport: true } } })
+  const wrapper = mount(Harness, { attachTo: document.body, global: { provide: { [cleContexteFigureCahier]: ctx }, stubs: { teleport: true } } })
   await settle()
   const vm = wrapper.findComponent(DocumentEditor).vm as any
   const ed = vm.editor

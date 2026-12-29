@@ -11,6 +11,7 @@ vi.mock('@/cahier/figure/grammar', () => ({
 }))
 
 import DocumentEditor from '../atelier/DocumentEditor.vue'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
 const FIGURE_SPEC = {
   prereglage: 'nuage',
@@ -76,7 +77,7 @@ describe('figure reload with empty context (#1325 r10)', () => {
     const wrapper = mount(Harness, {
       global: {
         provide: {
-          cahierFigureContext: { reference, cohorts, discovery, loading, erreur, editable },
+          [cleContexteFigureCahier]: { reference, cohorts, discovery, loading, erreur, editable },
         },
         stubs: { teleport: true },
       },

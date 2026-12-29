@@ -12,6 +12,7 @@ import ChoixOutils from '../atelier/ChoixOutils.vue'
 import { CHOIX_CONDITIONS_LABEL, CHOIX_CONDITIONS_TITRE_LABEL, CHOIX_REFUS_IMBRIQUE_LABEL } from '@/cahier/content'
 import { nouveauChoixDoc } from '@/cahier/regles/projectionChoix'
 import type { Territoire } from '@/payload/types'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
 const rennes: Territoire = { territoire: '35238', type: 'commune', nom: 'Rennes', epci: '243500139', departement: '35', region: '53' } as unknown as Territoire
 const reference: Territoire[] = [rennes]
@@ -51,7 +52,7 @@ async function monter(docInit: any) {
     global: {
       provide: {
         cahierTerritoire: territoire,
-        cahierFigureContext: { reference: referenceRef, cohorts, discovery, loading, erreur, editable, territoire, clesEnVol },
+        [cleContexteFigureCahier]: { reference: referenceRef, cohorts, discovery, loading, erreur, editable, territoire, clesEnVol },
       },
       stubs: { teleport: true },
     },

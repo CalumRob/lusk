@@ -13,6 +13,7 @@ import DocumentEditor from '../atelier/DocumentEditor.vue'
 import DocumentRenderer from '../atelier/DocumentRenderer.vue'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { Territoire } from '@/payload/types'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
 const reference: Territoire[] = [
   { territoire: '22001', type: 'commune', nom: 'Commune A', epci: '200000001', departement: '22', classe_densite_code: '7', classe_densite_libelle_public: 'Rural dispersé' },
@@ -137,7 +138,7 @@ describe('sous-titre auto figé vide sous filtre (#1089 revue a)', () => {
       setup() { return { docRef } },
       template: '<DocumentEditor ref="ed" :model-value="docRef" :editable="true" @update:modelValue="docRef = $event" />',
     })
-    const wrapper = mount(Harness, { global: { provide: { cahierFigureContext: ctx }, stubs: { teleport: true } } })
+    const wrapper = mount(Harness, { global: { provide: { [cleContexteFigureCahier]: ctx }, stubs: { teleport: true } } })
     montages.push(wrapper)
     for (let i = 0; i < 4; i++) { await nextTick(); await new Promise((r) => setTimeout(r, 0)) }
     const ed = (wrapper.findComponent(DocumentEditor).vm as any).editor
@@ -179,7 +180,7 @@ describe('sous-titre auto figé vide sous filtre (#1089 revue a)', () => {
       setup() { return { docRef } },
       template: '<DocumentEditor ref="ed" :model-value="docRef" :editable="true" @update:modelValue="docRef = $event" />',
     })
-    const wrapper = mount(Harness, { global: { provide: { cahierFigureContext: ctx }, stubs: { teleport: true } } })
+    const wrapper = mount(Harness, { global: { provide: { [cleContexteFigureCahier]: ctx }, stubs: { teleport: true } } })
     montages.push(wrapper)
     for (let i = 0; i < 4; i++) { await nextTick(); await new Promise((r) => setTimeout(r, 0)) }
     const ed = (wrapper.findComponent(DocumentEditor).vm as any).editor

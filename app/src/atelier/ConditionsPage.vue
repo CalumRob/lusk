@@ -19,7 +19,7 @@ import { cleContexteFigureCahier } from './contexteFigure'
 
 const page = inject<Ref<CahierPage> | null>('reglePageCourante', null)
 const territoireInjecte = inject<Ref<Territoire | null> | null>('cahierTerritoire', null)
-// En template, 	erritoireInjecte (une ref) s'auto-déballerait avant .value :
+// En template, `territoireInjecte` (une ref) s'auto-déballerait avant `.value` :
 // la valeur passe par un computed du script, jamais par une chaîne de template.
 const territoire = computed(() => territoireInjecte?.value ?? null)
 const contexte = inject(cleContexteFigureCahier, null)

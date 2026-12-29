@@ -16,6 +16,7 @@ vi.mock('@/cahier/figure/grammar', () => ({
 
 import { insetClavierMobile } from '@/atelier/clavierMobile'
 import DocumentEditor from '../atelier/DocumentEditor.vue'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
 const paragraphe = () => ({ type: 'paragraph' })
 
@@ -114,7 +115,7 @@ async function monter({ editable = true } = {}) {
     setup() { return { doc, editableRef } },
     template: '<DocumentEditor :model-value="doc" :editable="editableRef" @update:modelValue="doc = $event" />',
   })
-  const wrapper = mount(Harness, { global: { provide: { cahierFigureContext: { reference: ref([]), cohorts: ref([]), discovery: ref([]), loading: ref(false), erreur: ref(null), editable: ref(true) } }, stubs: { teleport: true } } })
+  const wrapper = mount(Harness, { global: { provide: { [cleContexteFigureCahier]: { reference: ref([]), cohorts: ref([]), discovery: ref([]), loading: ref(false), erreur: ref(null), editable: ref(true) } }, stubs: { teleport: true } } })
   const wrapper2 = { wrapper, editableRef }
   montages.push(wrapper)
   await settle()

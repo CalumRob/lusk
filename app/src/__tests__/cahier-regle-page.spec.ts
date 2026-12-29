@@ -42,6 +42,7 @@ import CahierPublieView from '@/views/CahierPublieView.vue'
 import PresentationPage from '@/cahier/PresentationPage.vue'
 import { atelierDiscoveryFixture, atelierReferenceFixture } from './helpers/atelierFixtures'
 import { creerApiV2Fixture } from './helpers/v2ApiFixture'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
 const population = { resource: 'population', coordinates: {} }
 
@@ -773,7 +774,7 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
         provide: {
           reglePageCourante: refVue(pageAvecRegle('p2', regleNiveau(['region']))),
           cahierTerritoire: refVue(territoireCommune),
-          cahierFigureContext: {
+          [cleContexteFigureCahier]: {
             reference: refVue(atelierReferenceFixture),
             cohorts: refVue([]),
             discovery: refVue(atelierDiscoveryFixture),

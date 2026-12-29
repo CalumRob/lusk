@@ -20,6 +20,7 @@ import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { displayedByDefault } from '@/cahier/figure/types'
 import { cellKey } from '@/atelier/state'
 import { apiV2DepuisDecouverte, type FakeFetchV2 } from './helpers/v2ApiFixture'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
 const reference: Territoire[] = [
   { territoire: '22001', type: 'commune', nom: 'Commune A', epci: '200000001', departement: '22', classe_densite_code: '7', classe_densite_libelle_public: 'Rural dispersé', littoral_code: 'NC' },
@@ -231,7 +232,7 @@ describe('retrait du filtre par la rangée (#1089)', () => {
       setup() { return { docRef } },
       template: '<DocumentEditor ref="ed" :model-value="docRef" :editable="true" @update:modelValue="docRef = $event" />',
     })
-    const wrapper = mount(Harness, { global: { provide: { cahierFigureContext: ctx }, stubs: { teleport: true } } })
+    const wrapper = mount(Harness, { global: { provide: { [cleContexteFigureCahier]: ctx }, stubs: { teleport: true } } })
     montages.push(wrapper)
     await attendreTicks()
     const ed = (wrapper.findComponent(DocumentEditor).vm as any).editor

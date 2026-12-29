@@ -25,6 +25,7 @@ import { entreesLegendeCourbes } from '@/cahier/figure/courbe/modele'
 import { displayedByDefault } from '@/cahier/figure/types'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
 import { domRect } from './helpers/domRect'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
 const HORIZONS = [
   { value: '5', label: '5 min', unit: 'minutes' },
@@ -334,7 +335,7 @@ describe('Aperçu — la Courbe se rend depuis le document (#1471)', () => {
     const w = mount(Harness, {
       global: {
         provide: {
-          cahierFigureContext: ctx,
+          [cleContexteFigureCahier]: ctx,
           cahierTerritoire: ref(atelierReferenceFixture.find((t) => t.territoire === '22001')!),
         },
       },
@@ -386,7 +387,7 @@ describe('Aperçu — la Courbe se rend depuis le document (#1471)', () => {
     const w = mount(Harness, {
       global: {
         provide: {
-          cahierFigureContext: ctx,
+          [cleContexteFigureCahier]: ctx,
           cahierTerritoire: ref(atelierReferenceFixture.find((t) => t.territoire === '22001')!),
         },
       },

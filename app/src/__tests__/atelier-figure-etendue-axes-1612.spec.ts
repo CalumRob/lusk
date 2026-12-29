@@ -24,6 +24,7 @@ import type { Territoire } from '@/payload/types'
 import { formaterNombreFR } from '@/payload/selectors'
 import { cellKey } from '@/atelier/state'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
 const reference: Territoire[] = atelierReferenceFixture
 const cellX = { resource: 'rx', coordinates: {} }
@@ -675,7 +676,7 @@ describe('Atelier — l’étendue posée dans le dialogue s’applique en direc
     })
     const wrapper = mount(Harness, {
       global: {
-        provide: { cahierFigureContext: ctx, cahierTerritoire: ref(territoire) },
+        provide: { [cleContexteFigureCahier]: ctx, cahierTerritoire: ref(territoire) },
         stubs: { teleport: true },
       },
     })

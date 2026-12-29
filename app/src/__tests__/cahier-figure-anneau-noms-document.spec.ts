@@ -27,6 +27,7 @@ import type {
 } from '@/cahier/figure/anneau/types'
 import { ajouterAnneauParts, groupesAnneau } from '@/cahier/figure/anneau/brouillon'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
 const cellA = { resource: 'part_a', coordinates: { mode: 'a' } }
 const cellB = { resource: 'part_b', coordinates: { mode: 'b' } }
@@ -168,7 +169,7 @@ async function monterEditeur(doc: CahierDocument, options: { loading?: boolean }
     template: '<DocumentEditor :model-value="doc" :editable="true" @update:modelValue="doc = $event" />',
   })
   const wrapper = mount(Harness, {
-    global: { provide: { cahierFigureContext: ctx, cahierTerritoire: ref(cahier) }, stubs: { teleport: true } },
+    global: { provide: { [cleContexteFigureCahier]: ctx, cahierTerritoire: ref(cahier) }, stubs: { teleport: true } },
   })
   await settle()
   const vm = wrapper.findComponent(DocumentEditor).vm as any

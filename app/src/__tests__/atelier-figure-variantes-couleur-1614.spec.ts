@@ -34,6 +34,7 @@ import type { Territoire } from '@/payload/types'
 import { cellKey } from '@/atelier/state'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
 import type { CleDimensionPresentation } from '@/cahier/figure/miseEnPageStyle'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
 const cellX = { resource: 'rx', coordinates: {} }
 const cellY = { resource: 'ry', coordinates: {} }
@@ -559,7 +560,7 @@ async function monterEditeurVariantes(nodeFigure: CahierNode) {
     },
   })
   const wrapper = mount(Harness, {
-    global: { provide: { cahierFigureContext: ctx }, stubs: { teleport: true } },
+    global: { provide: { [cleContexteFigureCahier]: ctx }, stubs: { teleport: true } },
   })
   montages.push(wrapper)
   await settle()

@@ -20,6 +20,7 @@ import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 import { cellKey } from '@/atelier/state'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
 const cellX = { resource: 'rx', coordinates: {} }
 const cellY = { resource: 'ry', coordinates: {} }
@@ -527,7 +528,7 @@ async function monterEditeurAvecDialogue(nodeFigure: CahierNode, contexte: Conte
     `,
   })
   const wrapper = mount(Harness, {
-    global: { provide: { cahierFigureContext: ctx }, stubs: { teleport: true } },
+    global: { provide: { [cleContexteFigureCahier]: ctx }, stubs: { teleport: true } },
   })
   montages.push(wrapper)
   await settle()

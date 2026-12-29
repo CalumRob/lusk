@@ -35,6 +35,7 @@ import {
   type CahierDonutGroupe, type CahierDonutReading, type CahierDonutRing,
 } from '../cahier/figure/marks/cahierDonut'
 import { CAHIER_SCATTER_HEIGHTS } from '../cahier/figure/marks/cahierScatterGeometry'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
 const cellA = { resource: 'part_a', coordinates: { mode: 'a' } }
 const cellB = { resource: 'part_b', coordinates: { mode: 'b' } }
@@ -538,7 +539,7 @@ describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1
       const editeur = mount(Harness, {
         global: {
           provide: {
-            cahierFigureContext: ctx,
+            [cleContexteFigureCahier]: ctx,
             cahierTerritoire: ref(cahier),
           },
         },
@@ -727,7 +728,7 @@ describe('Anneau — Total d’un indicateur de bout en bout (#1581)', () => {
     const editeur = mount(Harness, {
       global: {
         provide: {
-          cahierFigureContext: ctx,
+          [cleContexteFigureCahier]: ctx,
           cahierTerritoire: ref(cahier),
         },
       },

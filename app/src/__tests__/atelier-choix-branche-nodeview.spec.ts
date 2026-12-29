@@ -7,6 +7,7 @@ import { nouveauChoixDoc } from '@/cahier/regles/projectionChoix'
 import { cleIndexCohorte } from '@/cahier/figure/core/cohortes'
 import { CHOIX_BRANCHE_EN_ATTENTE_LABEL, CHOIX_BRANCHE_SINON_NOM } from '@/cahier/content'
 import type { Territoire } from '@/payload/types'
+import { cleContexteFigureCahier } from '@/atelier/contexteFigure'
 
 const rennes: Territoire = {
   territoire: '35238',
@@ -97,7 +98,7 @@ async function monter(opts: {
     global: {
       provide: {
         cahierTerritoire: territoire,
-        cahierFigureContext: { reference: referenceRef, cohorts, discovery, loading, erreur, editable, territoire, clesEnVol },
+        [cleContexteFigureCahier]: { reference: referenceRef, cohorts, discovery, loading, erreur, editable, territoire, clesEnVol },
       },
       stubs: { teleport: true },
     },
