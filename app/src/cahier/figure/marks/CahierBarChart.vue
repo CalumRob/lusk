@@ -1121,8 +1121,9 @@ watch(() => props.bars, () => { actif.value = null })
 /* ------------------------------------------------ états */
 const dessinerSvg = computed(() => props.interactive || (barresDessinees.value.length > 0 && !props.bars.toutesIndisponibles))
 const montrerMessage = computed(() => !props.interactive &&
-  (barresDessinees.value.length === 0 || props.bars.toutesIndisponibles) && props.mode === 'lecteur')
-const absentAuModele = computed(() => barresDessinees.value.length === 0 && props.mode === 'modele' && !props.interactive && !props.loading)
+  (barresDessinees.value.length === 0 || props.bars.toutesIndisponibles) &&
+  (props.mode === 'lecteur' || Boolean(props.errorText)))
+const absentAuModele = computed(() => barresDessinees.value.length === 0 && props.mode === 'modele' && !props.interactive && !props.loading && !props.errorText)
 
 /** L'aperçu du geste en cours (#1452) : crochet du créneau visé contre trait d'insertion aux bords. */
 const apercuDiese = computed(() => {

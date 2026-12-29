@@ -466,8 +466,8 @@ function positionAjout(): { x: number; y: number } {
 const seriesPresentes = computed(() => props.courbe.series.length)
 const dessinerSvg = computed(() =>
   seriesPresentes.value > 0 && !props.courbe.toutesIndisponibles)
-const montrerMessage = computed(() => !dessinerSvg.value && props.mode === 'lecteur')
-const absentAuModele = computed(() => seriesPresentes.value === 0 && props.mode === 'modele' && !props.interactive && !props.loading)
+const montrerMessage = computed(() => !dessinerSvg.value && (props.mode === 'lecteur' || Boolean(props.errorText)))
+const absentAuModele = computed(() => seriesPresentes.value === 0 && props.mode === 'modele' && !props.interactive && !props.loading && !props.errorText)
 
 const description = computed(() => figureCourbeDescriptionLabel(
   props.title,

@@ -1299,6 +1299,17 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
     }
     const cahier: Cahier = { ...cahierIntegre(), id: 'cahier-barres-echec', pages: [pageBarres] }
     const wrapper = await monterAtelier(cahier)
+    // Modifier d'abord (revue round 5) : la figure Barres y montre AUSSI son
+    // échec — une alerte, un bouton — pas seulement en Aperçu.
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-cahier-figure]').exists()).toBe(true)
+      expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-cahier-figure]').findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(1)
+
     const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
     await apercu!.trigger('click')
     await vi.waitFor(() => {
@@ -1758,6 +1769,54 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
     expect(bouton).toBeTruthy()
     await bouton!.trigger('click')
     expect(wrapper.emitted('reessayer')).toHaveLength(1)
+  })
+
+  it('figure Courbe seule en échec : en Modifier comme en Aperçu, une alerte + un « Réessayer » dans la figure (#1653 revue round 5)', { timeout: 30_000 }, async () => {
+    const refuser = { actif: true }
+    const baseCourbe = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{
+        id: 'densite', unit: 'hab/km²', composable: true, axes: { horizon: ['5', '10', '15'] },
+        parNiveau: { commune: [['22001', 100], ['22002', 200], ['29001', 150]] },
+      }],
+    })
+    vi.stubGlobal('fetch', vi.fn((url: string | URL | Request) => {
+      const texte = String(url)
+      if (refuser.actif && texte.startsWith('/api/v2/values/densite')) {
+        return Promise.reject(new TypeError('Failed to fetch'))
+      }
+      return baseCourbe(texte)
+    }))
+    const specCourbe: CahierFigureSpec = {
+      prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' },
+      encodings: { colour: { kind: 'source', par: 'cellule' } }, display: {}, texts: {},
+      courbe: {
+        axe: 'horizon',
+        series: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }],
+        nameSource: 'cellule',
+      },
+    }
+    const pageCourbe: CahierPage = {
+      id: 'p1', title: 'Page courbe',
+      document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: specCourbe } }] },
+    }
+    const cahier: Cahier = { ...cahierIntegre(), id: 'cahier-courbe-echec', pages: [pageCourbe] }
+    const wrapper = await monterAtelier(cahier)
+
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-cahier-figure]').exists()).toBe(true)
+      expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(1)
+
+    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    await apercu!.trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(1)
   })
 
   it('grep : plus aucun mécanisme d’attente hors l’Évaluation dans les vues ; l’ancienne orchestration est supprimée (#1653)', () => {
