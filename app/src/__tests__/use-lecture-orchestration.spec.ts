@@ -52,6 +52,25 @@ describe('useLectureOrchestration (#1632)', () => {
     expect(cohorts.value).toHaveLength(1)
   })
 
+  it('annulerTout pendant le vol (changement d’identité du Cahier publié) rend la résolution tardive périmée : rien ne fusionne (#1632 item 6)', async () => {
+    const cohorts = ref<AdmittedCohort[]>([])
+    const { lancerLectures, voieCritique, annulerTout } = useLectureOrchestration({
+      cohorts,
+      detruit: () => false,
+    })
+    const acquire = vi.mocked(acquireCelluleRefs)
+    acquire.mockReset()
+    const cohorte = { key: 'pop::{}|commune', cell: { resource: 'pop', coordinates: {} }, level: 'commune', availability: { status: 'available' }, values: [] } as any
+    let resoudre!: (valeur: AdmittedCohort[]) => void
+    acquire.mockReturnValueOnce(new Promise<AdmittedCohort[]>((resolve) => { resoudre = resolve }))
+    const promesse = lancerLectures(voieCritique, [refRead], true)
+    // Le gain ignore le signal d’abort : seule la séquence peut la périmer.
+    annulerTout()
+    resoudre([cohorte])
+    await expect(promesse).resolves.toBe('perimee')
+    expect(cohorts.value).toEqual([])
+  })
+
   it('voie brouillon: succès ne bump pas versionLecture (pas de replan critique)', async () => {
     const cohorts = ref<AdmittedCohort[]>([])
     const { lancerLectures, voieBrouillon, versionLecture } = useLectureOrchestration({

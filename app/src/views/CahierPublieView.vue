@@ -20,7 +20,7 @@ import LigneSource from '@/components/LigneSource.vue'
 import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
 import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import PresentationPage from '@/cahier/PresentationPage.vue'
-import { planifierLecturesCritiques } from '@/atelier/acquisition'
+import { lecturesChoixPage, planifierLecturesCritiques } from '@/atelier/acquisition'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
 import { useLectureOrchestration } from '@/atelier/useLectureOrchestration'
 import { catalogue as chargerCatalogueV2, reference as chargerReferenceV2 } from '@/donnees'
@@ -88,7 +88,7 @@ const reglesPages = useReglesPages({
 })
 const pagesVisibles = reglesPages.pagesVisibles
 const sourcesCahier = computed(() =>
-  cahier.value ? sourcesDesFigures(pagesVisibles.value.flatMap(pageFigures), cohorts.value as never, (discovery.value ?? []) as never) : [],
+  cahier.value ? sourcesDesFigures(pagesVisibles.value.flatMap(pageFigures), cohorts.value, discovery.value ?? []) : [],
 )
 const montreSources = computed(() => (cahier.value ? cahierMontreSources({ ...cahier.value, pages: pagesVisibles.value }) : false))
 
@@ -135,7 +135,7 @@ async function charger(gen: number): Promise<void> {
     if (active()) erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
     return
   }
-  if (!active() || !discovery.value || (!cahierFigures(lu.cahier).length && !lu.cahier.pages.some((p) => p.regle || p.document))) return
+  if (!active() || !discovery.value || (!cahierFigures(lu.cahier).length && !lu.cahier.pages.some((p) => p.regle || lecturesChoixPage(p).length > 0))) return
   await planifierFigures(lu.cahier, active)
 }
 
@@ -168,6 +168,9 @@ async function planifierFigures(c: Cahier, active: () => boolean = () => !detrui
 
 watch(() => props.identite, () => {
   generation += 1
+  // Item 6 : la lecture critique de l’identité précédente est annulée ET
+  // périmée (séquences) — ses cohortes ne fusionneront jamais dans ce Cahier.
+  annulerTout()
   cahier.value = null
   erreur.value = null
   reference.value = null

@@ -82,11 +82,21 @@ export function useLectureOrchestration(opts: {
     }
   }
 
+  /**
+   * Annulation complète (#1632 item 6) : abort PLUS incrément des deux
+   * séquences. L’abort seul ne suffit pas — une acquisition qui ignore le
+   * signal et se résout quand même fusionnerait ses cohortes dans l’état
+   * suivant (nouvelle identité du Cahier publié) ; la séquence est la garde
+   * qui périme cette résolution tardive.
+   */
   function annulerTout(): void {
     voieCritique.controleur?.abort()
     voieCritique.controleur = null
+    voieCritique.sequence += 1
     voieBrouillon.controleur?.abort()
     voieBrouillon.controleur = null
+    voieBrouillon.sequence += 1
+    lecturesEnVol.reinitialiser()
   }
 
   return { lecturesEnVol, voieCritique, voieBrouillon, versionLecture, lancerLectures, fusionnerCohorts, annulerTout }
