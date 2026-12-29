@@ -23,7 +23,7 @@ import BoutonTerritoire from '@/cahier/BoutonTerritoire.vue'
 
 import { catalogue as chargerCatalogueV2, etatSession, reference as chargerReferenceV2 } from '@/donnees'
 import { prefetchCelluleRefs, type CelluleRefRead } from '@/cellules'
-import { lecturesChoixPage, lecturesReglePage, planifierLecturesCritiques, planifierLecturesPage } from '@/atelier/acquisition'
+import { empreintePlanDocument, lecturesChoixPage, planifierLecturesCritiques, planifierLecturesPage } from '@/atelier/acquisition'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
 import { MISE_A_JOUR_REQUISE_TEXT } from '@/contenu/etatSession'
 
@@ -397,7 +397,7 @@ const cohorts = ref<AdmittedCohort[]>([])
  * masquée ; lecture terminée — même en échec — elle est évaluée.
  */
 const orchestration = useLectureOrchestration({ cohorts, detruit: () => detruit })
-const { lecturesEnVol, voieCritique, voieBrouillon, versionLecture, lancerLectures } = orchestration
+const { lecturesEnVol, voieCritique, voieBrouillon, lancerLectures } = orchestration
 const lecturesEnChargement = ref(false)
 const erreurLectures = ref<string | null>(null)
 /**
@@ -407,8 +407,6 @@ const erreurLectures = ref<string | null>(null)
  */
 const lecturesBrouillonEnChargement = ref(false)
 const erreurLecturesBrouillon = ref<string | null>(null)
-let signatureFigureEnCours = ''
-let signatureFigurePrete = ''
 let detruit = false
 
 const figureEditable = computed(() => mode.value === 'modifier')
@@ -485,10 +483,13 @@ async function lireFigures(): Promise<void> {
   if (!figuresDuCahier.value.length && !pages.value.some((p) => p.regle || lecturesChoixPage(p).length > 0)) {
     voieCritique.controleur?.abort()
     voieCritique.controleur = null
-    signatureFigureEnCours = ''
-    signatureFigurePrete = ''
     voieCritique.sequence += 1
-    cohorts.value = []
+    // Les cohortes ne sont PAS vidées ici (#1632 item 3) : le panneau des
+    // Conditions fusionne ses lectures de brouillon dans ce même tableau
+    // alors que le Cahier stocké n’a ni Figure ni Règle — les vider
+    // détruirait la cohorte fraîche du brouillon, et un nouveau tableau à
+    // chaque passe referait repartir la signature en boucle. Le plan ne lit
+    // que les clés qu’il requiert : des cohortes résiduelles sont inertes.
     lecturesEnVol.reinitialiser()
     erreurLectures.value = null
     lecturesEnChargement.value = false
@@ -497,62 +498,42 @@ async function lireFigures(): Promise<void> {
   if (!reference.value || !discovery.value) return
   const page = pageCourante.value
   if (!page) return
-  // Le niveau fait partie de l'identité de lecture : changer de territoire relit les Cellules à son niveau.
-  // La signature couvre aussi les lectures des Règles de toutes les Pages :
-  // elles partent en critique avec la page visible (un seul plan, revue r3).
-  const niveau = territoireNiveau.value
-  const lecturesRegles = pages.value.flatMap((p) => [...lecturesReglePage(p), ...lecturesChoixPage(p)])
-  const signature = JSON.stringify([page.id, pageFiguresDuCahier(page.id), lecturesRegles, niveau, mode.value, Array.from(lecturesEnVol.cles.value).sort(), cohorts.value.map((c) => c.key).sort()])
-  if (signature === signatureFigureEnCours) return
   // Un seul plan critique : Figures de la page visible + Conditions de toutes
-  // les Pages (#1327, #1544, #1631 revue r3) — l'échec n'y marque rien comme
-  // fait, la tentative suivante replanifie les mêmes manques.
+  // les Pages (#1327, #1544, #1631 revue r3), projeté selon le mode courant.
+  // Le niveau fait partie de l’identité de lecture (territoire).
+  const niveau = territoireNiveau.value
   const projection = projectionLectureApercu()
   const { missing } = planifierLecturesCritiques(pages.value, page.id, cohorts.value, niveau, discovery.value, [], projection)
-  if (signature === signatureFigurePrete && missing.length === 0 && !erreurLectures.value) {
-    void prefetcherAutresPages(page.id)
-    return
-  }
   if (missing.length === 0) {
     voieCritique.controleur?.abort()
     voieCritique.controleur = null
     voieCritique.sequence += 1
-    signatureFigureEnCours = ''
-    signatureFigurePrete = signature
     lecturesEnVol.reinitialiser()
     erreurLectures.value = null
     lecturesEnChargement.value = false
     void prefetcherAutresPages(page.id)
     return
   }
-  signatureFigureEnCours = signature
-  signatureFigurePrete = ''
+  // Ni chargées, ni en vol, ni déjà tentées dans cette section utilisateur
+  // (orchestration unique) : une passe en vol ou un échec antérieur ne relance
+  // rien — le chargement en cours garde la main sur ses états.
+  const aLire = orchestration.lecturesEligibles(missing)
+  if (!aLire.length) return
   lecturesEnChargement.value = true
   erreurLectures.value = null
-  // Orchestration partagée (`lancerLectures`, voie critique) : jeton en vol,
-  // garde de séquence et fusion y vivent une fois ; ici ne restent que la
-  // signature du plan et l'état de chargement/erreur de la Page.
-  const issue = await lancerLectures(voieCritique, missing, true)
+  const issue = await lancerLectures(voieCritique, aLire, true)
   if (issue === 'perimee') return
   lecturesEnChargement.value = false
   if (issue === 'echec') {
-    signatureFigureEnCours = ''
-    signatureFigurePrete = ''
-    // keep existing cohorts on partial failure
+    // Cohortes existantes conservées ; les clés tentées attendent la section
+    // utilisateur suivante (signature du plan : mode/territoire/page/document).
     erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
     return
   }
-  signatureFigureEnCours = ''
-  signatureFigurePrete = signature
   // Dessine la page visible avant de commencer la précharge des autres pages.
   await nextTick()
-  if (detruit || signatureFigurePrete !== signature) return
+  if (detruit) return
   prefetcherAutresPages(page.id)
-}
-
-function pageFiguresDuCahier(pageId: string): CahierFigureSpec[] {
-  const page = pages.value.find((p) => p.id === pageId)
-  return page ? (pageFigures(page) as CahierFigureSpec[]) : []
 }
 
 async function assurerDonneesFigures(): Promise<void> {
@@ -566,8 +547,44 @@ async function assurerDonneesFigures(): Promise<void> {
 
 }
 
-const signatureFigures = computed(() => JSON.stringify([figuresDuCahier.value, pages.value.map((p) => p.regle ?? null)]))
-watch([signatureFigures, pageSelectionnee, territoireNiveau, () => territoire.value?.territoire, versionLecture], () => { void assurerDonneesFigures() })
+/**
+ * La signature réactive du plan de lecture (#1632 item 3) — LE déclencheur
+ * unique des replans, remplaçant l’ancien compteur `versionLecture` :
+ * section utilisateur (mode, page, territoire, empreinte des documents :
+ * specs, Règles, Conditions/expressions des Choix) + identité des cohortes +
+ * clés encore requises par le plan projeté du mode courant. Changer de mode,
+ * de territoire, de page ou d’éditer le document change la signature et
+ * rouvre les tentatives (section suivante) ; l’arrivée d’une cohorte de
+ * Condition change les clés requises (branche retenue différente) sans rouvrir
+ * les échecs. Ensemble fini de clés ⇒ convergence, sans compteur impératif.
+ */
+const cleUtilisateurPlan = computed(() => JSON.stringify([
+  mode.value,
+  pageSelectionnee.value,
+  territoire.value?.territoire ?? null,
+  territoire.value?.type ?? null,
+  territoireNiveau.value,
+  pages.value.map((p) => [p.id, p.regle ?? null, empreintePlanDocument(p.document)]),
+]))
+const signaturePlan = computed(() => {
+  const utilisateur = cleUtilisateurPlan.value
+  if (!reference.value || !discovery.value || !pages.value.length) return `${utilisateur}|pas-pret`
+  const projection = projectionLectureApercu()
+  const { missing } = planifierLecturesCritiques(
+    pages.value, pageCourante.value.id, cohorts.value, territoireNiveau.value, discovery.value, [], projection,
+  )
+  const cles = missing.map((r) => cohortKey(r.cell, r.level))
+  return JSON.stringify([utilisateur, orchestration.identifiantCohortes(cohorts.value), cles])
+})
+let cleUtilisateurVue = ''
+watch(signaturePlan, () => {
+  const utilisateur = cleUtilisateurPlan.value
+  if (utilisateur !== cleUtilisateurVue) {
+    cleUtilisateurVue = utilisateur
+    orchestration.reinitialiserTentatives()
+  }
+  void assurerDonneesFigures()
+})
 
 const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.flatMap(pageFigures), cohorts.value, discovery.value ?? []))
 

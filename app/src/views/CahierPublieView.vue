@@ -20,7 +20,8 @@ import LigneSource from '@/components/LigneSource.vue'
 import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
 import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import PresentationPage from '@/cahier/PresentationPage.vue'
-import { lecturesChoixPage, planifierLecturesCritiques } from '@/atelier/acquisition'
+import { empreintePlanDocument, lecturesChoixPage, planifierLecturesCritiques } from '@/atelier/acquisition'
+import { cohortKey } from '@/atelier/figureReadPlan'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
 import { useLectureOrchestration } from '@/atelier/useLectureOrchestration'
 import { catalogue as chargerCatalogueV2, reference as chargerReferenceV2 } from '@/donnees'
@@ -47,10 +48,11 @@ const reference = ref<Territoire[] | null>(null)
 const discovery = ref<FigureDiscoveryResource[] | null>(null)
 const cohorts = ref<AdmittedCohort[]>([])
 let detruit = false
-const { lecturesEnVol, voieCritique, versionLecture, lancerLectures, annulerTout } = useLectureOrchestration({
+const orchestration = useLectureOrchestration({
   cohorts,
   detruit: () => detruit,
 })
+const { lecturesEnVol, voieCritique, lancerLectures, annulerTout } = orchestration
 const lecturesEnChargement = ref(false)
 const erreurLectures = ref<string | null>(null)
 
@@ -140,37 +142,76 @@ async function charger(gen: number): Promise<void> {
 }
 
 // Le même plan critique que l'Atelier (revue r3) : toutes les Pages sont
-// critiques ici, Figures et Conditions comprises, dédupliqué une fois.
-// Multi-passe (#1632) : après un settle qui ajoute des cohortes (conditions),
-// on replanifie pour charger les figures de la branche retenue.
-async function planifierFigures(c: Cahier, active: () => boolean = () => !detruit): Promise<void> {
-  if (!active() || !discovery.value) return
-  const projection = {
+// critiques ici, Figures et Conditions comprises, dédupliqué une fois, sur
+// les cohortes déjà acquises. La signature réactive ci-dessous replanifie
+// après chaque arrivée de cohorte (une Condition résolue peut retenir une
+// autre Branche, dont les Figures partent alors) — convergence par
+// construction dans l’orchestration (item 3), plus de compteur `versionLecture`.
+function projectionCourante() {
+  return {
     territoire: territoire.value,
     ctx: contexteEvaluationRegles({
       reference: reference.value ?? [],
       cohorts: cohorts.value,
-      discovery: discovery.value,
+      discovery: discovery.value ?? [],
       territoire: territoire.value,
     }),
     clesEnVol: lecturesEnVol.cles.value,
   }
+}
+
+async function planifierFigures(c: Cahier, active: () => boolean = () => !detruit): Promise<void> {
+  if (!active() || !discovery.value || cahier.value !== c) return
   const { missing: refs } = planifierLecturesCritiques(
-    c.pages, null, [], c.territoire?.type ?? null, discovery.value!, [], projection,
+    c.pages, null, cohorts.value, c.territoire?.type ?? null, discovery.value, [], projectionCourante(),
   )
-  if (!refs.length || !active()) return
+  if (!refs.length || !active()) {
+    if (active()) lecturesEnChargement.value = false
+    return
+  }
+  const aLire = orchestration.lecturesEligibles(refs)
+  if (!aLire.length) return
   lecturesEnChargement.value = true
-  const issue = await lancerLectures(voieCritique, refs, true)
+  const issue = await lancerLectures(voieCritique, aLire, true)
   if (!active()) return
   if (issue === 'echec') erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
   lecturesEnChargement.value = false
 }
+
+const cleUtilisateurPlan = computed(() => (cahier.value
+  ? JSON.stringify([
+    props.identite,
+    territoire.value?.territoire ?? null,
+    territoire.value?.type ?? null,
+    cahier.value.pages.map((p) => [p.id, p.regle ?? null, empreintePlanDocument(p.document)]),
+  ])
+  : ''))
+const signaturePlan = computed(() => {
+  const utilisateur = cleUtilisateurPlan.value
+  const c = cahier.value
+  if (!c || !discovery.value) return `${utilisateur}|pas-pret`
+  const { missing } = planifierLecturesCritiques(
+    c.pages, null, cohorts.value, c.territoire?.type ?? null, discovery.value, [], projectionCourante(),
+  )
+  const cles = missing.map((r) => cohortKey(r.cell, r.level))
+  return JSON.stringify([utilisateur, orchestration.identifiantCohortes(cohorts.value), cles])
+})
+let cleUtilisateurVue = ''
+watch(signaturePlan, () => {
+  const utilisateur = cleUtilisateurPlan.value
+  if (utilisateur !== cleUtilisateurVue) {
+    cleUtilisateurVue = utilisateur
+    orchestration.reinitialiserTentatives()
+  }
+  if (cahier.value) void planifierFigures(cahier.value)
+})
 
 watch(() => props.identite, () => {
   generation += 1
   // Item 6 : la lecture critique de l’identité précédente est annulée ET
   // périmée (séquences) — ses cohortes ne fusionneront jamais dans ce Cahier.
   annulerTout()
+  orchestration.reinitialiserTentatives()
   cahier.value = null
   erreur.value = null
   reference.value = null
@@ -182,7 +223,6 @@ watch(() => props.identite, () => {
   void charger(generation)
 })
 
-watch(versionLecture, () => { if (cahier.value) void planifierFigures(cahier.value) })
 onMounted(() => { void charger(generation) })
 onUnmounted(() => { detruit = true; generation += 1; annulerTout() })
 </script>

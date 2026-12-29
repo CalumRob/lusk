@@ -10,11 +10,15 @@ import { useLectureOrchestration } from '@/atelier/useLectureOrchestration'
 import type { AdmittedCohort } from '@/atelier/types'
 
 const refRead = { cell: { resource: 'pop', coordinates: {} }, level: 'commune' as const }
+const cohortePop = (values: unknown[] = []) => ({
+  key: 'pop::{}|commune', cell: { resource: 'pop', coordinates: {} }, level: 'commune',
+  availability: { status: 'available' }, values,
+}) as any
 
 describe('useLectureOrchestration (#1632)', () => {
-  it("échec critique: ne reboucle pas (un seul appel), pas de bump versionLecture; tentative suivante explicite possible", async () => {
+  it("échec critique : un seul appel, clé filtrée tant que la section utilisateur ne change pas, reprise explicite ensuite", async () => {
     const cohorts = ref<AdmittedCohort[]>([])
-    const { lancerLectures, voieCritique, versionLecture } = useLectureOrchestration({
+    const { lancerLectures, voieCritique, lecturesEligibles, reinitialiserTentatives } = useLectureOrchestration({
       cohorts,
       detruit: () => false,
     })
@@ -23,33 +27,29 @@ describe('useLectureOrchestration (#1632)', () => {
     acquire.mockReset()
     acquire.mockRejectedValueOnce(new Error('boom'))
 
-    const p = lancerLectures(voieCritique, [refRead], true)
-    await p
+    await lancerLectures(voieCritique, [refRead], true)
 
     expect(acquire).toHaveBeenCalledTimes(1)
-    expect(versionLecture.value).toBe(0)
     expect(cohorts.value).toEqual([])
+    // La clé échouée est tentée : plus éligible dans cette section (item 3).
+    expect(lecturesEligibles([refRead])).toEqual([])
 
     // flush a few ticks — no automatic retry
     await Promise.resolve()
     await Promise.resolve()
     await new Promise((r) => setTimeout(r, 0))
     expect(acquire).toHaveBeenCalledTimes(1)
-    expect(versionLecture.value).toBe(0)
 
-    // tentative suivante explicite (action utilisateur) : autorisée
-    const cohorte: AdmittedCohort = {
-      key: 'pop::{}|commune',
-      cell: { resource: 'pop', coordinates: {} },
-      level: 'commune',
-      availability: { status: 'available' } as any,
-      values: [],
-    } as any
-    acquire.mockResolvedValueOnce([cohorte])
+    // Section utilisateur suivante (mode/territoire/page/document) : la
+    // reprise redevient éligible et l’appel explicite réussit.
+    reinitialiserTentatives()
+    expect(lecturesEligibles([refRead])).toEqual([refRead])
+    acquire.mockResolvedValueOnce([cohortePop()])
     await lancerLectures(voieCritique, [refRead], true)
     expect(acquire).toHaveBeenCalledTimes(2)
-    expect(versionLecture.value).toBe(1)
     expect(cohorts.value).toHaveLength(1)
+    // Chargée désormais : toujours inéligible.
+    expect(lecturesEligibles([refRead])).toEqual([])
   })
 
   it('annulerTout pendant le vol (changement d’identité du Cahier publié) rend la résolution tardive périmée : rien ne fusionne (#1632 item 6)', async () => {
@@ -60,53 +60,57 @@ describe('useLectureOrchestration (#1632)', () => {
     })
     const acquire = vi.mocked(acquireCelluleRefs)
     acquire.mockReset()
-    const cohorte = { key: 'pop::{}|commune', cell: { resource: 'pop', coordinates: {} }, level: 'commune', availability: { status: 'available' }, values: [] } as any
     let resoudre!: (valeur: AdmittedCohort[]) => void
     acquire.mockReturnValueOnce(new Promise<AdmittedCohort[]>((resolve) => { resoudre = resolve }))
     const promesse = lancerLectures(voieCritique, [refRead], true)
     // Le gain ignore le signal d’abort : seule la séquence peut la périmer.
     annulerTout()
-    resoudre([cohorte])
+    resoudre([cohortePop()])
     await expect(promesse).resolves.toBe('perimee')
     expect(cohorts.value).toEqual([])
   })
 
-  it('voie brouillon: succès ne bump pas versionLecture (pas de replan critique)', async () => {
+  it('voie brouillon : fusion sans tentative critique (les clés du brouillon ne polluent pas le plan critique)', async () => {
     const cohorts = ref<AdmittedCohort[]>([])
-    const { lancerLectures, voieBrouillon, versionLecture } = useLectureOrchestration({
+    const { lancerLectures, voieBrouillon, lecturesEligibles } = useLectureOrchestration({
       cohorts,
       detruit: () => false,
     })
     const acquire = vi.mocked(acquireCelluleRefs)
     acquire.mockReset()
-    const cohorte = { key: 'k', cell: { resource: 'r', coordinates: {} }, level: 'commune', availability: { status: 'available' }, values: [] } as any
-    acquire.mockResolvedValueOnce([cohorte])
+    acquire.mockResolvedValueOnce([cohortePop()])
 
     await lancerLectures(voieBrouillon, [refRead], false)
 
     expect(acquire).toHaveBeenCalledTimes(1)
-    expect(versionLecture.value).toBe(0) // no critical replan trigger
-    expect(cohorts.value).toHaveLength(1) // cohorts still merged
+    expect(cohorts.value).toHaveLength(1)
+    // Chargée par le brouillon : inéligible au plan critique (déjà acquise)…
+    expect(lecturesEligibles([refRead])).toEqual([])
+    // …mais une autre clé reste éligible : le brouillon n’a rien tenté.
+    const autre = { cell: { resource: 'densite', coordinates: {} }, level: 'commune' as const }
+    expect(lecturesEligibles([autre])).toEqual([autre])
   })
 
-  it('merge sans nouvelle clé ne bump pas (remplacement) — pas de boucle de replan', async () => {
+  it('remplacement d’une même clé : la fusion remplace, la signature bouge par identité de tableau, jamais de boucle', async () => {
     const cohorts = ref<AdmittedCohort[]>([])
-    const { lancerLectures, voieCritique, versionLecture } = useLectureOrchestration({
+    const { lancerLectures, voieCritique, lecturesEligibles, identifiantCohortes } = useLectureOrchestration({
       cohorts,
       detruit: () => false,
     })
     const acquire = vi.mocked(acquireCelluleRefs)
     acquire.mockReset()
-    const cohorte = { key: 'pop::{}|commune', cell: { resource: 'pop', coordinates: {} }, level: 'commune', availability: { status: 'available' }, values: [] } as any
-    acquire.mockResolvedValueOnce([cohorte])
+    acquire.mockResolvedValueOnce([cohortePop()])
     await lancerLectures(voieCritique, [refRead], true)
-    expect(versionLecture.value).toBe(1)
     expect(acquire).toHaveBeenCalledTimes(1)
+    const avant = identifiantCohortes(cohorts.value)
+    expect(identifiantCohortes(cohorts.value)).toBe(avant)
 
-    // même clé re-lue avec succès : merge remplace mais n'ajoute pas => pas de bump
-    acquire.mockResolvedValueOnce([{ ...cohorte, values: [1] } as any])
+    // Même clé re-lue explicitement : remplacement, nouvel identifiant de
+    // signature (les vues replanifient une passe, le plan filtré s’arrête).
+    acquire.mockResolvedValueOnce([cohortePop([1])])
     await lancerLectures(voieCritique, [refRead], true)
-    expect(acquire).toHaveBeenCalledTimes(2) // l'appel a eu lieu (tentative explicite)
-    expect(versionLecture.value).toBe(1) // pas de bump => pas de boucle
+    expect(acquire).toHaveBeenCalledTimes(2)
+    expect(identifiantCohortes(cohorts.value)).not.toBe(avant)
+    expect(lecturesEligibles([refRead])).toEqual([])
   })
 })

@@ -10,7 +10,7 @@ import { cahierFigures, pageFigures, type Cahier, type CahierPage } from '@/cahi
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { acquireFigureCohorts } from '@/cahier/figure/read'
 import type { FigureLevel } from '@/cahier/figure/types'
-import { documentFigures } from '@/cahier/document'
+import { documentFigures, type CahierDocument } from '@/cahier/document'
 import { cellulesLuesConditions } from '@/cahier/regles/registreConditions'
 import { lecturesConditionsChoixDoc, projeterDocumentChoix } from '@/cahier/regles/projectionChoix'
 import type { ContexteFiltre } from '@/cahier/regles/registreConditions'
@@ -84,6 +84,27 @@ export function lecturesReglePage(page: CahierPage): CelluleRefRead[] {
 /** Lectures des Conditions des Choix du document (#1632) : comme une Règle de Page. */
 export function lecturesChoixPage(page: CahierPage): CelluleRefRead[] {
   return lecturesConditionsChoixDoc(page.document).map((lecture) => ({ cell: lecture.cell, level: lecture.level }))
+}
+
+/**
+ * L’empreinte « plan » d’un document (#1632 item 3) : types de nœuds et
+ * attributs (specs de Figures, Conditions/expressions des Choix), jamais les
+ * textes — taper un paragraphe ne change pas le plan, envelopper une Figure
+ * dans un Choix ou éditer ses Conditions le change. Une seule construction,
+ * consommée par les signatures des deux vues.
+ */
+export function empreintePlanDocument(doc: CahierDocument): string {
+  const parties: string[] = []
+  const visite = (noeud: unknown): void => {
+    if (!isRecord(noeud) || typeof noeud.type !== 'string') return
+    parties.push(noeud.type)
+    if (isRecord(noeud.attrs)) parties.push(JSON.stringify(noeud.attrs))
+    if (Array.isArray(noeud.content)) {
+      for (const enfant of noeud.content) visite(enfant)
+    }
+  }
+  visite(doc)
+  return parties.join('|')
 }
 
 export interface ProjectionLecture {

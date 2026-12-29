@@ -1,7 +1,8 @@
-import { ref, type Ref } from 'vue'
+import type { Ref } from 'vue'
 
 import { acquireCelluleRefs } from '@/cellules'
 import type { CelluleRefRead } from '@/cellules'
+import { cleIndexCohorte } from '@/cahier/figure/core/cohortes'
 import { cohortKey } from './figureReadPlan'
 import type { AdmittedCohort } from './types'
 import { useLecturesEnVol, type JetonLectureEnVol } from './useLecturesEnVol'
@@ -16,6 +17,24 @@ export function creerVoieLecture(): VoieLecture {
  * Orchestration unique des lectures (#1632) : voies (critique/brouillon),
  * séquence/abort, jeton en vol, fusion des cohortes. Consommée par
  * AtelierView et CahierPublieView (aucun second chemin).
+ *
+ * Replan réactif (#1632 item 3, revue C3) : plus aucun compteur impératif.
+ * Les vues calculent la SIGNATURE du plan (section utilisateur : mode,
+ * territoire, page, document projeté ; clés requises du plan courant ;
+ * identité du tableau de cohortes) et replanifient quand elle change. Ici ne
+ * vivent que les trois filtres du plan, en un seul endroit :
+ * - `lecturesEligibles` : ni chargées, ni en vol, ni déjà tentées dans la
+ *   section utilisateur courante ;
+ * - les tentatives critiques sont marquées au lancement (`suivreEnVol`) et
+ *   remises à zéro par `reinitialiserTentatives` quand la section utilisateur
+ *   change (mode, territoire, page, document, identité) — une clé en échec
+ *   attend donc la charge utilisateur suivante, comme sur main ;
+ * - `identifiantCohortes` : un numéro stable par tableau de cohortes (la
+ *   fusion en crée toujours un neuf) — ingrédient de signature, jamais un
+ *   déclencheur à lui seul.
+ * Convergence par construction : l’ensemble des clés requises est fini, une
+ * tentative réussie charge (la clé sort du plan), une tentative échouée est
+ * filtrée jusqu’à la section suivante — aucun aller-retour possible.
  */
 export function useLectureOrchestration(opts: {
   cohorts: Ref<AdmittedCohort[]>
@@ -24,12 +43,34 @@ export function useLectureOrchestration(opts: {
   const lecturesEnVol = useLecturesEnVol()
   const voieCritique = creerVoieLecture()
   const voieBrouillon = creerVoieLecture()
-  /**
-   * Incrémente seulement quand la voie critique a ajouté des cohortes nouvelles (clés absentes).
-   * Jamais sur échec/abort/brouillon/remplacement : convergence par construction (nombre fini de
-   * clés ⇒ nombre fini de replans). La reprise après échec reste une action utilisateur (main).
-   */
-  const versionLecture = ref(0)
+  /** Clés (`cohortKey`) déjà tentées en critique dans la section courante. */
+  const tentatives = new Set<string>()
+  const idsCohortes = new WeakMap<readonly AdmittedCohort[], number>()
+  let compteurIds = 0
+
+  function identifiantCohortes(cohorts: readonly AdmittedCohort[]): number {
+    let id = idsCohortes.get(cohorts)
+    if (id === undefined) {
+      id = ++compteurIds
+      idsCohortes.set(cohorts, id)
+    }
+    return id
+  }
+
+  function reinitialiserTentatives(): void {
+    tentatives.clear()
+  }
+
+  /** Les manquantes du plan qu’une passe peut réellement lancer maintenant. */
+  function lecturesEligibles(manquantes: readonly CelluleRefRead[]): CelluleRefRead[] {
+    const chargees = new Set(opts.cohorts.value.map((c) => cohortKey(c.cell, c.level)))
+    const enVol = lecturesEnVol.cles.value
+    return manquantes.filter((read) => {
+      const cle = cohortKey(read.cell, read.level)
+      if (chargees.has(cle) || tentatives.has(cle)) return false
+      return !enVol.has(cleIndexCohorte(read.cell, read.level))
+    })
+  }
 
   function fusionnerCohorts(nouveaux: readonly AdmittedCohort[]): boolean {
     let ajoute = false
@@ -58,13 +99,18 @@ export function useLectureOrchestration(opts: {
     const controleur = new AbortController()
     voie.controleur = controleur
     const sequence = ++voie.sequence
+    // Marquage synchrone, avant le premier await : une passe concurrente
+    // (watcher de signature, catalogue chargé…) voit la clé comme tentée/en
+    // vol et ne relance jamais la même lecture.
+    if (suivreEnVol) {
+      for (const read of manquantes) tentatives.add(cohortKey(read.cell, read.level))
+    }
     const jetonVol: JetonLectureEnVol | null = suivreEnVol ? lecturesEnVol.debuter(manquantes) : null
     let issue: 'appliquee' | 'echec' | 'perimee' = 'echec'
-    let aAjoute = false
     try {
       const nouveaux = await acquireCelluleRefs(manquantes, { signal: controleur.signal })
       if (opts.detruit() || sequence !== voie.sequence) { issue = 'perimee'; return issue }
-      aAjoute = fusionnerCohorts(nouveaux)
+      fusionnerCohorts(nouveaux)
       issue = 'appliquee'
       return issue
     } catch {
@@ -74,10 +120,6 @@ export function useLectureOrchestration(opts: {
     } finally {
       if (!opts.detruit() && sequence === voie.sequence) {
         if (jetonVol) lecturesEnVol.terminer(jetonVol)
-        // Replan uniquement si la voie critique a ajouté de nouvelles clés (convergence).
-        // Pas de bump sur échec/abort/brouillon/remplacement : évite la boucle, garde la
-        // politique main (« reprise à la tentative suivante » = action utilisateur, pas auto).
-        if (suivreEnVol && issue === 'appliquee' && aAjoute) versionLecture.value += 1
       }
     }
   }
@@ -99,5 +141,5 @@ export function useLectureOrchestration(opts: {
     lecturesEnVol.reinitialiser()
   }
 
-  return { lecturesEnVol, voieCritique, voieBrouillon, versionLecture, lancerLectures, fusionnerCohorts, annulerTout }
+  return { lecturesEnVol, voieCritique, voieBrouillon, lancerLectures, fusionnerCohorts, annulerTout, lecturesEligibles, reinitialiserTentatives, identifiantCohortes }
 }
