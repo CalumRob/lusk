@@ -58,7 +58,7 @@ const parentInfo = computed(() => {
 const evaluation = computed(() => {
   const i = parentInfo.value
   if (!i) return null
-  return evaluationChoix(i.parentNode as any, territoire.value, contexte.value, ctxFigure()?.clesEnVol?.value)
+  return evaluationChoix(i.parentNode as any, territoire.value, contexte.value, ctxFigure()?.clesEnVol?.value ?? new Set<string>())
 })
 
 const estSinon = computed(() => {

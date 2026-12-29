@@ -125,21 +125,21 @@ describe('Choix (#1632) — projection / rendu Aperçu', () => {
   ])) as any
 
   it('garde la première branche Oui (commune)', () => {
-    const projete = projeterDocumentChoix(doc, commune, ctx)
+    const projete = projeterDocumentChoix(doc, commune, ctx, new Set())
     const textes = JSON.stringify(projete)
     expect(textes).toContain('branche-commune')
     expect(textes).not.toContain('branche-sinon')
   })
 
   it('retombe sur Sinon quand aucune branche ne correspond', () => {
-    const projete = projeterDocumentChoix(doc, region, contexteEvaluationRegles({ reference, cohorts: [], discovery: [], territoire: region }))
+    const projete = projeterDocumentChoix(doc, region, contexteEvaluationRegles({ reference, cohorts: [], discovery: [], territoire: region }), new Set())
     const textes = JSON.stringify(projete)
     expect(textes).toContain('branche-sinon')
     expect(textes).not.toContain('branche-commune')
   })
 
   it('sans territoire, montre Sinon en Aperçu', () => {
-    const projete = projeterDocumentChoix(doc, null, contexteEvaluationRegles({ reference, cohorts: [], discovery: [], territoire: null }))
+    const projete = projeterDocumentChoix(doc, null, contexteEvaluationRegles({ reference, cohorts: [], discovery: [], territoire: null }), new Set())
     const textes = JSON.stringify(projete)
     expect(textes).toContain('branche-sinon')
     expect(textes).not.toContain('branche-commune')
@@ -155,7 +155,7 @@ describe('Choix (#1632) — lectures', () => {
         branche(undefined, [figure('fig-sinon')]),
       ])),
     }
-    const projection = { territoire: commune, ctx }
+    const projection = { territoire: commune, ctx, clesEnVol: new Set<string>() }
     const plan = planifierLecturesCritiques([page], 'p1', [], 'commune', [], [], projection)
     const resources = plan.missing.map((r) => r.cell.resource)
     expect(resources).toContain('fig-commune')
@@ -174,7 +174,7 @@ describe('Choix (#1632) — lectures', () => {
         branche(undefined, [para('sinon')]),
       ], conditionsValeur)),
     }
-    const plan = planifierLecturesCritiques([page], 'p1', [], 'commune', [], [], { territoire: commune, ctx })
+    const plan = planifierLecturesCritiques([page], 'p1', [], 'commune', [], [], { territoire: commune, ctx, clesEnVol: new Set<string>() })
     const resources = plan.missing.map((r) => r.cell.resource)
     expect(resources).toContain('population')
   })
@@ -281,10 +281,10 @@ describe('Choix (#1632) - marquage (meme evaluation que la projection)', () => {
     const node = doc.content[0]
     const ctxCommune = contexteEvaluationRegles({ reference, cohorts: [], discovery: [], territoire: commune })
     const ctxRegion = contexteEvaluationRegles({ reference, cohorts: [], discovery: [], territoire: region })
-    expect(indexBrancheChoisie(node, commune, ctxCommune)).toBe(0)
-    expect(indexBrancheChoisie(node, region, ctxRegion)).toBe(1)
-    expect(indexBrancheChoisie(node, null, ctxCommune)).toBe(1)
-    expect(choixEnAttente(node, ctxCommune)).toBe(false)
+    expect(indexBrancheChoisie(node, commune, ctxCommune, new Set())).toBe(0)
+    expect(indexBrancheChoisie(node, region, ctxRegion, new Set())).toBe(1)
+    expect(indexBrancheChoisie(node, null, ctxCommune, new Set())).toBe(1)
+    expect(choixEnAttente(node, ctxCommune, new Set())).toBe(false)
   })
 
   it('en attente (valeur en vol) => pas de branche choisie (marquage en attente)', async () => {
@@ -309,7 +309,7 @@ describe('Choix (#1632) - vue publiee / plan critique', () => {
         branche(undefined, [figure('fig-sinon')]),
       ])),
     }
-    const projection = { territoire: commune, ctx }
+    const projection = { territoire: commune, ctx, clesEnVol: new Set<string>() }
     const plan = planifierLecturesCritiques([page], null, [], 'commune', [], [], projection)
     const resources = plan.missing.map((r) => r.cell.resource)
     expect(resources).toContain('fig-commune')

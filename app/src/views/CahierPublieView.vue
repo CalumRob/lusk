@@ -47,7 +47,7 @@ const reference = ref<Territoire[] | null>(null)
 const discovery = ref<FigureDiscoveryResource[] | null>(null)
 const cohorts = ref<AdmittedCohort[]>([])
 let detruit = false
-const { lecturesEnVol, voieCritique, versionLecture, lancerLectures, annulerTout, reinitialiserTentatives } = useLectureOrchestration({
+const { lecturesEnVol, voieCritique, versionLecture, lancerLectures, annulerTout } = useLectureOrchestration({
   cohorts,
   detruit: () => detruit,
 })
@@ -174,7 +174,6 @@ watch(() => props.identite, () => {
   discovery.value = null
   cohorts.value = []
   lecturesEnVol.reinitialiser()
-  reinitialiserTentatives()
   erreurLectures.value = null
   lecturesEnChargement.value = false
   void charger(generation)

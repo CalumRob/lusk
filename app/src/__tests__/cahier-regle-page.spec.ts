@@ -153,7 +153,7 @@ describe('règle de Page — visibilité par Format (une seule évaluation)', ()
   ]
 
   it('avec un territoire : Oui reste, Non disparaît du Format', () => {
-    expect(pagesPourFormat(pages, territoireCommune, ctxVide).map((p) => p.id)).toEqual(['sans-regle', 'communes'])
+    expect(pagesPourFormat(pages, territoireCommune, ctxVide, new Set()).map((p) => p.id)).toEqual(['sans-regle', 'communes'])
     const resultats = evaluerReglesPages(pages, territoireCommune, ctxVide)
     expect(resultats.get('communes')).toMatchObject({ kind: 'evaluee', correspond: true })
     expect(resultats.get('region')).toMatchObject({ kind: 'evaluee', correspond: false })
@@ -163,7 +163,7 @@ describe('règle de Page — visibilité par Format (une seule évaluation)', ()
   })
 
   it('sans territoire : rien n’est évalué, toutes les Pages restent', () => {
-    expect(pagesPourFormat(pages, null, ctxVide).map((p) => p.id)).toEqual(['sans-regle', 'communes', 'region'])
+    expect(pagesPourFormat(pages, null, ctxVide, new Set()).map((p) => p.id)).toEqual(['sans-regle', 'communes', 'region'])
     expect(evaluerReglesPages(pages, null, ctxVide).get('region')).toEqual({ kind: 'sans-territoire' })
   })
 
@@ -201,11 +201,11 @@ describe('règle de Page — visibilité par Format (une seule évaluation)', ()
       reference: atelierReferenceFixture, cohorts: cohorteLue, discovery: atelierDiscoveryFixture, territoire: territoireCommune,
     })
     expect(pageRegleEnAttente(pageValeur, chargee)).toBe(false)
-    expect(pagesPourFormat([pageValeur], territoireCommune, chargee)).toEqual([])
+    expect(pagesPourFormat([pageValeur], territoireCommune, chargee, new Set())).toEqual([])
   })
 
   it('une région mesurée voit la Page Région et perd la Page Communes', () => {
-    expect(pagesPourFormat(pages, territoireRegion, ctxVide).map((p) => p.id)).toEqual(['sans-regle', 'region'])
+    expect(pagesPourFormat(pages, territoireRegion, ctxVide, new Set()).map((p) => p.id)).toEqual(['sans-regle', 'region'])
   })
 
   it('verbalisation : la Règle se lit en français sous le titre, sans lettre seule', () => {

@@ -50,25 +50,24 @@ export function specChoixDuNoeud(node: CahierNode): ChoixSpecData | null {
   return { conditions, branches }
 }
 
-/** Vrai si une condition du Choix est en vol (lecture en cours) — pas de choix, pas de figures. */
+/** Vrai si une condition du Choix est en vol (lecture en cours) - pas de choix, pas de figures. */
 export function choixEnAttente(
   node: CahierNode,
   ctx: ContexteFiltre,
-  clesEnVol?: ReadonlySet<string>,
+  clesEnVol: ReadonlySet<string>,
 ): boolean {
   const spec = specChoixDuNoeud(node)
   if (!spec) return false
   const necessaires = cellulesLuesConditions(spec.conditions).map(({ cell, level }) => cleIndexCohorte(cell, level))
   if (!necessaires.length) return false
-  if (clesEnVol) return necessaires.some((cle) => clesEnVol.has(cle) && !ctx.cohorts.has(cle))
-  return necessaires.some((cle) => !ctx.cohorts.has(cle))
+  return necessaires.some((cle) => clesEnVol.has(cle) && !ctx.cohorts.has(cle))
 }
 
 export function indexBrancheChoisie(
   node: CahierNode,
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
-  clesEnVol?: ReadonlySet<string>,
+  clesEnVol: ReadonlySet<string>,
 ): number | null {
   const spec = specChoixDuNoeud(node)
   if (!spec) return null
@@ -80,20 +79,18 @@ function projeterNodes(
   nodes: readonly CahierNode[],
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
-  clesEnVol?: ReadonlySet<string>,
+  clesEnVol: ReadonlySet<string>,
 ): CahierNode[] {
   const out: CahierNode[] = []
   for (const node of nodes) {
     if (!asRecord(node)) continue
     if (node.type === 'choix') {
       const branches = brancheNodes(node)
-      if (choixEnAttente(node, ctx, clesEnVol)) {
-        // En attente: ne rendre aucune branche, ne planifier aucune figure.
-        continue
-      }
+      // null = en attente ou spec invalide : ne rendre aucune branche (pas de figures).
       const idx = indexBrancheChoisie(node, territoire, ctx, clesEnVol)
-      const choisie = idx !== null ? branches[idx] : branches[indexSinonBranches(branches)]
-      const contenu = Array.isArray(choisie?.content) ? (choisie!.content as CahierNode[]) : []
+      if (idx === null) continue
+      const choisie = branches[idx]
+      const contenu = Array.isArray(choisie?.content) ? (choisie.content as CahierNode[]) : []
       out.push(...projeterNodes(contenu, territoire, ctx, clesEnVol))
       continue
     }
@@ -111,7 +108,7 @@ export function projeterDocumentChoix(
   doc: CahierDocument,
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
-  clesEnVol?: ReadonlySet<string>,
+  clesEnVol: ReadonlySet<string>,
 ): CahierDocument {
   const content = Array.isArray(doc?.content) ? (doc.content as CahierNode[]) : []
   return { ...doc, content: projeterNodes(content, territoire, ctx, clesEnVol) }

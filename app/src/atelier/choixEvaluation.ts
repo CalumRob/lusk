@@ -30,7 +30,7 @@ export function evaluationChoix(
   choixNode: CahierNode | object,
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
-  clesEnVol?: ReadonlySet<string>,
+  clesEnVol: ReadonlySet<string>,
 ): ChoixEvaluation {
   const obj = choixNode as object
   const prev = cache.get(obj)

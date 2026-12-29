@@ -61,7 +61,7 @@ export function useReglesPages(sources: SourcesReglesPages): ReglesPages {
     )
   })
   const pagesVisibles = computed<CahierPage[]>(() =>
-    pagesPourFormat(sources.pages(), sources.territoire(), contexte.value, sources.lecturesEnVol?.()),
+    pagesPourFormat(sources.pages(), sources.territoire(), contexte.value, sources.lecturesEnVol?.() ?? new Set<string>()),
   )
   const pageParId = (pageId: string): CahierPage | undefined =>
     sources.pages().find((page) => page.id === pageId)

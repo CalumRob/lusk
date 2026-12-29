@@ -125,7 +125,7 @@ export function pagesPourFormat(
   pages: readonly CahierPage[],
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
-  clesEnVol?: ReadonlySet<string>,
+  clesEnVol: ReadonlySet<string>,
 ): CahierPage[] {
   const masquees = territoire ? pagesMasqueesParRegle(pages, territoire, ctx, clesEnVol) : null
   const visibles = masquees ? pages.filter((page) => !masquees.has(page.id)) : [...pages]

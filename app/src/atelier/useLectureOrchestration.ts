@@ -14,7 +14,7 @@ export function creerVoieLecture(): VoieLecture {
 
 /**
  * Orchestration unique des lectures (#1632) : voies (critique/brouillon),
- * sǸquence/abort, jeton en vol, fusion des cohortes. ConsommǸe par
+ * séquence/abort, jeton en vol, fusion des cohortes. Consommée par
  * AtelierView et CahierPublieView (aucun second chemin).
  */
 export function useLectureOrchestration(opts: {
@@ -24,10 +24,12 @@ export function useLectureOrchestration(opts: {
   const lecturesEnVol = useLecturesEnVol()
   const voieCritique = creerVoieLecture()
   const voieBrouillon = creerVoieLecture()
-  /** Incrémente seulement quand la voie critique a ajouté des cohortes nouvelles (clés absentes). Jamais sur échec/abort/brouillon/remplacement. */
+  /**
+   * Incrémente seulement quand la voie critique a ajouté des cohortes nouvelles (clés absentes).
+   * Jamais sur échec/abort/brouillon/remplacement : convergence par construction (nombre fini de
+   * clés ⇒ nombre fini de replans). La reprise après échec reste une action utilisateur (main).
+   */
   const versionLecture = ref(0)
-  /** Clés déjà demandées sur la voie critique (chargées ou tentées en échec) — pas de re-demande automatique dans la même génération. */
-  const clesTenteesCritiques = new Set<string>()
 
   function fusionnerCohorts(nouveaux: readonly AdmittedCohort[]): boolean {
     let ajoute = false
@@ -87,9 +89,5 @@ export function useLectureOrchestration(opts: {
     voieBrouillon.controleur = null
   }
 
-  function reinitialiserTentatives(): void {
-    clesTenteesCritiques.clear()
-  }
-
-  return { lecturesEnVol, voieCritique, voieBrouillon, versionLecture, lancerLectures, fusionnerCohorts, annulerTout, reinitialiserTentatives }
+  return { lecturesEnVol, voieCritique, voieBrouillon, versionLecture, lancerLectures, fusionnerCohorts, annulerTout }
 }

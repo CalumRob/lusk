@@ -63,6 +63,18 @@ const choixCourant = computed(() => {
   return findChoix(ed)
 })
 
+const selectionContientChoix = computed(() => {
+  void props.tick
+  const ed = props.editor
+  if (!dev || !ed || choixCourant.value) return false
+  const { from, to, empty } = ed.state.selection
+  if (empty) return false
+  let trouve = false
+  ed.state.doc.nodesBetween(from, to, (n) => { if (n.type.name === 'choix') { trouve = true; return false } })
+  return trouve
+})
+const refusImbrique = computed(() => !!choixCourant.value || selectionContientChoix.value)
+
 const brancheCourante = computed(() => {
   void props.tick
   const ed = props.editor
@@ -198,7 +210,7 @@ const erreurExpression = computed(() => {
 <template>
   <template v-if="dev">
     <button type="button" class="ed-btn" data-choix-inserer :disabled="!!choixCourant" :title="choixCourant ? CHOIX_REFUS_IMBRIQUE_LABEL : undefined" @click="insertChoix">{{ CHOIX_INSERER_LABEL }}</button>
-    <button type="button" class="ed-btn" data-choix-mettre-sous-condition :disabled="!!choixCourant" :title="choixCourant ? CHOIX_REFUS_IMBRIQUE_LABEL : undefined" @click="mettreSousCondition">{{ CHOIX_METTRE_SOUS_CONDITION_LABEL }}</button>
+    <button type="button" class="ed-btn" data-choix-mettre-sous-condition :disabled="refusImbrique" :title="refusImbrique ? CHOIX_REFUS_IMBRIQUE_LABEL : undefined" @click="mettreSousCondition">{{ CHOIX_METTRE_SOUS_CONDITION_LABEL }}</button>
     <template v-if="choixCourant">
       <span class="ed-sep" aria-hidden="true"></span>
       <span class="ed-label">{{ CHOIX_GROUPE_LABEL }}</span>

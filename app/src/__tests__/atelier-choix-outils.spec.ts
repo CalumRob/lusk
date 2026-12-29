@@ -251,4 +251,25 @@ describe('ChoixOutils (#1632)', () => {
 
     wrapper.unmount()
   })
+
+  it('Mettre sous condition désactivé quand la sélection contient un choix (curseur hors choix)', async () => {
+    const doc = {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'avant' }] },
+        nouveauChoixDoc([{ type: 'paragraph', content: [{ type: 'text', text: 'dedans' }] }]),
+        { type: 'paragraph', content: [{ type: 'text', text: 'apres' }] },
+      ],
+    }
+    const { wrapper, ed } = await monter(doc)
+    const from = 1
+    let choixPos = -1
+    ed.state.doc.descendants((n: any, p: number) => { if (n.type.name === 'choix' && choixPos < 0) { choixPos = p; return false } })
+    ed.commands.setTextSelection({ from, to: choixPos + 3 })
+    await bump(wrapper)
+    const mettreBtn = wrapper.find('[data-choix-mettre-sous-condition]')
+    expect(mettreBtn.attributes('disabled')).toBeDefined()
+    expect(mettreBtn.attributes('title')).toBe(CHOIX_REFUS_IMBRIQUE_LABEL)
+    wrapper.unmount()
+  })
 })
