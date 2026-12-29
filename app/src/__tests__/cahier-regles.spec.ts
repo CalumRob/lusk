@@ -202,6 +202,28 @@ describe('règles — Condition Attribut', () => {
     expect(validerCondition({ kind: 'attribut', attribut: 'littoral', niveauMesure: 'arrondissement' as never, valeurs: ['C'] })).not.toEqual([])
   })
 
+  it('niveau mesuré hors des niveaux de l’attribut : jamais Oui sur aucun territoire (Inconnu partout)', () => {
+    // EPCI/classe-densite/littoral ne se résolvent que sur une commune, département
+    // sur une commune ou un EPCI : à tout autre niveau, resolve() est toujours null.
+    for (const territoire of reference) {
+      expect(evalue({ kind: 'attribut', attribut: 'epci', niveauMesure: 'region', valeurs: ['200000001'] }, territoire)).toBe('inconnu')
+      expect(evalue({ kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'epci', valeurs: ['7'] }, territoire)).toBe('inconnu')
+      expect(evalue({ kind: 'attribut', attribut: 'departement', niveauMesure: 'departement', valeurs: ['22'] }, territoire)).toBe('inconnu')
+    }
+  })
+
+  it('validateur : un niveau mesuré où l’attribut n’est pas porté est refusé (avec le niveau valide accepté)', () => {
+    expect(validerCondition({ kind: 'attribut', attribut: 'epci', niveauMesure: 'commune', valeurs: ['200000001'] })).toEqual([])
+    expect(validerCondition({ kind: 'attribut', attribut: 'departement', niveauMesure: 'epci', valeurs: ['22'] })).toEqual([])
+    const epciRegion = validerCondition({ kind: 'attribut', attribut: 'epci', niveauMesure: 'region', valeurs: ['200000001'] })
+    expect(epciRegion.length).toBeGreaterThan(0)
+    expect(epciRegion[0]).toContain('EPCI')
+    expect(epciRegion[0]).toContain('région')
+    expect(validerCondition({ kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'epci', valeurs: ['7'] }).length).toBeGreaterThan(0)
+    expect(validerCondition({ kind: 'attribut', attribut: 'departement', niveauMesure: 'departement', valeurs: ['22'] }).length).toBeGreaterThan(0)
+    expect(validerCondition({ kind: 'attribut', attribut: 'littoral', niveauMesure: 'region', valeurs: ['C'] }).length).toBeGreaterThan(0)
+  })
+
   it('verbalisation : même nom que le Filtre pour la même Condition (classe de densité)', () => {
     expect(verbaliserCondition({ kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: ['7'] }, ctx))
       .toBe('classe de densité : Rural dispersé')

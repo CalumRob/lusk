@@ -175,13 +175,20 @@ function predicatAttribut(condition: ConditionAttribut): FiltrePredicat {
 
 function validerAttribut(condition: ConditionAttribut): string[] {
   const erreurs: string[] = []
+  const attribut = typeof condition.attribut === 'string' && condition.attribut
+    ? attributReference(condition.attribut)
+    : undefined
   if (typeof condition.attribut !== 'string' || !condition.attribut) {
     erreurs.push('Une Condition Attribut nomme un attribut de la référence territoriale.')
-  } else if (!attributReference(condition.attribut)) {
+  } else if (!attribut) {
     erreurs.push(`Attribut inconnu : « ${condition.attribut} ».`)
   }
   if (!estNiveauTerritorial(condition.niveauMesure)) {
     erreurs.push(`Niveau mesuré inconnu : « ${String(condition.niveauMesure)} ».`)
+  } else if (attribut && !attribut.niveaux.includes(condition.niveauMesure)) {
+    // Même loi que le Filtre (validateFiltreSource) : hors de ses niveaux,
+    // l’attribut ne se résout jamais — la Condition vaudrait Inconnu partout.
+    erreurs.push(`L’attribut « ${attribut.label} » n’est pas porté au niveau « ${NIVEAU_SINGULIER_LABELS[condition.niveauMesure]} ».`)
   }
   if (!Array.isArray(condition.valeurs) || condition.valeurs.length === 0
     || condition.valeurs.some((v) => typeof v !== 'string' || !v)) {
