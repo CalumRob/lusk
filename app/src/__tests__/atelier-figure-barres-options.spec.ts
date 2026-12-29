@@ -416,18 +416,42 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     expect(source).toContain('class="cahier-figure-chart-area" contenteditable="false"')
     expect(source).toContain('.cahier-figure-chart-area { user-select: none; cursor: pointer; }')
     expect(source).toContain('.cahier-figure-chart-area :deep(svg) { user-select: none; }')
-    // Un mousedown né sur une barre sélectionne la Figure et ne laisse aucun
-    // geste de sélection de texte se mettre en place (preventDefault + arrêt).
+    // Un mousedown né sur une barre sélectionne la Figure et laisse le geste
+    // à ProseMirror : ni preventDefault ni arrêt de propagation de notre part
+    // (#1646 — les deux barraient son glisser de nœud draggable, et le
+    // preventDefault convertissait le geste en sélection de texte, le
+    // symptôme #1452 lui-même). C'est ProseMirror qui décide du preventDefault
+    // selon que le geste est un glisser de nœud ou une sélection.
     const barre = wrapper.find('[data-barre="0"]').element as HTMLElement
     const evenement = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })
     barre.dispatchEvent(evenement)
     await settle()
-    expect(evenement.defaultPrevented).toBe(true)
+    // Le pointerdown est arrêté mais plus prévenu : prévenu, il supprimerait
+    // le mousedown compatible et le bloc Figure ne pourrait plus être glissé.
     const pointeur = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })
     barre.dispatchEvent(pointeur)
-    expect(pointeur.defaultPrevented).toBe(true)
+    expect(pointeur.defaultPrevented).toBe(false)
     expect(vm.editor.state.selection.node?.type.name).toBe('figure')
     wrapper.unmount()
+  })
+
+  it('un mousedown né sur la zone graphique atteint ProseMirror : le glisser du bloc peut naître (#1646)', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    try {
+      // Le gestionnaire de la Figure intercepte en capture sur son domaine ;
+      // un écouteur en bulle sur le DOM de l'éditeur ne voit le mousedown que
+      // si la propagation n'est pas arrêtée — condition pour que ProseMirror
+      // amorce son glisser de nœud draggable (mightDrag + draggable temporaire).
+      let vu = 0
+      vm.editor.view.dom.addEventListener('mousedown', () => { vu += 1 })
+      const barre = wrapper.find('[data-barre="0"]').element as HTMLElement
+      barre.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }))
+      await settle()
+      expect(vu).toBe(1)
+      expect(vm.editor.state.selection.node?.type.name).toBe('figure')
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('plain + teinté de la même variable : deux nœuds de légende, l’entrée éditée héritée survit une seule fois (#1452 revue)', async () => {

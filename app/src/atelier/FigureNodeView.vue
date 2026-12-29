@@ -88,22 +88,26 @@ function selectFigureNode(event: Event): void {
 function onFigurePointerDown(event: PointerEvent): void {
   if (!shouldSelectFigure(event)) return
   selectFigureNode(event)
-  // Même frontière que le mousedown (#1452 revue) : ProseMirror amorce aussi sa
-  // sélection au glisser depuis pointerdown — elle ne doit jamais naître ici.
-  event.preventDefault()
+  // Arrêt sans preventDefault (#1646) : prévenu, le pointerdown supprimerait le
+  // mousedown compatible dont ProseMirror a besoin pour amorcer le glisser du
+  // bloc (sa `mightDrag` rend l'élément draggable le temps du geste). L'arrêt
+  // suffit à ce qu'aucune sélection ne naisse du pointerdown lui-même (#1452).
   event.stopPropagation()
 }
 
 function onFigureMouseDown(event: MouseEvent): void {
   if (!shouldSelectFigure(event)) return
   selectFigureNode(event)
-  // Prevent ProseMirror from moving selection away from the node on mouse/touch click,
-  // and stop its own drag-selection setup: a drag starting in the chart zone must
-  // never grow into a text selection spanning the figure texts (#1452 revue).
-  // (The mousedown preventDefault already barred native node-drag from here;
-  // moving a block stays on its grip handle.)
-  event.preventDefault()
-  event.stopPropagation()
+  // Ni preventDefault ni arrêt de propagation (#1646) : le mousedown doit
+  // atteindre ProseMirror intact. Le nœud Figure est draggable au schéma :
+  // sur un mousedown en zone graphique, ProseMirror amorce alors son propre
+  // glisser de nœud (il rend le domaine glissable, puis le navigateur émet
+  // dragstart) et ne démarre aucune sélection de texte — c'est sa frontière
+  // native, celle que #1452 voulait protéger. Tout preventDefault ici annule
+  // le dragstart du navigateur ; ProseMirror convertit alors le geste en
+  // sélection de texte après quelques pixels (le symptôme #1452 lui-même),
+  // et tout stopPropagation le laisse aveugle au geste (b8a95b1d) : le bloc
+  // devenait impossible à déplacer.
 }
 
 function onFigureClick(event: MouseEvent): void {
