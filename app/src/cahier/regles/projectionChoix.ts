@@ -6,7 +6,8 @@ import type { FigureCell, FigureLevel } from '../figure/types'
 import { cleIndexCohorte } from '../figure/core/cohortes'
 import { evaluerChoix } from './evaluer'
 import { cellulesLuesConditions, type ContexteFiltre } from './registreConditions'
-import type { ChoixSpecData, ConditionRegleEntree } from './types'
+import type { ChoixSpecData } from './types'
+import { estConditionsRegle } from './validation'
 
 /**
  * Projection des nœuds Choix (#1632) : remplace chaque `choix` par le contenu
@@ -21,10 +22,17 @@ function asRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function estNoeudCahier(value: unknown): value is CahierNode {
+  return asRecord(value) && typeof value.type === 'string'
+}
+
+function noeudsCahier(value: unknown): CahierNode[] {
+  if (!Array.isArray(value)) return []
+  return value.filter(estNoeudCahier)
+}
+
 function brancheNodes(node: CahierNode): CahierNode[] {
-  const content = node.content
-  if (!Array.isArray(content)) return []
-  return content.filter((c): c is CahierNode => asRecord(c) && c.type === 'branche') as CahierNode[]
+  return noeudsCahier(node.content).filter((c) => c.type === 'branche')
 }
 
 /** Index de la branche « Sinon » (toujours la dernière) — UN seul endroit. */
@@ -38,9 +46,7 @@ export function estBrancheSinon(index: number, total: number): boolean {
 
 export function specChoixDuNoeud(node: CahierNode): ChoixSpecData | null {
   if (node.type !== 'choix' || !asRecord(node.attrs)) return null
-  const conditions = asRecord(node.attrs.conditions)
-    ? (node.attrs.conditions as Record<string, ConditionRegleEntree>)
-    : {}
+  const conditions = estConditionsRegle(node.attrs.conditions) ? node.attrs.conditions : {}
   const branches = brancheNodes(node).map((b) => {
     const attrs = asRecord(b.attrs) ? b.attrs : {}
     return {
@@ -91,12 +97,11 @@ function projeterNodes(
       const idx = indexBrancheChoisie(node, territoire, ctx, clesEnVol)
       if (idx === null) continue
       const choisie = branches[idx]
-      const contenu = Array.isArray(choisie?.content) ? (choisie.content as CahierNode[]) : []
-      out.push(...projeterNodes(contenu, territoire, ctx, clesEnVol))
+      out.push(...projeterNodes(noeudsCahier(choisie?.content), territoire, ctx, clesEnVol))
       continue
     }
     if (Array.isArray(node.content)) {
-      out.push({ ...node, content: projeterNodes(node.content as CahierNode[], territoire, ctx, clesEnVol) })
+      out.push({ ...node, content: projeterNodes(noeudsCahier(node.content), territoire, ctx, clesEnVol) })
     } else {
       out.push(node)
     }
@@ -104,14 +109,14 @@ function projeterNodes(
   return out
 }
 
-/** Projette un document : chaque Choix est remplacé par le contenu de sa branche retenue. */
+/** Projette un document : chaque Choix est remplace par le contenu de sa branche retenue. */
 export function projeterDocumentChoix(
   doc: CahierDocument,
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
   clesEnVol: ReadonlySet<string>,
 ): CahierDocument {
-  const content = Array.isArray(doc?.content) ? (doc.content as CahierNode[]) : []
+  const content = noeudsCahier(doc?.content)
   return { ...doc, content: projeterNodes(content, territoire, ctx, clesEnVol) }
 }
 
@@ -133,14 +138,14 @@ export function lecturesConditionsChoixDoc(doc: CahierDocument): Array<{ cell: F
   const out: Array<{ cell: FigureCell; level: FigureLevel }> = []
   const walk = (nodes: readonly unknown[]): void => {
     for (const node of nodes) {
-      if (!asRecord(node)) continue
+      if (!estNoeudCahier(node)) continue
       if (node.type === 'choix') {
-        const spec = specChoixDuNoeud(node as CahierNode)
+        const spec = specChoixDuNoeud(node)
         if (spec) out.push(...cellulesLuesConditions(spec.conditions))
       }
       if (Array.isArray(node.content)) walk(node.content)
     }
   }
-  walk(Array.isArray(doc?.content) ? doc.content : [])
+  walk(noeudsCahier(doc?.content))
   return out
 }
