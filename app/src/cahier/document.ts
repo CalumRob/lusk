@@ -874,9 +874,10 @@ function validateChoixNode(node: Record<string, unknown>, path: string): string 
   const attrsErr = choixAttrsInvalidePath(node.attrs, `${path}.attrs`)
   if (attrsErr) return attrsErr
   if (!Array.isArray(node.content) || node.content.length < 2) return invalid(`${path}.content`)
-  const conditions = isRecord(node.attrs) && isRecord(node.attrs.conditions)
-    ? (node.attrs.conditions as Record<string, ConditionRegleEntree>)
-    : ({} as Record<string, ConditionRegleEntree>)
+  // choixAttrsInvalidePath validated shape above but returns string|null (not a type predicate),
+  // so TS cannot narrow node.attrs.conditions to Record<string, ConditionRegleEntree>.
+  const rawConditions = isRecord(node.attrs) ? node.attrs.conditions : undefined
+  const conditions = (isRecord(rawConditions) ? rawConditions : {}) as Record<string, ConditionRegleEntree>
   for (let i = 0; i < node.content.length; i++) {
     const child = node.content[i]
     const p = `${path}.content[${i}]`
