@@ -31,7 +31,7 @@ import { elementsTextePourMarque } from '@/cahier/figure/elementsTexte'
 import type { CleDimensionPresentation } from '@/cahier/figure/miseEnPageStyle'
 import { descripteurMarqueOptionnel } from '@/cahier/figure/operations/registreMarques'
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
-import type { FigureContext } from './FigureNodeView.vue'
+import { cleContexteFigureCahier, type FigureContext } from './FigureNodeView.vue'
 import {
   ALIGNEMENT_FIGURE_DEFAUT, contenuTexteFigureInitialJson, HAUTEUR_FIGURE_DEFAUT, LARGEUR_FIGURE_DEFAUT,
   NOMS_MARQUES, NOMS_NOEUDS, NOMS_NOEUDS_TEXTE_FIGURE, nextFigureId, NOM_NOEUD_GROUPES_NOM_FIGURE,
@@ -389,7 +389,7 @@ const textAlign = computed(() => {
     .find((v) => v)
   return String(attrs || 'left')
 })
-const figureCtx = inject<FigureContext | null>('cahierFigureContext', null)
+const figureCtx = inject(cleContexteFigureCahier, null)
 const cahierTerritoire = inject<Ref<Territoire | null> | null>('cahierTerritoire', null)
 function territoireDuCahier() { return cahierTerritoire?.value ?? null }
 

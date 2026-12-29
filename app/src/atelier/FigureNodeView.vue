@@ -1,5 +1,5 @@
 ﻿<script setup lang="ts">
-import { computed, getCurrentInstance, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref } from 'vue'
+import { computed, getCurrentInstance, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch, type InjectionKey, type Ref } from 'vue'
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
 
 import type { CelluleRefRead } from '@/cellules'
@@ -54,8 +54,10 @@ export interface FigureContext {
   clesEnVol?: { value: ReadonlySet<string> }
 }
 
+export const cleContexteFigureCahier: InjectionKey<FigureContext | null> = Symbol('cahierFigureContext')
+
 const props = defineProps(nodeViewProps)
-const ctx = inject<FigureContext | null>('cahierFigureContext', null)
+const ctx = inject(cleContexteFigureCahier, null)
 const wrapper = ref<{ $el?: HTMLElement } | null>(null)
 
 function shouldSelectFigure(event: Event): boolean {

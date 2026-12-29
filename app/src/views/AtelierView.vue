@@ -75,6 +75,7 @@ const ChoixOutils = import.meta.env.DEV ? defineAsyncComponent(() => import('@/a
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
 import { useLectureOrchestration } from '@/atelier/useLectureOrchestration'
 import { useReglesPages } from '@/cahier/regles/useReglesPages'
+import { cleContexteFigureCahier } from '@/atelier/FigureNodeView.vue'
 import type { RegleSpecData } from '@/cahier/regles/types'
 import { cahierFigures, cahierMontreSources, pageFigures } from '@/cahier/cahier'
 import LigneSource from '@/components/LigneSource.vue'
@@ -415,7 +416,7 @@ const figureEditable = computed(() => mode.value === 'modifier')
 provide('cahierTerritoire', territoire)
 
 
-provide('cahierFigureContext', { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures, editable: figureEditable, demanderLectures: demanderLecturesComplementaires, loadingBrouillon: lecturesBrouillonEnChargement, erreurBrouillon: erreurLecturesBrouillon, territoire, clesEnVol: lecturesEnVol.cles })
+provide(cleContexteFigureCahier, { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures, editable: figureEditable, demanderLectures: demanderLecturesComplementaires, loadingBrouillon: lecturesBrouillonEnChargement, erreurBrouillon: erreurLecturesBrouillon, territoire, clesEnVol: lecturesEnVol.cles })
 
 async function chargerLaReference(): Promise<void> {
   if (reference.value || referenceErreur.value) return

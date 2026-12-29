@@ -11,30 +11,18 @@
  */
 import { computed, inject, type Ref } from 'vue'
 
-import type { CelluleRefRead } from '@/cellules'
 import { composantConditionsPage } from '@/cahier/chargerComposantConditionsPage'
 import type { CahierPage } from '@/cahier/cahier'
-import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { RegleSpecData } from '@/cahier/regles/types'
-import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
-
-interface ContexteFigureAtelier {
-  reference: Ref<readonly Territoire[] | null>
-  cohorts: Ref<readonly AdmittedCohort[]>
-  discovery: Ref<readonly FigureDiscoveryResource[] | null>
-  loading?: Ref<boolean>
-  demanderLectures?: (reads: readonly CelluleRefRead[]) => Promise<void>
-  loadingBrouillon?: Ref<boolean>
-  erreurBrouillon?: Ref<string | null>
-}
+import { cleContexteFigureCahier } from './FigureNodeView.vue'
 
 const page = inject<Ref<CahierPage> | null>('reglePageCourante', null)
 const territoireInjecte = inject<Ref<Territoire | null> | null>('cahierTerritoire', null)
-// En template, `territoireInjecte` (une ref) s'auto-déballerait avant `.value` :
+// En template, 	erritoireInjecte (une ref) s'auto-déballerait avant .value :
 // la valeur passe par un computed du script, jamais par une chaîne de template.
 const territoire = computed(() => territoireInjecte?.value ?? null)
-const contexte = inject<ContexteFigureAtelier | null>('cahierFigureContext', null)
+const contexte = inject(cleContexteFigureCahier, null)
 const appliquer = inject<((regle: RegleSpecData | undefined) => void) | null>('appliquerReglePage', null)
 </script>
 

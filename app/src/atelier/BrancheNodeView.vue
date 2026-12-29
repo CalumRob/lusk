@@ -2,8 +2,6 @@
 import { computed, inject, onBeforeUnmount, ref } from 'vue'
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
 
-import type { AdmittedCohort } from '@/atelier/types'
-import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
 import {
   CHOIX_BRANCHE_EN_ATTENTE_LABEL,
@@ -13,10 +11,10 @@ import {
 import { evaluationChoix } from './choixEvaluation'
 import { estBrancheSinon } from '@/cahier/regles/projectionChoix'
 import { contexteEvaluationRegles, verbaliserRegle } from '@/cahier/regles/visibilitePage'
-import type { FigureContext } from './FigureNodeView.vue'
+import { cleContexteFigureCahier, type FigureContext } from './FigureNodeView.vue'
 
 const props = defineProps(nodeViewProps)
-const ctxInject = inject<FigureContext | null>('cahierFigureContext', null)
+const ctxInject = inject(cleContexteFigureCahier, null)
 const territoireDirect = inject<{ value: Territoire | null } | null>('cahierTerritoire', null)
 function ctxFigure(): FigureContext | null {
   return ctxInject ?? props.editor.storage.cahierFigureContext ?? null
@@ -30,12 +28,12 @@ onBeforeUnmount(() => { props.editor.off('transaction', onTransaction) })
 // re-run once context/storage is ready
 void Promise.resolve().then(() => { tick.value++ })
 
-const territoire = computed<Territoire | null>(() => ((ctxFigure()?.territoire?.value ?? territoireDirect?.value) ?? null) as Territoire | null)
+const territoire = computed<Territoire | null>(() => (ctxFigure()?.territoire?.value ?? territoireDirect?.value) ?? null)
 
 const contexte = computed(() => contexteEvaluationRegles({
-  reference: (ctxFigure()?.reference?.value ?? []) as readonly Territoire[],
-  cohorts: (ctxFigure()?.cohorts?.value ?? []) as readonly AdmittedCohort[],
-  discovery: (ctxFigure()?.discovery?.value ?? []) as readonly FigureDiscoveryResource[],
+  reference: ctxFigure()?.reference?.value ?? [],
+  cohorts: ctxFigure()?.cohorts?.value ?? [],
+  discovery: ctxFigure()?.discovery?.value ?? [],
   territoire: territoire.value,
 }))
 
@@ -84,7 +82,7 @@ const libelle = computed(() => {
   if (!expr || !i) return expr || CHOIX_BRANCHE_SINON_NOM
   const texte = verbaliserRegle(
     { conditions: i.conditions, expression: expr, auto: false } as any,
-    { discovery: (ctxFigure()?.discovery?.value ?? []) as readonly FigureDiscoveryResource[], reference: (ctxFigure()?.reference?.value ?? []) as readonly Territoire[] },
+    { discovery: ctxFigure()?.discovery?.value ?? [], reference: ctxFigure()?.reference?.value ?? [] },
   )
   return texte || expr
 })
