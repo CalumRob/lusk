@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
+import type { JSONContent } from '@tiptap/core'
 
 import { extensionsCahier } from '../atelier/editorSchema'
 
@@ -12,7 +13,7 @@ const FIGURE_SPEC = {
   texts: {},
 }
 
-function documentTest() {
+function documentTest(): JSONContent {
   return {
     type: 'doc',
     content: [
@@ -39,12 +40,13 @@ function documentTest() {
 }
 
 function typesRacine(editor: Editor): string[] {
-  return (editor.getJSON().content as { type: string }[]).map((n) => n.type)
+  const types: string[] = []
+  editor.state.doc.forEach((node) => types.push(node.type.name))
+  return types
 }
 
 function texteParagraphe(editor: Editor, index: number): string {
-  const paragraphe = (editor.getJSON().content as any[])[index]
-  return (paragraphe.content ?? []).map((n: any) => n.text ?? '').join('')
+  return editor.state.doc.child(index).textContent
 }
 
 function toucheEntree(editor: Editor): void {
@@ -53,7 +55,7 @@ function toucheEntree(editor: Editor): void {
 
 describe('Entrée dans l’éditeur de l’Atelier (#1646)', () => {
   it('scinde un paragraphe ordinaire en deux paragraphes', () => {
-    const editor = new Editor({ extensions: extensionsCahier(), content: documentTest() as any })
+    const editor = new Editor({ extensions: extensionsCahier(), content: documentTest() })
     try {
       // Curseur entre « Alpha » et « Beta » du premier paragraphe (pos 1 + 5).
       editor.commands.setTextSelection(6)
@@ -67,7 +69,7 @@ describe('Entrée dans l’éditeur de l’Atelier (#1646)', () => {
   })
 
   it('ne scinde pas un nom de groupe de figure : Entrée y est absorbée', () => {
-    const editor = new Editor({ extensions: extensionsCahier(), content: documentTest() as any })
+    const editor = new Editor({ extensions: extensionsCahier(), content: documentTest() })
     try {
       const avant = JSON.stringify(editor.getJSON())
       let posNom = -1
