@@ -110,6 +110,31 @@ function onFigureMouseDown(event: MouseEvent): void {
   // devenait impossible à déplacer.
 }
 
+function onFigureDragStart(event: DragEvent): void {
+  // Un drag né dans la Figure déplace la Figure entière, quelle que soit la
+  // région visée (#1646, retour propriétaire) : zone graphique, textes
+  // éditables (titre, légende, source, noms de groupe…) ou étiquettes. Sans
+  // cette conversion, un drag dont la sélection ProseMirror est un texte de
+  // la Figure glisse ce texte dans la cible (copie ou déplacement du seul
+  // texte hors de la Figure) au lieu de déplacer le bloc.
+  //
+  // Le clic et la sélection de texte ne produisent pas de dragstart : ils
+  // restent inchangés (caret dans les textes, sélection éditable). Seul un
+  // geste devenu drag est converti — en capture, avant le handler dragstart
+  // de ProseMirror (bulle sur son domaine), pour qu'il sérialise le nœud
+  // Figure comme slice glissée. Les contrôles natifs gardent leurs drags.
+  if (typeof props.getPos !== 'function') return
+  const raw = event.target as Node | null
+  const target = (raw instanceof Element ? raw : raw?.parentElement) as HTMLElement | null
+  if (!target) return
+  if (target.closest('button, a, input, select, textarea')) return
+  const pos = props.getPos()
+  if (typeof pos !== 'number') return
+  const sel = props.editor.state.selection
+  if (sel instanceof NodeSelection && sel.from === pos) return
+  selectFigureNode(event)
+}
+
 function onFigureClick(event: MouseEvent): void {
   if (!shouldSelectFigure(event)) return
   selectFigureNode(event)
@@ -133,6 +158,7 @@ onMounted(() => {
   if (boundEl) {
     boundEl.addEventListener('pointerdown', onFigurePointerDown, { capture: true })
     boundEl.addEventListener('mousedown', onFigureMouseDown, { capture: true })
+    boundEl.addEventListener('dragstart', onFigureDragStart, { capture: true })
     boundEl.addEventListener('click', onFigureClick, { capture: true })
   }
 })
@@ -140,6 +166,7 @@ onBeforeUnmount(() => {
   if (boundEl) {
     boundEl.removeEventListener('pointerdown', onFigurePointerDown, { capture: true })
     boundEl.removeEventListener('mousedown', onFigureMouseDown, { capture: true })
+    boundEl.removeEventListener('dragstart', onFigureDragStart, { capture: true })
     boundEl.removeEventListener('click', onFigureClick, { capture: true })
   }
   boundEl = null

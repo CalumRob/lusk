@@ -459,6 +459,26 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     }
   })
 
+  it('un drag né dans un texte de Figure sélectionne la Figure entière, jamais un glisser de texte hors de la Figure (#1646)', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    try {
+      // Curseur dans le titre (texte éditable de la Figure) : un clic y place
+      // le curseur comme avant ; si le geste devient un drag, il doit porter
+      // la Figure entière, pas copier le texte du titre dans la cible.
+      let posTitre = -1
+      vm.editor.state.doc.descendants((n: any, p: number) => { if (n.type.name === 'figureTitle') posTitre = p })
+      expect(posTitre).toBeGreaterThan(-1)
+      vm.editor.commands.setTextSelection(posTitre + 1)
+      expect(vm.editor.state.selection.node).toBeUndefined()
+      const titre = wrapper.find('[data-figure-text="figureTitle"]').element as HTMLElement
+      titre.dispatchEvent(new MouseEvent('dragstart', { bubbles: true, cancelable: true }))
+      await settle()
+      expect(vm.editor.state.selection.node?.type.name).toBe('figure')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('plain + teinté de la même variable : deux nœuds de légende, l’entrée éditée héritée survit une seule fois (#1452 revue)', async () => {
     const ck = cellKey(cell)
     const specTeinte = {
