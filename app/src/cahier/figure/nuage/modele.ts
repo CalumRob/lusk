@@ -51,7 +51,6 @@ function territoryIdentity(territory: Territoire): FigureTerritory {
 
 /** Toutes les Cellules liées d'un Nuage, dans un ordre stable, sans doublon. */
 export function cellulesDuNuage(spec: CahierFigureSpec): NonNullable<CahierFigureSpec['encodings']['x']>[] {
-  if (!spec?.encodings || typeof spec.encodings !== 'object') return []
   const cells: NonNullable<CahierFigureSpec['encodings']['x']>[] = []
   const seen = new Set<string>()
   for (const encoding of ['x', 'y', 'size', 'colour'] as const) {

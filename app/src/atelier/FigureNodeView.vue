@@ -6,7 +6,7 @@ import type { CelluleRefRead } from '@/cellules'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
-import { figureSpecInvalidPath, nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
+import { nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
 import { setFigureAttrs } from './figureAttrs'
 import { META_SELECTION_FIGURE_TACTILE } from './figureSelection'
 import { NodeSelection } from '@tiptap/pm/state'
@@ -163,8 +163,6 @@ onBeforeUnmount(() => {
 
 const attrs = computed(() => props.node.attrs as AttrsFigure)
 const spec = computed(() => attrs.value.spec)
-/** Une spec invalide ne compose ni ne lit rien : la Figure montre son état invalide (zone réservée), sans casser la page (#1646). */
-const specValide = computed(() => spec.value !== null && spec.value !== undefined && figureSpecInvalidPath(spec.value) === null)
 // Stable local fallback for display only; the document id is assigned at insertion/conversion/load.
 const localId = attrs.value.id || nextFigureId()
 const width = computed<LargeurFigure>(() => attrs.value.width ?? 'full')
@@ -205,7 +203,7 @@ const cahierTerritoire = inject<Ref<Territoire | null>>('cahierTerritoire', ref<
 // il est absent comme les autres lignes.
 const focusTerritoryId = computed<string | null>(() => {
   const territoire = cahierTerritoire?.value ?? null
-  if (!territoire || !spec.value || !specValide.value) return null
+  if (!territoire || !spec.value) return null
   return territoire.type === figureReadLevel(spec.value) ? territoire.territoire : null
 })
 const modele = shallowRef<FigureModel | null>(null)
@@ -227,7 +225,7 @@ function buildModel(): void {
   const reference = ctx?.reference.value as readonly Territoire[] | null | undefined
   const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
   const cohorts = (ctx?.cohorts.value ?? []) as readonly AdmittedCohort[]
-  if (!s || !specValide.value || !ctx || !reference || !discovery) { modele.value = null; return }
+  if (!s || !ctx || !reference || !discovery) { modele.value = null; return }
   modele.value = composeFigure({ spec: s, reference, cohorts, discovery,
     focusTerritoryId: focusTerritoryId.value,
     cahierTerritory: cahierTerritoire?.value ?? null })

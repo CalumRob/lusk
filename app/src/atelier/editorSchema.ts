@@ -35,7 +35,7 @@ import {
 import FigureNodeView from './FigureNodeView.vue'
 import FigureLegendEntryNodeView from './FigureLegendEntryNodeView.vue'
 import { figureSelectionTactilePlugin } from './figureSelection'
-import { figureDropPlugin } from './figureDrop'
+
 
 const NIVEAUX_TITRE = NIVEAUX_TITRE_DOC
 
@@ -292,7 +292,10 @@ function figureTextNode(name: string, tag: string, className: string) {
         },
       }
     },
-    parseHTML() { return [{ tag: `${tag}[data-figure-text="${name}"]` }] },
+    // Priorité au-dessus du `p` ordinaire (défaut PM : 50) : sans elle, le
+    // paragraphe de StarterKit gagne et les textes d'une Figure collée ou
+    // déposée depuis du HTML deviennent des paragraphes hors Figure (#1646).
+    parseHTML() { return [{ tag: `${tag}[data-figure-text="${name}"]`, priority: 60 }] },
     renderHTML({ HTMLAttributes }) { return [tag, mergeAttributes(HTMLAttributes, { 'data-figure-text': name, class: className }), 0] },
   })
 }
@@ -367,7 +370,7 @@ const FigureGroupNameNode = Node.create({
     }
   },
   parseHTML() {
-    return [{ tag: 'p[data-figure-group-name]' }, { tag: 'p[data-figure-text="figureGroupName"]' }]
+    return [{ tag: 'p[data-figure-group-name]', priority: 60 }, { tag: 'p[data-figure-text="figureGroupName"]', priority: 60 }]
   },
   renderHTML({ HTMLAttributes }) {
     return ['p', mergeAttributes(HTMLAttributes, { 'data-figure-text': 'figureGroupName', class: 'cahier-figure-group-name cahier-figure-tick-label' }), 0]
@@ -468,7 +471,14 @@ const FigureNode = Node.create({
   selectable: true,
   addAttributes() {
     return {
-      spec: { default: null, parseHTML: specFigureDepuisHtml },
+      spec: {
+        default: null,
+        parseHTML: specFigureDepuisHtml,
+        // Le HTML sérialisé (presse-papiers, dépôt hors dragging) doit porter
+        // la spec en JSON : sans cela l'objet devient "[object Object]" et
+        // aucune copie de Figure ne peut se reconstruire (#1646 revue 5).
+        renderHTML: (attrs) => (attrs.spec ? { spec: JSON.stringify(attrs.spec) } : {}),
+      },
       width: { default: LARGEUR_FIGURE_DEFAUT },
       align: { default: ALIGNEMENT_FIGURE_DEFAUT },
       height: { default: HAUTEUR_FIGURE_DEFAUT },
@@ -543,13 +553,6 @@ const FigureSelectionTactileExt = Extension.create({
   name: 'figureSelectionTactile',
   addProseMirrorPlugins() {
     return [figureSelectionTactilePlugin()]
-  },
-})
-
-const FigureDropExt = Extension.create({
-  name: 'figureDropRestaure',
-  addProseMirrorPlugins() {
-    return [figureDropPlugin()]
   },
 })
 
@@ -664,7 +667,6 @@ export function extensionsCahier(): Extensions {
     TextAlignExt,
     FigureTextAutoExt,
     FigureSelectionTactileExt,
-    FigureDropExt,
     FigureTitleNode,
     FigureSubtitleNode,
     FigureAxisXNode,

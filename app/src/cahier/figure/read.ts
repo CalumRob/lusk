@@ -14,7 +14,6 @@ import {
 } from '@/cellules'
 import type { AdmittedCohort, CelluleDemand } from '@/atelier/types'
 
-import { figureSpecInvalidPath } from '../document'
 import { compositionMarquePourSpec } from './core/registreCompositions'
 import type { FigureDiscoveryResource } from './discovery'
 import type { CahierFigureSpec, FigureLevel } from './types'
@@ -33,9 +32,6 @@ export function figureReads(
   niveauCahier?: FigureLevel | null,
   discovery?: readonly FigureDiscoveryResource[],
 ): CelluleRefRead[] {
-  // Spec invalide (document corrompu, copie reconstruite) : aucune lecture,
-  // jamais d'exception — les appelants montrent l'état invalide de la Figure.
-  if (figureSpecInvalidPath(spec) !== null) return []
   return compositionMarquePourSpec(spec).lectures(spec, niveauCahier, discovery)
 }
 

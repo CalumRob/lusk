@@ -6,6 +6,14 @@ const ALLOWED_ATTRS: Record<string, ReadonlySet<string>> = {
   ol: new Set<string>(['start']),
   col: new Set<string>(['span']),
   colgroup: new Set<string>(),
+  // Exactement ce qu'écrit le renderHTML d'une Figure sérialisée (presse-papiers
+  // ou dépôt retombé sur le HTML) : sans ces attributs, aucune copie de Figure
+  // ne peut se reconstruire au collage (#1646 revue 5). Le style d'un p ne sert
+  // qu'à l'alignement lu par le schéma ; tout le reste est retiré comme avant.
+  figure: new Set<string>(['data-cahier-figure', 'spec', 'width', 'align', 'height', 'id']),
+  p: new Set<string>(['data-figure-text', 'data-auto', 'style']),
+  span: new Set<string>(['data-figure-legend-entry', 'data-figure-legend-title', 'data-legend-key', 'data-auto']),
+  div: new Set<string>(['data-figure-text', 'data-figure-group-names']),
 }
 
 /**

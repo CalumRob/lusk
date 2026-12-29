@@ -75,7 +75,7 @@ async function settle() {
   await new Promise((r) => setTimeout(r, 30))
 }
 
-async function monter(content: unknown[]) {
+async function monter(content: unknown[], selectionnerFigure = true) {
   const cohorte = {
     key: `${cellKey({ resource: 'ra', coordinates: {} })}|commune`, cell: { resource: 'ra', coordinates: {} }, level: 'commune',
     availability: { status: 'available' },
@@ -107,7 +107,7 @@ async function monter(content: unknown[]) {
   const ed = vm.editor
   let pos = -1
   ed.state.doc.descendants((n: any, p: number) => { if (n.type.name === 'figure' && pos < 0) pos = p })
-  ed.view.dispatch(ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, pos)))
+  if (selectionnerFigure && pos >= 0) ed.view.dispatch(ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, pos)))
   return { wrapper, vm, ed }
 }
 
@@ -780,7 +780,16 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
       await settle()
       const figuresApres = (vm.editor.getJSON().content ?? []).filter((n: { type: string }) => n.type === 'figure')
       expect(figuresApres).toHaveLength(2)
-      expect(figuresApres[1]).toEqual(figuresAvant[0])
+      // Identité de la Figure (spec, attributs, textes) ; les drapeaux auto sont
+      // l'état de l'éditeur, basculés par toute transaction d'insertion.
+      const sansAuto = (n: unknown): unknown => {
+        if (Array.isArray(n)) return n.map(sansAuto)
+        if (n !== null && typeof n === 'object') {
+          return Object.fromEntries(Object.entries(n).filter(([k]) => k !== 'auto').map(([k, v]) => [k, sansAuto(v)]))
+        }
+        return n
+      }
+      expect(sansAuto(figuresApres[1])).toEqual(sansAuto(figuresAvant[0]))
     } finally {
       wrapper.unmount()
     }
@@ -818,7 +827,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
       attrs: { spec: { mark: 'point', prereglage: 'nuage' }, width: 'full', align: 'left', height: 'normal', id: 'fig-invalide' },
       content: textes(),
     }
-    const { wrapper, vm } = await monter([paragraphe('Avant'), figureInvalide, paragraphe('Apres')])
+    const { wrapper, vm } = await monter([paragraphe('Avant'), figureInvalide, paragraphe('Apres')], false)
     try {
       const types = (vm.editor.getJSON().content ?? []).map((n: { type: string }) => n.type)
       expect(types).toEqual(['paragraph', 'paragraph'])

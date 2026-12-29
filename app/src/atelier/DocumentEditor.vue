@@ -171,6 +171,29 @@ function avecSuiteApresFigure(doc: CahierDocument): CahierDocument {
 }
 
 /**
+ * L'unique porte d'entrée du document dans l'éditeur (#1646 revue 5) : une
+ * Figure dont la spec est invalide n'entre jamais dans le document (son
+ * nœud est retiré, le reste de la page charge normalement) — aucun autre
+ * site n'a à tolérer une spec invalide.
+ */
+function contenuSansFigureInvalide(nodes: CahierNode[]): CahierNode[] {
+  const out: CahierNode[] = []
+  for (const node of nodes) {
+    const attrs: unknown = node.attrs
+    const spec = attrs !== null && typeof attrs === 'object' && 'spec' in attrs ? attrs.spec : undefined
+    if (node.type === 'figure' && figureSpecInvalidPath(spec) !== null) continue
+    const content = node.content
+    out.push(Array.isArray(content) ? { ...node, content: contenuSansFigureInvalide(content) } : node)
+  }
+  return out
+}
+
+function documentEntrant(doc: CahierDocument): CahierDocument {
+  if (!Array.isArray(doc?.content)) return avecSuiteApresFigure(doc)
+  return avecSuiteApresFigure({ ...doc, content: contenuSansFigureInvalide(doc.content) })
+}
+
+/**
  * Tick synchrone de sélection (#1400 r3) : chaque transaction l'incrémente, et
  * chaque computed d'état de boîte le lit. Sans lui, ces computed ne dépendent
  * que du `reactiveState` de Tiptap/Vue, invalidé par un débounce en double
@@ -180,7 +203,7 @@ function avecSuiteApresFigure(doc: CahierDocument): CahierDocument {
 const selTick = ref(0)
 
 const editor = useEditor({
-  content: avecSuiteApresFigure(props.modelValue) as JSONContent,
+  content: documentEntrant(props.modelValue) as JSONContent,
   extensions: extensionsCahier(),
   editable: props.editable,
   autofocus: props.editable ? 'end' : false,
@@ -216,7 +239,7 @@ watch(() => props.modelValue, (v) => {
   if (current !== next && !emisRecemment.includes(next)) {
     ;(ed.storage as any).figureTextAuto.suppress = true
     try {
-      ed.commands.setContent(avecSuiteApresFigure(v) as JSONContent, { emitUpdate: false })
+      ed.commands.setContent(documentEntrant(v) as JSONContent, { emitUpdate: false })
     } finally {
       ;(ed.storage as any).figureTextAuto.suppress = false
     }
@@ -437,7 +460,7 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
   state.doc.descendants((node, pos) => {
     if (node.type.name !== 'figure') return
     const spec = (node.attrs as any).spec as CahierFigureSpec | undefined
-    if (!spec || figureSpecInvalidPath(spec) !== null) return
+    if (!spec) return
     const model = composeFigure({ spec, reference, cohorts, discovery, cahierTerritory: territoireDuCahier() })
     if (model) {
     const defaults = textesParDefautDeFigure(model, (model?.sources?.entries ?? []) as any, { loading, ecrit: {} })
@@ -683,7 +706,7 @@ function selectedFigureModel(): import('@/cahier/figure/grammar').FigureModel | 
   const ed = editor.value
   const found = ed ? findFigureSelection(ed) : null
   const spec = found ? specEffectiveDeFigure(found.node, found.node.attrs.spec as CahierFigureSpec | undefined) : null
-  if (!spec || figureSpecInvalidPath(spec) !== null || !figureCtx) return null
+  if (!spec || !figureCtx) return null
   const reference = figureCtx.reference.value
   const cohorts = figureCtx.cohorts.value
   const discovery = figureCtx.discovery.value
