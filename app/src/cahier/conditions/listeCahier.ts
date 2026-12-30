@@ -392,6 +392,126 @@ export function specStockeeAvecListeDepuisResolue(spec: CahierFigureSpecResolu):
   return { spec: stockee, liste: { entrees, allouees } }
 }
 
+/* ------------------------------------------- copie de figure / collage */
+
+/** Les expressions d'une spec stockée (figure, segments, parts), dans l'ordre. */
+export function expressionsDuneSpec(spec: CahierFigureSpec): string[] {
+  const out: string[] = []
+  if (spec.filtre?.trim()) out.push(spec.filtre)
+  if (spec.bars) {
+    for (const groupe of groupesDesBarres(spec.bars)) {
+      for (const barre of groupe.barres) {
+        for (const segment of barre.segments) {
+          if (segment.filtre?.trim()) out.push(segment.filtre)
+        }
+      }
+    }
+  }
+  for (const groupe of spec.anneau?.groupes ?? []) {
+    for (const ring of groupe.rings) {
+      for (const part of ring.parts) {
+        if (part.filtre?.trim()) out.push(part.filtre)
+      }
+    }
+  }
+  return out
+}
+
+/** Réécrit chaque expression d'une spec stockée par la correspondance de lettres (une passe, `renommerLettresExpression`). */
+export function renommerSpecFigure(
+  spec: CahierFigureSpec,
+  correspondance: ReadonlyMap<string, string>,
+): CahierFigureSpec {
+  if (!correspondance.size) return spec
+  const renommer = (texte: string | undefined): string | undefined =>
+    (texte?.trim() ? renommerLettresExpression(texte, correspondance) : texte)
+  const next: CahierFigureSpec = { ...spec }
+  if (spec.filtre?.trim()) next.filtre = renommer(spec.filtre)
+  if (spec.bars) {
+    next.bars = {
+      ...spec.bars,
+      bars: groupesDesBarres(spec.bars).map((groupe) => ({
+        ...groupe,
+        barres: groupe.barres.map((barre) => ({
+          ...barre,
+          segments: barre.segments.map((segment) => (segment.filtre?.trim()
+            ? { ...segment, filtre: renommer(segment.filtre) }
+            : segment)),
+        })),
+      })),
+    }
+  }
+  if (spec.anneau) {
+    next.anneau = {
+      ...spec.anneau,
+      groupes: spec.anneau.groupes.map((groupe) => ({
+        ...groupe,
+        rings: groupe.rings.map((ring) => ({
+          ...ring,
+          parts: ring.parts.map((part) => (part.filtre?.trim()
+            ? { ...part, filtre: renommer(part.filtre) }
+            : part)),
+        })),
+      })),
+    }
+  }
+  return next
+}
+
+/** Ce que le presse-papiers porte pour une figure copiée (#1654 revue) : l'identité du Cahier source et ses Conditions référencées. */
+export interface RefConditionsCopiees {
+  cahierId: string
+  entrees: Record<string, ConditionRegleEntree>
+}
+
+/** Égalité structurelle de deux entrées (clés triées, jamais l'ordre d'écriture). */
+function entreeEgale(a: ConditionRegleEntree, b: ConditionRegleEntree): boolean {
+  const canonique = (valeur: unknown): string => {
+    if (Array.isArray(valeur)) return `[${valeur.map(canonique).join(',')}]`
+    if (valeur && typeof valeur === 'object') {
+      return `{${Object.entries(valeur as Record<string, unknown>)
+        .sort(([x], [y]) => (x < y ? -1 : 1))
+        .map(([cle, v]) => `${JSON.stringify(cle)}:${canonique(v)}`)
+        .join(',')}}`
+    }
+    return JSON.stringify(valeur) ?? 'null'
+  }
+  return canonique(a) === canonique(b)
+}
+
+/**
+ * Importe dans `cible` les Conditions référencées par `expressions`, depuis la
+ * copie d'une figure d'un autre (ou du même) Cahier (#1654 revue) : une lettre
+ * de la cible au contenu IDENTIQUE est gardée telle quelle ; sinon la Condition
+ * source rejoint la liste sous une nouvelle lettre permanente et la
+ * correspondance dit comment réécrire — jamais de réattribution silencieuse à
+ * une autre Condition de même lettre, jamais d'élargissement (une lettre sans
+ * entrée source reste lettre morte, l'erreur de résolution la nommera).
+ */
+export function importerConditionsReferences(
+  cible: ListeConditionsCahier,
+  source: RefConditionsCopiees,
+  expressions: readonly string[],
+): { liste: ListeConditionsCahier; correspondance: Map<string, string>; importe: boolean } {
+  let liste = cible
+  const correspondance = new Map<string, string>()
+  const dejaVues = new Set<string>()
+  for (const expression of expressions) {
+    for (const lettre of lettresReferenceesExpression(expression)) {
+      if (dejaVues.has(lettre)) continue
+      dejaVues.add(lettre)
+      const entreeSource = source.entrees[lettre]
+      if (!entreeSource) continue
+      const entreeCible = liste.entrees[lettre]
+      if (entreeCible && entreeEgale(entreeCible, entreeSource)) continue
+      const ajout = ajouterCondition(liste, entreeSource.condition, entreeSource.nom)
+      liste = ajout.liste
+      correspondance.set(lettre, ajout.lettre)
+    }
+  }
+  return { liste, correspondance, importe: correspondance.size > 0 }
+}
+
 /* ------------------------------------------------------------ utilisations */
 
 /** Une expression nommée du Cahier (figure, segment ou Règle de Page), pour « utilisée par… ». */

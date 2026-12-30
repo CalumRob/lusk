@@ -8,8 +8,9 @@ import type { Ref } from 'vue'
 import type { Territoire } from '@/payload/types'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import type { Editor, JSONContent } from '@tiptap/core'
-import { Fragment } from '@tiptap/pm/model'
-import type { Mark, Node as PMNode, Slice } from '@tiptap/pm/model'
+import { DOMSerializer, Fragment, Slice } from '@tiptap/pm/model'
+import type { Mark, Node as PMNode } from '@tiptap/pm/model'
+import type { EditorView } from '@tiptap/pm/view'
 import { closeHistory } from '@tiptap/pm/history'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 
@@ -45,7 +46,11 @@ import {
 } from '@/cahier/figure/anneau/noms'
 import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
 import type { CahierFigureSpec, FigureDisplay, FigureEncoding, FigureSpacing, OptionsInsertionFigure } from '@/cahier/figure/types'
-import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
+import {
+  expressionsDuneSpec, importerConditionsReferences, LISTE_CONDITIONS_VIDE, renommerSpecFigure, resoudreSpecFigure,
+  type ListeConditionsCahier, type RefConditionsCopiees,
+} from '@/cahier/conditions/listeCahier'
+import { lettresReferenceesExpression } from '@/cahier/figure/core/filtreNotions'
 import type { CahierPage } from '@/cahier/cahier'
 import {
   ajouterElementsTexteFigure, offsetInsertionElementFigure,
@@ -255,7 +260,104 @@ function docEmis(ed: Editor): CahierDocument {
       figureCtx?.synchroniserConditions?.(conditions, regle ?? null)
     }
   }
+  retirerConditionsRefDuJson(doc)
   return doc as CahierDocument
+}
+
+/** Retire l'attribut de presse-papiers `conditionsRef` du JSON émis (jamais stocké). */
+function retirerConditionsRefDuJson(noeud: unknown): void {
+  if (Array.isArray(noeud)) {
+    for (const enfant of noeud) retirerConditionsRefDuJson(enfant)
+    return
+  }
+  if (!noeud || typeof noeud !== 'object') return
+  const rec = noeud as Record<string, unknown>
+  const attrs = rec.attrs as Record<string, unknown> | undefined
+  if (attrs && 'conditionsRef' in attrs) delete attrs.conditionsRef
+  if (Array.isArray(rec.content)) {
+    for (const enfant of rec.content) retirerConditionsRefDuJson(enfant)
+  }
+}
+
+function listeDeSessionPourCollage(view: EditorView): ListeConditionsCahier {
+  const attrs = view.state.doc.attrs as { conditions?: ListeConditionsCahier | null }
+  return attrs.conditions ?? figureCtx?.conditionsDuCahier?.value ?? LISTE_CONDITIONS_VIDE
+}
+
+/** Reconstruit un fragment en enrichissant chaque Figure de ses Conditions référencées (copie). */
+/** Reconstruit un fragment nœud par nœud (ProseMirror n'a pas de `Fragment.map`). */
+function mapperFragment(frag: Fragment, transformer: (node: PMNode) => PMNode): Fragment {
+  const out: PMNode[] = []
+  frag.forEach((node) => { out.push(transformer(node)) })
+  return Fragment.fromArray(out)
+}
+
+function enrichirFragmentCopie(frag: Fragment, liste: ListeConditionsCahier, cahierId: string, etat: { touche: boolean }): Fragment {
+  return mapperFragment(frag, (node) => {
+    const content = enrichirFragmentCopie(node.content, liste, cahierId, etat)
+    if (node.type.name !== 'figure') return content === node.content ? node : node.copy(content)
+    const spec = node.attrs.spec as CahierFigureSpec | undefined
+    if (!spec) return content === node.content ? node : node.copy(content)
+    const entrees: RefConditionsCopiees['entrees'] = {}
+    for (const expression of expressionsDuneSpec(spec)) {
+      for (const lettre of lettresReferenceesExpression(expression)) {
+        const entree = liste.entrees[lettre]
+        if (entree) entrees[lettre] = entree
+      }
+    }
+    if (!Object.keys(entrees).length) return content === node.content ? node : node.copy(content)
+    etat.touche = true
+    return node.type.create({ ...node.attrs, conditionsRef: { cahierId, entrees } }, content, node.marks)
+  })
+}
+
+function copierSelection(view: EditorView, event: ClipboardEvent, couper: boolean): boolean {
+  const { from, to } = view.state.selection
+  if (from === to || !event.clipboardData) return false
+  const liste = listeDeSessionPourCollage(view)
+  const cahierId = figureCtx?.cahierId?.value ?? ''
+  const slice = view.state.doc.slice(from, to)
+  const etat = { touche: false }
+  const enrichi = enrichirFragmentCopie(slice.content, liste, cahierId, etat)
+  if (!etat.touche) return false
+  const conteneur = document.createElement('div')
+  conteneur.appendChild(DOMSerializer.fromSchema(view.state.schema).serializeFragment(enrichi))
+  event.clipboardData.setData('text/html', conteneur.innerHTML)
+  event.clipboardData.setData('text/plain', view.state.doc.textBetween(from, to, '\n\n'))
+  event.preventDefault()
+  if (couper) view.dispatch(view.state.tr.delete(from, to))
+  return true
+}
+
+/** Reconstruit un fragment collé : chaque Figure importée (ou gardée) perd sa référence de copie. */
+function transformerFragmentCollage(frag: Fragment, etat: { liste: ListeConditionsCahier; touche: boolean }): Fragment {
+  return mapperFragment(frag, (node) => {
+    const content = transformerFragmentCollage(node.content, etat)
+    if (node.type.name !== 'figure') return content === node.content ? node : node.copy(content)
+    const ref = node.attrs.conditionsRef as RefConditionsCopiees | null
+    const specOrigine = node.attrs.spec as CahierFigureSpec | undefined
+    if (!ref || !specOrigine) {
+      return !ref && content === node.content ? node : node.type.create({ ...node.attrs, conditionsRef: null }, content, node.marks)
+    }
+    etat.touche = true
+    const res = importerConditionsReferences(etat.liste, ref, expressionsDuneSpec(specOrigine))
+    etat.liste = res.liste
+    const spec = renommerSpecFigure(specOrigine, res.correspondance)
+    return node.type.create({ ...node.attrs, spec, conditionsRef: null }, content, node.marks)
+  })
+}
+
+function collerSlice(view: EditorView, _event: ClipboardEvent, slice: Slice): boolean {
+  const listeActuelle = listeDeSessionPourCollage(view)
+  const etat = { liste: listeActuelle, touche: false }
+  const contenu = transformerFragmentCollage(slice.content, etat)
+  if (!etat.touche) return false
+  const sel = view.state.selection
+  let tr = view.state.tr.replaceRange(sel.from, sel.to, new Slice(contenu, slice.openStart, slice.openEnd))
+  // L'import voyage dans la transaction du collage (#1654 revue) : un annuler retire figure ET import.
+  if (etat.liste !== listeActuelle) tr = remplacerAttributsDoc(tr, { conditions: etat.liste })
+  view.dispatch(tr)
+  return true
 }
 
 const editor = useEditor({
@@ -271,6 +373,11 @@ const editor = useEditor({
     transformPasted(slice: Slice) {
       return filterSlice(slice)
     },
+    handleDOMEvents: {
+      copy: (view, event) => copierSelection(view, event as ClipboardEvent, false),
+      cut: (view, event) => copierSelection(view, event as ClipboardEvent, true),
+    },
+    handlePaste: (view, event, slice) => collerSlice(view, event, slice),
   },
   onBeforeCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = true },
   onCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = false; syncFigureDefaults(ed) },

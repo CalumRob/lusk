@@ -138,6 +138,13 @@ const figure = (spec: unknown, id: string, extraAttrs: Record<string, unknown> =
   content: textesRiches(),
 })
 const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
+
+/** Instantané JSON d'un nœud de figure, sans l'attribut de presse-papiers `conditionsRef` (session seulement, #1654 revue). */
+const sansConditionsRef = (noeud: { toJSON: () => unknown }) => {
+  const clone = JSON.parse(JSON.stringify(noeud.toJSON())) as { attrs: Record<string, unknown> }
+  delete clone.attrs.conditionsRef
+  return clone
+}
 const dansTableau = (fig: unknown) => ({
   type: 'table',
   content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: {}, content: [fig] }] }],
@@ -181,7 +188,7 @@ describe('Dupliquer une figure de Nuage (#1448)', () => {
       figure(SPEC_NUAGE, 'fig-n'),
       paragraphe('Après'),
     ])
-    const avant = JSON.parse(JSON.stringify(figures()[0]!.node.toJSON()))
+    const avant = sansConditionsRef(figures()[0]!.node)
     selectionner(0)
     dupliquer()
     await settle()
@@ -205,7 +212,7 @@ describe('Dupliquer une figure de Nuage (#1448)', () => {
     expect(copie!.node.attrs.spec.filtre).toEqual(filtre)
 
     // Nœud entier égal à l'original, sauf l'id régénéré.
-    const copieJson = JSON.parse(JSON.stringify(copie!.node.toJSON()))
+    const copieJson = sansConditionsRef(copie!.node)
     copieJson.attrs.id = 'fig-n'
     expect(copieJson).toEqual(avant)
 
@@ -229,7 +236,7 @@ describe('Dupliquer une figure de Nuage (#1448)', () => {
 
   it('éditer la copie (filtre, encodage, texte) ne touche jamais l’original', async () => {
     const { vm, ed, figures, selectionner, dupliquer } = await monter([figure(SPEC_NUAGE, 'fig-n')])
-    const avant = JSON.parse(JSON.stringify(figures()[0]!.node.toJSON()))
+    const avant = sansConditionsRef(figures()[0]!.node)
     selectionner(0)
     dupliquer()
     await settle()
@@ -258,7 +265,7 @@ describe('Dupliquer une figure de Nuage (#1448)', () => {
     expect(copie().node.content.firstChild.textContent).toBe('Titre écrit modifié')
 
     // L'original est inchangé, au caractère près.
-    expect(JSON.parse(JSON.stringify(figures()[0]!.node.toJSON()))).toEqual(avant)
+    expect(sansConditionsRef(figures()[0]!.node)).toEqual(avant)
     expect(figures()[0]!.node.attrs.spec.filtre).toEqual(filtre)
     expect(figures()[0]!.node.attrs.spec.encodings.size).toBeDefined()
   })
@@ -333,7 +340,7 @@ describe('Dupliquer une figure de Nuage (#1448)', () => {
 describe('Dupliquer une figure de Barres (#1448)', () => {
   it('copie la toile entière (barres, libellés, repère, options) sauf l’id de figure', async () => {
     const { figures, selectionner, dupliquer, doc } = await monter([figure(SPEC_BARRES, 'fig-b')])
-    const avant = JSON.parse(JSON.stringify(figures()[0]!.node.toJSON()))
+    const avant = sansConditionsRef(figures()[0]!.node)
     selectionner(0)
     dupliquer()
     await settle()
@@ -351,7 +358,7 @@ describe('Dupliquer une figure de Barres (#1448)', () => {
     expect(copie!.node.attrs.spec.bars.orientation).toBe('lignes')
     expect(copie!.node.attrs.spec.filtre).toEqual(filtre)
 
-    const copieJson = JSON.parse(JSON.stringify(copie!.node.toJSON()))
+    const copieJson = sansConditionsRef(copie!.node)
     copieJson.attrs.id = 'fig-b'
     expect(copieJson).toEqual(avant)
     expect(documentInvalidPath(doc.value)).toBeNull()
@@ -395,7 +402,7 @@ describe('Dupliquer une figure de Barres (#1448)', () => {
 
   it('changer les options de Barres de la copie ne touche pas l’original', async () => {
     const { vm, figures, selectionner, dupliquer } = await monter([figure(SPEC_BARRES, 'fig-b')])
-    const avant = JSON.parse(JSON.stringify(figures()[0]!.node.toJSON()))
+    const avant = sansConditionsRef(figures()[0]!.node)
     selectionner(0)
     dupliquer()
     await settle()
@@ -405,7 +412,7 @@ describe('Dupliquer une figure de Barres (#1448)', () => {
 
     expect(figures()[1]!.node.attrs.spec.bars.orientation).toBe('colonnes')
     expect(figures()[1]!.node.attrs.spec.bars.sort).toBe('manuel')
-    expect(JSON.parse(JSON.stringify(figures()[0]!.node.toJSON()))).toEqual(avant)
+    expect(sansConditionsRef(figures()[0]!.node)).toEqual(avant)
     expect(figures()[0]!.node.attrs.spec.bars.orientation).toBe('lignes')
   })
 })

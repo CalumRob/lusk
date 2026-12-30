@@ -531,6 +531,30 @@ function specFigureDepuisHtml(el: HTMLElement): unknown {
   return figureSpecInvalidPath(spec) === null ? spec : null
 }
 
+/**
+ * Les Conditions référencées portées par une copie de Figure (#1654 revue) :
+ * l'identité du Cahier source et ses entrées référencées, en JSON dans
+ * `data-conditions-ref` — posées seulement sur le fragment sérialisé au
+ * presse-papiers, jamais dans le document de l'éditeur au repos.
+ */
+function refConditionsDepuisHtml(el: HTMLElement): unknown {
+  const brut = el.getAttribute('data-conditions-ref')
+  if (!brut) return null
+  let valeur: unknown
+  try {
+    valeur = JSON.parse(brut)
+  } catch {
+    return null
+  }
+  if (typeof valeur !== 'object' || valeur === null) return null
+  const { cahierId, entrees } = valeur as { cahierId?: unknown; entrees?: unknown }
+  if (typeof cahierId !== 'string' || !cahierId || typeof entrees !== 'object' || entrees === null || Array.isArray(entrees)) return null
+  for (const entree of Object.values(entrees as Record<string, unknown>)) {
+    if (typeof entree !== 'object' || entree === null || !('condition' in entree)) return null
+  }
+  return valeur
+}
+
 function attrsFigureDepuisHtml(el: HTMLElement): Record<string, unknown> | false {
   // Refus du nœud entier sans spec valide. Tiptap appelle ce getAttrs puis y
   // fusionne les attributs parsés par leurs parseHTML (les siens gagnent) :
@@ -581,6 +605,11 @@ const FigureNode = Node.create({
       id: {
         default: null,
         parseHTML: (el: HTMLElement) => el.getAttribute('id') || null,
+      },
+      conditionsRef: {
+        default: null,
+        parseHTML: refConditionsDepuisHtml,
+        renderHTML: (attrs) => (attrs.conditionsRef ? { 'data-conditions-ref': JSON.stringify(attrs.conditionsRef) } : {}),
       },
     }
   },
