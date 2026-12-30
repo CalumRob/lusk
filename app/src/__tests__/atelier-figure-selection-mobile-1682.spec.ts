@@ -211,7 +211,7 @@ describe('une Figure sélectionnée au toucher ne bloque pas l\'édition autour 
     wrapper.unmount()
   })
 
-  it('repli de bornes : range dans / traversant / hors Figure sans intersectsNode', async () => {
+  it('repli de bornes : range dans / traversant / avant / après / bord sans intersectsNode', async () => {
     const { wrapper, ed } = await monter([avant, figure, apres])
     const barre = wrapper.find('[data-barre="0"]').element as HTMLElement
     await toucherTactile(barre)
@@ -219,27 +219,32 @@ describe('une Figure sélectionnée au toucher ne bloque pas l\'édition autour 
 
     const original = (Range.prototype as any).intersectsNode
     try {
-      delete (Range.prototype as any).intersectsNode
+      ;(Range.prototype as any).intersectsNode = undefined
+      const figureEl = wrapper.find('[data-cahier-figure]').element
       const titre = wrapper.find('[data-figure-text="figureTitle"]').element.firstChild as Text
       const paraAvant = wrapper.findAll('.ProseMirror p').find((p) => p.text() === 'Avant la figure')!.element.firstChild as Text
       const paraApres = wrapper.findAll('.ProseMirror p').find((p) => p.text() === 'Apres la figure')!.element.firstChild as Text
+      // Force le repli compareBoundaryPoints (pas de contains() sur le nodeDOM factice).
+      const viewLike = { state: ed.state, nodeDOM: () => ({ nodeType: 1 }), dom: ed.view.dom as HTMLElement }
+      const mk = (s: Node, so: number, e: Node, eo: number) => {
+        const r = document.createRange(); r.setStart(s, so); r.setEnd(e, eo)
+        return { rangeCount: 1, anchorNode: s, focusNode: e, getRangeAt: () => r } as unknown as Selection
+      }
 
-      const viewLike = { state: ed.state, nodeDOM: () => null, dom: ed.view.dom as HTMLElement }
-
-      const r1 = document.createRange(); r1.setStart(titre, 0); r1.collapse(true)
-      const sel1 = { rangeCount: 1, anchorNode: titre, focusNode: titre, getRangeAt: () => r1 } as unknown as Selection
-      expect(domSelectionInsideFigure(viewLike as any, sel1)).toBe(true)
-
-      const r2 = document.createRange(); r2.setStart(paraAvant, 0); r2.setEnd(paraApres, 1)
-      const sel2 = { rangeCount: 1, anchorNode: paraAvant, focusNode: paraApres, getRangeAt: () => r2 } as unknown as Selection
-      expect(domSelectionInsideFigure(viewLike as any, sel2)).toBe(true)
-
-      const r3 = document.createRange(); r3.setStart(paraAvant, 0); r3.setEnd(paraAvant, 5)
-      const sel3 = { rangeCount: 1, anchorNode: paraAvant, focusNode: paraAvant, getRangeAt: () => r3 } as unknown as Selection
-      expect(domSelectionInsideFigure(viewLike as any, sel3)).toBe(false)
+      // Range entièrement dans la Figure.
+      expect(domSelectionInsideFigure(viewLike as any, mk(titre, 0, titre, 0))).toBe(true)
+      // Range qui traverse la Figure.
+      expect(domSelectionInsideFigure(viewLike as any, mk(paraAvant, 1, paraApres, 2))).toBe(true)
+      // Range entièrement avant la Figure.
+      expect(domSelectionInsideFigure(viewLike as any, mk(paraAvant, 0, paraAvant, 3))).toBe(false)
+      // Range entièrement après la Figure.
+      expect(domSelectionInsideFigure(viewLike as any, mk(paraApres, 0, paraApres, 3))).toBe(false)
+      // Bord touchant (fin du range == début de la Figure) : overlap.
+      const fr = document.createRange(); fr.selectNodeContents(figureEl)
+      const touch = document.createRange(); touch.setStart(paraAvant, 0); touch.setEnd(fr.startContainer, fr.startOffset)
+      expect(domSelectionInsideFigure(viewLike as any, { rangeCount: 1, anchorNode: paraAvant, focusNode: fr.startContainer, getRangeAt: () => touch } as unknown as Selection)).toBe(true)
     } finally {
-      if (original === undefined) delete (Range.prototype as any).intersectsNode
-      else (Range.prototype as any).intersectsNode = original
+      ;(Range.prototype as any).intersectsNode = original
       wrapper.unmount()
     }
   })
