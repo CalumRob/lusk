@@ -1290,6 +1290,8 @@ const sansToile = computed(() => props.mode === 'variable')
    colonne. On observe et on mesure le PARENT (la colonne de gauche) et le
    CORPS, pas la toile elle-même. Sans ResizeObserver (tests), l'échelle vaut
    1 et la figure prend sa largeur de disposition. */
+/** Le palier téléphone réactif (#1663 revue round 12, addendum propriétaire) : breakpoint partagé, disposition à la largeur de colonne. */
+const telephone = useMediaQuery(REQUETE_TELEPHONE)
 const zoneToile = ref<HTMLElement | null>(null)
 const contenuToile = ref<HTMLElement | null>(null)
 const tailleZoneToile = ref<{ largeur: number; hauteur: number; largeurCorps: number; hauteurCorps: number }>({ largeur: 0, hauteur: 0, largeurCorps: 0, hauteurCorps: 0 })
@@ -1330,31 +1332,63 @@ function mesurerContenuToile(): void {
     hauteurOutilsToile.value = outils
   }
 }
+/**
+ * La cible d'observation du contenu (#1663 revue round 14) : sur téléphone,
+ * la colonne et le contenu de toile sont en `display: contents` (sans boîte),
+ * un ResizeObserver dessus ne se déclenche jamais après le montage — quand la
+ * barre de portée du filtre apparaît dans l'ensemble épinglable, la hauteur
+ * d'outils restait périmée et l'ensemble dépassait son budget. On observe la
+ * boîte réelle : `.canvas-epingle` sur téléphone, le contenu sur bureau.
+ */
+function cibleContenuToile(): HTMLElement | null {
+  const racine = contenuToile.value
+  if (!racine) return null
+  return telephone.value ? racine.querySelector<HTMLElement>('.canvas-epingle') : racine
+}
+function rattacherObservateurContenu(): void {
+  if (typeof ResizeObserver === 'undefined') return
+  observateurContenu?.disconnect()
+  observateurContenu = new ResizeObserver(mesurerContenuToile)
+  const cible = cibleContenuToile()
+  if (cible) observateurContenu.observe(cible)
+}
+function rattacherObservateurZone(): void {
+  if (typeof ResizeObserver === 'undefined') return
+  observateurZone?.disconnect()
+  observateurZone = new ResizeObserver(mesurerZoneToile)
+  const parent = zoneToile.value?.parentElement
+  // Sur téléphone le parent est en `display: contents` (sans boîte) : le corps
+  // défilant, observé séparément ci-dessous, porte alors la mesure de zone.
+  if (parent && !telephone.value) observateurZone.observe(parent)
+}
 onMounted(() => {
   if (typeof ResizeObserver === 'undefined') return
   mesurerZoneToile()
   mesurerContenuToile()
-  observateurZone = new ResizeObserver(mesurerZoneToile)
-  const parent = zoneToile.value?.parentElement
-  if (parent) observateurZone.observe(parent)
+  rattacherObservateurZone()
   // Le CORPS lui-même est observé (#1663 revue round 9) : un redimensionnement
   // de la fenêtre qui ne changerait pas la colonne de gauche doit quand même
   // recalculer la largeur de colonne (moitié du corps).
   observateurCorps = new ResizeObserver(mesurerZoneToile)
-  const corps = parent?.parentElement
+  const corps = zoneToile.value?.parentElement?.parentElement
   if (corps) observateurCorps.observe(corps)
-  if (contenuToile.value) {
-    observateurContenu = new ResizeObserver(mesurerContenuToile)
-    observateurContenu.observe(contenuToile.value)
-  }
+  rattacherObservateurContenu()
+})
+// Changement de palier, de panneau ou d'onglet : l'ensemble épinglable rendu
+// change (nouvelle boîte, bascule contents ↔ boîte, barre de portée du filtre
+// qui apparaît avec Population) — on remesure et on ré-observe la boîte réelle.
+watch([telephone, panneauComposantActif, onglet], async () => {
+  await nextTick()
+  mesurerZoneToile()
+  mesurerContenuToile()
+  rattacherObservateurZone()
+  rattacherObservateurContenu()
 })
 onBeforeUnmount(() => {
   observateurZone?.disconnect(); observateurZone = null
   observateurCorps?.disconnect(); observateurCorps = null
   observateurContenu?.disconnect(); observateurContenu = null
 })
-/** Le palier téléphone réactif (#1663 revue round 12, addendum propriétaire) : breakpoint partagé, disposition à la largeur de colonne. */
-const telephone = useMediaQuery(REQUETE_TELEPHONE)
 /**
  * La largeur de disposition du dessin : taille réelle du Format sur bureau ;
  * sur téléphone, la colonne disponible × fraction (décision propriétaire).
@@ -1379,8 +1413,10 @@ const echelleToile = computed(() => echellePourTenir(
 ))
 /** La place exacte de la figure réduite dans la colonne (largeur × échelle). */
 const largeurFigureReduitePx = computed(() => Math.floor(largeurDispositionPx.value * echelleToile.value))
-/** La place exacte de la figure réduite dans la colonne (hauteur × échelle). */
-const hauteurFigureReduitePx = computed(() => Math.floor(hauteurFigureToile.value * echelleToile.value))
+/** La place exacte de la figure réduite dans la colonne (hauteur × échelle) :
+ *  arrondie AU-DESSUS (#1663 revue round 14) — la boîte contient tout le dessin
+ *  réduit, libellés d'axe compris, jamais rognée d'un pixel d'arrondi. */
+const hauteurFigureReduitePx = computed(() => Math.ceil(hauteurFigureToile.value * echelleToile.value))
 /**
  * La largeur de la colonne de toile (#1663 revue round 9) : la loi unique
  * `largeurColonneToileFigure`, appliquée à la largeur RÉDUITE de la figure

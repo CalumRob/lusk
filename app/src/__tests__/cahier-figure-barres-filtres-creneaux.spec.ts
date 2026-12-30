@@ -1825,7 +1825,9 @@ describe('téléphone — la portée du filtre recalcule l’échelle dans le bu
     Object.defineProperty(protoElement, 'getBoundingClientRect', {
       configurable: true,
       value: function (this: Element) {
-        const sommet = this.classList?.contains('canvas-figure') ? (document.querySelector('[data-portee-figure]') ? 110 : 40) : 0
+        // Montage détaché (hors document) : la portée se cherche dans l'ensemble épinglé de la boîte.
+        const portee = this.closest?.('.canvas-epingle')?.querySelector('[data-portee-figure]')
+        const sommet = this.classList?.contains('canvas-figure') ? (portee ? 110 : 40) : 0
         return { x: 0, y: sommet, top: sommet, left: 0, bottom: sommet, right: 0, width: 0, height: 0, toJSON: () => ({}) } as DOMRect
       },
     })
@@ -1867,8 +1869,9 @@ describe('téléphone — la portée du filtre recalcule l’échelle dans le bu
       montages.push(w)
       await attendreAcquisitions()
       await nextTick()
-      // Budget téléphone : plafond 257 (39 % de 660) − outils 40 → figure 216 de haut.
-      expect(w.find('.canvas-figure').attributes('style')).toContain('height: 216px')
+      // Budget téléphone : plafond 257 (39 % de 660) − outils 40 → figure 217 de haut
+      // (boîte arrondie au-dessus : tout le dessin réduit, libellés compris).
+      expect(w.find('.canvas-figure').attributes('style')).toContain('height: 217px')
       await w.find('[data-onglet="filtre"]').trigger('click')
       await nextTick()
       expect(w.find('[data-portee-figure]').exists()).toBe(true)
