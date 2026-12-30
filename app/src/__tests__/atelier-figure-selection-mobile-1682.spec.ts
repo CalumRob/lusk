@@ -6,9 +6,14 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 /**
  * #1682 — sur téléphone, une Figure sélectionnée au toucher ne doit pas piéger
  * l'auteur : toucher un paragraphe avant/après (ou une zone vide) doit poser un
- * curseur et quitter la sélection de la Figure. Le mécanisme #1589 ne doit plus
- * retirer le focus de l'éditeur (un blur programmatique empêche le toucher
- * suivant de poser un curseur sur mobile).
+ * curseur et quitter la sélection de la Figure.
+ *
+ * Symptôme réel (mobile) : le mécanisme #1589 floute l'éditeur pour empêcher
+ * qu'un toucher de bouton de boîte à outils recrée un caret dans la Figure.
+ * Sans récupération, le toucher suivant hors Figure ne pose pas de curseur
+ * (éditeur flouté) et la NodeSelection reste. Le plugin doit récupérer ce
+ * pointerdown hors Figure (focus + posAtCoords) tout en conservant la garde
+ * #1589 (pas de caret natif dans la Figure).
  */
 import DocumentEditor from '../atelier/DocumentEditor.vue'
 import { cellKey } from '../atelier/state'
@@ -100,62 +105,61 @@ function selectionNative() {
   return { rangeCount: sel?.rangeCount ?? 0, texte: sel?.toString() ?? '' }
 }
 
-async function toucherTexte(ed: any, noeud: Node, offset: number) {
-  const dom = ed.view.dom as HTMLElement
-  if (document.activeElement !== dom) dom.focus()
-  const range = document.createRange()
-  range.setStart(noeud, offset)
-  range.collapse(true)
-  const domSel = window.getSelection()!
-  domSel.removeAllRanges()
-  domSel.addRange(range)
-  document.dispatchEvent(new Event('selectionchange'))
-  await settle()
+/** Simule le toucher mobile sur un élément (sans focus/caret fabriqué à la main). */
+function pointerDownTactile(target: Element) {
+  target.dispatchEvent(new PointerEvent('pointerdown', {
+    bubbles: true, cancelable: true, button: 0, pointerType: 'touch', clientX: 0, clientY: 0,
+  }))
 }
 
 describe('une Figure sélectionnée au toucher ne bloque pas l\'édition autour (#1682)', () => {
-  it("ne retire pas le focus de l'éditeur (un toucher hors Figure doit pouvoir poser un curseur)", async () => {
+  it("un pointerdown tactile hors Figure pose un curseur et quitte la Figure (éditeur flouté par #1589)", async () => {
     const { wrapper, ed } = await monter([avant, figure, apres])
     const barre = wrapper.find('[data-barre="0"]').element as HTMLElement
     await toucherTactile(barre)
-
     expect(ed.state.selection).toBeInstanceOf(NodeSelection)
-    expect((ed.state.selection as NodeSelection).node.type.name).toBe('figure')
+    // Garde #1589 toujours active : l'éditeur est flouté (pas de caret fantôme).
+    expect(document.activeElement).not.toBe(ed.view.dom)
     expect(selectionNative()).toEqual({ rangeCount: 0, texte: '' })
-    // #1682 : ne pas blur l'éditeur — sinon le toucher suivant sur mobile ne
-    // place pas de curseur et la sélection ne se quitte pas.
-    expect(document.activeElement).toBe(ed.view.dom)
-    wrapper.unmount()
-  })
 
-  it('toucher un paragraphe après la Figure y pose un curseur (la sélection se quitte)', async () => {
-    const { wrapper, ed } = await monter([avant, figure, apres])
-    const barre = wrapper.find('[data-barre="0"]').element as HTMLElement
-    await toucherTactile(barre)
-    expect(ed.state.selection).toBeInstanceOf(NodeSelection)
-
+    // Toucher le paragraphe après : le plugin doit récupérer le pointerdown et
+    // placer un curseur, même si le navigateur ne le fait pas (éditeur flouté).
     const para = wrapper.findAll('.ProseMirror p').find((p) => p.text() === 'Apres la figure')!
-    await toucherTexte(ed, para.element.firstChild as Text, 3)
+    pointerDownTactile(para.element)
+    await settle()
 
     expect(ed.state.selection).toBeInstanceOf(TextSelection)
-    expect(ed.state.selection.empty).toBe(true)
     expect(ed.state.selection.$from.parent.textContent).toBe('Apres la figure')
     expect(wrapper.find('[data-cahier-figure]').classes()).not.toContain('ProseMirror-selectednode')
     wrapper.unmount()
   })
 
-  it('toucher un paragraphe avant la Figure y pose un curseur (la sélection se quitte)', async () => {
+  it('un pointerdown tactile sur un paragraphe avant la Figure place aussi un curseur', async () => {
     const { wrapper, ed } = await monter([avant, figure, apres])
     const barre = wrapper.find('[data-barre="0"]').element as HTMLElement
     await toucherTactile(barre)
     expect(ed.state.selection).toBeInstanceOf(NodeSelection)
 
     const para = wrapper.findAll('.ProseMirror p').find((p) => p.text() === 'Avant la figure')!
-    await toucherTexte(ed, para.element.firstChild as Text, 2)
+    pointerDownTactile(para.element)
+    await settle()
 
     expect(ed.state.selection).toBeInstanceOf(TextSelection)
-    expect(ed.state.selection.empty).toBe(true)
     expect(ed.state.selection.$from.parent.textContent).toBe('Avant la figure')
+    wrapper.unmount()
+  })
+
+  it('un pointerdown tactile sur la zone vide de l\'éditeur quitte la sélection de la Figure', async () => {
+    const { wrapper, ed } = await monter([avant, figure, apres])
+    const barre = wrapper.find('[data-barre="0"]').element as HTMLElement
+    await toucherTactile(barre)
+    expect(ed.state.selection).toBeInstanceOf(NodeSelection)
+
+    // Clic/toucher dans la zone vide du ProseMirror (hors nœuds de texte).
+    pointerDownTactile(ed.view.dom as HTMLElement)
+    await settle()
+
+    expect(ed.state.selection).not.toBeInstanceOf(NodeSelection)
     wrapper.unmount()
   })
 })

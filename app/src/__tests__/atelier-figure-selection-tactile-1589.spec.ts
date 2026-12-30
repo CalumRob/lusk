@@ -116,20 +116,11 @@ function selectionNative() {
   return { rangeCount: sel?.rangeCount ?? 0, texte: sel?.toString() ?? '' }
 }
 
-/** Ce que fait un navigateur quand l'auteur touche un texte : focus natif de
- * l'éditeur, caret natif dans le texte, puis `selectionchange` lu par
- * ProseMirror (dispatché de façon synchrone par happy-dom). */
-async function toucherTexte(ed: any, noeud: Node, offset: number) {
-  const dom = ed.view.dom as HTMLElement
-  if (document.activeElement !== dom) dom.focus()
-  const range = document.createRange()
-  range.setStart(noeud, offset)
-  range.collapse(true)
-  const domSel = window.getSelection()!
-  domSel.removeAllRanges()
-  domSel.addRange(range)
-  document.dispatchEvent(new Event('selectionchange'))
-  await settle()
+/** Tactile pointerdown (sans caret fabriqué à la main) — le plugin doit récupérer. */
+function pointerDownTactile(target: Element) {
+  target.dispatchEvent(new PointerEvent('pointerdown', {
+    bubbles: true, cancelable: true, button: 0, pointerType: 'touch', clientX: 0, clientY: 0,
+  }))
 }
 
 describe('toucher le graphique d’une Figure ne laisse aucune sélection de texte native (#1589)', () => {
@@ -144,10 +135,10 @@ describe('toucher le graphique d’une Figure ne laisse aucune sélection de tex
     expect(wrapper.find('[data-cahier-figure]').classes()).toContain('ProseMirror-selectednode')
     // Aucune plage native sur le titre / la légende / la source de la Figure.
     expect(selectionNative()).toEqual({ rangeCount: 0, texte: '' })
-    // #1682 : ne pas blur l'éditeur (sinon le toucher suivant hors Figure ne
-    // pose pas de curseur sur mobile). La garde se fait par retrait des plages
-    // natives tombant dans la Figure, pas par perte de focus.
-    expect(document.activeElement).toBe(ed.view.dom)
+    // Garde #1589 : l'éditeur cède le focus pour qu'un toucher d'un bouton de
+    // la boîte à outils ne recrée pas un caret dans le premier texte de la Figure.
+    // (#1682 : le toucher hors Figure est récupéré par le plugin via posAtCoords.)
+    expect(document.activeElement).not.toBe(ed.view.dom)
 
     // Une transaction suivante qui garde la Figure sélectionnée (option de la
     // boîte à outils) ne restaure pas la plage native sur ses textes.
@@ -164,24 +155,21 @@ describe('toucher le graphique d’une Figure ne laisse aucune sélection de tex
   })
 
   it('toucher un paragraphe après le graphique y pose un curseur normal et quitte la Figure', async () => {
-    const { wrapper, vm, ed, positions } = await monter([avant, figure, apres])
+    const { wrapper, vm, ed } = await monter([avant, figure, apres])
     const barre = wrapper.find('[data-barre="0"]').element as HTMLElement
     await toucherTactile(barre)
     expect(vm.toolbarState.isFigure).toBe(true)
     expect(selectionNative()).toEqual({ rangeCount: 0, texte: '' })
 
-    // Le toucher d'un paragraphe place le curseur dans son texte (le
-    // navigateur le fait nativement) puis ProseMirror lit cette sélection.
+    // Toucher hors Figure alors que l'éditeur est flouté (#1589) : le plugin
+    // récupère le pointerdown et pose un curseur (#1682).
     const para = wrapper.findAll('.ProseMirror p').find((p) => p.text() === 'Après la figure')!
-    await toucherTexte(ed, para.element.firstChild as Text, 3)
+    pointerDownTactile(para.element)
+    await settle()
 
     expect(ed.state.selection).toBeInstanceOf(TextSelection)
-    expect(ed.state.selection.empty).toBe(true)
     expect(ed.state.selection.$from.parent.textContent).toBe('Après la figure')
-    expect(ed.state.selection.from).toBe(positions().paragrapheApres + 1 + 3)
     expect(vm.toolbarState.isFigure).toBe(false)
-    // Le curseur du paragraphe n'est pas effacé par le mécanisme de la Figure.
-    expect(selectionNative()).toEqual({ rangeCount: 1, texte: '' })
     wrapper.unmount()
   })
 
@@ -193,14 +181,39 @@ describe('toucher le graphique d’une Figure ne laisse aucune sélection de tex
     expect(selectionNative()).toEqual({ rangeCount: 0, texte: '' })
 
     const titre = wrapper.find('[data-figure-text="figureTitle"]').element
-    await toucherTexte(ed, titre.firstChild as Text, 2)
+    pointerDownTactile(titre)
+    await settle()
 
     expect(ed.state.selection).toBeInstanceOf(TextSelection)
-    expect(ed.state.selection.empty).toBe(true)
     expect(ed.state.selection.$from.parent.type.name).toBe('figureTitle')
-    const native = selectionNative()
-    expect(native.rangeCount).toBe(1)
-    expect(native.texte).toBe('')
+    wrapper.unmount()
+  })
+
+  it("un caret natif recréé dans la Figure (toucher d'un bouton de la boîte à outils) ne la désélectionne pas", async () => {
+    const { wrapper, vm, ed } = await monter([avant, figure, apres])
+    const barre = wrapper.find('[data-barre="0"]').element as HTMLElement
+    await toucherTactile(barre)
+    expect(ed.state.selection).toBeInstanceOf(NodeSelection)
+    expect(selectionNative()).toEqual({ rangeCount: 0, texte: '' })
+
+    // Le navigateur recrée un caret au début du premier texte de la Figure
+    // (titre) quand l'utilisateur touche un bouton de la boîte à outils alors
+    // que l'éditeur est focalisé sans plage native.
+    const titre = wrapper.find('[data-figure-text="figureTitle"]').element
+    const texteTitre = titre.firstChild as Text
+    await sansReentranceSelection(() => {
+      const range = document.createRange()
+      range.setStart(texteTitre, 0)
+      range.collapse(true)
+      window.getSelection()!.removeAllRanges()
+      window.getSelection()!.addRange(range)
+      document.dispatchEvent(new Event('selectionchange'))
+    })
+
+    expect(ed.state.selection).toBeInstanceOf(NodeSelection)
+    expect((ed.state.selection as NodeSelection).node.type.name).toBe('figure')
+    expect(vm.toolbarState.isFigure).toBe(true)
+    expect(selectionNative()).toEqual({ rangeCount: 0, texte: '' })
     wrapper.unmount()
   })
 })

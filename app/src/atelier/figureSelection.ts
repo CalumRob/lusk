@@ -11,10 +11,14 @@
  * laissée (et une transaction ultérieure — une option qui re-sélectionne la
  * Figure — ne la restaure pas). Dès que la sélection quitte la Figure (curseur
  * dans un paragraphe ou dans le titre), le mécanisme se tait : le curseur natif
- * reste. On ne retire jamais le focus de l'éditeur : un blur programmatique
- * empêche le toucher suivant hors Figure de poser un curseur sur mobile (#1682).
+ * reste.
+ *
+ * #1682 / garde #1589 : l'éditeur est flouté (pas de caret fantôme dans la
+ * Figure quand l'auteur touche un bouton de la boîte à outils), mais un
+ * pointerdown hors Figure est récupéré explicitement (focus + posAtCoords) pour
+ * que le premier toucher pose un curseur sur mobile au lieu de rester bloqué.
  */
-import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state'
+import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import type { EditorState } from '@tiptap/pm/state'
 
 export const META_SELECTION_FIGURE_TACTILE = 'cahierFigureSelectionTactile'
@@ -40,11 +44,23 @@ function domSelectionInsideFigure(view: { state: EditorState; nodeDOM: (pos: num
   if (selectionDom.rangeCount === 0) return false
   try {
     const range = selectionDom.getRangeAt(0)
-    return range.intersectsNode(figureEl as Node)
+    if (range.intersectsNode(figureEl as Node)) return true
   } catch {
-    // happy-dom peut ne pas exposer intersectsNode : le test d'ancrage suffit.
+    // happy-dom peut ne pas exposer intersectsNode : comparer les bornes.
+  }
+  try {
+    const range = selectionDom.getRangeAt(0)
+    const before = range.compareBoundaryPoints(Range.END_TO_START, (() => { const r = (view.dom.ownerDocument as Document).createRange(); r.selectNodeContents(figureEl as Node); return r })())
+    const after = range.compareBoundaryPoints(Range.START_TO_END, (() => { const r = (view.dom.ownerDocument as Document).createRange(); r.selectNodeContents(figureEl as Node); return r })())
+    // before < 0 => range ends before figure starts; after > 0 => range starts after figure ends.
+    return !(before < 0 || after > 0)
+  } catch {
     return false
   }
+}
+
+function tactileFigureActif(view: { state: EditorState }): boolean {
+  return Boolean(figureSelectionTactileKey.getState(view.state)) && estSelectionFigure(view.state)
 }
 
 export function figureSelectionTactilePlugin(): Plugin<boolean> {
@@ -62,18 +78,66 @@ export function figureSelectionTactilePlugin(): Plugin<boolean> {
     },
     view(view) {
       const retirerPlageNativeFigure = () => {
-        if (!figureSelectionTactileKey.getState(view.state) || !estSelectionFigure(view.state)) return
+        if (!tactileFigureActif(view)) return
         const selectionDom = view.dom.ownerDocument.getSelection?.()
         if (!selectionDom || selectionDom.rangeCount === 0) return
         if (domSelectionInsideFigure(view, selectionDom)) selectionDom.removeAllRanges()
       }
-      view.dom.ownerDocument.addEventListener('selectionchange', retirerPlageNativeFigure)
+
+      const onSelectionChange = () => {
+        retirerPlageNativeFigure()
+      }
+
+      const onPointerDown = (event: PointerEvent) => {
+        if (!tactileFigureActif(view)) return
+        const target = event.target as Node | null
+        const el = (target instanceof Element ? target : target?.parentElement) as HTMLElement | null
+        const sel = view.state.selection as NodeSelection
+        const figureDom = view.nodeDOM(sel.from)
+        const inFigure = !!(el && figureDom instanceof Node && figureDom.contains(el))
+        // Un toucher sur la zone graphique de la Figure la (re)sélectionne :
+        // laisser FigureNodeView gérer. Un toucher sur le texte de la Figure
+        // (titre/légende/source/axe) ou hors Figure doit placer un curseur.
+        if (inFigure && !el?.closest('.cahier-figure-texts') && !el?.closest('[data-nom-barre], [data-nom-groupe], [data-edition-nom-boite]')) return
+        // Toucher hors de la Figure (ou sur ses textes) pendant une sélection
+        // tactile : le blur de protection (#1589) a retiré le focus ; on repose
+        // un curseur au point touché pour que le premier toucher fonctionne (#1682).
+        const coords = { left: event.clientX, top: event.clientY }
+        let pos: number | null = null
+        const targetIsEditorRoot = el === view.dom
+        if (!targetIsEditorRoot && el) {
+          try {
+            pos = view.posAtDOM(el, 0)
+          } catch {
+            pos = null
+          }
+        }
+        if (pos == null) pos = view.posAtCoords(coords)?.pos ?? null
+        if (pos == null && el) {
+          try { pos = view.posAtDOM(el, 0) } catch { pos = null }
+        }
+        if (pos == null) return
+        event.preventDefault()
+        view.focus()
+        const $pos = view.state.doc.resolve(Math.min(pos, view.state.doc.content.size))
+        const tr = view.state.tr.setSelection(TextSelection.near($pos)).scrollIntoView()
+        view.dispatch(tr)
+      }
+
+      view.dom.ownerDocument.addEventListener('selectionchange', onSelectionChange)
+      view.dom.addEventListener('pointerdown', onPointerDown)
+
       return {
         update() {
+          if (!tactileFigureActif(view)) return
           retirerPlageNativeFigure()
+          // Garde #1589 : sans blur, un toucher sur un bouton de la boîte à outils
+          // peut recréer un caret au début du premier texte de la Figure.
+          if (view.hasFocus?.()) view.dom.blur()
         },
         destroy() {
-          view.dom.ownerDocument.removeEventListener('selectionchange', retirerPlageNativeFigure)
+          view.dom.ownerDocument.removeEventListener('selectionchange', onSelectionChange)
+          view.dom.removeEventListener('pointerdown', onPointerDown)
         },
       }
     },
