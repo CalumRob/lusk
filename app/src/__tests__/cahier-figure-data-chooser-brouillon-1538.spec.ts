@@ -403,6 +403,9 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     expect(w.emitted('save')).toBeFalsy()
 
     // Switch onglet puis marque pendant que le filtre est invalide (buffer UI, pas commis).
+    // Le tiroir Données est resté ouvert : un premier clic le replie, le second
+    // le rouvre en l'activant (#1663 revue round 2, en-têtes basculeurs).
+    await w.find('[data-onglet="toile"]').trigger('click')
     await w.find('[data-onglet="toile"]').trigger('click')
     await w.vm.$nextTick()
     await cliquerPrereglage(w, 'Courbe')
@@ -410,8 +413,9 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     await cliquerPrereglage(w, 'Barres')
     await w.vm.$nextTick()
 
-    // Revenir sur Filtre : le buffer garde le texte invalide.
-    await w.find('[data-onglet="filtre"]')!.trigger('click')
+    // La section Population est toujours ouverte (tiroir, pas onglet) : son
+    // éditeur est toujours là, le buffer garde le texte invalide.
+    expect(w.find('[data-onglet="filtre"]').attributes('aria-expanded')).toBe('true')
     await w.vm.$nextTick()
     const ed2 = w.findComponent({ name: 'FiltreEditor' })
     expect(ed2.exists()).toBe(true)

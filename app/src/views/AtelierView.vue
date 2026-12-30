@@ -1071,6 +1071,10 @@ onBeforeRouteLeave(async () => { await flush() })
 }
 @media (max-width: 760px) {
   .atelier-dialog-figure { max-width: 100vw; width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: var(--space-3); box-sizing: border-box; }
+  /* Pleine largeur utile sur téléphone (#1663 revue round 2) : le retrait de
+     marge de bureau du contenu du dialogue (padding gauche + ligne verticale)
+     ne s'applique pas au palier téléphone, sinon l'éditeur rentre de ~44 px. */
+  .atelier-dialog-figure :deep(.cahier-dialog__content) { padding-left: var(--space-3); background-image: none; }
 }
 /* L'alignement de la rangée Format vient de la feuille partagée
    `atelierPage.css` (centré sur bureau, au départ sous 760 px) : ne pas le

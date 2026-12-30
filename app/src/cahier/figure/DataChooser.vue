@@ -1273,13 +1273,15 @@ const sansToile = computed(() => !controleurActif.value.aToile || !controleurAct
 function estSectionCatalogue(id: string): boolean { return SECTIONS_CATALOGUE.has(id) }
 
 /**
- * Clic sur un en-tête de section (#1663 revue) : l'hôte décide — replier la
- * section ouverte et active ; sinon ouvrir (avec l'exclusivité Population /
- * Territoire(s)) et activer la dimension chez le panneau. Le tiroir Type et le
+ * Clic sur un en-tête de section (#1663 revue round 2) : chaque en-tête est un
+ * basculeur de SON état ouvert — un en-tête ouvert se referme, quelle que soit
+ * la dimension active (le tiroir Type, jamais actif, se replie donc comme les
+ * autres). Un en-tête fermé s'ouvre (avec l'exclusivité Population /
+ * Territoire(s)) et active sa dimension chez le panneau ; le tiroir Type et le
  * mode variable n'ont pas de dimension à activer.
  */
 function surSelectSection(id: string): void {
-  if (sectionsOuvertes.value.has(id) && sectionActiveId.value === id) {
+  if (sectionsOuvertes.value.has(id)) {
     fermerSection(id)
     return
   }

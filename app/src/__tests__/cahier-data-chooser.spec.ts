@@ -434,15 +434,18 @@ describe('Éditeur de figure en sections (#1663)', () => {
     expect(w.find('[data-onglet="filtre"]').attributes('aria-expanded')).toBe('true')
   })
 
-  it('plusieurs sections ouvertes à la fois : Population ouverte, Données réactivée, les deux corps restent affichés', async () => {
+  it('plusieurs sections ouvertes à la fois : Population ouverte, Données ouverte, les deux corps restent affichés', async () => {
     const w = mountChooser()
     await w.find('[data-onglet="filtre"]').trigger('click')
     expect(w.find('[data-filtre-expression]').exists()).toBe(true)
-    await w.find('[data-onglet="x"]').trigger('click')
     expect(w.find('[data-onglet="x"]').attributes('aria-expanded')).toBe('true')
     expect(w.find('[data-onglet="filtre"]').attributes('aria-expanded')).toBe('true')
     expect(w.find('[data-filtre-expression]').exists()).toBe(true)
     expect(w.findAll('.choix-donnees__item').some((b) => b.text().includes('Densit? de population'))).toBe(true)
+    // Chaque en-tête est un basculeur de son propre état (#1663 revue round 2).
+    await w.find('[data-onglet="x"]').trigger('click')
+    expect(w.find('[data-onglet="x"]').attributes('aria-expanded')).toBe('false')
+    expect(w.find('[data-filtre-expression]').exists()).toBe(true)
     // Une seule zone de défilement pour les sections (celle de FiltreEditor) : la
     // section Population n’en crée pas une seconde autour de l’éditeur.
     expect(w.find('.choix-donnees__sections-colonne .filtre-editeur').exists()).toBe(true)
@@ -474,6 +477,12 @@ describe('Éditeur de figure en sections (#1663)', () => {
     await w.find('[data-type-choix="barres"]').trigger('click')
     expect(w.find('[data-onglet="type"]').text()).toContain('Barres')
     expect(w.find('.choix-donnees__toile-gauche [data-barres-canvas]').exists()).toBe(true)
+
+    // Le tiroir Type se replie au clic sur son propre en-tête, bien qu'il ne soit
+    // jamais la dimension active (#1663 revue round 2).
+    await w.find('[data-onglet="type"]').trigger('click')
+    expect(w.find('[data-onglet="type"]').attributes('aria-expanded')).toBe('false')
+    expect(w.find('[data-type-choix]').exists()).toBe(false)
   })
 
   it('Population puis Territoire(s) : exclusivité explicite, un seul FiltreEditor ; Données ouverte rend son catalogue (#1663 revue)', async () => {
@@ -500,8 +509,10 @@ describe('Éditeur de figure en sections (#1663)', () => {
     await cible.trigger('click')
     expect(compteFiltreEditeurs()).toBe(1)
 
-    // Données ouverte à côté : son catalogue rend, toujours un seul éditeur de filtre.
-    await w.find('[data-onglet="toile"]').trigger('click')
+    // Données est restée ouverte à côté de Territoire(s) : son catalogue rend
+    // (chaque en-tête est un basculeur — on ne la « réactive » pas au clic, son
+    // corps ouvert suffit), toujours un seul éditeur de filtre.
+    expect(w.find('[data-onglet="toile"]').attributes('aria-expanded')).toBe('true')
     expect(w.findAll('.choix-donnees__item').some((b) => b.text().includes('Densit? de population'))).toBe(true)
     expect(compteFiltreEditeurs()).toBe(1)
   })

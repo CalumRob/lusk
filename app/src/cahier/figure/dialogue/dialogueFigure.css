@@ -46,10 +46,13 @@
 .choix-donnees__section-entete-ligne { display: flex; align-items: center; min-width: 0; }
 .choix-donnees__section-corps { display: grid; gap: var(--space-3); min-width: 0; padding: 0.25rem 0.25rem var(--space-3); }
 .choix-donnees__section-corps:empty { display: none; }
-/* Dans la colonne des sections, la liste et le détail du catalogue défilent
-   avec la colonne (plus de maxima propres) ; les valeurs d'une coordonnée
-   gardent leur cadre défilant. */
-.choix-donnees__corps--sections .choix-donnees__liste,
+/* Dans la colonne des sections, le détail du catalogue défile avec la colonne ;
+   la liste des indicateurs est plafonnée (~moitié de la colonne) et défile
+   elle-même, pour que les tiroirs suivants restent atteignables sans faire
+   défiler toute la colonne (#1663 revue round 2). Ce défilement interne ne
+   concerne que la liste : la section Population n'est jamais enveloppée dans
+   un conteneur défilant (règle d'une seule zone, #1654). */
+.choix-donnees__corps--sections .choix-donnees__liste { max-height: min(420px, 40dvh); }
 .choix-donnees__corps--sections .choix-donnees__details { max-height: none; }
 /* Le catalogue (liste, puis détail) : empilé dans la colonne étroite, côte à
    côte quand il a toute la largeur (sans toile) sur bureau. */

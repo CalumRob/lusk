@@ -1716,6 +1716,9 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     expect(entete.find('[data-ajouter-dans-groupe-territoire]').exists()).toBe(false)
     expect(entete.find('[data-ajouter-nouveau-groupe-territoire]').exists()).toBe(false)
     // Les actions de cible restent dans la toile, onglet Toile.
+    // (Tiroirs basculeurs #1663 revue round 2 : le premier clic replie le tiroir
+    // resté ouvert, le second le rouvre en activant la dimension.)
+    await w.find('[data-onglet="toile"]').trigger('click')
     await w.find('[data-onglet="toile"]').trigger('click')
     const boutonGroupe = w.find('[data-ajouter-dans-groupe-anneau]')
     expect(boutonGroupe.exists()).toBe(true)
@@ -1723,6 +1726,7 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     await nextTick()
     expect(w.find('[data-ajouter-dans-groupe-anneau]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-note-cible]').text()).toContain('Bretagne')
+    await w.find('[data-onglet="territoire"]').trigger('click')
     await w.find('[data-onglet="territoire"]').trigger('click')
     expect(w.find('[data-groupe-territoire="g1"] [data-ajouter-dans-groupe-territoire]').exists()).toBe(false)
 
@@ -1781,6 +1785,7 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     expect(w.findAll('[data-territoire-ligne]')).toHaveLength(3)
     // La toile garde ses actions de cible inchangées.
     await w.find('[data-onglet="toile"]').trigger('click')
+    await w.find('[data-onglet="toile"]').trigger('click')
     expect(w.find('[data-ajouter-dans-groupe-anneau]').exists()).toBe(false)
     expect(w.find('[data-ajouter-nouveau-groupe]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-groupe-plein]').text()).toContain('trois anneaux')
@@ -1789,9 +1794,11 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     expect(w.find('[data-ajouter-nouveau-groupe]').attributes('aria-pressed')).toBe('false')
     expect(w.find('[data-note-cible]').text()).not.toContain('nouveau groupe')
     await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-onglet="territoire"]').trigger('click')
     expect(w.find('[data-groupe-territoire="g1"] [data-ajouter-nouveau-groupe-territoire]').exists()).toBe(false)
     expect(w.find('[data-groupe-territoire="g1"] [data-groupe-plein]').exists()).toBe(false)
     // Retour à la toile : la cible « nouveau groupe » se choisit là-bas.
+    await w.find('[data-onglet="toile"]').trigger('click')
     await w.find('[data-onglet="toile"]').trigger('click')
     expect(w.find('[data-ajouter-nouveau-groupe]').attributes('aria-pressed')).toBe('false')
     await w.find('[data-ajouter-nouveau-groupe]').trigger('click')
@@ -1816,8 +1823,10 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
 
     // Choisir un autre indicateur dans le catalogue, puis revenir à l'onglet Territoire(s).
     await w.find('[data-onglet="toile"]').trigger('click')
+    await w.find('[data-onglet="toile"]').trigger('click')
     await w.find('[data-ligne-cle="ind2"]').trigger('click')
     await flushPromises()
+    await w.find('[data-onglet="territoire"]').trigger('click')
     await w.find('[data-onglet="territoire"]').trigger('click')
     ligne = w.find('[data-territoire-ligne="r1"]')
     const utiliserActif = ligne.find('[data-utiliser-indicateur-choisi]')
