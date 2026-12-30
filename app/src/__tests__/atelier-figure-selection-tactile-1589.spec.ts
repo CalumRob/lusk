@@ -144,10 +144,10 @@ describe('toucher le graphique d’une Figure ne laisse aucune sélection de tex
     expect(wrapper.find('[data-cahier-figure]').classes()).toContain('ProseMirror-selectednode')
     // Aucune plage native sur le titre / la légende / la source de la Figure.
     expect(selectionNative()).toEqual({ rangeCount: 0, texte: '' })
-    // Le clavier ne s'ouvre pas : l'éditeur rend la main au navigateur (un
-    // éditeur focalisé sans plage native recréerait un caret dans son premier
-    // texte au toucher suivant de la boîte à outils).
-    expect(document.activeElement).not.toBe(ed.view.dom)
+    // #1682 : ne pas blur l'éditeur (sinon le toucher suivant hors Figure ne
+    // pose pas de curseur sur mobile). La garde se fait par retrait des plages
+    // natives tombant dans la Figure, pas par perte de focus.
+    expect(document.activeElement).toBe(ed.view.dom)
 
     // Une transaction suivante qui garde la Figure sélectionnée (option de la
     // boîte à outils) ne restaure pas la plage native sur ses textes.
