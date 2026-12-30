@@ -63,6 +63,8 @@ const props = defineProps<{
   echelleFigure?: number
   largeurFigureReduitePx?: number
   hauteurFigureReduitePx?: number
+  /** Sur téléphone (#1663 revue round 11), liste des séries et panneau sont téléportés dans la colonne des sections ; sur bureau ils restent sous le dessin. */
+  editeursDeplaces?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -235,6 +237,8 @@ const noteCible = computed(() => {
       </div>
     </div>
 
+    <!-- Sur téléphone, les éditeurs par ligne vivent dans la colonne des sections (#1663 revue round 11). -->
+    <Teleport to="[data-toile-editeurs]" :disabled="!props.editeursDeplaces">
     <ul v-if="spec.series.length" class="courbe-canvas__liste" data-liste-series>
       <li v-for="(serie, index) in spec.series" :key="idSerie(serie, index)">
         <button
@@ -343,6 +347,7 @@ const noteCible = computed(() => {
     >{{ FIGURE_COURBE_AJOUTER_LABEL }}</button>
 
     <p class="courbe-canvas__cible" aria-live="polite">{{ noteCible }}</p>
+    </Teleport>
   </div>
 </template>
 

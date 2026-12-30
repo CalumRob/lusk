@@ -578,6 +578,7 @@ const espacementFigure = computed(() => resoudreEspacementFigure(props.brouillon
       :echelle-figure="props.echelleFigure"
       :largeur-figure-reduite-px="props.largeurFigureReduitePx"
       :hauteur-figure-reduite-px="props.hauteurFigureReduitePx"
+      :editeurs-deplaces="props.editeursDeplaces"
       :cellule-courante="ctl.celluleCourante()"
       :loading="props.loading"
       @update:spec="ctl.surPartieAnneau($event)"

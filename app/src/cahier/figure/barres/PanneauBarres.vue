@@ -741,6 +741,7 @@ const libellesPartages = computed(() => {
       :echelle-figure="props.echelleFigure"
       :largeur-figure-reduite-px="props.largeurFigureReduitePx"
       :hauteur-figure-reduite-px="props.hauteurFigureReduitePx"
+      :editeurs-deplaces="props.editeursDeplaces"
       :segments-portee="(props.onglet === 'filtre' || props.onglet === 'territoire') ? ctl.segmentsFiltreChoisis : undefined"
       @segment-portee="(barId: string, index: number) => ctl.basculerSegmentModeleFiltre(barId, index, props.modele?.bars ?? null)"
       @update:spec="ctl.surPartieBars($event)"

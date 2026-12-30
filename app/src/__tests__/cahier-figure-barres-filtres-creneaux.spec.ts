@@ -1779,7 +1779,7 @@ describe('toile — la figure réduite traverse hôte → panneau → toile (#16
       const ancienne = Object.getOwnPropertyDescriptor(proto, prop)
       Object.defineProperty(proto, prop, { configurable: true, get() { return get(this as HTMLElement) } })
       restaurations.push(() => {
-        delete (proto as Record<string, unknown>)[prop]
+        Reflect.deleteProperty(proto, prop)
         if (ancienne) Object.defineProperty(proto, prop, ancienne)
       })
     }

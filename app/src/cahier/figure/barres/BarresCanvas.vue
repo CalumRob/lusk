@@ -93,6 +93,8 @@ const props = defineProps<{
   echelleFigure?: number
   largeurFigureReduitePx?: number
   hauteurFigureReduitePx?: number
+  /** Sur téléphone (#1663 revue round 11), le panneau de la barre choisie est téléporté dans la colonne des sections ; sur bureau il reste sous le dessin. */
+  editeursDeplaces?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -592,6 +594,8 @@ const noteCible = computed(() => {
       {{ raisonsSegmentsIndisponibles.join(' · ') }}
     </p>
 
+    <!-- Sur téléphone, les éditeurs par ligne vivent dans la colonne des sections (#1663 revue round 11). -->
+    <Teleport to="[data-toile-editeurs]" :disabled="!props.editeursDeplaces">
     <section
       v-if="selectionMultiple"
       class="barres-canvas__panneau toile-panneau"
@@ -712,8 +716,8 @@ const noteCible = computed(() => {
       </div>
     </section>
     <p v-else class="toile-aide">{{ FIGURE_BARRES_HINT_TEXT }}</p>
-
     <NoteCibleToile :texte="noteCible" />
+    </Teleport>
   </div>
 </template>
 
