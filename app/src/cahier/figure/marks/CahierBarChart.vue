@@ -891,7 +891,7 @@ function surClicBarre(e: MouseEvent): void {
  * aucun dépôt. Au-delà, le glisser s'arme et se comporte comme avant.
  */
 const SEUIL_GLISSER_PX = 4
-const departGlisser = ref<{ x: number; y: number } | null>(null)
+const departGlisser = ref<{ x: number; y: number; pointerId: number; element: Element } | null>(null)
 const glisserArme = ref(false)
 /**
  * Un glisser armé se termine souvent par un clic synthétique sur la barre
@@ -908,10 +908,13 @@ function onPointerDown(index: number, e: PointerEvent): void {
   ignorerProchainClic = false
   glissee.value = index
   survolee.value = index
-  departGlisser.value = { x: e.clientX, y: e.clientY }
+  departGlisser.value = { x: e.clientX, y: e.clientY, pointerId: e.pointerId, element: e.currentTarget as Element }
   glisserArme.value = false
   apercuGlisser.value = null
-  ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
+  // PAS de capture ici (#1663 revue round 8) : capturer dès l'appui reciblerait
+  // le clic qui suit sur ce <g>, et le @click du rectangle de segment — la
+  // sélection au pointeur réel — ne recevrait jamais l'événement. La capture
+  // ne s'arme qu'au franchissement du seuil de glisser (onPointerMove).
   e.preventDefault()
 }
 function onPointerMove(e: PointerEvent): void {
@@ -920,6 +923,8 @@ function onPointerMove(e: PointerEvent): void {
     const depart = departGlisser.value
     if (!depart || Math.hypot(e.clientX - depart.x, e.clientY - depart.y) < SEUIL_GLISSER_PX) return
     glisserArme.value = true
+    // Le geste est un glisser : la capture suit le pointeur hors de la barre.
+    depart.element.setPointerCapture?.(depart.pointerId)
   }
   survolee.value = indexDepuisPointeur(e)
   apercuGlisser.value = gesteDepuisPointeur(e)
