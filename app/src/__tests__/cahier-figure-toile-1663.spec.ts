@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { pourcentageLargeurFigure } from '@/cahier/document'
-import { echellePourTenir, largeurColonneToileFigure, largeurDispositionFigure, largeurReelleFigure, stylesFigureReduite } from '@/cahier/figure/dialogue/toile'
+import { echellePourTenir, largeurColonneToileFigure, largeurDispositionFigure, largeurReelleFigure, plafondEpinglePx, stylesFigureReduite } from '@/cahier/figure/dialogue/toile'
 
 describe('largeurReelleFigure (#1667 absorbé dans #1663, revue round 6)', () => {
   it('la fraction de la colonne du Format courant (Web), sans réduction', () => {
@@ -73,6 +73,15 @@ describe('largeurColonneToileFigure (#1663 revue round 9)', () => {
     expect(largeurColonneToileFigure(0, 505)).toBe(0)
     expect(largeurColonneToileFigure(1400, 0)).toBe(0)
     expect(largeurColonneToileFigure(Number.NaN, 505)).toBe(0)
+  })
+})
+
+describe('plafondEpinglePx (#1663 revue round 13)', () => {
+  it('le budget épinglable du téléphone : ~39 % du corps, jamais le corps entier', () => {
+    expect(plafondEpinglePx(1000)).toBe(390)
+    expect(plafondEpinglePx(660)).toBe(257)
+    expect(plafondEpinglePx(0)).toBe(0)
+    expect(plafondEpinglePx(Number.NaN)).toBe(0)
   })
 })
 

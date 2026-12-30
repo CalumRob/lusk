@@ -230,6 +230,32 @@ function monterPanneau(composant: unknown, controleur: ControleurPanneau, etat: 
 
 const cell: FigureCell = { resource: 'simple', coordinates: {} }
 
+describe('liaison des props de figure réduite, par panneau (#1663 revue round 13)', () => {
+  it('PanneauCourbe : les quatre props atteignent le dessin rendu', () => {
+    const { env, etat } = creerHote(figurePourPrereglage('courbe', 'commune')!, ['x'])
+    const controleur = creerPanneauCourbe(env)
+    const w = monterPanneau(PanneauCourbe, controleur, etat, {
+      largeurFigurePx: 1010, echelleFigure: 0.5, largeurFigureReduitePx: 505, hauteurFigureReduitePx: 170,
+    })
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('width: 1010px')
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('transform: scale(0.5)')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('width: 505px')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('height: 170px')
+  })
+
+  it('PanneauAnneau : les quatre props atteignent le dessin rendu', () => {
+    const { env, etat } = creerHote(figurePourPrereglage('anneau', 'commune')!, [])
+    const controleur = creerPanneauAnneau(env)
+    const w = monterPanneau(PanneauAnneau, controleur, etat, {
+      largeurFigurePx: 1010, echelleFigure: 0.5, largeurFigureReduitePx: 505, hauteurFigureReduitePx: 170,
+    })
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('width: 1010px')
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('transform: scale(0.5)')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('width: 505px')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('height: 170px')
+  })
+})
+
 describe('PanneauNuage monté seul (#1556)', () => {
   it('figure réduite : seul le dessin est disposé à la taille réelle puis réduit (#1663 revue round 11)', () => {
     const { env, etat } = creerHote(figurePourPrereglage('nuage', 'commune')!, ['x', 'y'])
