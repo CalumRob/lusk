@@ -9,7 +9,7 @@ import { entreesReferenceesRegle, evaluerRegle, resoudreRegle, type FeuilleExpre
 import { lettresReferenceesExpression } from '../figure/core/filtreNotions'
 import { indiceLettre, type ListeConditionsCahier } from '../conditions/listeCahier'
 import {
-  cellulesLuesConditions, conditionDependDeLaReference, verbaliserCondition,
+  cellulesLuesConditions, conditionDependDeLaReference, verbaliserArbreLettres, verbaliserCondition,
   type ContexteFiltre, type ContexteVerbalisationFiltre,
 } from './registreConditions'
 import type { FigureCell, FigureLevel } from '../figure/types'
@@ -36,12 +36,15 @@ export function contexteEvaluationRegles(entree: {
   cohorts: readonly AdmittedCohort[]
   discovery: readonly FigureDiscoveryResource[]
   territoire?: Territoire | null
+  /** La liste des Conditions du Cahier (#1656) : le « Parmi » d'un Rang s'y résout. */
+  conditions?: ListeConditionsCahier
 }): ContexteFiltre {
   return {
     reference: entree.reference,
     cohorts: indexCohorts(entree.cohorts),
     discovery: entree.discovery,
     territoireFocal: entree.territoire ?? undefined,
+    conditionsCahier: entree.conditions,
   }
 }
 
@@ -84,7 +87,7 @@ export function pageRegleEnAttente(page: CahierPage, faits: FaitsRegles, liste: 
   const dependDeReference = Object.values(referencees)
     .some((entree) => conditionDependDeLaReference(entree.condition))
   if (dependDeReference && !faits.referenceReglee) return true
-  return cellulesLuesConditions(referencees)
+  return cellulesLuesConditions(referencees, undefined, liste)
     .some(({ cell, level }) => !faits.celluleReglee(cell, level))
 }
 
@@ -138,23 +141,17 @@ function verbaliserNoeudRegle(
   ctx: ContexteVerbalisationFiltre,
   imbrique: boolean,
 ): string {
-  if (expr.kind === 'predicat') {
-    const entree = liste.entrees[expr.lettre]
+  // L'unique marche d'arbre de lettres (partagée avec le « Parmi » d'un Rang,
+  // #1656) : seule la feuille — lettre et nom — est propre à la Règle.
+  return verbaliserArbreLettres(expr, (lettre) => {
+    const entree = liste.entrees[lettre]
     const nom = entree?.nom?.trim()
     // Lettre et nom (#1654) : la phrase de l'auteur montre les deux quand
     // la Condition a un nom ; sans nom, sa verbalisation du registre.
-    const texte = nom
-      ? `${expr.lettre} · ${nom}`
-      : (entree ? verbaliserCondition(entree.condition, ctx) : '') || expr.lettre
-    return expr.neg ? `hors ${texte}` : texte
-  }
-  const jonction = expr.operateur === 'et' ? ' et ' : ' ou '
-  const interne = expr.enfants
-    .map((enfant) => verbaliserNoeudRegle(enfant, liste, ctx, true))
-    .filter(Boolean)
-    .join(jonction)
-  if (expr.neg) return `hors (${interne})`
-  return imbrique && expr.enfants.length > 1 ? `(${interne})` : interne
+    return nom
+      ? `${lettre} · ${nom}`
+      : (entree ? verbaliserCondition(entree.condition, ctx) : '') || lettre
+  }, imbrique)
 }
 
 /**

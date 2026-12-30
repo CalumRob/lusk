@@ -3,7 +3,7 @@ import { isRecord } from '@/payload/semanticRows'
 import { indiceLettre } from '../conditions/listeCahier'
 import { VALEUR_RELATIVE_TERRITOIRE } from '../figure/referencesCouleur'
 import { resoudreRegle } from './evaluer'
-import { descripteurCondition, validerCondition } from './registreConditions'
+import { descripteurCondition, parmiRenvoieALaCondition, validerCondition } from './registreConditions'
 import type { ConditionRegleStockee } from './types'
 import type { ListeConditionsCahier } from '../conditions/listeCahier'
 
@@ -51,8 +51,8 @@ function formeFermeeCondition(condition: Record<string, unknown>, lettrePath: st
   return null
 }
 
-/** Le chemin du champ fautif d'une entrée de Condition (liste du Cahier ou Règle), ou null. */
-function entreeConditionInvalidePath(entree: Record<string, unknown>, path: string): string | null {
+/** Le chemin du champ fautif d'une entrée de Condition (liste du Cahier ou Règle), ou null. `listeContexte` résout les références internes (le « Parmi » d'un Rang, #1656). */
+function entreeConditionInvalidePath(entree: Record<string, unknown>, path: string, listeContexte?: ListeConditionsCahier): string | null {
   if (!hasOnlyKeys(entree, ['nom', 'condition'])) return path
   if (entree.nom !== undefined && typeof entree.nom !== 'string') return `${path}.nom`
   const condition = entree.condition
@@ -66,7 +66,7 @@ function entreeConditionInvalidePath(entree: Record<string, unknown>, path: stri
   if (Array.isArray(condition.valeurs) && condition.valeurs.length > 64) return `${path}.condition.valeurs`
   const formeErr = formeFermeeCondition(condition, `${path}.condition`)
   if (formeErr) return formeErr
-  const erreurs = validerCondition(condition as unknown as ConditionRegleStockee)
+  const erreurs = validerCondition(condition as unknown as ConditionRegleStockee, undefined, listeContexte)
   if (erreurs.length) return `${path}.condition`
   return null
 }
@@ -86,10 +86,21 @@ export function listeConditionsInvalidePath(value: unknown, path: string): strin
   if (typeof value.allouees !== 'number' || !Number.isInteger(value.allouees) || value.allouees < 0) {
     return `${path}.allouees`
   }
+  // La liste brute sert de contexte aux références internes (le « Parmi »
+  // d'un Rang se résout sur ses lettres, #1656) — les entrées sont déjà
+  // fermées une à une avant tout parcours de cycle.
+  const listeBrute = { entrees: value.entrees as ListeConditionsCahier['entrees'], allouees: value.allouees }
   for (const lettre of Object.keys(value.entrees).sort()) {
-    const entreeErr = entreeListeInvalidePath(lettre, value.entrees[lettre], path)
+    const entreeErr = entreeListeInvalidePath(lettre, value.entrees[lettre], path, listeBrute)
     if (entreeErr) return entreeErr
     if (value.allouees <= indiceLettre(lettre)) return `${path}.allouees`
+    // Un « Parmi » qui renvoie à sa propre Condition (directement ou par une
+    // chaîne de Rang) refuse le fichier (#1656) : il ne s'évaluerait jamais.
+    const condition = (value.entrees[lettre] as { condition?: { kind?: unknown; parmi?: unknown } }).condition
+    if (condition?.kind === 'rang' && typeof condition.parmi === 'string'
+      && parmiRenvoieALaCondition(listeBrute, lettre)) {
+      return `${path}.entrees.${lettre}.parmi`
+    }
   }
   return null
 }
@@ -100,11 +111,11 @@ export function listeConditionsInvalidePath(value: unknown, path: string): strin
  * fichier du Cahier et par le presse-papiers d'une figure copiée : une seule
  * loi de ce qu'est une Condition de la liste (#1654 revue 2).
  */
-export function entreeListeInvalidePath(lettre: string, entree: unknown, path: string): string | null {
+export function entreeListeInvalidePath(lettre: string, entree: unknown, path: string, listeContexte?: ListeConditionsCahier): string | null {
   const lettrePath = `${path}.entrees.${lettre}`
   if (!/^[A-Z]+$/.test(lettre)) return lettrePath
   if (!isRecord(entree)) return lettrePath
-  return entreeConditionInvalidePath(entree, lettrePath)
+  return entreeConditionInvalidePath(entree, lettrePath, listeContexte)
 }
 
 /**

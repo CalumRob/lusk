@@ -110,8 +110,8 @@ export interface FiltreSpecData {
   refus?: GenreRefusFiltre
 }
 
-/** Les trois causes d'un filtre irrésoluble : lettre absente de la liste, Condition de niveau, expression illisible. */
-export type GenreRefusFiltre = 'lettre-absente' | 'niveau' | 'illisible'
+/** Les causes d'un filtre irrésoluble : lettre absente de la liste, Condition de niveau, expression illisible, Condition Rang (#1656). */
+export type GenreRefusFiltre = 'lettre-absente' | 'niveau' | 'illisible' | 'rang'
 
 /**
  * La cause pour laquelle un filtre ne se résout pas, ou null s'il se résout.

@@ -76,7 +76,7 @@ export async function acquireCellules(state: AtelierState, options: AcquisitionO
  */
 export function lecturesReglePage(page: CahierPage, liste: ListeConditionsCahier): CelluleRefRead[] {
   if (!page.regle) return []
-  return cellulesLuesConditions(entreesReferenceesRegle(page.regle, liste)).map((lecture) => ({ cell: lecture.cell, level: lecture.level }))
+  return cellulesLuesConditions(entreesReferenceesRegle(page.regle, liste), undefined, liste).map((lecture) => ({ cell: lecture.cell, level: lecture.level }))
 }
 
 export function planifierLecturesPage(

@@ -153,6 +153,7 @@ const reglesPages = useReglesPages({
     cohorts: evaluation.cohorts.value,
     discovery: evaluation.discovery.value ?? [],
     territoire: territoire.value,
+    conditions: cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE,
   }),
   conditions: () => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE,
   pageEnAttente: (page) => evaluation.pageEnAttente(page),

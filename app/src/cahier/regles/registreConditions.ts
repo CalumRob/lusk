@@ -382,19 +382,19 @@ export function motifIncompletRang(
   condition: ConditionRang,
   liste?: ListeConditionsCahier,
   lettrePropre?: string,
-): MotifIncompletRang | null {
+): { motif: MotifIncompletRang; message?: string } | null {
   const cellule = condition.cellule as { resource?: unknown } | undefined
-  if (!cellule || typeof cellule.resource !== 'string' || !cellule.resource) return 'indicateur'
+  if (!cellule || typeof cellule.resource !== 'string' || !cellule.resource) return { motif: 'indicateur' }
   const parmi = typeof condition.parmi === 'string' ? condition.parmi : ''
-  if (!parmi.trim()) return 'parmi-vide'
+  if (!parmi.trim()) return { motif: 'parmi-vide' }
   if (liste) {
     const resolu = parserExpressionLettres<ConditionRegleEntree, FeuilleParmiRang>(
       parmi, liste.entrees, (lettre) => ({ kind: 'predicat', lettre }), { exigerToutesLesLettres: false },
     )
-    if (!resolu.ok) return 'parmi-illisible'
-    if (lettrePropre && parmiRenvoieALaCondition(liste, lettrePropre)) return 'parmi-cycle'
+    if (!resolu.ok) return { motif: 'parmi-illisible', message: resolu.erreur.message }
+    if (lettrePropre && parmiRenvoieALaCondition(liste, lettrePropre)) return { motif: 'parmi-cycle' }
   }
-  if (erreursComparaisonRang(condition.comparaison).length) return 'comparaison'
+  if (erreursComparaisonRang(condition.comparaison).length) return { motif: 'comparaison' }
   return null
 }
 

@@ -26,6 +26,7 @@ import { LISTE_CONDITIONS_VIDE, pageFigures, type Cahier, type CahierPage } from
 import {
   EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_REFERENCE_ECHEC_TEXT, EVALUATION_REGLE_ECHEC_TEXT,
   FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT,
+  FIGURE_FILTRE_CONDITION_RANG_TEXT,
   FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
 } from '@/cahier/content'
 import { genreRefusFiltre, type GenreRefusFiltre } from '@/cahier/figure/core/filtreNotions'
@@ -459,6 +460,7 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     'lettre-absente': FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT,
     niveau: FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT,
     illisible: FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT,
+    rang: FIGURE_FILTRE_CONDITION_RANG_TEXT,
   }
 
   function erreurFigure(spec: CahierFigureSpecResolu): ErreurFigure | null {

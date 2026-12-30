@@ -11,7 +11,10 @@
  * du moteur de figure (`FiltreConditionEntree`) est la seule couture entre
  * les deux mondes, jamais une seconde grammaire.
  */
-import { borneManquanteLabel, FIGURE_FILTRE_CONDITION_NIVEAU_TEXT } from '../content'
+import {
+  borneManquanteLabel, FIGURE_FILTRE_CONDITION_NIVEAU_TEXT, FIGURE_FILTRE_CONDITION_RANG_TEXT,
+  rangIncompletLabel, type MotifIncompletRang,
+} from '../content'
 import {
   expressionAutomatique, lettresReferenceesExpression, parserExpressionFiltre, renommerLettresExpression,
   type FiltreConditionEntree,
@@ -19,7 +22,9 @@ import {
 } from '../figure/core/filtreNotions'
 import { groupesDesBarres } from '../figure/barres/types'
 import type { CahierFigureSpec, CahierFigureSpecResolu } from '../figure/types'
-import { predicatAttribut, predicatValeur } from '../regles/registreConditions'
+import { motifIncompletRang, predicatAttribut, predicatValeur } from '../regles/registreConditions'
+
+export { resoudreGroupeRang, type GroupeRangResolu } from '../regles/registreConditions'
 import type { ConditionRegleEntree, ConditionRegleStockee } from '../regles/types'
 
 export type { ConditionRegleEntree, ConditionRegleStockee }
@@ -74,27 +79,86 @@ export function lettresDeLaListe(liste: ListeConditionsCahier): string[] {
   return Object.keys(liste.entrees).sort((a, b) => indiceLettre(a) - indiceLettre(b))
 }
 
+/** Une Condition incomplète de la liste : sa lettre, le motif et le message lecteur (#1656). */
+export interface ConditionIncomplete {
+  lettre: string
+  motif: 'borne-manquante' | MotifIncompletRang
+  message: string
+}
+
+/**
+ * Les Conditions incomplètes de la liste, dans l'ordre des lettres — qu'une
+ * expression les cite ou non. UNE loi pour tous les kinds (#1656) : une
+ * Valeur sans borne (« libre ») et un Rang auquel il manque un champ
+ * (indicateur, « Parmi » illisible ou cyclique, comparaison) sont «
+ * incomplets » au même titre. Le Filtre et le panneau les gardent en
+ * brouillon ; une telle Condition ne se stocke jamais (le validateur fermé
+ * du stockage la refuse et le rechargement jetterait le Cahier entier).
+ * Les dialogues désactivent Valider / Appliquer avec `raisonConditionsIncompletes`.
+ */
+export function conditionsIncompletes(liste: ListeConditionsCahier): ConditionIncomplete[] {
+  const out: ConditionIncomplete[] = []
+  for (const lettre of lettresDeLaListe(liste)) {
+    const test = liste.entrees[lettre]!.condition
+    if (test.kind === 'valeur' && test.libre === true) {
+      out.push({ lettre, motif: 'borne-manquante', message: borneManquanteLabel([lettre]) })
+    } else if (test.kind === 'rang') {
+      const motif = motifIncompletRang(test, liste, lettre)
+      if (motif) out.push({ lettre, motif: motif.motif, message: rangIncompletLabel(lettre, motif.motif, motif.message) })
+    }
+  }
+  return out
+}
+
+/** Les lettres incomplètes de la liste (toute kind), dans l'ordre permanent. */
+export function lettresIncompletes(liste: ListeConditionsCahier): string[] {
+  return conditionsIncompletes(liste).map((incomplete) => incomplete.lettre)
+}
+
+/**
+ * La raison unique affichée par Valider / Appliquer tant qu'une Condition est
+ * incomplète : les Valeurs sans borne groupées en une phrase (« Posez une
+ * borne pour B et D… »), puis chaque Rang incomplet nommé par son champ.
+ */
+export function raisonConditionsIncompletes(liste: ListeConditionsCahier): string | null {
+  const incompletes = conditionsIncompletes(liste)
+  if (!incompletes.length) return null
+  const parties: string[] = []
+  const sansBorne = incompletes.filter((i) => i.motif === 'borne-manquante').map((i) => i.lettre)
+  if (sansBorne.length) parties.push(borneManquanteLabel(sansBorne))
+  for (const incomplete of incompletes) {
+    if (incomplete.motif !== 'borne-manquante') parties.push(incomplete.message)
+  }
+  return parties.join(' ')
+}
+
 /**
  * Les Conditions de Valeur dont aucune borne n'est posée (« libres »), dans
- * l'ordre des lettres — qu'une expression les cite ou non. Le Filtre les garde
- * en brouillon ; une telle Condition ne se stocke jamais (le validateur fermé
- * du stockage la refuse et le rechargement jetterait le Cahier entier).
+ * l'ordre des lettres — cas particulier de `conditionsIncompletes` (#1656) :
+ * le nom survit pour les appelants qui ne jugent que des bornes.
  */
 export function lettresSansBorne(liste: ListeConditionsCahier): string[] {
-  return lettresDeLaListe(liste).filter((lettre) => {
-    const test = liste.entrees[lettre]!.condition
-    return test.kind === 'valeur' && test.libre === true
-  })
+  return conditionsIncompletes(liste)
+    .filter((incomplete) => incomplete.motif === 'borne-manquante')
+    .map((incomplete) => incomplete.lettre)
 }
 
 /**
  * La couture d'écriture de la liste de session : une liste portant une
- * Condition sans borne n'entre jamais dans le Cahier. Les dialogues l'empêchent
- * en désactivant Valider / Appliquer ; ceci est l'assertion de dernier recours.
+ * Condition incomplète (sans borne, ou Rang sans champ) n'entre jamais dans
+ * le Cahier. Les dialogues l'empêchent en désactivant Valider / Appliquer ;
+ * ceci est l'assertion de dernier recours.
  */
 export function verifierListeStockable(liste: ListeConditionsCahier): void {
-  const sansBorne = lettresSansBorne(liste)
-  if (sansBorne.length) throw new Error(`Liste de Conditions non stockable : ${borneManquanteLabel(sansBorne)} (Condition sans borne : ${sansBorne.join(', ')})`)
+  const incompletes = conditionsIncompletes(liste)
+  if (!incompletes.length) return
+  const raison = raisonConditionsIncompletes(liste) ?? ''
+  const sansBorne = incompletes.filter((i) => i.motif === 'borne-manquante').map((i) => i.lettre)
+  const rangs = incompletes.filter((i) => i.motif !== 'borne-manquante').map((i) => i.lettre)
+  const suffixes: string[] = []
+  if (sansBorne.length) suffixes.push(`Condition sans borne : ${sansBorne.join(', ')}`)
+  if (rangs.length) suffixes.push(`Condition Rang incomplète : ${rangs.join(', ')}`)
+  throw new Error(`Liste de Conditions non stockable : ${raison} (${suffixes.join(' ; ')})`)
 }
 
 /* ------------------------------------------------------------ mutations */
@@ -258,6 +322,19 @@ export function resoudreFiltreDepuisListe(
     return { filtre: { conditions: {}, expression: '', auto: true }, erreur: null }
   }
   const referencees = lettresReferenceesExpression(texte)
+  for (const lettre of referencees) {
+    if (liste.entrees[lettre]?.condition.kind === 'rang') {
+      // Un Rang se juge dans les Règles (Page, Modèle, Choix), jamais comme
+      // prédicat de population d'une figure (#1656) : refus nommé, propre.
+      return {
+        filtre: { conditions: {}, expression: texte, auto: false, refus: 'rang' },
+        erreur: {
+          message: FIGURE_FILTRE_CONDITION_RANG_TEXT,
+          position: Math.max(0, texte.toUpperCase().indexOf(lettre)),
+        },
+      }
+    }
+  }
   for (const lettre of referencees) {
     if (liste.entrees[lettre]?.condition.kind === 'niveau') {
       return {

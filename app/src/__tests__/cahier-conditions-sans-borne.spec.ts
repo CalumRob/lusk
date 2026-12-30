@@ -11,7 +11,11 @@ import { EditorState } from '@tiptap/pm/state'
 
 import { remplacerAttributsDoc } from '@/atelier/figureAttrs'
 import { borneManquanteLabel } from '@/cahier/content'
-import { lettresSansBorne, verifierListeStockable, type ConditionRegleEntree, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
+import {
+  conditionsIncompletes, lettresIncompletes, lettresSansBorne, raisonConditionsIncompletes,
+  verifierListeStockable, type ConditionRegleEntree, type ListeConditionsCahier,
+} from '@/cahier/conditions/listeCahier'
+import { listeConditionsInvalidePath } from '@/cahier/regles/validation'
 
 const cellule = { resource: 'population', coordinates: {} }
 type Test = ConditionRegleEntree['condition']
@@ -50,6 +54,44 @@ describe('la couture d\u2019écriture de la liste de session', () => {
   it('refuse une liste portant une Condition sans borne, en nommant la lettre', () => {
     expect(() => remplacerAttributsDoc(tr(), { conditions: liste })).toThrow(/B et D|B, D/)
     expect(() => verifierListeStockable(liste)).toThrow(/sans borne/)
+  })
+
+  it('une Condition Rang incomplète refuse la liste, avec sa raison nommée (#1656)', () => {
+    const rangFrais: Test = {
+      kind: 'rang', cellule: { resource: '', coordinates: {} }, niveauMesure: 'commune', parmi: '',
+      comparaison: { kind: 'top-pourcent', pourcentage: 10 },
+    }
+    const avecRang: ListeConditionsCahier = { entrees: { A: { condition: posee }, B: { condition: rangFrais } }, allouees: 2 }
+    expect(conditionsIncompletes(avecRang).map((i) => [i.lettre, i.motif])).toEqual([['B', 'indicateur']])
+    expect(lettresIncompletes(avecRang)).toEqual(['B'])
+    expect(raisonConditionsIncompletes(avecRang)).toBe('Choisissez un indicateur pour le rang B, ou retirez-le.')
+    expect(() => verifierListeStockable(avecRang)).toThrow(/Rang incomplète : B/)
+    // Les Valeurs sans borne gardent leur phrase groupée, les Rang s'y ajoutent.
+    const mixte: ListeConditionsCahier = { entrees: { B: { condition: libre }, C: { condition: rangFrais } }, allouees: 3 }
+    expect(raisonConditionsIncompletes(mixte)).toBe(
+      'Posez une borne pour B, ou retirez-la. Choisissez un indicateur pour le rang C, ou retirez-le.',
+    )
+    expect(lettresSansBorne(mixte)).toEqual(['B'])
+  })
+
+  it('un Rang cyclique est incomplet avec sa raison, et le validateur fermé refuse le fichier (#1656)', () => {
+    const cyclique: Test = {
+      kind: 'rang', cellule, niveauMesure: 'commune', parmi: 'B',
+      comparaison: { kind: 'rang-max', rang: 1 },
+    }
+    const listeCyclique: ListeConditionsCahier = {
+      entrees: { A: { condition: posee }, B: { condition: cyclique } },
+      allouees: 2,
+    }
+    expect(conditionsIncompletes(listeCyclique)).toEqual([
+      { lettre: 'B', motif: 'parmi-cycle', message: 'Le « Parmi » du rang B renvoie au rang B lui-même : choisissez un autre groupe.' },
+    ])
+    expect(listeConditionsInvalidePath(listeCyclique, 'conditions')).toContain('parmi')
+    // Un « Parmi » illisible est incomplet aussi (motif parmi-illisible).
+    const illisible: Test = { ...cyclique, parmi: 'A ET' }
+    const listeIllisible: ListeConditionsCahier = { entrees: { A: { condition: posee }, B: { condition: illisible } }, allouees: 2 }
+    expect(conditionsIncompletes(listeIllisible)[0]!.motif).toBe('parmi-illisible')
+    expect(listeConditionsInvalidePath(listeIllisible, 'conditions')).not.toBeNull()
   })
 
   it('laisse passer une liste complète, et une écriture de Règle seule', () => {
