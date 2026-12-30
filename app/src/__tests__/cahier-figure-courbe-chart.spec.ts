@@ -26,6 +26,7 @@ import { displayedByDefault } from '@/cahier/figure/types'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
 import { domRect } from './helpers/domRect'
 
+import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
 const HORIZONS = [
   { value: '5', label: '5 min', unit: 'minutes' },
   { value: '10', label: '10 min', unit: 'minutes' },
@@ -283,6 +284,7 @@ describe('Aperçu — la Courbe se rend depuis le document (#1471)', () => {
   it('trace la série au Cahier, avec ses entrées de légende par série', () => {
     const w = mount(DocumentRenderer, {
       props: {
+        conditionsDuCahier: LISTE_CONDITIONS_VIDE,
         document: document as never,
         reference: atelierReferenceFixture,
         cohorts,

@@ -22,16 +22,18 @@ import { lecturesReglePage, planifierLecturesCritiques } from '@/atelier/acquisi
 import { cohortKey, planifierLecturesFigures } from '@/atelier/figureReadPlan'
 import { acquireCelluleRefs, planCelluleRefs, type CelluleRefRead } from '@/cellules'
 import type { AdmittedCohort } from '@/cellules'
-import { pageFigures, type Cahier, type CahierPage } from '@/cahier/cahier'
+import { LISTE_CONDITIONS_VIDE, pageFigures, type Cahier, type CahierPage } from '@/cahier/cahier'
 import {
   EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_REFERENCE_ECHEC_TEXT, EVALUATION_REGLE_ECHEC_TEXT,
-  FIGURE_VALEURS_INDISPONIBLES_TEXT,
+  FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT,
+  FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
 } from '@/cahier/content'
+import { genreRefusFiltre, type GenreRefusFiltre } from '@/cahier/figure/core/filtreNotions'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/contenu/decouverteV2'
 import { catalogue as chargerCatalogueV2, reference as chargerReferenceV2 } from '@/donnees'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { figureReads } from '@/cahier/figure/read'
-import type { CahierFigureSpec, FigureCell, FigureLevel } from '@/cahier/figure/types'
+import type { CahierFigureSpecResolu, ErreurFigure, FigureCell, FigureLevel } from '@/cahier/figure/types'
 import { chargerContours, type NiveauContour } from '@/geo/chargerMasques'
 import type { CollectionMasque } from '@/geo/types'
 import type { Territoire } from '@/payload/types'
@@ -89,7 +91,7 @@ export interface EvaluationCahier {
    * L'échec propre à une figure (#1653 revue) : texte des valeurs de figure si
    * une de ses Cellules (par `lectures()`, inchangée) est en échec, sinon null.
    */
-  erreurFigure: (spec: CahierFigureSpec) => string | null
+  erreurFigure: (spec: CahierFigureSpecResolu) => ErreurFigure | null
   /** Lectures supplémentaires (brouillon du panneau) : même état, même génération. */
   demanderLectures: (reads: readonly CelluleRefRead[]) => Promise<void>
   demanderContour: (niveau: NiveauContour) => void
@@ -221,6 +223,7 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     const niveau = sources.territoire()?.type ?? null
     const { missing } = planifierLecturesCritiques(
       cahier.pages, sources.pageCritique?.() ?? null, [], niveau, discovery.value ?? undefined, avecBrouillon,
+      cahier.conditions ?? LISTE_CONDITIONS_VIDE,
     )
     return planCelluleRefs(missing).map((demande) => ({
       cell: demande.cell, level: demande.level, scope: demande.scope,
@@ -234,7 +237,7 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     const critiqueId = sources.pageCritique?.() ?? null
     if (!cahier || critiqueId === null || !discovery.value) return []
     const niveau = sources.territoire()?.type ?? null
-    const autres = cahier.pages.filter((page) => page.id !== critiqueId).flatMap(pageFigures)
+    const autres = cahier.pages.filter((page) => page.id !== critiqueId).flatMap((page) => pageFigures(page, cahier.conditions ?? LISTE_CONDITIONS_VIDE))
     return planifierLecturesFigures(autres, [], niveau, discovery.value).missing
   })
 
@@ -255,7 +258,7 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
   const demandesReglesEtBrouillon = (): CelluleRefRead[] => {
     const cahier = sources.cahier()
     if (!cahier) return []
-    const regles = cahier.pages.flatMap((page) => lecturesReglePage(page))
+    const regles = cahier.pages.flatMap((page) => lecturesReglePage(page, cahier.conditions ?? LISTE_CONDITIONS_VIDE))
     return planCelluleRefs([...regles, ...brouillon.value.values()]).map((demande) => ({
       cell: demande.cell, level: demande.level, scope: demande.scope,
     }))
@@ -267,7 +270,7 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     if (!cahier) return []
     const niveau = sources.territoire()?.type ?? null
     return planifierLecturesFigures(
-      cahier.pages.flatMap(pageFigures), [], niveau, discovery.value ?? undefined,
+      cahier.pages.flatMap((page) => pageFigures(page, cahier.conditions ?? LISTE_CONDITIONS_VIDE)), [], niveau, discovery.value ?? undefined,
     ).missing
   }
 
@@ -389,7 +392,7 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
   /** Les clés des Cellules lues par les Règles de toutes les Pages du Cahier. */
   const clesRegles = computed<ReadonlySet<string>>(() => {
     const cahier = sources.cahier()
-    return new Set(cahier ? cahier.pages.flatMap((page) => lecturesReglePage(page)).map(cleDe) : [])
+    return new Set(cahier ? cahier.pages.flatMap((page) => lecturesReglePage(page, cahier.conditions ?? LISTE_CONDITIONS_VIDE)).map(cleDe) : [])
   })
 
   /**
@@ -427,11 +430,50 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     return cellules.value.get(cohortKey(cell, level))?.etat
   }
 
-  function erreurFigure(spec: CahierFigureSpec): string | null {
+  /** La cause du premier filtre de la figure (figure, segment ou part) qui ne se résout pas, ou null. */
+  function refusFiltreFigure(spec: CahierFigureSpecResolu): GenreRefusFiltre | null {
+    const refus = genreRefusFiltre
+    const figure = refus(spec.filtre)
+    if (figure) return figure
+    for (const groupe of spec.bars?.bars ?? []) {
+      for (const barre of groupe.barres) {
+        for (const segment of barre.segments) {
+          const genre = refus(segment.filtre)
+          if (genre) return genre
+        }
+      }
+    }
+    for (const groupe of spec.anneau?.groupes ?? []) {
+      for (const ring of groupe.rings) {
+        for (const part of ring.parts) {
+          const genre = refus(part.filtre)
+          if (genre) return genre
+        }
+      }
+    }
+    return null
+  }
+
+  /** Le message d'une erreur de DÉFINITION du filtre : chacun renvoie à l'ouverture du filtre. */
+  const MESSAGE_REFUS_FILTRE: Record<GenreRefusFiltre, string> = {
+    'lettre-absente': FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT,
+    niveau: FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT,
+    illisible: FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT,
+  }
+
+  function erreurFigure(spec: CahierFigureSpecResolu): ErreurFigure | null {
+    // Un filtre qui ne se résout pas (lettre absente de la liste, Condition de
+    // niveau dans un filtre de population, expression illisible) est l'erreur
+    // de DÉFINITION de la figure (#1654 revue 2) : elle prime sur les échecs de
+    // lecture — déterministe, elle ne se répare pas en relisant (donc jamais
+    // « Réessayer »), et la figure ne dessine rien plutôt que la population entière.
+    const refus = refusFiltreFigure(spec)
+    if (refus) return { message: MESSAGE_REFUS_FILTRE[refus], reessayable: false }
     const niveau = sources.territoire()?.type ?? null
     const reads = figureReads(spec, niveau, discovery.value ?? undefined)
+    // Une lecture en échec, elle, se répare en relisant.
     return reads.some((read) => cellules.value.get(cleDe(read))?.etat === 'echec')
-      ? FIGURE_VALEURS_INDISPONIBLES_TEXT
+      ? { message: FIGURE_VALEURS_INDISPONIBLES_TEXT, reessayable: true }
       : null
   }
 
@@ -445,7 +487,7 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     return pageRegleEnAttente(page, {
       referenceReglee: etatReference.value === 'lu' || etatReference.value === 'echec',
       celluleReglee,
-    })
+    }, sources.cahier()?.conditions ?? LISTE_CONDITIONS_VIDE)
   }
 
   /* ---------------------------------------------------------- demandes */

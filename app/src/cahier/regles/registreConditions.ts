@@ -149,7 +149,7 @@ function territoireMesure(
   return contrepartieAuNiveau(territoire, niveauMesure, ctx.reference)
 }
 
-function predicatAttribut(condition: ConditionAttribut): FiltrePredicat {
+export function predicatAttribut(condition: ConditionAttribut): FiltrePredicat {
   return {
     kind: 'predicat',
     source: { kind: 'reference', attribut: condition.attribut, niveau: condition.niveauMesure },
@@ -206,7 +206,7 @@ const entreeAttribut: EntreeRegistreCondition<ConditionAttribut> = {
   },
 }
 
-function predicatValeur(condition: ConditionValeur): FiltrePredicat {
+export function predicatValeur(condition: ConditionValeur): FiltrePredicat {
   // Même forme d'édition que le Filtre (`{ condition, libre? }`) : le prédicat
   // porte le drapeau tel quel et la verbalisation du Filtre s'arrête au nom de
   // la Cellule en libre (jamais un seuil inventé). L'évaluation d'une Valeur

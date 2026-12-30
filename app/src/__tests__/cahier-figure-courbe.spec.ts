@@ -21,7 +21,7 @@ import type { FigureCourbeSerie, FigureCourbeSpec } from '../cahier/figure/courb
 import { textesParDefautDeFigure } from '../cahier/figure/defaultTexts'
 import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
 import { figurePourPrereglage } from '../cahier/figure/prereglages'
-import type { CahierFigureSpec } from '../cahier/figure/types'
+import type { CahierFigureSpecResolu } from '../cahier/figure/types'
 import { VALEUR_RELATIVE_TERRITOIRE } from '../cahier/figure/referencesCouleur'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
 
@@ -127,18 +127,18 @@ function serie(cell: FigureCourbeSerie['cell'], territory?: FigureCourbeSerie['t
 const CELLULE_ACCES = { resource: 'acces_equipements', coordinates: {} }
 
 function specCourbe(
-  override: Partial<CahierFigureSpec> = {},
+  override: Partial<CahierFigureSpecResolu> = {},
   courbe: Partial<FigureCourbeSpec> = {},
-): CahierFigureSpec {
+): CahierFigureSpecResolu {
   return {
     ...figurePourPrereglage('courbe', 'commune')!,
     courbe: { ...courbeVide(), axe: 'horizon', series: [serie(CELLULE_ACCES)], ...courbe },
     ...override,
-  }
+  } as unknown as CahierFigureSpecResolu
 }
 
 function compose(
-  specValue: CahierFigureSpec,
+  specValue: CahierFigureSpecResolu,
   options: { cahierTerritory?: Territoire | null; cohorts?: AdmittedCohort[] } = {},
 ) {
   return composeFigure({
@@ -269,7 +269,7 @@ describe('Figure Courbe — noms, couleurs et demi-teinte', () => {
         ],
         labels: { 'serie-b': 'Ma série maison' },
       },
-    } as CahierFigureSpec
+    } as CahierFigureSpecResolu
     const modele = compose(avecId, {
       cohorts: [
         ...cohortesSerie('acces_equipements', 'commune', [10, 20, 30, 40], ['22001']),
@@ -303,7 +303,7 @@ describe('Figure Courbe — noms, couleurs et demi-teinte', () => {
         ],
         labels: { 'serie-b': nomEcrit },
       },
-    } as CahierFigureSpec
+    } as CahierFigureSpecResolu
     const modele = compose(avecId, {
       cohorts: [
         ...cohortesSerie('acces_equipements', 'commune', [10, 20, 30, 40], ['22001']),

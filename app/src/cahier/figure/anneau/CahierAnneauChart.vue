@@ -177,7 +177,8 @@ const ariaLabel = computed(() => figureAnneauDescriptionLabel(
       @touche-segment="(key, touche, modifs) => emit('toucheSegment', key, touche, modifs)"
       @clic-ailleurs="emit('clicAilleurs')"
     />
-    <p v-if="vide && !props.loading && (props.errorText || props.anneau.emptyText)" class="cahier-anneau__vide" :role="props.errorText ? 'alert' : 'status'">
+    <!-- L'erreur propre à la figure se dit même quand des parts existent (un filtre refusé les laisse sans valeur) ; le texte « vide » seulement sans part. -->
+    <p v-if="!props.loading && (props.errorText || (vide && props.anneau.emptyText))" class="cahier-anneau__vide" :role="props.errorText ? 'alert' : 'status'">
       {{ props.errorText || props.anneau.emptyText }}
       <button v-if="props.errorText && props.onReessayer" type="button" class="bouton-reessayer" @click="props.onReessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
     </p>

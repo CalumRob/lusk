@@ -10,7 +10,9 @@ import { celluleTexte, resourceForCell } from '@/atelier/celluleLabels'
 
 import type { FigureDiscoveryResource } from '../discovery'
 import type { FigureBarNameSource } from '../barres/types'
-import { idBarre, sousBarres, type FigureBarsModel, type FigureBarsSpec } from '../barres/types'
+import {
+  idBarre, sousBarres, type FigureBarGroupLike, type FigureBarLike, type FigureBarsModel,
+} from '../barres/types'
 import { idSerie, type FigureCourbeModel, type FigureCourbeSpec } from '../courbe/types'
 
 /**
@@ -185,8 +187,8 @@ export function nomGroupeAffiche(
   return defaut
 }
 
-export function nomBarreEcrite(
-  spec: FigureBarsSpec,
+export function nomBarreEcrite<S extends { cell: { resource: string; coordinates: Record<string, string> } }>(
+  spec: { bars: readonly (FigureBarLike<S> | FigureBarGroupLike<S>)[]; labels?: Record<string, string> },
   modele: FigureBarsModel | null | undefined,
   barId: string,
   options: {

@@ -19,7 +19,7 @@ import { cellulesLieesDepuisComposition } from './core/cohortes'
 import { compositionMarquePourSpec } from './core/registreCompositions'
 import type { ComposeFigureInput, FigureModel } from './core/types'
 import type { FigureDiscoveryResource } from './discovery'
-import type { CahierFigureSpec } from './types'
+import type { CahierFigureSpec, CahierFigureSpecResolu } from './types'
 
 export { indexCohorts } from './core/cohortes'
 export type { CohortIndexMap } from './core/cohortes'
@@ -36,7 +36,7 @@ export { lignesInfobulleNuage } from './nuage/infobulle'
 export type { LigneInfobulleNuage } from './nuage/infobulle'
 
 /** Toutes les Cellules liées d'une Figure (dispatch par facette de composition). */
-export function cellulesLiees(spec: CahierFigureSpec): NonNullable<CahierFigureSpec['encodings']['x']>[] {
+export function cellulesLiees(spec: CahierFigureSpecResolu): NonNullable<CahierFigureSpec['encodings']['x']>[] {
   const composition = compositionMarquePourSpec(spec)
   return cellulesLieesDepuisComposition(spec, composition.cellulesBase(spec), composition.filtresUnits(spec))
 }
@@ -53,7 +53,7 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
 
 /** Les sources servies d'une Figure seule, pour la page Sources du Cahier. */
 export function figureSources(
-  spec: CahierFigureSpec,
+  spec: CahierFigureSpecResolu,
   cohorts: readonly AdmittedCohort[],
   discovery: readonly FigureDiscoveryResource[] = [],
 ): CohortSource[] {
@@ -66,7 +66,7 @@ export function figureSources(
  * même résolveur que la fiche. Elles existent avant toute valeur.
  */
 export function declaredFigureSources(
-  spec: CahierFigureSpec,
+  spec: CahierFigureSpecResolu,
   discovery: readonly FigureDiscoveryResource[],
 ): CohortSource[] {
   const resources = new Map(discovery.map((resource) => [resource.resource_id, resource]))
@@ -85,7 +85,7 @@ export function declaredFigureSources(
  * une source servie qui n'est déclarée nulle part (AEDAR) vient après.
  */
 export function cahierSources(
-  specs: readonly CahierFigureSpec[],
+  specs: readonly CahierFigureSpecResolu[],
   cohorts: readonly AdmittedCohort[],
   discovery: readonly FigureDiscoveryResource[],
 ): CohortSource[] {

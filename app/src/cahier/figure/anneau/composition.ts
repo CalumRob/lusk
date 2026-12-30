@@ -13,11 +13,13 @@ import type { FigureLevel } from '../types'
 import { FIGURE_FILTRE_ANNEAU_SANS_EFFET_TEXT } from '../../content'
 import { anneauxPlats, clePartAnneau } from './brouillon'
 import { cellulesDesAnneaux, composeFigureAnneau, sourcesDesAnneaux } from './modele'
-import type { FigureAnneauSpec } from './types'
+import type { FigureAnneauSpecLike } from './types'
+import type { FiltreSpecData } from '../core/filtreNotions'
+import type { FigureTerritoryBinding } from '../core/segment'
 
 /** Les lectures (Cellule + niveau) d'une part Anneau, une seule fois chacune. */
-function lecturesAnneaux(
-  spec: FigureAnneauSpec,
+function lecturesAnneaux<Part extends { cell: { resource: string; coordinates: Record<string, string> }; territory: FigureTerritoryBinding }>(
+  spec: FigureAnneauSpecLike<Part>,
   niveauDefaut: FigureLevel,
 ): CelluleRefRead[] {
   const seen = new Set<string>()
@@ -65,7 +67,7 @@ export const compositionAnneau: DescripteurCompositionMarque = {
     const reads: CelluleRefRead[] = [...lectures]
     const cellulesRecalcul: Array<{ cell: { resource: string; coordinates: Record<string, string> }; niveauCible: FigureLevel }> = []
     const couchesParts: Array<{
-      filtre: FigureAnneauSpec['groupes'][number]['rings'][number]['parts'][number]['filtre']
+      filtre: FiltreSpecData | undefined
       cellulesRecalcul: typeof cellulesRecalcul
     }> = []
     const couleur = spec.encodings.colour

@@ -21,7 +21,6 @@ import {
   parserCibleSegment, sousBarres,
 } from './types'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
-import type { FiltreSpecData } from '../core/filtreNotions'
 import { copieBinding, copierSource, memeTerritoireBinding, segmentDe as segmentPartage, sourceDeBinding } from '../core/segment'
 import { alphaStockee } from '../core/alpha'
 import { unitePremierSegment } from '../core/unite'
@@ -281,25 +280,21 @@ export function definirNomVisibleGroupe(spec: FigureBarsSpec, groupeId: string, 
   }
 }
 
-/** Une copie profonde du filtre stocké : barres et figure ne partagent jamais un objet. */
-function copieFiltre(filtre: FiltreSpecData): FiltreSpecData {
-  return JSON.parse(JSON.stringify(filtre)) as FiltreSpecData
-}
-
 /**
  * Écrit un brouillon de filtre sur CHAQUE SEGMENT désigné par sa clé
- * `barId::rang` (#1488) : une copie profonde par segment. Un brouillon sans
- * condition retire le filtre des segments choisis (même règle que la figure).
+ * `barId::rang` (#1488) : l'expression du brouillon, telle quelle — les
+ * segments la partagent sans jamais partager d'objet. Une expression vide
+ * retire le filtre des segments choisis (même règle que la figure).
  */
 export function appliquerFiltreSegments(
   spec: FigureBarsSpec,
   cles: readonly string[],
-  filtre: FiltreSpecData,
+  filtre: string,
 ): FigureBarsSpec {
   const base = assurerIdsBarres(spec)
   const choisis = new Set(cles)
   if (!choisis.size) return spec
-  const avecCondition = Object.keys(filtre.conditions ?? {}).length > 0
+  const avecCondition = filtre.trim().length > 0
   return {
     ...base,
     bars: base.bars.map((groupe, indexGroupe) => {
@@ -307,7 +302,7 @@ export function appliquerFiltreSegments(
         const barId = idBarre(barre, indexPlatBarre(base, indexGroupe, indexBarre))
         const segments = barre.segments.map((segment, segmentIndex) => {
           if (!choisis.has(cleCibleSegment(barId, segmentIndex))) return segment
-          if (avecCondition) return { ...segment, filtre: copieFiltre(filtre) }
+          if (avecCondition) return { ...segment, filtre }
           if (segment.filtre === undefined) return segment
           const suivant = { ...segment }
           delete suivant.filtre

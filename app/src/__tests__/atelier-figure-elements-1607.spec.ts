@@ -19,6 +19,7 @@ import type { Territoire } from '@/payload/types'
 import { cellKey } from '@/atelier/state'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
 
+import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
 const cellX = { resource: 'rx', coordinates: {} }
 const cellY = { resource: 'ry', coordinates: {} }
 
@@ -360,7 +361,7 @@ describe('Figure nue — rendu Modifier et Aperçu sans rangée ni rail (#1607)'
     const doc = docAvec([nodeFigure(spec, [])])
     const ScatterStub = { name: 'CahierScatterCloud', props: ['points', 'yTitle'], template: '<div class="scatter-stub" />' }
     const wrapper = mount(DocumentRenderer, {
-      props: { document: doc, reference, cohorts, discovery, loading: false, erreur: null },
+      props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document: doc, reference, cohorts, discovery, loading: false, erreur: null },
       global: { stubs: { CahierScatterCloud: ScatterStub } },
     })
     montages.push(wrapper)
@@ -387,7 +388,7 @@ describe('Figure nue — rendu Modifier et Aperçu sans rangée ni rail (#1607)'
     }])
     const ScatterStub = { name: 'CahierScatterCloud', props: ['points', 'yTitle'], template: '<div class="scatter-stub" />' }
     const wrapper = mount(DocumentRenderer, {
-      props: { document: doc, reference, cohorts, discovery, loading: false, erreur: null },
+      props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document: doc, reference, cohorts, discovery, loading: false, erreur: null },
       global: { stubs: { CahierScatterCloud: ScatterStub } },
     })
     montages.push(wrapper)
@@ -402,7 +403,7 @@ describe('Figure nue — rendu Modifier et Aperçu sans rangée ni rail (#1607)'
     const doc = docAvec([nodeFigure(specNuage(), [{ type: 'figureAxisY', attrs: { auto: true } }])])
     const ScatterStub = { name: 'CahierScatterCloud', props: ['points', 'yTitle'], template: '<div class="scatter-stub" />' }
     const wrapper = mount(DocumentRenderer, {
-      props: { document: doc, reference, cohorts, discovery, loading: false, erreur: null },
+      props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document: doc, reference, cohorts, discovery, loading: false, erreur: null },
       global: { stubs: { CahierScatterCloud: ScatterStub } },
     })
     montages.push(wrapper)
@@ -417,6 +418,7 @@ describe('Figure nue — rendu Modifier et Aperçu sans rangée ni rail (#1607)'
     })
     const avecLegende = mount(DocumentRenderer, {
       props: {
+        conditionsDuCahier: LISTE_CONDITIONS_VIDE,
         document: docAvec([nodeFigure(spec, [{ type: 'figureLegend', attrs: { auto: true } }])]),
         reference, cohorts, discovery, loading: false, erreur: null,
       },
@@ -428,6 +430,7 @@ describe('Figure nue — rendu Modifier et Aperçu sans rangée ni rail (#1607)'
 
     const sansLegende = mount(DocumentRenderer, {
       props: {
+        conditionsDuCahier: LISTE_CONDITIONS_VIDE,
         document: docAvec([nodeFigure(spec, [])]),
         reference, cohorts, discovery, loading: false, erreur: null,
       },
@@ -515,7 +518,10 @@ describe('« Nue » dans Ajouter une figure et chemins d’insertion (#1607)', (
     expect(boutonNormal.exists()).toBe(true)
     expect(boutonNormal.attributes('aria-pressed')).toBe('false')
     await normal.findAll('button').find((b) => b.text() === 'Valider')!.trigger('click')
-    expect(normal.emitted('save')!.at(-1)).toHaveLength(1)
+    // (spec, options?, liste) : pas d'options en insertion normale (#1654).
+    const argsNormal = normal.emitted('save')!.at(-1)!
+    expect(argsNormal[0]).toEqual(expect.objectContaining({ mark: 'point' }))
+    expect(argsNormal[1]).toBeUndefined()
 
     // Insertion « Nue » : bascule pressée, save porte { nue: true }.
     const nue = await inserer()
@@ -523,10 +529,9 @@ describe('« Nue » dans Ajouter une figure et chemins d’insertion (#1607)', (
     await boutonNue.trigger('click')
     expect(nue.find('[data-figure-nue]').attributes('aria-pressed')).toBe('true')
     await nue.findAll('button').find((b) => b.text() === 'Valider')!.trigger('click')
-    expect(nue.emitted('save')!.at(-1)).toEqual([
-      expect.objectContaining({ mark: 'point' }),
-      { nue: true },
-    ])
+    const argsNue = nue.emitted('save')!.at(-1)!
+    expect(argsNue[0]).toEqual(expect.objectContaining({ mark: 'point' }))
+    expect(argsNue[1]).toEqual({ nue: true })
 
     // L'insertion suivante repart normale : « Nue » n'appartient qu'à celle-là.
     const suivante = await inserer()

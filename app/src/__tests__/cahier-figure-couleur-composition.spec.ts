@@ -9,7 +9,7 @@ import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
-import type { CahierFigureSpec } from '@/cahier/figure/types'
+import type { CahierFigureSpecResolu } from '@/cahier/figure/types'
 
 function territoire(code: string, nom: string, extra: Partial<Territoire> = {}): Territoire {
   return { territoire: code, type: 'commune', nom, ...extra } as Territoire
@@ -36,14 +36,14 @@ const discovery: FigureDiscoveryResource[] = [{
   schema: [],
 } as any]
 
-function specBase(overrides: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
+function specBase(overrides: Partial<CahierFigureSpecResolu> = {}): CahierFigureSpecResolu {
   return {
     version: 1, mark: 'point', rows: { level: 'commune' },
     encodings: {},
     display: { },
     texts: {},
     ...overrides,
-  } as CahierFigureSpec
+  } as CahierFigureSpecResolu
 }
 
 describe('loi couleur unique (#1539 revue)', () => {

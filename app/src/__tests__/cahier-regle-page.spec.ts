@@ -20,8 +20,11 @@ import type { CahierFigureSpec } from '../cahier/figure/types'
 import { encodeCahierFragment } from '../cahier/fragment'
 import { createDeviceCahierStore } from '../cahier/deviceStore'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
+import { anneauVide } from '../cahier/figure/anneau/brouillon'
+import { documentFigures } from '../cahier/document'
 import {
   EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_CHARGEMENT_LABEL, EVALUATION_REGLE_ECHEC_TEXT,
+  FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT, FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT,
   FIGURE_RETENTER_LABEL, FIGURE_VALEURS_INDISPONIBLES_TEXT,
   REGLE_AUCUNE_PAGE_TEXT, REGLE_CONDITIONS_PAGE_LABEL, REGLE_PAGE_MARQUE_SOMMAIRE_LABEL, REGLE_PAGE_PREFIXE_LABEL,
   regleConditionInutiliseeLabel,
@@ -30,7 +33,8 @@ import { cleIndexCohorte } from '../cahier/figure/core/cohortes'
 import { cohortKey } from '../atelier/figureReadPlan'
 import PanneauConditionsPage from '../cahier/regles/PanneauConditionsPage.vue'
 import { REGISTRE_CONDITIONS, descripteurCondition } from '../cahier/regles/registreConditions'
-import type { RegleSpecData } from '../cahier/regles/types'
+import type { ApplicationReglePage } from '../cahier/regles/types'
+import type { ListeConditionsCahier } from '../cahier/conditions/listeCahier'
 import {
   contexteEvaluationRegles, evaluerReglesPages, lettresInutiliseesRegle, pageMasqueeParRegle, pageRegleEnAttente,
   pagesPourFormat, verbaliserRegle,
@@ -39,26 +43,41 @@ import { construireSommaire } from '../cahier/sommaire'
 import { identiteContenu } from '../cahier/publication'
 import { routes } from '@/router'
 import AtelierView from '@/views/AtelierView.vue'
+import DocumentEditor from '@/atelier/DocumentEditor.vue'
 import CahierPublieView from '@/views/CahierPublieView.vue'
 import PresentationPage from '@/cahier/PresentationPage.vue'
 import { atelierDiscoveryFixture, atelierReferenceFixture } from './helpers/atelierFixtures'
 import { creerApiV2Fixture } from './helpers/v2ApiFixture'
 
+import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
 const population = { resource: 'population', coordinates: {} }
 
-const regleNiveau = (niveaux: string[]): RegleSpecData => ({
-  conditions: { A: { condition: { kind: 'niveau', niveaux: niveaux as never[] } } },
-  expression: 'A',
-  auto: false,
+const listePopSeuil = (valeur: number): ListeConditionsCahier => ({
+  entrees: { A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur } } } },
+  allouees: 1,
 })
+const LISTE_DENSITE_50: ListeConditionsCahier = {
+  entrees: { A: { condition: { kind: 'valeur', cellule: { resource: 'densite', coordinates: {} }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 50 } } } },
+  allouees: 1,
+}
+const LISTE_ATTRIBUT_D9: ListeConditionsCahier = {
+  entrees: { A: { condition: { kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: ['D9'] } } },
+  allouees: 1,
+}
+const LISTE_NIVEAU_REGION: ListeConditionsCahier = {
+  entrees: { A: { condition: { kind: 'niveau', niveaux: ['region'] } } },
+  allouees: 1,
+}
 
-function cahierBrut(pages: unknown[], territoire: unknown = null): unknown {
+
+function cahierBrut(pages: unknown[], territoire: unknown = null, conditions?: unknown): unknown {
   return {
     schemaVersion: CAHIER_SCHEMA_VERSION,
     id: 'c-regle',
     title: 'Cahier',
     pages,
     territoire,
+    ...(conditions !== undefined ? { conditions } : {}),
   }
 }
 
@@ -70,19 +89,19 @@ const pageBrute = (extra: Record<string, unknown> = {}) => ({
 })
 
 describe('règle de Page — format fermé (parseCahier)', () => {
-  it('accepte une Page avec une Règle saine (Niveau + Valeur) et la conserve', () => {
-    const regle: RegleSpecData = {
-      conditions: {
+  it('accepte une Page avec une Règle saine (expression sur la liste du Cahier) et la conserve', () => {
+    const liste: ListeConditionsCahier = {
+      entrees: {
         A: { nom: 'Commune', condition: { kind: 'niveau', niveaux: ['commune', 'epci'] } },
         B: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1000 } } },
       },
-      expression: 'A ET B',
-      auto: false,
+      allouees: 2,
     }
-    const resultat = parseCahier(cahierBrut([pageBrute({ regle })]))
+    const resultat = parseCahier(cahierBrut([pageBrute({ regle: 'A ET B' })], null, liste))
     expect(resultat.ok).toBe(true)
     if (!resultat.ok) return
-    expect(resultat.cahier.pages[0]!.regle).toEqual(regle)
+    expect(resultat.cahier.pages[0]!.regle).toEqual('A ET B')
+    expect(resultat.cahier.conditions).toEqual(liste)
   })
 
   it('les anciens fichiers sans Règle restent valides, sans champ ajouté', () => {
@@ -92,44 +111,45 @@ describe('règle de Page — format fermé (parseCahier)', () => {
     expect('regle' in resultat.cahier.pages[0]!).toBe(false)
   })
 
-  it('refuse un kind inconnu, nommé par son chemin', () => {
-    const regle = { conditions: { A: { condition: { kind: 'futur-kind', niveaux: ['commune'] } } }, expression: 'A', auto: false }
-    const resultat = parseCahier(cahierBrut([pageBrute({ regle })]))
+  it('refuse un kind inconnu dans la liste, nommé par son chemin', () => {
+    const liste = { entrees: { A: { condition: { kind: 'futur-kind', niveaux: ['commune'] } } }, allouees: 1 }
+    const resultat = parseCahier(cahierBrut([pageBrute({ regle: 'A' })], null, liste))
     expect(resultat.ok).toBe(false)
     if (resultat.ok) return
-    expect(resultat.detail).toContain('pages[0].regle.conditions.A.condition.kind')
+    expect(resultat.detail).toContain('conditions.entrees.A.condition.kind')
     expect(resultat.detail).toContain('futur-kind')
   })
 
-  it('refuse une mauvaise lettre (minuscule, deux lettres) et une clé fermée en trop', () => {
-    const lettre = (cle: string) => ({ conditions: { [cle]: { condition: { kind: 'niveau', niveaux: ['commune'] } } }, expression: 'A', auto: false })
+  it('refuse une mauvaise lettre (minuscule, hors compteur, chiffre) et une clé fermée en trop', () => {
+    const listeAvecCle = (cle: string) => ({ entrees: { [cle]: { condition: { kind: 'niveau', niveaux: ['commune'] } } }, allouees: 1 })
     for (const cle of ['a', 'AB', '1']) {
-      const resultat = parseCahier(cahierBrut([pageBrute({ regle: lettre(cle) })]))
+      const resultat = parseCahier(cahierBrut([pageBrute({ regle: 'A' })], null, listeAvecCle(cle)))
       expect(resultat.ok).toBe(false)
     }
-    const trop = { conditions: { A: { condition: { kind: 'niveau', niveaux: ['commune'], surprise: 1 } } }, expression: 'A', auto: false }
-    const refuse = parseCahier(cahierBrut([pageBrute({ regle: trop })]))
+    const listeTrop = { entrees: { A: { condition: { kind: 'niveau', niveaux: ['commune'], surprise: 1 } } }, allouees: 1 }
+    const refuse = parseCahier(cahierBrut([pageBrute({ regle: 'A' })], null, listeTrop))
     expect(refuse.ok).toBe(false)
-    if (!refuse.ok) expect(refuse.detail).toContain('pages[0].regle')
+    if (!refuse.ok) expect(refuse.detail).toContain('conditions.entrees.A.condition')
   })
 
   it('refuse une expression illisible et une lettre inconnue de l’expression', () => {
-    const cassee = { conditions: { A: { condition: { kind: 'niveau', niveaux: ['commune'] } } }, expression: 'A ET', auto: false }
-    const r1 = parseCahier(cahierBrut([pageBrute({ regle: cassee })]))
+    const liste = { entrees: { A: { condition: { kind: 'niveau', niveaux: ['commune'] } } }, allouees: 1 }
+    const r1 = parseCahier(cahierBrut([pageBrute({ regle: 'A ET' })], null, liste))
     expect(r1.ok).toBe(false)
-    if (!r1.ok) expect(r1.detail).toContain('pages[0].regle.expression')
+    if (!r1.ok) expect(r1.detail).toContain('pages[0].regle')
 
-    const inconnue = { conditions: { A: { condition: { kind: 'niveau', niveaux: ['commune'] } } }, expression: 'A OU Z', auto: false }
-    expect(parseCahier(cahierBrut([pageBrute({ regle: inconnue })])).ok).toBe(false)
+    expect(parseCahier(cahierBrut([pageBrute({ regle: 'A OU Z' })], null, liste)).ok).toBe(false)
+    // Sans liste au Cahier, toute lettre nommée est inconnue.
+    expect(parseCahier(cahierBrut([pageBrute({ regle: 'A' })])).ok).toBe(false)
   })
 
-  it('refuse une Règle vide et une Condition que le registre refuse', () => {
-    const vide = { conditions: {}, expression: '', auto: true }
-    expect(parseCahier(cahierBrut([pageBrute({ regle: vide })])).ok).toBe(false)
-    const mauvaise = { conditions: { A: { condition: { kind: 'niveau', niveaux: [] } } }, expression: 'A', auto: false }
-    const refuse = parseCahier(cahierBrut([pageBrute({ regle: mauvaise })]))
+  it('refuse l’ancien format objet d’une Règle et une Condition que le registre refuse', () => {
+    const ancienFormat = { conditions: { A: { condition: { kind: 'niveau', niveaux: ['commune'] } } }, expression: 'A', auto: false }
+    expect(parseCahier(cahierBrut([pageBrute({ regle: ancienFormat })])).ok).toBe(false)
+    const listeMauvaise = { entrees: { A: { condition: { kind: 'niveau', niveaux: [] } } }, allouees: 1 }
+    const refuse = parseCahier(cahierBrut([pageBrute({ regle: 'A' })], null, listeMauvaise))
     expect(refuse.ok).toBe(false)
-    if (!refuse.ok) expect(refuse.detail).toContain('pages[0].regle.conditions.A.condition')
+    if (!refuse.ok) expect(refuse.detail).toContain('conditions.entrees.A.condition')
   })
 })
 
@@ -139,23 +159,31 @@ const territoireCommune = atelierReferenceFixture.find((t) => t.territoire === '
 const territoireRegion = atelierReferenceFixture.find((t) => t.type === 'region')!
 const ctxVide = { reference: atelierReferenceFixture, cohorts: indexCohorts([]), discovery: atelierDiscoveryFixture }
 
-const pageAvecRegle = (id: string, regle?: RegleSpecData) => ({
+const pageAvecRegle = (id: string, regle?: string) => ({
   id,
   title: `Page ${id}`,
   document: { type: 'doc', content: [] },
   ...(regle ? { regle } : {}),
 }) as unknown as Cahier['pages'][number]
 
+const LISTE_VISIBILITE: ListeConditionsCahier = {
+  entrees: {
+    A: { condition: { kind: 'niveau', niveaux: ['commune', 'epci'] } },
+    B: { condition: { kind: 'niveau', niveaux: ['region'] } },
+  },
+  allouees: 2,
+}
+
 describe('règle de Page — visibilité par Format (une seule évaluation)', () => {
   const pages = [
     pageAvecRegle('sans-regle'),
-    pageAvecRegle('communes', regleNiveau(['commune', 'epci'])),
-    pageAvecRegle('region', regleNiveau(['region'])),
+    pageAvecRegle('communes', 'A'),
+    pageAvecRegle('region', 'B'),
   ]
 
   it('avec un territoire : Oui reste, Non disparaît du Format', () => {
-    expect(pagesPourFormat(pages, territoireCommune, ctxVide).map((p) => p.id)).toEqual(['sans-regle', 'communes'])
-    const resultats = evaluerReglesPages(pages, territoireCommune, ctxVide)
+    expect(pagesPourFormat(pages, territoireCommune, ctxVide, LISTE_VISIBILITE).map((p) => p.id)).toEqual(['sans-regle', 'communes'])
+    const resultats = evaluerReglesPages(pages, territoireCommune, ctxVide, LISTE_VISIBILITE)
     expect(resultats.get('communes')).toMatchObject({ kind: 'evaluee', correspond: true })
     expect(resultats.get('region')).toMatchObject({ kind: 'evaluee', correspond: false })
     expect(pageMasqueeParRegle(pages[2]!, resultats.get('region'))).toBe(true)
@@ -164,32 +192,27 @@ describe('règle de Page — visibilité par Format (une seule évaluation)', ()
   })
 
   it('sans territoire : rien n’est évalué, toutes les Pages restent', () => {
-    expect(pagesPourFormat(pages, null, ctxVide).map((p) => p.id)).toEqual(['sans-regle', 'communes', 'region'])
-    expect(evaluerReglesPages(pages, null, ctxVide).get('region')).toEqual({ kind: 'sans-territoire' })
+    expect(pagesPourFormat(pages, null, ctxVide, LISTE_VISIBILITE).map((p) => p.id)).toEqual(['sans-regle', 'communes', 'region'])
+    expect(evaluerReglesPages(pages, null, ctxVide, LISTE_VISIBILITE).get('region')).toEqual({ kind: 'sans-territoire' })
   })
 
   it('transitoire de lecture : une Condition Valeur pas encore acquise ne masque pas la Page, puis Non la masque', () => {
-    const pageValeur = pageAvecRegle('valeur', {
-      conditions: {
-        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
-      },
-      expression: 'A',
-      auto: false,
-    })
+    const listeValeur = listePopSeuil(20_000)
+    const pageValeur = pageAvecRegle('valeur', 'A')
     // Fait pas encore réglé (ni lu, ni en échec — Évaluation #1653) : Inconnu
     // à l'évaluation, mais la Page est en attente — jamais retirée puis réapparue.
     const enAttente = contexteEvaluationRegles({
       reference: atelierReferenceFixture, cohorts: [], discovery: atelierDiscoveryFixture, territoire: territoireCommune,
     })
     const faitsNonRegles = { referenceReglee: true, celluleReglee: () => false }
-    expect(pageRegleEnAttente(pageValeur, faitsNonRegles)).toBe(true)
-    expect(pagesPourFormat([pageValeur], territoireCommune, enAttente, (p) => pageRegleEnAttente(p, faitsNonRegles)).map((p) => p.id)).toEqual(['valeur'])
+    expect(pageRegleEnAttente(pageValeur, faitsNonRegles, listeValeur)).toBe(true)
+    expect(pagesPourFormat([pageValeur], territoireCommune, enAttente, listeValeur, (p) => pageRegleEnAttente(p, faitsNonRegles, listeValeur)).map((p) => p.id)).toEqual(['valeur'])
 
     // Fait réglé SANS donnée (échec ou rien de lu) : la Page est évaluée —
     // Inconnu ne correspond jamais, elle disparaît.
     const faitsReglesSansDonnee = { referenceReglee: true, celluleReglee: () => true }
-    expect(pageRegleEnAttente(pageValeur, faitsReglesSansDonnee)).toBe(false)
-    expect(pagesPourFormat([pageValeur], territoireCommune, enAttente, (p) => pageRegleEnAttente(p, faitsReglesSansDonnee))).toEqual([])
+    expect(pageRegleEnAttente(pageValeur, faitsReglesSansDonnee, listeValeur)).toBe(false)
+    expect(pagesPourFormat([pageValeur], territoireCommune, enAttente, listeValeur, (p) => pageRegleEnAttente(p, faitsReglesSansDonnee, listeValeur))).toEqual([])
 
     // Lecture faite, valeur 5 000 < seuil : Non définitif, la Page disparaît.
     const cohorteLue = [{
@@ -200,16 +223,16 @@ describe('règle de Page — visibilité par Format (une seule évaluation)', ()
     const chargee = contexteEvaluationRegles({
       reference: atelierReferenceFixture, cohorts: cohorteLue, discovery: atelierDiscoveryFixture, territoire: territoireCommune,
     })
-    expect(pageRegleEnAttente(pageValeur, faitsReglesSansDonnee)).toBe(false)
-    expect(pagesPourFormat([pageValeur], territoireCommune, chargee, (p) => pageRegleEnAttente(p, faitsReglesSansDonnee))).toEqual([])
+    expect(pageRegleEnAttente(pageValeur, faitsReglesSansDonnee, listeValeur)).toBe(false)
+    expect(pagesPourFormat([pageValeur], territoireCommune, chargee, listeValeur, (p) => pageRegleEnAttente(p, faitsReglesSansDonnee, listeValeur))).toEqual([])
   })
 
   it('une région mesurée voit la Page Région et perd la Page Communes', () => {
-    expect(pagesPourFormat(pages, territoireRegion, ctxVide).map((p) => p.id)).toEqual(['sans-regle', 'region'])
+    expect(pagesPourFormat(pages, territoireRegion, ctxVide, LISTE_VISIBILITE).map((p) => p.id)).toEqual(['sans-regle', 'region'])
   })
 
   it('verbalisation : la Règle se lit en français sous le titre, sans lettre seule', () => {
-    const texte = verbaliserRegle(regleNiveau(['commune', 'epci']), { discovery: [], reference: atelierReferenceFixture })
+    const texte = verbaliserRegle('A', LISTE_VISIBILITE, { discovery: [], reference: atelierReferenceFixture })
     expect(texte).toContain('Commune')
     expect(texte).toContain('EPCI')
     expect(REGLE_PAGE_PREFIXE_LABEL).toBe('Règle de la page')
@@ -217,17 +240,9 @@ describe('règle de Page — visibilité par Format (une seule évaluation)', ()
   })
 
   it('lettres inutilisées : signalées par le panneau, jamais une erreur', () => {
-    const regle: RegleSpecData = {
-      conditions: {
-        A: { condition: { kind: 'niveau', niveaux: ['commune'] } },
-        B: { condition: { kind: 'niveau', niveaux: ['region'] } },
-      },
-      expression: 'A',
-      auto: false,
-    }
-    expect(lettresInutiliseesRegle(regle)).toEqual(['B'])
+    expect(lettresInutiliseesRegle('A', LISTE_VISIBILITE)).toEqual(['B'])
     expect(regleConditionInutiliseeLabel(['B'])).toContain('B')
-    expect(lettresInutiliseesRegle({ ...regle, auto: true })).toEqual([])
+    expect(lettresInutiliseesRegle('A OU B', LISTE_VISIBILITE)).toEqual([])
   })
 })
 
@@ -264,14 +279,12 @@ describe('règle de Page — contrat éditeur du registre', () => {
 
 describe('règle de Page — les Cellules des Conditions entrent dans le plan de lecture', () => {
   it('planifierLecturesPage demande la Cellule d’une Condition Valeur, même sans Figure', () => {
-    const page = pageAvecRegle('p-valeur', {
-      conditions: {
-        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'epci', condition: { kind: 'au-moins', valeur: 1 } } },
-      },
-      expression: 'A',
-      auto: false,
-    })
-    const plan = planifierLecturesPage(page, [], 'commune', [])
+    const listeEpci: ListeConditionsCahier = {
+      entrees: { A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'epci', condition: { kind: 'au-moins', valeur: 1 } } } },
+      allouees: 1,
+    }
+    const page = pageAvecRegle('p-valeur', 'A')
+    const plan = planifierLecturesPage(page, [], 'commune', [], listeEpci)
     expect(plan.missing).toEqual([{ cell: population, level: 'epci' }])
   })
 
@@ -286,31 +299,29 @@ describe('règle de Page — les Cellules des Conditions entrent dans le plan de
       document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: figureSpecDe(x, y) } }] },
     }) as unknown as ReturnType<typeof pageAvecRegle>
 
-    const pageCritique = avecFigure(pageAvecRegle('critique', {
-      conditions: { A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } } },
-      expression: 'A', auto: false,
-    }), 'fig-critique-x', 'fig-critique-y')
-    const pageAutre = avecFigure(pageAvecRegle('autre', {
-      conditions: {
+    const listeCritique: ListeConditionsCahier = {
+      entrees: {
         A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } },
         B: { condition: { kind: 'valeur', cellule: { resource: 'densite', coordinates: { annee: '2022' } }, niveauMesure: 'epci', condition: { kind: 'au-moins', valeur: 1 } } },
       },
-      expression: 'A OU B', auto: false,
-    }), 'fig-autre-x', 'fig-autre-y')
+      allouees: 2,
+    }
+    const pageCritique = avecFigure(pageAvecRegle('critique', 'A'), 'fig-critique-x', 'fig-critique-y')
+    const pageAutre = avecFigure(pageAvecRegle('autre', 'A OU B'), 'fig-autre-x', 'fig-autre-y')
 
     const cles = (missing: Array<{ cell: { resource: string }; level: string }>) =>
       missing.map((r) => `${r.cell.resource}|${r.level}`).sort()
 
     // Atelier : Figures de la critique seulement, Conditions de toutes les
     // Pages en critique, population|commune dédupliqué une seule fois.
-    const plan = planifierLecturesCritiques([pageCritique, pageAutre], 'critique', [], 'commune', [])
+    const plan = planifierLecturesCritiques([pageCritique, pageAutre], 'critique', [], 'commune', [], [], listeCritique)
     expect(cles(plan.missing)).toEqual([
       'densite|epci', 'fig-critique-x|commune', 'fig-critique-y|commune', 'population|commune',
     ])
     expect(cles(plan.missing)).not.toContain('fig-autre-x|commune')
 
     // Vue publiée (null) : toutes les Figures sont critiques.
-    const planPublie = planifierLecturesCritiques([pageCritique, pageAutre], null, [], 'commune', [])
+    const planPublie = planifierLecturesCritiques([pageCritique, pageAutre], null, [], 'commune', [], [], listeCritique)
     expect(cles(planPublie.missing)).toEqual([
       'densite|epci', 'fig-autre-x|commune', 'fig-autre-y|commune',
       'fig-critique-x|commune', 'fig-critique-y|commune', 'population|commune',
@@ -349,19 +360,20 @@ describe('règle de Page — clé d’index de cohorte (revue r4)', () => {
 /* --------------------------------------------------------------- panneau */
 
 describe('règle de Page — panneau des Conditions (composant)', () => {
-  const regle: RegleSpecData = {
-    conditions: {
+  const regle = 'A'
+  const LISTE_PANNEAU: ListeConditionsCahier = {
+    entrees: {
       A: { nom: 'Petite commune', condition: { kind: 'valeur', cellule: { resource: 'densite', coordinates: { annee: '2022' } }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 100 } } },
       B: { condition: { kind: 'niveau', niveaux: ['region'] } },
     },
-    expression: 'A',
-    auto: false,
+    allouees: 2,
   }
 
   it('montre chaque Condition : Oui/Non/Inconnu, valeur lue, nom et lettre inutilisée', async () => {
     const wrapper = mount(PanneauConditionsPage, {
       props: {
         regle,
+        conditionsDuCahier: LISTE_PANNEAU,
         territoire: territoireCommune,
         reference: atelierReferenceFixture,
         cohorts: [],
@@ -403,16 +415,11 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
         { territory: '29001', type: 'commune', nom: 'C', value: 25_000, status: 'measured', sources: [] },
       ],
     }] as never
-    const regleValeur: RegleSpecData = {
-      conditions: {
-        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1_000 } } },
-      },
-      expression: 'A',
-      auto: false,
-    }
+    const regleValeur = 'A'
     const wrapper = mount(PanneauConditionsPage, {
       props: {
         regle: regleValeur,
+        conditionsDuCahier: listePopSeuil(1_000),
         territoire: territoireCommune,
         reference: atelierReferenceFixture,
         cohorts: cohortePopulation,
@@ -433,8 +440,9 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     await champ('[data-filtre-borne-min]', '5000')
     expect(wrapper.emitted('appliquer')).toBeUndefined()
     await wrapper.get('[data-conditions-page-appliquer]').trigger('click')
-    const appliquee = wrapper.emitted('appliquer')![0]![0] as RegleSpecData
-    expect(appliquee.conditions.A!.condition).toEqual({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-plus', valeur: 20_000 } })
+    const appliquee = wrapper.emitted('appliquer')![0]![0] as ApplicationReglePage
+    expect(appliquee.expression).toBe('A')
+    expect(appliquee.liste.entrees.A!.condition).toEqual({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-plus', valeur: 20_000 } })
   })
 
   it('les deux poignées aux extrémités : Valeur libre (« Choisissez un seuil »), Appliquer désactivé ; une borne posée réactive', async () => {
@@ -447,16 +455,11 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
         { territory: '29001', type: 'commune', nom: 'C', value: 25_000, status: 'measured', sources: [] },
       ],
     }] as never
-    const regleValeur: RegleSpecData = {
-      conditions: {
-        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1_000 } } },
-      },
-      expression: 'A',
-      auto: false,
-    }
+    const regleValeur = 'A'
     const wrapper = mount(PanneauConditionsPage, {
       props: {
         regle: regleValeur,
+        conditionsDuCahier: listePopSeuil(1_000),
         territoire: territoireCommune,
         reference: atelierReferenceFixture,
         cohorts: cohortePopulation,
@@ -472,13 +475,13 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     const boutonAppliquer = () => wrapper.get('[data-conditions-page-appliquer]').element as HTMLButtonElement
     // Minimum ramené au bout bas (5 000), maximum toujours au bout haut (30 000) : libre.
     await champ('[data-filtre-borne-min]', '5000')
-    expect(wrapper.text()).toContain('Choisissez un seuil')
+    expect(wrapper.text()).toContain('Posez une borne pour A, ou retirez-la.')
     expect(boutonAppliquer().disabled).toBe(true)
     // A11y (rounds 9–10) : le bouton désactivé est décrit par le bloc d'erreurs
     // relié, dont l'id est propre à cette instance du panneau (useId).
     const decritPar = wrapper.get('[data-conditions-page-appliquer]').attributes('aria-describedby')
     expect(decritPar).toBeTruthy()
-    expect(wrapper.get(`#${decritPar}`).text()).toContain('Choisissez un seuil')
+    expect(wrapper.get(`#${decritPar}`).text()).toContain('Posez une borne pour A, ou retirez-la.')
     expect(wrapper.emitted('appliquer')).toBeUndefined()
     // Une borne haute posée : au-plus, Appliquer se réactive.
     await champ('[data-filtre-borne-max]', '20000')
@@ -486,8 +489,8 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     // Borne basse ensuite posée à l’intérieur : entre, applicable.
     await champ('[data-filtre-borne-min]', '10000')
     await wrapper.get('[data-conditions-page-appliquer]').trigger('click')
-    const appliquee = wrapper.emitted('appliquer')![0]![0] as RegleSpecData
-    expect(appliquee.conditions.A!.condition).toEqual({
+    const appliquee = wrapper.emitted('appliquer')![0]![0] as ApplicationReglePage
+    expect(appliquee.liste.entrees.A!.condition).toEqual({
       kind: 'valeur', cellule: population, niveauMesure: 'commune',
       condition: { kind: 'entre', minimum: 10_000, maximum: 20_000 },
     })
@@ -502,6 +505,8 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     await wrapper.get('[data-filtre-choix-cellule="densite"]').trigger('click')
     expect(wrapper.text()).toContain('Choisissez un seuil')
     expect((wrapper.get('[data-conditions-page-appliquer]').element as HTMLButtonElement).disabled).toBe(true)
+    // Round 5 : la raison nomme la lettre, à côté du bouton (même phrase que le dialogue de figure).
+    expect(wrapper.get('.regle-panneau__erreurs').text()).toContain('Posez une borne pour A, ou retirez-la.')
     expect(wrapper.emitted('appliquer')).toBeUndefined()
   })
 
@@ -560,16 +565,11 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
   })
 
   it('brouillon en échec : le détail montre « valeurs indisponibles » dans le panneau seulement (round 10)', async () => {
-    const regleValeur: RegleSpecData = {
-      conditions: {
-        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1_000 } } },
-      },
-      expression: 'A',
-      auto: false,
-    }
+    const regleValeur = 'A'
     const wrapper = mount(PanneauConditionsPage, {
       props: {
         regle: regleValeur,
+        conditionsDuCahier: listePopSeuil(1_000),
         territoire: territoireCommune,
         reference: atelierReferenceFixture,
         cohorts: [],
@@ -620,16 +620,15 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
   })
 
   it('mesure sur un ancêtre : « son EPCI » sur la carte et dans « Mesurée sur », jamais le pluriel du Filtre', async () => {
-    const regleAncetre: RegleSpecData = {
-      conditions: {
-        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'epci', condition: { kind: 'au-moins', valeur: 50_000 } } },
-      },
-      expression: 'A',
-      auto: false,
+    const regleAncetre = 'A'
+    const listeAncetre: ListeConditionsCahier = {
+      entrees: { A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'epci', condition: { kind: 'au-moins', valeur: 50_000 } } } },
+      allouees: 1,
     }
     const wrapper = mount(PanneauConditionsPage, {
       props: {
         regle: regleAncetre,
+        conditionsDuCahier: listeAncetre,
         territoire: territoireCommune,
         reference: atelierReferenceFixture,
         cohorts: [],
@@ -642,6 +641,65 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     expect(options).toEqual(['le territoire', 'son EPCI', 'son département', 'sa Région'])
     expect(wrapper.text()).not.toContain('les EPCI')
     expect(wrapper.text()).not.toContain('mesurée sur les communes')
+  })
+
+  it('coordonnée manquante permanente : la carte dit l’incomplétude plutôt que « pour l’instant » (#1654 revue)', async () => {
+    const discoveryAnnee = [...atelierDiscoveryFixture, {
+      resource_id: 'pop_annee', label: 'Population datée', unit: 'hab.',
+      cellule: { coordinates: [{ name: 'annee', label: 'Année', values: [{ value: '2023', label: '2023' }] }], default_point: {} },
+    }] as never
+    const wrapper = mount(PanneauConditionsPage, {
+      props: {
+        regle: 'A',
+        conditionsDuCahier: {
+          entrees: { A: { condition: { kind: 'valeur', cellule: { resource: 'pop_annee', coordinates: {} }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } } },
+          allouees: 1,
+        },
+        territoire: territoireCommune,
+        reference: atelierReferenceFixture,
+        cohorts: [],
+        discovery: discoveryAnnee,
+      },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    expect(wrapper.find('[data-filtre-incomplet]').text()).toContain('Année')
+    expect(wrapper.text()).not.toContain('pour l’instant')
+  })
+
+  it('suppression : le brouillon de Règle prime sur son usage committed, les usages des autres portées comptent (#1654 revue)', async () => {
+    const wrapper = mount(PanneauConditionsPage, {
+      props: {
+        regle: 'A',
+        conditionsDuCahier: LISTE_PANNEAU,
+        clefRegle: 'p1:regle',
+        utilisations: {
+          A: [{ clef: 'p1:regle', libelle: 'Règle de la page « Page une »' }],
+          B: [{ clef: 'p2:fig9', libelle: 'Figure de la page « Autre »' }],
+        },
+        territoire: territoireCommune,
+        reference: atelierReferenceFixture,
+        cohorts: [],
+        discovery: atelierDiscoveryFixture,
+      },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    // Le brouillon nomme encore A : refus, même si l'usage committed de cette
+    // Règle ne compte pas en double.
+    await wrapper.get('[data-filtre-retirer-condition="A"]').trigger('click')
+    expect(wrapper.find('[data-filtre-condition-lettre="A"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('La condition A est encore utilisée')
+    // Brouillon vidé : A ne sert plus qu'à l'ancienne Règle committed de cette
+    // Page, que le brouillon remplace — suppression autorisée.
+    const champ = wrapper.find('[data-filtre-expression]')
+    ;(champ.element as HTMLInputElement).value = ''
+    await champ.trigger('input')
+    await wrapper.get('[data-filtre-retirer-condition="A"]').trigger('click')
+    expect(wrapper.find('[data-filtre-condition-lettre="A"]').exists()).toBe(false)
+    // B sert à une figure d'une autre Page : refus, usage nommé.
+    await wrapper.get('[data-filtre-retirer-condition="B"]').trigger('click')
+    expect(wrapper.find('[data-filtre-condition-lettre="B"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('La condition B est encore utilisée')
+    expect(wrapper.text()).toContain('Autre')
   })
 
   it('ajouter une Condition émet une Règle valide seulement à l’application', async () => {
@@ -659,9 +717,11 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     await wrapper.get('[data-conditions-page-appliquer]').trigger('click')
     const emis = wrapper.emitted('appliquer')
     expect(emis).toBeDefined()
-    const appliquee = emis![0]![0] as RegleSpecData
-    expect(Object.keys(appliquee.conditions)).toEqual(['A'])
-    expect(parseCahier(cahierBrut([pageBrute({ regle: appliquee })])).ok).toBe(true)
+    const appliquee = emis![0]![0] as ApplicationReglePage
+    expect(Object.keys(appliquee.liste.entrees)).toEqual(['A'])
+    expect(parseCahier(cahierBrut(
+      [pageBrute(appliquee.expression ? { regle: appliquee.expression } : {})], null, appliquee.liste,
+    )).ok).toBe(true)
   })
 })
 
@@ -688,7 +748,7 @@ describe('règle de Page — l’édition n’existe que sur le serveur de déve
 
 class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
 
-const figurePage = (id: string, titre: string, regle?: RegleSpecData): CahierPage => ({
+const figurePage = (id: string, titre: string, regle?: string): CahierPage => ({
   id,
   title: titre,
   document: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: titre }] }] },
@@ -700,9 +760,10 @@ const cahierIntegre = (): Cahier => ({
   id: 'cahier-regle-integre',
   title: 'Cahier Règle',
   territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
+  conditions: LISTE_NIVEAU_REGION,
   pages: [
     figurePage('p1', 'Page visible'),
-    figurePage('p2', 'Page région', regleNiveau(['region'])),
+    figurePage('p2', 'Page région', 'A'),
   ],
 }) as unknown as Cahier
 
@@ -712,13 +773,13 @@ async function stabiliser(wrapper: { vm: { $nextTick: () => Promise<void> } }): 
   for (let i = 0; i < 8; i++) { await flushPromises(); await wrapper.vm.$nextTick() }
 }
 
-async function monterAtelier(cahier: Cahier) {
+async function monterAtelier(cahier: Cahier, options: { teleport?: boolean } = {}) {
   createDeviceCahierStore(window.localStorage).save(cahier)
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push('/atelier#' + await encodeCahierFragment(cahier))
   await router.isReady()
   const Hote = defineComponent({ setup() { return () => h(AtelierView) } })
-  const wrapper = mount(Hote, { global: { plugins: [router] } })
+  const wrapper = mount(Hote, { global: { plugins: [router], ...(options.teleport ? { stubs: { teleport: true } } : {}) } })
   wrappers.push(wrapper)
   await stabiliser(wrapper)
   return wrapper
@@ -757,7 +818,8 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
     const wrapper = mount(ConditionsPage, {
       global: {
         provide: {
-          reglePageCourante: refVue(pageAvecRegle('p2', regleNiveau(['region']))),
+          reglePageCourante: refVue(pageAvecRegle('p2', 'A')),
+          conditionsCahier: refVue(LISTE_NIVEAU_REGION),
           cahierTerritoire: refVue(territoireCommune),
           cahierFigureContext: {
             reference: refVue(atelierReferenceFixture),
@@ -816,16 +878,11 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
     }) as never
     vi.stubGlobal('fetch', fetchMock)
 
-    const regleValeur: RegleSpecData = {
-      conditions: {
-        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
-      },
-      expression: 'A',
-      auto: false,
-    }
+    const regleValeur = 'A'
     const cahier = {
       ...cahierIntegre(),
       id: 'cahier-regle-pending',
+      conditions: listePopSeuil(20_000),
       pages: [figurePage('p1', 'Page visible'), figurePage('p2', 'Page population', regleValeur)],
     } as unknown as Cahier
     const wrapper = await monterAtelier(cahier)
@@ -962,16 +1019,11 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
     }
     const erreur500 = () => new Response(JSON.stringify({ detail: { message: 'boom lecture' } }), { status: 500 })
 
-    const regleCritique: RegleSpecData = {
-      conditions: {
-        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
-      },
-      expression: 'A',
-      auto: false,
-    }
+    const regleCritique = 'A'
     const cahier = {
       ...cahierIntegre(),
       id: 'cahier-regle-brouillon-echec',
+      conditions: listePopSeuil(20_000),
       pages: [figurePage('p1', 'Page critique', regleCritique), figurePage('p2', 'Page à régler')],
     } as unknown as Cahier
     const wrapper = await monterAtelier(cahier)
@@ -1029,16 +1081,11 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
     }) as never
     vi.stubGlobal('fetch', fetchMock)
 
-    const regleValeur: RegleSpecData = {
-      conditions: {
-        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
-      },
-      expression: 'A',
-      auto: false,
-    }
+    const regleValeur = 'A'
     const cahier = {
       ...cahierIntegre(),
       id: 'cahier-regle-echec',
+      conditions: listePopSeuil(20_000),
       pages: [figurePage('p1', 'Page visible'), figurePage('p2', 'Page population', regleValeur)],
     } as unknown as Cahier
     const wrapper = await monterAtelier(cahier)
@@ -1097,6 +1144,259 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
   })
 })
 
+/* ------------------------------------- Valider atomique : un seul annuler */
+
+describe('Valider atomique — liste et figure dans le même pas d’annulation (#1654 revue)', () => {
+  const seuilStocke = (id: string): number | undefined => {
+    const cond = createDeviceCahierStore(window.localStorage).load(id)?.conditions?.entrees.A?.condition
+    return cond?.kind === 'valeur' && cond.condition.kind !== 'entre' ? cond.condition.valeur : undefined
+  }
+  const seuilLettreStocke = (id: string, lettre: string): number | undefined => {
+    const cond = createDeviceCahierStore(window.localStorage).load(id)?.conditions?.entrees[lettre]?.condition
+    return cond?.kind === 'valeur' && cond.condition.kind !== 'entre' ? cond.condition.valeur : undefined
+  }
+  /** Les expressions de filtre stockées des figures de la première Page, dans l'ordre du document. */
+  const filtresStockes = (id: string): Array<string | undefined> => {
+    const cahier = createDeviceCahierStore(window.localStorage).load(id)
+    const page = cahier?.pages[0]
+    if (!page) return []
+    return documentFigures(page.document).map((spec) => {
+      if (!spec || typeof spec !== 'object') return undefined
+      const filtre = (spec as { filtre?: unknown }).filtre
+      return typeof filtre === 'string' ? filtre : undefined
+    })
+  }
+  const figureA = (id: string) => ({
+    type: 'figure',
+    attrs: {
+      id, width: 'full', align: 'left', height: 'normal',
+      spec: {
+        prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+        encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'population', coordinates: {} } },
+        display: {}, texts: {}, filtre: 'A',
+      },
+    },
+  })
+  const cahierDeuxFiguresA = (id: string): Cahier => ({
+    schemaVersion: CAHIER_SCHEMA_VERSION,
+    id,
+    title: 'Deux figures, une Condition',
+    territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
+    conditions: listePopSeuil(20_000),
+    pages: [{
+      id: 'p1', title: 'Page figures',
+      document: { type: 'doc', content: [figureA('fig-a1'), figureA('fig-a2')] },
+    }],
+  }) as unknown as Cahier
+  async function ouvrirFiltrePremiereFigure(wrapper: Awaited<ReturnType<typeof monterAtelier>>): Promise<void> {
+    await wrapper.find('[data-cahier-figure]').trigger('click')
+    await stabiliser(wrapper)
+    const sectionDonnees = wrapper.findAll('button.ed-btn--section').find((b) => b.text().includes('Données'))!
+    await sectionDonnees.trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.find('[data-filtre-ligne]').trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-filtre-expression]').exists()).toBe(true)
+  }
+  async function fixerBorneMin(
+    wrapper: Awaited<ReturnType<typeof monterAtelier>>,
+    lettre: string,
+    valeur: string,
+  ): Promise<void> {
+    await wrapper.find(`[data-filtre-condition-lettre="${lettre}"]`).trigger('click')
+    const borne = wrapper.find('[data-filtre-borne-min]')
+    ;(borne.element as HTMLInputElement).value = valeur
+    await borne.trigger('change')
+    await stabiliser(wrapper)
+  }
+
+  it('dialogue de figure : Valider change la liste ET le document ; un annuler les restaure ensemble, un rétablir les rejoue', { timeout: 30_000 }, async () => {
+    const base = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{
+        id: 'population', unit: 'hab.', composable: true,
+        parNiveau: { commune: [['22001', 25_000], ['22002', 30_000], ['29001', 5_000]] },
+      }],
+    })
+    vi.stubGlobal('fetch', base)
+    const pageFigure: CahierPage = {
+      id: 'p1', title: 'Page figure',
+      document: {
+        type: 'doc',
+        content: [{
+          type: 'figure',
+          attrs: {
+            spec: {
+              prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+              encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'population', coordinates: {} } },
+              display: {}, texts: {}, filtre: 'A',
+            },
+          },
+        }],
+      },
+    }
+    const cahier: Cahier = {
+      ...cahierIntegre(),
+      id: 'cahier-valider-atomique',
+      conditions: listePopSeuil(20_000),
+      pages: [pageFigure],
+    }
+    const wrapper = await monterAtelier(cahier)
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-cahier-figure]').text()).toMatch(/20\s000/)
+    }, { timeout: 10_000, interval: 50 })
+
+    // Ouvrir le dialogue Filtre par la rangée des Données, changer le seuil A.
+    await wrapper.find('[data-cahier-figure]').trigger('click')
+    await stabiliser(wrapper)
+    const sectionDonnees = wrapper.findAll('button.ed-btn--section').find((b) => b.text().includes('Données'))!
+    await sectionDonnees.trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.find('[data-filtre-ligne]').trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-filtre-expression]').exists()).toBe(true)
+    await wrapper.find('[data-filtre-condition-lettre="A"]').trigger('click')
+    const borne = wrapper.find('[data-filtre-borne-min]')
+    ;(borne.element as HTMLInputElement).value = '10000'
+    await borne.trigger('change')
+    await stabiliser(wrapper)
+    await wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!.trigger('click')
+    await stabiliser(wrapper)
+
+    await vi.waitFor(() => { expect(seuilStocke('cahier-valider-atomique')).toBe(10_000) }, { timeout: 10_000, interval: 50 })
+    expect(wrapper.find('[data-cahier-figure]').text()).toMatch(/10\s000/)
+
+    const actions = (wrapper.findComponent(DocumentEditor).vm as any).toolbarActions
+    actions.undo()
+    await stabiliser(wrapper)
+    await vi.waitFor(() => { expect(seuilStocke('cahier-valider-atomique')).toBe(20_000) }, { timeout: 10_000, interval: 50 })
+    expect(wrapper.find('[data-cahier-figure]').text()).toMatch(/20\s000/)
+
+    actions.redo()
+    await stabiliser(wrapper)
+    await vi.waitFor(() => { expect(seuilStocke('cahier-valider-atomique')).toBe(10_000) }, { timeout: 10_000, interval: 50 })
+  })
+
+  it('Condition partagée : éditer son seuil dans une figure change les deux figures (#1654 revue)', { timeout: 30_000 }, async () => {
+    const base = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{
+        id: 'population', unit: 'hab.', composable: true,
+        parNiveau: { commune: [['22001', 25_000], ['22002', 30_000], ['29001', 5_000]] },
+      }],
+    })
+    vi.stubGlobal('fetch', base)
+    const wrapper = await monterAtelier(cahierDeuxFiguresA('cahier-condition-partagee'))
+    await vi.waitFor(() => {
+      const figures = wrapper.findAll('[data-cahier-figure]')
+      expect(figures).toHaveLength(2)
+      expect(figures[0]!.text()).toMatch(/20\s000/)
+      expect(figures[1]!.text()).toMatch(/20\s000/)
+    }, { timeout: 10_000, interval: 50 })
+
+    await ouvrirFiltrePremiereFigure(wrapper)
+    await fixerBorneMin(wrapper, 'A', '10000')
+    await wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!.trigger('click')
+    await stabiliser(wrapper)
+
+    await vi.waitFor(() => { expect(seuilStocke('cahier-condition-partagee')).toBe(10_000) }, { timeout: 10_000, interval: 50 })
+    await vi.waitFor(() => {
+      const figures = wrapper.findAll('[data-cahier-figure]')
+      expect(figures[0]!.text()).toMatch(/10\s000/)
+      expect(figures[1]!.text()).toMatch(/10\s000/)
+    }, { timeout: 10_000, interval: 50 })
+    expect(filtresStockes('cahier-condition-partagee')).toEqual(['A', 'A'])
+  })
+
+  it('« Modifier pour cette figure seulement » : seule la figure éditée change (#1654 revue)', { timeout: 30_000 }, async () => {
+    const base = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{
+        id: 'population', unit: 'hab.', composable: true,
+        parNiveau: { commune: [['22001', 25_000], ['22002', 30_000], ['29001', 5_000]] },
+      }],
+    })
+    vi.stubGlobal('fetch', base)
+    const wrapper = await monterAtelier(cahierDeuxFiguresA('cahier-condition-copiee'))
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('[data-cahier-figure]')).toHaveLength(2)
+      expect(wrapper.find('[data-cahier-figure]').text()).toMatch(/20\s000/)
+    }, { timeout: 10_000, interval: 50 })
+
+    await ouvrirFiltrePremiereFigure(wrapper)
+    await wrapper.find('[data-filtre-condition-lettre="A"]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.find('[data-filtre-copie-figure]').trigger('click')
+    await stabiliser(wrapper)
+    // La copie prend une lettre neuve, même seuil, et l'expression de CE brouillon la nomme.
+    expect((wrapper.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('B')
+    expect((wrapper.find('[data-filtre-borne-min]').element as HTMLInputElement).value).toBe('20000')
+
+    await fixerBorneMin(wrapper, 'B', '10000')
+    await wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!.trigger('click')
+    await stabiliser(wrapper)
+
+    await vi.waitFor(() => { expect(seuilLettreStocke('cahier-condition-copiee', 'B')).toBe(10_000) }, { timeout: 10_000, interval: 50 })
+    expect(seuilLettreStocke('cahier-condition-copiee', 'A')).toBe(20_000)
+    expect(filtresStockes('cahier-condition-copiee')).toEqual(['B', 'A'])
+    await vi.waitFor(() => {
+      const figures = wrapper.findAll('[data-cahier-figure]')
+      expect(figures[0]!.text()).toMatch(/10\s000/)
+      expect(figures[1]!.text()).toMatch(/20\s000/)
+    }, { timeout: 10_000, interval: 50 })
+  })
+
+  it('panneau des Conditions : Appliquer = un seul annuler pour la liste ET la règle (#1654 revue)', { timeout: 30_000 }, async () => {
+    const base = creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] })
+    vi.stubGlobal('fetch', base)
+    const cahier: Cahier = {
+      ...cahierIntegre(),
+      id: 'cahier-panneau-atomique',
+      conditions: listePopSeuil(1_000),
+      pages: [figurePage('p1', 'Page visible'), figurePage('p2', 'Page à régler')],
+    }
+    const wrapper = await monterAtelier(cahier)
+    const versP2 = wrapper.findAll('[data-sommaire-id="p2"] a')
+    await versP2[versP2.length - 1]!.trigger('click')
+    await stabiliser(wrapper)
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-conditions-page-ouvrir]').exists()).toBe(true)
+    }, { timeout: 15_000, interval: 50 })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    await wrapper.get('[data-condition-kind="niveau"]').trigger('click')
+    await stabiliser(wrapper)
+    const champ = wrapper.find('[data-filtre-expression]')
+    ;(champ.element as HTMLInputElement).value = 'B'
+    await champ.trigger('input')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-conditions-page-appliquer]').trigger('click')
+    await stabiliser(wrapper)
+
+    const etatStocke = () => {
+      const stocke = createDeviceCahierStore(window.localStorage).load('cahier-panneau-atomique')
+      return {
+        regle: stocke?.pages.find((p) => p.id === 'p2')?.regle,
+        lettres: Object.keys(stocke?.conditions?.entrees ?? {}).sort(),
+      }
+    }
+    await vi.waitFor(() => { expect(etatStocke().regle).toBe('B') }, { timeout: 10_000, interval: 50 })
+    expect(etatStocke().lettres).toEqual(['A', 'B'])
+
+    const actions = (wrapper.findComponent(DocumentEditor).vm as any).toolbarActions
+    actions.undo()
+    await stabiliser(wrapper)
+    await vi.waitFor(() => { expect(etatStocke().regle).toBeUndefined() }, { timeout: 10_000, interval: 50 })
+    expect(etatStocke().lettres).toEqual(['A'])
+
+    actions.redo()
+    await stabiliser(wrapper)
+    await vi.waitFor(() => { expect(etatStocke().regle).toBe('B') }, { timeout: 10_000, interval: 50 })
+    expect(etatStocke().lettres).toEqual(['A', 'B'])
+  })
+})
+
 /* ------------------------------------------- garde : une seule clé d'index */
 
 describe('clé d’index de cohorte — cleIndexCohorte est LA construction (revue r5)', () => {
@@ -1133,16 +1433,11 @@ describe('clé d’index de cohorte — cleIndexCohorte est LA construction (rev
 describe('règle de Page — Cahier publié : échec de lecture réglé, Page évaluée', () => {
   it('lecture de Condition refusée : Page absente après règlement (erreur conservée), présente au chargement suivant réussi', async () => {
     let refuser = true
-    const regleValeur: RegleSpecData = {
-      conditions: {
-        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
-      },
-      expression: 'A',
-      auto: false,
-    }
+    const regleValeur = 'A'
     const cahier = {
       schemaVersion: CAHIER_SCHEMA_VERSION,
       id: 'cahier-publie-echec',
+      conditions: listePopSeuil(20_000),
       title: 'Cahier publié',
       territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
       pages: [figurePage('p1', 'Page visible'), figurePage('p2', 'Page population', regleValeur)],
@@ -1282,6 +1577,184 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
     expect(wrapper.findAll('.cahier-scatter-points circle').length).toBeGreaterThan(0)
   })
 
+  it('filtre irrésoluble : la figure montre l’erreur nommée et ne dessine rien, jamais la population entière (#1654 revue)', { timeout: 30_000 }, async () => {
+    const refuser: { actif: boolean; appels?: number } = { actif: false }
+    vi.stubGlobal('fetch', apiFigureBloquee(refuser))
+    const pageFiltreZ: CahierPage = {
+      id: 'p1', title: 'Page filtre',
+      document: {
+        type: 'doc',
+        content: [{
+          type: 'figure',
+          attrs: {
+            spec: {
+              prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+              encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'population', coordinates: {} } },
+              display: {}, texts: {}, filtre: 'Z',
+            },
+          },
+        }],
+      },
+    }
+    const cahier: Cahier = {
+      ...cahierIntegre(),
+      id: 'cahier-filtre-illisible',
+      pages: [pageFiltreZ],
+    }
+    const wrapper = await monterAtelier(cahier)
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-cahier-figure]').exists()).toBe(true)
+      expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.findAll('.cahier-scatter-points circle')).toHaveLength(0)
+  })
+
+  describe('erreur de définition du filtre : un message qui renvoie au filtre, jamais « Réessayer » (revue 2)', () => {
+    const refus = { actif: false }
+    const figurePage = (spec: CahierFigureSpec): CahierPage => ({
+      id: 'p1', title: 'Page filtre',
+      document: { type: 'doc', content: [{ type: 'figure', attrs: { spec } }] },
+    })
+    const base = {
+      encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'population', coordinates: {} } },
+      display: {}, texts: {},
+    }
+    const densite = { resource: 'densite', coordinates: {} }
+    const specsParMarque: Array<[string, (filtre: string) => CahierFigureSpec]> = [
+      ['Nuage', (filtre) => ({ ...base, prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' }, filtre })],
+      ['Barres', (filtre) => ({
+        prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
+        encodings: { colour: { kind: 'source', par: 'territoire' } }, display: {}, texts: {},
+        bars: {
+          bars: [{ barres: [{ segments: [{ cell: densite, territory: { kind: 'cahier' }, filtre }] }] }],
+          orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
+        },
+      })],
+      ['Courbe', (filtre) => ({
+        prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' },
+        encodings: { colour: { kind: 'source', par: 'cellule' } }, display: {}, texts: {}, filtre,
+        courbe: { axe: 'horizon', series: [{ cell: densite, territory: { kind: 'cahier' } }], nameSource: 'cellule' },
+      })],
+      ['Anneau', (filtre) => ({
+        prereglage: 'anneau', mark: 'arc', rows: { kind: 'level', level: 'commune' },
+        encodings: { colour: { kind: 'source', par: 'cellule' } }, display: {}, texts: {},
+        anneau: {
+          ...anneauVide(),
+          groupes: [{ id: 'g1', rings: [{ id: 'r1', parts: [{ cell: densite, territory: { kind: 'cahier' }, filtre }], tourComplet: { kind: 'somme' } }] }],
+        },
+      })],
+    ]
+
+    async function verifierSansReessayer(wrapper: Awaited<ReturnType<typeof monterAtelier>>, texte: string) {
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-cahier-figure]').exists()).toBe(true)
+        expect(wrapper.find('[data-cahier-figure]').text()).toContain(texte)
+      }, { timeout: 10_000, interval: 50 })
+      await stabiliser(wrapper)
+      expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+      expect(wrapper.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(0)
+    }
+
+    it.each(specsParMarque)('%s : lettre absente — Modifier et Aperçu montrent le message sans « Réessayer »', { timeout: 30_000 }, async (_marque, specDe) => {
+      vi.stubGlobal('fetch', apiFigureBloquee(refus))
+      const cahier: Cahier = { ...cahierIntegre(), id: 'cahier-filtre-definition', pages: [figurePage(specDe('Z'))] }
+      const wrapper = await monterAtelier(cahier)
+      await verifierSansReessayer(wrapper, FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT)
+
+      const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+      await apercu!.trigger('click')
+      await verifierSansReessayer(wrapper, FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT)
+    })
+
+    it('condition de niveau dans le filtre : message propre, sans « Réessayer »', { timeout: 30_000 }, async () => {
+      vi.stubGlobal('fetch', apiFigureBloquee(refus))
+      const cahier: Cahier = {
+        ...cahierIntegre(), id: 'cahier-filtre-niveau', conditions: LISTE_NIVEAU_REGION,
+        pages: [figurePage(specsParMarque[0]![1]('A'))],
+      }
+      const wrapper = await monterAtelier(cahier)
+      await verifierSansReessayer(wrapper, FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT)
+      expect(FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT).not.toBe(FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT)
+    })
+
+    it('expression illisible : message propre, sans « Réessayer »', { timeout: 30_000 }, async () => {
+      vi.stubGlobal('fetch', apiFigureBloquee(refus))
+      const cahier: Cahier = {
+        ...cahierIntegre(), id: 'cahier-filtre-illisible-expression', conditions: listePopSeuil(20_000),
+        pages: [figurePage(specsParMarque[0]![1]('A ET'))],
+      }
+      const wrapper = await monterAtelier(cahier)
+      await verifierSansReessayer(wrapper, FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT)
+    })
+
+    // Revue 3 : le dialogue Présentation monté DANS l'Atelier (pas seul, avec un
+    // résolveur d'erreur simulé) — la liste des Conditions du Cahier doit y arriver.
+    async function ouvrirPresentation(wrapper: Awaited<ReturnType<typeof monterAtelier>>) {
+      await vi.waitFor(() => { expect(wrapper.findComponent(DocumentEditor).exists()).toBe(true) }, { timeout: 10_000, interval: 50 })
+      const editeur = wrapper.findComponent(DocumentEditor).vm.editor
+      if (!editeur) throw new Error('éditeur absent')
+      let posFigure = -1
+      editeur.state.doc.descendants((noeud, pos) => {
+        if (noeud.type.name === 'figure') posFigure = pos
+        return true
+      })
+      expect(posFigure).toBeGreaterThanOrEqual(0)
+      editeur.chain().focus().setNodeSelection(posFigure).run()
+      await stabiliser(wrapper)
+      const bouton = wrapper.find('[data-figure-presentation]')
+      expect(bouton.exists()).toBe(true)
+      await bouton.trigger('click')
+      await vi.waitFor(() => { expect(wrapper.find('[data-presentation-apercu]').exists()).toBe(true) }, { timeout: 10_000, interval: 50 })
+      await stabiliser(wrapper)
+      return wrapper.find('[data-presentation-apercu]')
+    }
+
+    it('Présentation (Atelier monté) : une figure filtrée par une Condition valide se dessine dans l’aperçu, sans fausse erreur', { timeout: 30_000 }, async () => {
+      vi.stubGlobal('fetch', apiFigureBloquee(refus))
+      const cahier: Cahier = {
+        ...cahierIntegre(), id: 'cahier-presentation-filtre-valide', conditions: listePopSeuil(20_000),
+        pages: [figurePage(specsParMarque[0]![1]('A'))],
+      }
+      const wrapper = await monterAtelier(cahier, { teleport: true })
+      await vi.waitFor(() => { expect(wrapper.findAll('.cahier-scatter-points circle').length).toBeGreaterThan(0) }, { timeout: 10_000, interval: 50 })
+      const apercu = await ouvrirPresentation(wrapper)
+      await vi.waitFor(() => { expect(apercu.findAll('.cahier-scatter-points circle').length).toBeGreaterThan(0) }, { timeout: 10_000, interval: 50 })
+      expect(apercu.text()).not.toContain(FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT)
+      expect(apercu.findAll('[role="alert"]')).toHaveLength(0)
+      // Le filtre s'applique dans l'aperçu comme dans le document : deux communes ≥ 20 000.
+      expect(apercu.findAll('.cahier-scatter-points circle')).toHaveLength(2)
+    })
+
+    it.each([
+      ['condition de niveau', LISTE_NIVEAU_REGION, 'A', FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT],
+      ['expression illisible', listePopSeuil(20_000), 'A ET', FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT],
+      ['lettre absente', listePopSeuil(20_000), 'Z', FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT],
+    ] as const)('Présentation (Atelier monté) : %s — l’aperçu dit son propre message, sans « Réessayer »', { timeout: 30_000 }, async (_nom, liste, filtre, message) => {
+      vi.stubGlobal('fetch', apiFigureBloquee(refus))
+      const cahier: Cahier = {
+        ...cahierIntegre(), id: 'cahier-presentation-filtre-refus', conditions: liste,
+        pages: [figurePage(specsParMarque[0]![1](filtre))],
+      }
+      const wrapper = await monterAtelier(cahier, { teleport: true })
+      await vi.waitFor(() => { expect(wrapper.find('[data-cahier-figure]').text()).toContain(message) }, { timeout: 10_000, interval: 50 })
+      const apercu = await ouvrirPresentation(wrapper)
+      await vi.waitFor(() => { expect(apercu.text()).toContain(message) }, { timeout: 10_000, interval: 50 })
+      for (const autre of [FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT, FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT]) {
+        if (autre !== message) expect(apercu.text()).not.toContain(autre)
+      }
+      expect(apercu.findAll('[role="alert"]')).toHaveLength(1)
+      expect(apercu.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(0)
+    })
+
+    it('les trois messages se distinguent et renvoient chacun au filtre', () => {
+      const messages = [FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT, FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT]
+      expect(new Set(messages).size).toBe(3)
+      for (const message of messages) expect(message).toMatch(/ouvrez le filtre/i)
+    })
+  })
+
   it('figure Barres seule en échec : l’échec s’affiche dans la figure, pas « Données non disponibles pour ce territoire » (#1653 revue figure)', { timeout: 30_000 }, async () => {
     const refuser: { actif: boolean; appels?: number } = { actif: true }
     vi.stubGlobal('fetch', apiFigureBloquee(refuser))
@@ -1373,16 +1846,11 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
   })
 
   it('Cahier publié : « Aucune page ne s’applique » n’apparaît jamais avant le règlement des lectures (client différé)', async () => {
-    const regleValeur: RegleSpecData = {
-      conditions: {
-        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
-      },
-      expression: 'A',
-      auto: false,
-    }
+    const regleValeur = 'A'
     const cahier: Cahier = {
       schemaVersion: CAHIER_SCHEMA_VERSION,
       id: 'cahier-publie-attente',
+      conditions: listePopSeuil(20_000),
       title: 'Cahier publié',
       territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
       pages: [figurePage('p1', 'Page population', regleValeur)],
@@ -1438,16 +1906,11 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
     })
     vi.stubGlobal('fetch', fetchMock)
 
-    const regleAttribut: RegleSpecData = {
-      conditions: {
-        A: { condition: { kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: ['D9'] } },
-      },
-      expression: 'A',
-      auto: false,
-    }
+    const regleAttribut = 'A'
     const cahier: Cahier = {
       ...cahierIntegre(),
       id: 'cahier-regle-attribut-attente',
+      conditions: LISTE_ATTRIBUT_D9,
       pages: [figurePage('p1', 'Page visible'), figurePage('p2', 'Page attribut', regleAttribut)],
     }
     const wrapper = await monterAtelier(cahier)
@@ -1493,16 +1956,11 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
     })
     vi.stubGlobal('fetch', fetchMock)
 
-    const regleValeur: RegleSpecData = {
-      conditions: {
-        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
-      },
-      expression: 'A',
-      auto: false,
-    }
+    const regleValeur = 'A'
     const cahier: Cahier = {
       ...cahierIntegre(),
       id: 'cahier-regle-catalogue-echec',
+      conditions: listePopSeuil(20_000),
       pages: [figurePage('p1', 'Page visible'), figurePage('p2', 'Page population', regleValeur)],
     }
     const wrapper = await monterAtelier(cahier)
@@ -1539,16 +1997,11 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
 
   it('Cahier publié : catalogue en échec — texte catalogue pour lecteurs (jamais le vocabulaire d’atelier), Réessayer fait suivre la Règle (#1653 revue items 1–2)', { timeout: 30_000 }, async () => {
     let refuserCatalogue = true
-    const regleValeur: RegleSpecData = {
-      conditions: {
-        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
-      },
-      expression: 'A',
-      auto: false,
-    }
+    const regleValeur = 'A'
     const cahier: Cahier = {
       schemaVersion: CAHIER_SCHEMA_VERSION,
       id: 'cahier-publie-catalogue-echec',
+      conditions: listePopSeuil(20_000),
       title: 'Cahier publié',
       territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
       pages: [figurePage('p1', 'Page population', regleValeur)],
@@ -1636,17 +2089,12 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
   it('Règle Oui + figure en échec : la Page paraît en Aperçu, la figure seule porte l’échec (#1653 revue round 3)', { timeout: 30_000 }, async () => {
     const refuser: { actif: boolean; appels?: number } = { actif: true }
     vi.stubGlobal('fetch', apiFigureBloquee(refuser))
-    const regleValeur: RegleSpecData = {
-      conditions: {
-        A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1_000 } } },
-      },
-      expression: 'A',
-      auto: false,
-    }
+    const regleValeur = 'A'
     const pageFigure = pageNuage('p1', 'Page figure', 'population', 'densite')
     const cahier: Cahier = {
       ...cahierIntegre(),
       id: 'cahier-regle-ok-figure-echec',
+      conditions: listePopSeuil(1_000),
       pages: [{ ...pageFigure, regle: regleValeur }],
     }
     const wrapper = await monterAtelier(cahier)
@@ -1667,18 +2115,13 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
   it('Règle en échec + figure saine : la figure dessine sans aucun échec, le message de page nomme la Règle (#1653 revue round 3)', { timeout: 30_000 }, async () => {
     const refuser: { actif: boolean; appels?: number } = { actif: true }
     vi.stubGlobal('fetch', apiFigureBloquee(refuser))
-    const regleDensite: RegleSpecData = {
-      conditions: {
-        A: { condition: { kind: 'valeur', cellule: { resource: 'densite', coordinates: {} }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 50 } } },
-      },
-      expression: 'A',
-      auto: false,
-    }
+    const regleDensite = 'A'
     const pageFigure: CahierPage = {
       ...pageNuage('p1', 'Page figure', 'population', 'population'),
       regle: regleDensite,
     }
-    const cahier: Cahier = { ...cahierIntegre(), id: 'cahier-regle-echec-figure-ok', pages: [pageFigure] }
+    const cahier: Cahier = { ...cahierIntegre(), id: 'cahier-regle-echec-figure-ok',
+      conditions: LISTE_DENSITE_50, pages: [pageFigure] }
     const wrapper = await monterAtelier(cahier)
 
     // Modifier : le message de page nomme la Règle ; la figure, elle, dessine sans alerte.
@@ -1698,18 +2141,13 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
   it('Règle en échec ET figure en échec : exactement deux alertes et deux « Réessayer » sur toute la page, une par propriétaire (#1653 revue round 4)', { timeout: 30_000 }, async () => {
     const refuser: { actif: boolean; appels?: number } = { actif: true }
     vi.stubGlobal('fetch', apiFigureBloquee(refuser))
-    const regleDensite: RegleSpecData = {
-      conditions: {
-        A: { condition: { kind: 'valeur', cellule: { resource: 'densite', coordinates: {} }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 50 } } },
-      },
-      expression: 'A',
-      auto: false,
-    }
+    const regleDensite = 'A'
     const pageFigure: CahierPage = {
       ...pageNuage('p1', 'Page figure', 'population', 'densite'),
       regle: regleDensite,
     }
-    const cahier: Cahier = { ...cahierIntegre(), id: 'cahier-regle-figure-echecs', pages: [pageFigure] }
+    const cahier: Cahier = { ...cahierIntegre(), id: 'cahier-regle-figure-echecs',
+      conditions: LISTE_DENSITE_50, pages: [pageFigure] }
     const wrapper = await monterAtelier(cahier)
 
     await vi.waitFor(() => {
@@ -1748,13 +2186,14 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
       attachTo: hote,
       global: { stubs: { teleport: true } },
       props: {
+        conditionsDuCahier: LISTE_CONDITIONS_VIDE,
         open: true,
         figureNode: { type: 'figure', attrs: { spec, id: 'fig-dialogue', width: 'full', align: 'left', height: 'normal' }, content: [] },
         reference: atelierReferenceFixture,
         cohorts: [],
         discovery: atelierDiscoveryFixture,
         loading: false,
-        erreurFigure: () => FIGURE_VALEURS_INDISPONIBLES_TEXT,
+        erreurFigure: () => ({ message: FIGURE_VALEURS_INDISPONIBLES_TEXT, reessayable: true }),
       },
     })
     wrappers.push(wrapper)
@@ -1769,6 +2208,40 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
     expect(bouton).toBeTruthy()
     await bouton!.trigger('click')
     expect(wrapper.emitted('reessayer')).toHaveLength(1)
+  })
+
+  it('Dialogue Présentation : une erreur de définition du filtre se montre dans l’aperçu sans « Réessayer » (revue 2)', { timeout: 30_000 }, async () => {
+    const { default: DialoguePresentationFigure } = await import('../cahier/figure/DialoguePresentationFigure.vue')
+    const spec: CahierFigureSpec = {
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'densite', coordinates: {} } },
+      display: {}, texts: {},
+    }
+    const hote = document.createElement('div')
+    document.body.appendChild(hote)
+    wrappers.push({ unmount: () => hote.remove() })
+    const wrapper = mount(DialoguePresentationFigure, {
+      attachTo: hote,
+      global: { stubs: { teleport: true } },
+      props: {
+        conditionsDuCahier: LISTE_CONDITIONS_VIDE,
+        open: true,
+        figureNode: { type: 'figure', attrs: { spec, id: 'fig-dialogue', width: 'full', align: 'left', height: 'normal' }, content: [] },
+        reference: atelierReferenceFixture,
+        cohorts: [],
+        discovery: atelierDiscoveryFixture,
+        loading: false,
+        erreurFigure: () => ({ message: FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, reessayable: false }),
+      },
+    })
+    wrappers.push(wrapper)
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-presentation-apercu]').text()).toContain(FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    const apercuEl = wrapper.find('[data-presentation-apercu]')
+    expect(apercuEl.findAll('[role="alert"]')).toHaveLength(1)
+    expect(apercuEl.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(0)
   })
 
   it('figure Courbe seule en échec : en Modifier comme en Aperçu, une alerte + un « Réessayer » dans la figure (#1653 revue round 5)', { timeout: 30_000 }, async () => {

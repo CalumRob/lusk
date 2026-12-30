@@ -1,3 +1,5 @@
+import { sansConditionsRef } from '@/atelier/figureAttrs'
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 /**
  * #1611 — dimension « Axes » du dialogue Présentation : modèle résolu par
  * marque, rendu partagé (Modifier, Aperçu, aperçu du dialogue), renommages
@@ -166,12 +168,12 @@ function documentPour(spec: CahierFigureSpec, types: readonly string[] = SIX): C
 const territoire = reference[0]!
 
 function composer(spec: CahierFigureSpec) {
-  return composeFigure({ spec, reference, cohorts, discovery, cahierTerritory: territoire })
+  return composeFigure({ spec: resoudreSpecFigure(spec, LISTE_CONDITIONS_VIDE), reference, cohorts, discovery, cahierTerritory: territoire })
 }
 
 function monterApercu(spec: CahierFigureSpec) {
   const wrapper = mount(DocumentRenderer, {
-    props: { document: documentPour(spec), reference, cohorts, discovery, loading: false, erreur: null, territoire },
+    props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document: documentPour(spec), reference, cohorts, discovery, loading: false, erreur: null, territoire },
   })
   montages.push(wrapper)
   return wrapper
@@ -191,6 +193,7 @@ beforeEach(() => {
 async function monterDialog(spec: CahierFigureSpec) {
   const wrapper = mount(DialoguePresentationFigure, {
     props: {
+      conditionsDuCahier: LISTE_CONDITIONS_VIDE,
       open: true,
       figureNode: figureNode(spec),
       reference,
@@ -827,7 +830,7 @@ describe('Atelier — les réglages d’axes s’appliquent en direct au documen
     expect(specApres.axes?.x?.labelOverrides).toEqual({ b1: 'Commune renommée' })
     expect(wrapper.find('[data-presentation-apercu] .cahier-barres__nom').text()).toContain('Commune renommée')
     expect(wrapper.find('.cahier-doc-root .cahier-barres__nom').text()).toContain('Commune renommée')
-    expect(documentInvalidPath({ type: 'doc', content: [figureCourant().toJSON()] })).toBeNull()
+    expect(documentInvalidPath({ type: 'doc', content: [sansConditionsRef(figureCourant().toJSON())] })).toBeNull()
 
     ed.commands.undo()
     await settle()

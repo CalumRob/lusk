@@ -11,8 +11,10 @@ import { courbeVide } from '@/cahier/figure/courbe/brouillon'
 import { idBarre, sousBarres, cleCibleSegment } from '@/cahier/figure/barres/types'
 import type { CahierFigureSpec, FigureCell } from '@/cahier/figure/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
-import type { FiltreSpecData, FiltreConditionEntree } from '@/cahier/figure/core/filtre'
 import { FIGURE_BARRES_VIDE_TEXT, FIGURE_COURBE_VIDE_TEXT } from '@/cahier/content'
+import {
+  LISTE_CONDITIONS_VIDE, resoudreSpecFigure, type ListeConditionsCahier,
+} from '@/cahier/conditions/listeCahier'
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
@@ -33,14 +35,9 @@ const discovery = [
 ] as unknown as FigureDiscoveryResource[]
 const territoire = { territoire: 'FR', type: 'pays', nom: 'France', departement: null, epci: null }
 
-function filtreA(): FiltreSpecData {
-  const node: FiltreConditionEntree = { source: { kind: 'cellule', cellule: cell, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 } }
-  return { conditions: { A: node }, expression: 'A', auto: true }
-}
-
-function filtreInvalide(): FiltreSpecData {
-  const node: FiltreConditionEntree = { source: { kind: 'cellule', cellule: cell, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 } }
-  return { conditions: { A: node }, expression: '(A', auto: false }
+const LISTE_A: ListeConditionsCahier = {
+  entrees: { A: { condition: { kind: 'valeur', cellule: cell, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } } },
+  allouees: 1,
 }
 
 function specBarres(): CahierFigureSpec {
@@ -137,7 +134,7 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     const saved = dernierSave(w)
     expect(saved.axes?.x?.labelOverrides).toEqual({ b1: 'Nom du dialogue' })
     expect(saved.bars?.labels).toBeUndefined()
-    const modele = composeFigure({ spec: saved, reference: [], cohorts: [], discovery, cahierTerritory: territoire as never })
+    const modele = composeFigure({ spec: resoudreSpecFigure(saved, LISTE_CONDITIONS_VIDE), reference: [], cohorts: [], discovery, cahierTerritory: territoire as never })
     expect(modele.bars?.bars[0]?.name).toBe('Nom du dialogue')
   })
 
@@ -162,7 +159,7 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     const committed = commettreFigure(start, saved)
     expect(committed.bars?.orientation).toBe('lignes')
     expect(committed.axes?.y?.labelOverrides).toEqual({ b1: 'Nom du dialogue' })
-    const modele = composeFigure({ spec: committed, reference: [], cohorts: [], discovery, cahierTerritory: territoire as never })
+    const modele = composeFigure({ spec: resoudreSpecFigure(committed, LISTE_CONDITIONS_VIDE), reference: [], cohorts: [], discovery, cahierTerritory: territoire as never })
     expect(modele.bars?.bars[0]?.name).toBe('Nom du dialogue')
   })
 
@@ -188,7 +185,7 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     const committed = commettreFigure(start, saved)
     expect(committed.bars?.orientation).toBe('lignes')
     expect(committed.axes?.y?.labelOverrides).toEqual({ b1: 'Renommé après bascule' })
-    const modele = composeFigure({ spec: committed, reference: [], cohorts: [], discovery, cahierTerritory: territoire as never })
+    const modele = composeFigure({ spec: resoudreSpecFigure(committed, LISTE_CONDITIONS_VIDE), reference: [], cohorts: [], discovery, cahierTerritory: territoire as never })
     expect(modele.bars?.bars[0]?.name).toBe('Renommé après bascule')
   })
 
@@ -219,12 +216,13 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     await w.vm.$nextTick()
     const editor = w.findComponent({ name: 'FiltreEditor' })
     expect(editor.exists()).toBe(true)
-    await editor.vm.$emit('update:modelValue', filtreA())
+    await editor.vm.$emit('update:modelValue', 'A')
+    await editor.vm.$emit('update:conditions', LISTE_A)
     await w.vm.$nextTick()
     await valider(w)
     const saved = dernierSave(w)
     const viaDialogue = commettreFigure(start, saved)
-    const viaToolbox = commettreFigure(start, definirFiltreFigure(start, filtreA()))
+    const viaToolbox = commettreFigure(start, definirFiltreFigure(start, 'A'))
     expect(viaDialogue).toEqual(viaToolbox)
   })
 
@@ -254,16 +252,17 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     await w.vm.$nextTick()
     const editor = w.findComponent({ name: 'FiltreEditor' })
     expect(editor.exists()).toBe(true)
-    await editor.vm.$emit('update:modelValue', filtreA())
+    await editor.vm.$emit('update:modelValue', 'A')
+    await editor.vm.$emit('update:conditions', LISTE_A)
     await w.vm.$nextTick()
     await valider(w)
     const saved = dernierSave(w)
     const viaDialogue = commettreFigure(start, saved)
-    const barsAttendu = appliquerFiltreSegments(start.bars!, [cle], filtreA())
+    const barsAttendu = appliquerFiltreSegments(start.bars!, [cle], 'A')
     const viaToolbox = commettreFigure(start, { ...start, bars: barsAttendu })
     expect(viaDialogue).toEqual(viaToolbox)
     const segs = sousBarres(saved.bars!)
-    expect(segs[0]!.barre.segments[0]!.filtre?.expression).toBe('A')
+    expect(segs[0]!.barre.segments[0]!.filtre).toBe('A')
     // l'autre segment n'a pas reçu le filtre
     expect(segs[1]!.barre.segments[0]!.filtre).toBeUndefined()
   })
@@ -305,7 +304,8 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     await w.findAll('button').find((b) => b.text().includes('Filtre'))!.trigger('click')
     await w.vm.$nextTick()
     const editor = w.findComponent({ name: 'FiltreEditor' })
-    await editor.vm.$emit('update:modelValue', filtreA())
+    await editor.vm.$emit('update:modelValue', 'A')
+    await editor.vm.$emit('update:conditions', LISTE_A)
     await w.vm.$nextTick()
     // Revenir à la portée figure (commit le buffer segment dans le brouillon).
     await w.findAll('button').find((b) => b.text().includes('Figure enti'))!.trigger('click')
@@ -321,7 +321,7 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     await valider(w)
     const saved = dernierSave(w)
     const segs = sousBarres(saved.bars!)
-    expect(segs[0]!.barre.segments[0]!.filtre?.expression).toBe('A')
+    expect(segs[0]!.barre.segments[0]!.filtre).toBe('A')
     expect(segs[1]!.barre.segments[0]!.filtre).toBeUndefined()
   })
 
@@ -331,7 +331,8 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     await w.findAll('button').find((b) => b.text().includes('Filtre'))!.trigger('click')
     await w.vm.$nextTick()
     const editor = w.findComponent({ name: 'FiltreEditor' })
-    await editor.vm.$emit('update:modelValue', filtreA())
+    await editor.vm.$emit('update:modelValue', 'A')
+    await editor.vm.$emit('update:conditions', LISTE_A)
     await w.vm.$nextTick()
     // Changer de marque vers Courbe (doit commettre le buffer dans le brouillon Barres).
     const btnCourbe = w.findAll('button').find((b) => b.text().includes('Courbe'))
@@ -346,7 +347,7 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     await valider(w)
     const saved = dernierSave(w)
     expect(saved.mark).toBe('bar')
-    expect(saved.filtre?.expression).toBe('A')
+    expect(saved.filtre).toBe('A')
   })
 
   it('filtre de figure conservé lors du passage Filtre -> Données puis round-trip portée', async () => {
@@ -356,7 +357,8 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     await w.findAll('button').find((b) => b.text().includes('Filtre'))!.trigger('click')
     await w.vm.$nextTick()
     const editor = w.findComponent({ name: 'FiltreEditor' })
-    await editor.vm.$emit('update:modelValue', filtreA())
+    await editor.vm.$emit('update:modelValue', 'A')
+    await editor.vm.$emit('update:conditions', LISTE_A)
     await w.vm.$nextTick()
     // Passer à Données (surOngletToile doit commettre le buffer).
     const ongletsComp = w.findComponent({ name: 'OngletsDonnees' })
@@ -380,7 +382,7 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     await w.vm.$nextTick()
     await valider(w)
     const saved = dernierSave(w)
-    expect(saved.filtre?.expression).toBe('A')
+    expect(saved.filtre).toBe('A')
   })
 
   it("filtre invalide saisi : Valider désactivé, switch tab+marque ne commet jamais l'invalide, le buffer garde le texte", async () => {
@@ -391,7 +393,8 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     const editor = () => w.findComponent({ name: 'FiltreEditor' })
     expect(editor().exists()).toBe(true)
     // Saisir un filtre invalide via le FiltreEditor.
-    await editor().vm.$emit('update:modelValue', filtreInvalide())
+    await editor().vm.$emit('update:modelValue', '(A')
+    await editor().vm.$emit('update:conditions', LISTE_A)
     await w.vm.$nextTick()
     await w.vm.$nextTick()
     // Valider est désactivé / commit bloqué.
@@ -416,8 +419,7 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     await w.vm.$nextTick()
     const ed2 = w.findComponent({ name: 'FiltreEditor' })
     expect(ed2.exists()).toBe(true)
-    const mv = ed2.props('modelValue') as FiltreSpecData | null
-    expect(mv?.expression).toBe('(A')
+    expect(ed2.props('modelValue')).toBe('(A')
 
     // Tenter la validation directement (handler interne) : refusée, aucun emit, rien d'invalide.
     expect(w.emitted('save')).toBeFalsy()
@@ -428,23 +430,24 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     expect(w.emitted('save')).toBeFalsy()
 
     // Corriger le filtre, puis Valider : le brouillon émis porte le filtre valide, jamais l'invalide.
-    await ed2.vm.$emit('update:modelValue', filtreA())
+    await ed2.vm.$emit('update:modelValue', 'A')
+    await ed2.vm.$emit('update:conditions', LISTE_A)
     await w.vm.$nextTick()
     const validateFn2 = (w.vm as unknown as { $: { setupState: Record<string, () => void> } }).$.setupState.validate
     validateFn2()
     await w.vm.$nextTick()
     const saved = dernierSave(w)
-    expect(saved.filtre?.expression).toBe('A')
+    expect(saved.filtre).toBe('A')
     const emissions = (w.emitted('save') ?? []) as unknown[][]
     for (const args of emissions) {
-      expect((args[0] as CahierFigureSpec).filtre?.expression).not.toBe('(A')
+      expect((args[0] as CahierFigureSpec).filtre).not.toBe('(A')
     }
   })
 
   it("un filtre de figure invalide bloque Valider et n'atteint jamais le brouillon", async () => {
     const start = specBarres()
-    const invalide: CahierFigureSpec = { ...start, filtre: filtreInvalide() }
-    const w = mountChooser({ spec: invalide, level: 'commune' })
+    const invalide: CahierFigureSpec = { ...start, filtre: '(A' }
+    const w = mountChooser({ spec: invalide, conditionsDuCahier: LISTE_A, level: 'commune' })
     const validerBtn = w.findAll('button').find((b) => b.text().includes('Valider'))
     expect(validerBtn).toBeTruthy()
     expect(validerBtn!.attributes('disabled')).toBeDefined()

@@ -9,11 +9,11 @@ import {
   figureSansUniteAnneauLabel, figureSansUniteLabel, figureUniteDifferenteAnneauLabel, figureUniteDifferenteLabel,
   figureUniteDifferenteSansUniteAnneauLabel, figureUniteDifferenteSansUniteLabel,
 } from '../../content'
-import type { FigureSegment } from './segment'
+import type { FigureCell } from '../types'
 
 /** L'unité d'un segment (sa Cellule et ses coordonnées), lue dans la découverte. */
 export function uniteSegment(
-  segment: FigureSegment | undefined,
+  segment: { cell: FigureCell } | undefined,
   discovery: readonly DiscoveryResource[],
 ): string | null {
   if (!segment) return null
@@ -22,7 +22,7 @@ export function uniteSegment(
 
 /** L'unité du premier segment d'une liste, ou null si la liste est vide. */
 export function unitePremierSegment(
-  segments: readonly FigureSegment[] | undefined,
+  segments: readonly { cell: FigureCell }[] | undefined,
   discovery: readonly DiscoveryResource[],
 ): string | null {
   return uniteSegment(segments?.[0], discovery)

@@ -6,11 +6,11 @@ import { ajouteLecturesFiltre, cellulesLieesDepuisComposition, cleIndexCohorte, 
 import { lecturesFiltre, niveauxMembresFiltre } from '../core/filtreNotions'
 import type { ComposeFigureInput, FigureModel } from '../core/types'
 import type { FigureDiscoveryResource } from '../discovery'
-import type { CahierFigureSpec, FigureLevel } from '../types'
+import type { CahierFigureSpecResolu, FigureLevel } from '../types'
 import { composeFigureNuage, cellulesDuNuage } from './modele'
 import { FIGURE_FILTRE_ABSENT_SENTENCE, FIGURE_REASON_FILTRE_NON_CALCULABLE, FIGURE_REASON_PUBLICATION, figureFiltreRetenusLabel } from '../../content'
 
-function niveauLecture(spec: CahierFigureSpec): FigureLevel {
+function niveauLecture(spec: CahierFigureSpecResolu): FigureLevel {
   return spec.rows.level
 }
 

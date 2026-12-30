@@ -24,7 +24,6 @@ import { anneauVide, appliquerFiltrePartsAnneau } from '../anneau/brouillon'
 import type { FigureBarsSpec } from '../barres/types'
 import type { FigureCourbeSpec } from '../courbe/types'
 import type { FigureAnneauSpec } from '../anneau/types'
-import type { FiltreSpecData } from '../core/filtre'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import type { FigurePrereglage } from '../prereglages'
 import type {
@@ -72,15 +71,16 @@ export type ChangementCouleurs = {
 }
 
 function estFiltreVide(filtre: CahierFigureSpec['filtre'] | null | undefined): boolean {
-  return !filtre || Object.keys(filtre.conditions ?? {}).length === 0
+  return !filtre || filtre.trim().length === 0
 }
 
 /**
  * Un filtre sans aucune condition est l'absence de filtre (ADR-0058 amendement 2026-12-16).
  */
 function sansFiltreVide(spec: CahierFigureSpec): CahierFigureSpec {
-  if (!spec.filtre) return spec
-  if (!estFiltreVide(spec.filtre)) return spec
+  // `filtre: ''` (expression vide stockée) est un filtre vide comme l'ancien
+  // objet sans conditions : il se retire, jamais conservé tel quel (#1654).
+  if (spec.filtre === undefined || !estFiltreVide(spec.filtre)) return spec
   const next: CahierFigureSpec = { ...spec }
   delete next.filtre
   return next
@@ -379,12 +379,12 @@ export function definirPartieAnneau(spec: CahierFigureSpec, anneau: FigureAnneau
 
 /**
  * Applique un brouillon de filtre sur des segments nommés (spec-level, ADR-0058).
- * No-op si pas une barre. Une copie profonde par segment (délégué à barres/brouillon).
+ * No-op si pas une barre. Délégué à barres/brouillon.
  */
 export function appliquerFiltreSegmentsBarres(
   spec: CahierFigureSpec,
   cles: readonly string[],
-  filtre: FiltreSpecData,
+  filtre: string,
 ): CahierFigureSpec {
   if (spec.mark !== 'bar' || !spec.bars) return spec
   return { ...spec, bars: appliquerFiltreSegments(spec.bars, cles, filtre) }
@@ -396,7 +396,7 @@ export function appliquerFiltreSegmentsBarres(
  */
 export function appliquerFiltresPartsAnneau(
   spec: CahierFigureSpec,
-  filtres: Readonly<Record<string, FiltreSpecData>>,
+  filtres: Readonly<Record<string, string>>,
 ): CahierFigureSpec {
   if (spec.mark !== 'arc' || !spec.anneau) return spec
   let anneau = spec.anneau
@@ -446,7 +446,7 @@ export function reporterVersMarque(cible: CahierFigureSpec, source: CahierFigure
   else delete next.axes
   if (source.spacing) next.spacing = source.spacing
   else delete next.spacing
-  if (source.filtre) next.filtre = JSON.parse(JSON.stringify(source.filtre)) as CahierFigureSpec['filtre']
+  if (source.filtre) next.filtre = source.filtre
   else delete next.filtre
   return next
 }
@@ -457,7 +457,7 @@ export function definirFiltreFigure(
   filtre: CahierFigureSpec['filtre'] | null,
 ): CahierFigureSpec {
   if (filtre == null || estFiltreVide(filtre)) return retirerFiltre(spec)
-  return { ...spec, filtre: JSON.parse(JSON.stringify(filtre)) as NonNullable<CahierFigureSpec['filtre']> }
+  return { ...spec, filtre }
 }
 
 /**

@@ -49,7 +49,8 @@ describe('brouillon de la toile de Barres', () => {
     expect(new Set(idsBarres).size).toBe(2)
     // Un ancien document sans id reçoit des id dérivés de sa place écrite, puis écrits.
     const ancien = { ...barresVides(), bars: [{ segments: [segmentDe(cellA)] }] } as unknown as FigureBarsSpec
-    expect(idBarre({ segments: [segmentDe(cellA)] }, 0)).toBe('barre-0')
+    const barreAncienne = { id: undefined, segments: [segmentDe(cellA)] }
+    expect(idBarre(barreAncienne, 0)).toBe('barre-0')
     const migre = assurerIdsBarres(ancien)
     expect(migre.bars[0]!.barres[0]!.id).toBe('barre-0')
     expect(migre.bars[0]!.id).toBe('groupe-0')

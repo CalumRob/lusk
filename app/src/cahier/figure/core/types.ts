@@ -16,7 +16,7 @@ import type { FigureCourbeModel } from '../courbe/types'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { FigureRepereAxis } from '../repere/types'
 import type {
-  CahierFigureSpec, FigureAlignment, FigureAxisPresentationResolue, FigureColourScaleKind,
+  CahierFigureSpec, CahierFigureSpecResolu, FigureAlignment, FigureAxisPresentationResolue, FigureColourScaleKind,
   FigureColourScaleMode, FigureLevel, FigureMark,
 } from '../types'
 
@@ -153,7 +153,8 @@ export interface FigureModel {
 }
 
 export interface ComposeFigureInput {
-  spec: CahierFigureSpec
+  /** La spec résolue sur la liste des Conditions du Cahier (#1654) — jamais la forme stockée. */
+  spec: CahierFigureSpecResolu
   reference: readonly Territoire[]
   cohorts: readonly AdmittedCohort[]
   discovery: readonly FigureDiscoveryResource[]

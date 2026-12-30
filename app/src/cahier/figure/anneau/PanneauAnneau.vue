@@ -22,6 +22,7 @@ import {
   figureAnneauAnneauxCountLabel, figureAnneauPartsCountLabel,
 } from '@/cahier/content'
 import { type FiltreSpecData } from '../core/filtre'
+import { expressionDepuisFiltreResolu, resoudreFiltreDepuisListe } from '../../conditions/listeCahier'
 import { raisonUniteDifferente, uniteIndicateur, type PorteeUnite } from '../core/unite'
 import {
   ajouterAnneauParts, anneauVide, anneauxPlats, clePartAnneau, idGroupeAnneau,
@@ -47,6 +48,8 @@ import type { Territoire } from '@/payload/types'
 import { FIGURE_ANNEAU_MAX_CONCENTRIQUES, type FigureAnneauSpec } from './types'
 
 export interface ControleurPanneauAnneau extends ControleurPanneau {
+  /** La liste des Conditions du Cahier en brouillon (#1654), pour la toile. */
+  conditionsDuCahier(): import('../../conditions/listeCahier').ListeConditionsCahier
   readonly cibleAnneau: CibleAnneau
   definirCibleAnneau(cible: CibleAnneau): void
   retourAjoutRefuse(): string | null
@@ -102,7 +105,7 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     const anneau = anneauActif()
     const ring = cible ? anneauxPlats(anneau).find((entree) => entree.anneauId === cible.anneauId)?.anneau : undefined
     const stocke = cible ? ring?.parts[cible.partIndex]?.filtre : undefined
-    const initial = stocke ? copieFiltre(stocke) : filtreVide()
+    const initial = stocke ? resoudreFiltreDepuisListe(stocke, env.conditionsDuCahier()).filtre : filtreVide()
     brouillonsFiltreParts.value = { ...brouillonsFiltreParts.value, [cle]: copieFiltre(initial) }
     return copieFiltre(initial)
   }
@@ -132,7 +135,11 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     return effectifs
   }
   function appliquerFiltresParts(spec: CahierFigureSpec): CahierFigureSpec {
-    return appliquerFiltresPartsAnneau(spec, filtresPartsEffectifs())
+    const expressions: Record<string, string> = {}
+    for (const [cle, filtre] of Object.entries(filtresPartsEffectifs())) {
+      expressions[cle] = expressionDepuisFiltreResolu(filtre) ?? ''
+    }
+    return appliquerFiltresPartsAnneau(spec, expressions)
   }
   function erreurFiltreSupplementaire(): { message: string } | null {
     if (sourcesSelectionnees().length) {
@@ -358,7 +365,7 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
           || Object.values(brouillonsFiltreParts.value).some((filtre) =>
             Object.values(filtre.conditions).some((c) => !c.libre))
           || plats.some(({ anneau: ring }) => ring.parts.some((part) =>
-            part.filtre && Object.values(part.filtre.conditions).some((c) => !c.libre))),
+            part.filtre && Object.values(resoudreFiltreDepuisListe(part.filtre, env.conditionsDuCahier()).filtre.conditions).some((c) => !c.libre))),
       },
     ]
   }
@@ -459,6 +466,7 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     get cibleAnneau() { return cibleAnneau.value },
     definirCibleAnneau(cible: CibleAnneau): void { cibleAnneau.value = cible; refusAjout.value = null },
     retourAjoutRefuse(): string | null { return refusAjout.value },
+    conditionsDuCahier: () => env.conditionsDuCahier(),
     get partieAnneau() { return anneauActif() },
     surPartieAnneau(anneau: FigureAnneauSpec): void {
       env.appliquerAuBrouillon((spec) => definirPartieAnneau(spec, anneau))
@@ -552,6 +560,7 @@ const ctl = computed(() => props.controleur as ControleurPanneauAnneau)
 <template>
   <div class="panneau-marque" data-panneau-marque="anneau">
     <AnneauCanvas
+      :conditions-du-cahier="ctl.conditionsDuCahier()"
       v-if="props.onglet === 'donnees' && props.activeEncoding !== 'colour'"
       class="choix-donnees__anneau"
       :spec="ctl.partieAnneau"

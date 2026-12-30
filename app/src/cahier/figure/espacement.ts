@@ -20,7 +20,7 @@
  *
  * Module pur : aucun Vue, aucun Tiptap, aucune I/O.
  */
-import type { CahierFigureSpec, FigureSpacing } from './types'
+import type { CahierFigureSpec, CahierFigureSpecResolu, FigureSpacing } from './types'
 import { ESPACEMENT_FIGURE_DEFAUT, FIGURE_SPACINGS } from './types'
 
 /** Une densité d'espacement est-elle une valeur fermée connue ? */
@@ -35,7 +35,7 @@ export function espacementValide(valeur: unknown): valeur is FigureSpacing {
  * (round 3 excepté pour l'écart étiquettes → légende, voir `margeBasse.ts`).
  */
 export function resoudreEspacementFigure(
-  spec: CahierFigureSpec | null | undefined,
+  spec: CahierFigureSpec | CahierFigureSpecResolu | null | undefined,
 ): FigureSpacing {
   return espacementValide(spec?.spacing) ? spec.spacing : ESPACEMENT_FIGURE_DEFAUT
 }

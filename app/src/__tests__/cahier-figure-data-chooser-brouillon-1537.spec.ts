@@ -1,3 +1,4 @@
+import type { ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 
@@ -6,7 +7,6 @@ import { commettreFigure, definirEncodage, definirFiltreFigure, definirNiveau, r
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import type { CahierFigureSpec, FigureCell } from '@/cahier/figure/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
-import type { FiltreSpecData, FiltreConditionEntree } from '@/cahier/figure/core/filtre'
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
@@ -43,9 +43,13 @@ function specBase(overrides: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
   }
 }
 
-function filtreA(): FiltreSpecData {
-  const node: FiltreConditionEntree = { source: { kind: 'cellule', cellule: cellX, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 } }
-  return { conditions: { A: node }, expression: 'A', auto: true }
+function filtreA(): string {
+  return 'A'
+}
+
+const LISTE_A: ListeConditionsCahier = {
+  entrees: { A: { condition: { kind: 'valeur', cellule: cellX, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } } },
+  allouees: 1,
 }
 
 function mountChooser(props: Record<string, unknown> = {}) {
@@ -59,6 +63,7 @@ function mountChooser(props: Record<string, unknown> = {}) {
       prereglages: FIGURE_PREREGLAGES,
       reference: [],
       territoire: territoire as never,
+      conditionsDuCahier: LISTE_A,
       ...props,
     },
     attachTo: document.body,
@@ -139,6 +144,7 @@ describe('DataChooser brouillon nuage (#1537)', () => {
     const editor = w.findComponent({ name: 'FiltreEditor' })
     expect(editor.exists()).toBe(true)
     await editor.vm.$emit('update:modelValue', filtreA())
+    await editor.vm.$emit('update:conditions', LISTE_A)
     await w.vm.$nextTick()
     await valider(w)
     const viaDialogue = commettreFigure(start, dernierSave(w))
@@ -194,6 +200,7 @@ describe('DataChooser brouillon nuage (#1537)', () => {
     expect(editor.exists()).toBe(true)
     const filtre = filtreA()
     await editor.vm.$emit('update:modelValue', filtre)
+    await editor.vm.$emit('update:conditions', LISTE_A)
     await w.vm.$nextTick()
 
     // Nuage -> Barres
@@ -260,6 +267,7 @@ describe('DataChooser brouillon nuage (#1537)', () => {
     expect(editor.exists()).toBe(true)
     const filtre = filtreA()
     await editor.vm.$emit('update:modelValue', filtre)
+    await editor.vm.$emit('update:conditions', LISTE_A)
     await w.vm.$nextTick()
 
     await cliquerPrereglage(w, 'barres')

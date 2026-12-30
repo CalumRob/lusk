@@ -35,6 +35,7 @@ import { cellKey } from '@/atelier/state'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
 import type { CleDimensionPresentation } from '@/cahier/figure/miseEnPageStyle'
 
+import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
 const cellX = { resource: 'rx', coordinates: {} }
 const cellY = { resource: 'ry', coordinates: {} }
 const reference: Territoire[] = atelierReferenceFixture
@@ -417,6 +418,7 @@ function monterDialog(props: Record<string, unknown> = {}) {
     attachTo: hote(),
     global: { stubs: { teleport: true } },
     props: {
+      conditionsDuCahier: LISTE_CONDITIONS_VIDE,
       open: true,
       figureNode: figureNode(specNuage()),
       reference,

@@ -10,7 +10,7 @@ import type { Territoire } from '@/payload/types'
 import type { FigureDiscoveryResource } from '../discovery'
 import { ECHELLE_COULEUR_DEFAUT, paletteCategorielleParDefaut } from '../echellesCouleur'
 import { attributReference, categoriesReference, indexReference, type CategorieReference } from '../referencesCouleur'
-import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
+import type { CahierFigureSpecResolu, FigureCell, FigureLevel } from '../types'
 import type { CohortIndexMap } from './cohortes'
 import { resolveCohortValue } from './cohortes'
 import { couleurAvecAlpha } from './alpha'
@@ -69,7 +69,7 @@ export function couleurChoixSource(input: {
  *   avant l'appel (hors loi Nuage).
  */
 export function composerCouleur(input: {
-  spec: CahierFigureSpec
+  spec: CahierFigureSpecResolu
   reference: readonly Territoire[]
   index: CohortIndexMap
   discovery: readonly FigureDiscoveryResource[]

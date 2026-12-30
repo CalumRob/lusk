@@ -54,7 +54,7 @@ function ringInvalidPath(value: unknown, path: string, ctx: ContexteValidationFi
     if (!ctx.isFigureCell(part.cell)) return `${cheminPart}.cell`
     if (!ctx.isTerritoryBinding(part.territory)) return `${cheminPart}.territory`
     if (part.filtre !== undefined) {
-      const err = ctx.validateFiltreSpec(part.filtre, `${cheminPart}.filtre`)
+      const err = ctx.validateFiltreExpression(part.filtre, `${cheminPart}.filtre`)
       if (err) return err
     }
     if (part.alpha !== undefined && !ctx.isFigureAlpha(part.alpha)) return `${cheminPart}.alpha`

@@ -26,7 +26,7 @@ import { composerCouleur, couleurChoixSource, type CibleCouleur } from '../core/
 import {
   analyserFiltrePourCible, recalculerValeurSurPassants, resolutionSousTitreFiltre, resoudreFiltre, verbaliserFiltre,
 } from '../core/filtre'
-import type { CahierFigureSpec, FigureCell } from '../types'
+import type { CahierFigureSpecResolu, FigureCell } from '../types'
 import type { FigureRepereAxis } from '../repere/types'
 import {
   compterHorsEtendue, etendueAxe, etenduePresente, renommagesAxe, resoudreDomaineEtendue,
@@ -36,7 +36,7 @@ import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import { deployerBarres, regionDeLaReference, resoudreTerritoire, totaliserComptesGenerateurs } from '../core/generateur'
 import { prefixeCommun, resoudreNoms, sansPrefixe } from '../core/noms'
 import { trierParValeur } from '../core/tri'
-import type { FigureBarGroupModel, FigureBarLegendEntry, FigureBarModel, FigureBarSegmentModel, FigureBarTerritory, FigureBarsSpec } from './types'
+import type { FigureBarGroupModel, FigureBarLegendEntry, FigureBarModel, FigureBarSegmentModel, FigureBarTerritory, FigureBarsSpec, FigureBarsSpecResolu } from './types'
 import { FIGURE_BAR_WIDTH_DEFAUT, groupesDesBarres, idBarre, idGroupe, sortSousBarresDe, sousBarres } from './types'
 import type { FigureBarSort } from './types'
 
@@ -111,7 +111,7 @@ export function entreesLegendeBarres(legend: readonly FigureBarLegendEntry[]): F
 }
 
 /** Les Cellules d'une spec de barres, une fois chacune. */
-export function cellulesDesBarres(spec: FigureBarsSpec): FigureCell[] {
+export function cellulesDesBarres(spec: FigureBarsSpecResolu): FigureCell[] {
   const seen = new Set<string>()
   const out: FigureCell[] = []
   for (const groupe of groupesDesBarres(spec)) {
@@ -128,7 +128,7 @@ export function cellulesDesBarres(spec: FigureBarsSpec): FigureCell[] {
 }
 
 /** Les sources servies d'une Figure de Barres, une fois chacune. */
-export function sourcesDesBarres(spec: CahierFigureSpec, cohorts: readonly AdmittedCohort[]): CohortSource[] {
+export function sourcesDesBarres(spec: CahierFigureSpecResolu, cohorts: readonly AdmittedCohort[]): CohortSource[] {
   const unites: UniteSourceFigure[] = []
   for (const groupe of spec.bars ? groupesDesBarres(spec.bars) : []) {
     for (const barre of groupe.barres) {
@@ -198,7 +198,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   })
   const compteFiltreGenere = totaliserComptesGenerateurs(comptesGenerateurs)
   let segmentsGeneresAnalyses = false
-  const barsEffective: FigureBarsSpec = { ...barsSpec, bars: barsDeployees }
+  const barsEffective: FigureBarsSpecResolu = { ...barsSpec, bars: barsDeployees }
   // Filtres par SEGMENT (#1488) : l'effectif d'un segment est figure ET
   // segment (combinerFiltresEt) ; une erreur ne contamine que son segment,
   // celle de la figure reste globale.

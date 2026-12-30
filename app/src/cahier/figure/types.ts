@@ -224,9 +224,9 @@ export const ESPACEMENT_FIGURE_DEFAUT: FigureSpacing = 'normal'
 
 // La part Barres vit dans son module ; la spec de Figure ne fait que la nommer.
 
-import type { FigureAnneauSpec } from './anneau/types'
+import type { FigureAnneauSpec, FigureAnneauSpecResolu } from './anneau/types'
 
-export type { FigureBar, FigureBarGroup, FigureBarsSpec } from './barres/types'
+export type { FigureBar, FigureBarGroup, FigureBarsSpec, FigureBarGroupResolu, FigureBarResolu, FigureBarsSpecResolu } from './barres/types'
 
 export type { FigureReperes } from './repere/types'
 /* ------------------------------------------------------ Courbe (#1471) */
@@ -234,7 +234,7 @@ export type { FigureReperes } from './repere/types'
 // La part Courbe vit dans son module ; la spec de Figure ne fait que la nommer.
 export type { FigureCourbeSpec } from './courbe/types'
 
-import type { FigureBarsSpec } from './barres/types'
+import type { FigureBarsSpec, FigureBarsSpecResolu } from './barres/types'
 import type { FigureCourbeSpec } from './courbe/types'
 import type { FiltreSpecData } from './core/filtreNotions'
 import type { FigureReperes } from './repere/types'
@@ -270,11 +270,36 @@ export interface CahierFigureSpec {
   /** Les repères par axe du Nuage (#1369 r15) ; les Barres portent les leurs dans `bars`. */
   reperes?: FigureReperes
   /**
-   * Le filtre de population de l'auteur (#1089, essai) : conditions par
-   * lettre + texte d'expression tapé verbatim + drapeau auto. Absent ou
-   * sans condition = aucun filtre, comportement inchangé.
+   * Le filtre de population de l'auteur (#1654, ADR-0060 décision 2) : une
+   * expression sur les lettres de la liste des Conditions du Cahier, vide
+   * (absente) = aucune restriction. Les Conditions elles-mêmes vivent au
+   * niveau du Cahier (`Cahier.conditions`), jamais ici.
    */
+  filtre?: string
+}
+
+/**
+ * L'échec propre à UNE figure (#1654 revue 2) : le message à montrer et si
+ * relire peut le réparer. Une erreur de lecture se répare en relisant
+ * (« Réessayer ») ; une erreur de définition du filtre — lettre absente,
+ * Condition de niveau, expression illisible — est déterministe : l'auteur
+ * ouvre le filtre, aucun « Réessayer » n'est offert.
+ */
+export interface ErreurFigure {
+  message: string
+  reessayable: boolean
+}
+
+/**
+ * La spec résolue pour le moteur (#1654) : même forme, mais chaque
+ * expression de filtre remplacée par son arbre résolu sur la liste du
+ * Cahier. Produite par `resoudreSpecFigure` aux frontières du document —
+ * jamais stockée, jamais écrite dans un nœud.
+ */
+export type CahierFigureSpecResolu = Omit<CahierFigureSpec, 'filtre' | 'bars' | 'anneau'> & {
   filtre?: FiltreSpecData
+  bars?: FigureBarsSpecResolu
+  anneau?: FigureAnneauSpecResolu
 }
 
 /** Les valeurs d'affichage par défaut : les drapeaux de dessin seuls. */

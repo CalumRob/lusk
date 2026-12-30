@@ -20,16 +20,19 @@ import DocumentEditor from '../atelier/DocumentEditor.vue'
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
 import { dupliquerFigureJson } from '../atelier/figureDuplication'
 import { documentInvalidPath } from '@/cahier/document'
+import type { ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
 
 const cell = (resource: string) => ({ resource, coordinates: {} })
 
-const filtre = {
-  conditions: {
-    A: { source: { kind: 'cellule' as const, cellule: cell('population'), niveau: 'commune' as const }, condition: { kind: 'au-moins' as const, valeur: 20_000 } },
-    B: { source: { kind: 'reference' as const, attribut: 'classe-densite', niveau: 'commune' as const }, condition: { kind: 'dans' as const, valeurs: ['7', '1'] } },
+/** Le filtre stocké (#1654) : expression seule ; les Conditions vivent dans la liste du Cahier. */
+const filtre = 'A ET B'
+
+const LISTE_DUP: ListeConditionsCahier = {
+  entrees: {
+    A: { condition: { kind: 'valeur', cellule: cell('population'), niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
+    B: { condition: { kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: ['7', '1'] } },
   },
-  expression: 'A ET B',
-  auto: false,
+  allouees: 2,
 }
 
 const SPEC_NUAGE = {
@@ -135,6 +138,13 @@ const figure = (spec: unknown, id: string, extraAttrs: Record<string, unknown> =
   content: textesRiches(),
 })
 const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
+
+/** Instantané JSON d'un nœud de figure, sans l'attribut de presse-papiers `conditionsRef` (session seulement, #1654 revue). */
+const sansConditionsRef = (noeud: { toJSON: () => unknown }) => {
+  const clone = JSON.parse(JSON.stringify(noeud.toJSON())) as { attrs: Record<string, unknown> }
+  delete clone.attrs.conditionsRef
+  return clone
+}
 const dansTableau = (fig: unknown) => ({
   type: 'table',
   content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: {}, content: [fig] }] }],
@@ -149,7 +159,7 @@ const montages: Array<{ unmount: () => void }> = []
 afterEach(() => { montages.splice(0).forEach((w) => w.unmount()) })
 
 async function monter(content: unknown[]) {
-  const ctx = { reference: ref<any>([]), cohorts: ref<any[]>([]), discovery: ref<any>([]), loading: ref(false), erreur: ref<string | null>(null), editable: ref(true) }
+  const ctx = { reference: ref<any>([]), cohorts: ref<any[]>([]), discovery: ref<any>([]), loading: ref(false), erreur: ref<string | null>(null), editable: ref(true), conditionsDuCahier: ref(LISTE_DUP) }
   const doc = ref({ type: 'doc', content } as any)
   const Harness = defineComponent({
     components: { DocumentEditor },
@@ -178,7 +188,7 @@ describe('Dupliquer une figure de Nuage (#1448)', () => {
       figure(SPEC_NUAGE, 'fig-n'),
       paragraphe('Après'),
     ])
-    const avant = JSON.parse(JSON.stringify(figures()[0]!.node.toJSON()))
+    const avant = sansConditionsRef(figures()[0]!.node)
     selectionner(0)
     dupliquer()
     await settle()
@@ -195,8 +205,6 @@ describe('Dupliquer une figure de Nuage (#1448)', () => {
     // Spec profonde égale, aucun partage par référence.
     expect(copie!.node.attrs.spec).toEqual(originale!.node.attrs.spec)
     expect(copie!.node.attrs.spec).not.toBe(originale!.node.attrs.spec)
-    expect(copie!.node.attrs.spec.filtre).not.toBe(originale!.node.attrs.spec.filtre)
-    expect(copie!.node.attrs.spec.filtre.conditions.A).not.toBe(originale!.node.attrs.spec.filtre.conditions.A)
     expect(copie!.node.attrs.spec.encodings.x).not.toBe(originale!.node.attrs.spec.encodings.x)
     expect(copie!.node.attrs.spec.colours).not.toBe(originale!.node.attrs.spec.colours)
     expect(copie!.node.attrs.spec.reperes.x).not.toBe(originale!.node.attrs.spec.reperes.x)
@@ -204,7 +212,7 @@ describe('Dupliquer une figure de Nuage (#1448)', () => {
     expect(copie!.node.attrs.spec.filtre).toEqual(filtre)
 
     // Nœud entier égal à l'original, sauf l'id régénéré.
-    const copieJson = JSON.parse(JSON.stringify(copie!.node.toJSON()))
+    const copieJson = sansConditionsRef(copie!.node)
     copieJson.attrs.id = 'fig-n'
     expect(copieJson).toEqual(avant)
 
@@ -228,7 +236,7 @@ describe('Dupliquer une figure de Nuage (#1448)', () => {
 
   it('éditer la copie (filtre, encodage, texte) ne touche jamais l’original', async () => {
     const { vm, ed, figures, selectionner, dupliquer } = await monter([figure(SPEC_NUAGE, 'fig-n')])
-    const avant = JSON.parse(JSON.stringify(figures()[0]!.node.toJSON()))
+    const avant = sansConditionsRef(figures()[0]!.node)
     selectionner(0)
     dupliquer()
     await settle()
@@ -257,7 +265,7 @@ describe('Dupliquer une figure de Nuage (#1448)', () => {
     expect(copie().node.content.firstChild.textContent).toBe('Titre écrit modifié')
 
     // L'original est inchangé, au caractère près.
-    expect(JSON.parse(JSON.stringify(figures()[0]!.node.toJSON()))).toEqual(avant)
+    expect(sansConditionsRef(figures()[0]!.node)).toEqual(avant)
     expect(figures()[0]!.node.attrs.spec.filtre).toEqual(filtre)
     expect(figures()[0]!.node.attrs.spec.encodings.size).toBeDefined()
   })
@@ -332,7 +340,7 @@ describe('Dupliquer une figure de Nuage (#1448)', () => {
 describe('Dupliquer une figure de Barres (#1448)', () => {
   it('copie la toile entière (barres, libellés, repère, options) sauf l’id de figure', async () => {
     const { figures, selectionner, dupliquer, doc } = await monter([figure(SPEC_BARRES, 'fig-b')])
-    const avant = JSON.parse(JSON.stringify(figures()[0]!.node.toJSON()))
+    const avant = sansConditionsRef(figures()[0]!.node)
     selectionner(0)
     dupliquer()
     await settle()
@@ -350,7 +358,7 @@ describe('Dupliquer une figure de Barres (#1448)', () => {
     expect(copie!.node.attrs.spec.bars.orientation).toBe('lignes')
     expect(copie!.node.attrs.spec.filtre).toEqual(filtre)
 
-    const copieJson = JSON.parse(JSON.stringify(copie!.node.toJSON()))
+    const copieJson = sansConditionsRef(copie!.node)
     copieJson.attrs.id = 'fig-b'
     expect(copieJson).toEqual(avant)
     expect(documentInvalidPath(doc.value)).toBeNull()
@@ -382,21 +390,19 @@ describe('Dupliquer une figure de Barres (#1448)', () => {
     const filtreOriginal = originale!.node.attrs.spec.bars.bars[0].barres[0].segments[0].filtre
     const filtreCopie = copie!.node.attrs.spec.bars.bars[0].barres[0].segments[0].filtre
     expect(filtreCopie).toEqual(filtre)
-    expect(filtreCopie).not.toBe(filtreOriginal)
-    expect(filtreCopie.conditions).not.toBe(filtreOriginal.conditions)
-    expect(filtreCopie.conditions.A).not.toBe(filtreOriginal.conditions.A)
+    expect(filtreCopie).toBe(filtreOriginal)
+    // Les segments eux-mêmes sont des copies profondes (l'expression, chaîne, va avec).
+    expect(copie!.node.attrs.spec.bars.bars[0].barres[0].segments[0]).not.toBe(originale!.node.attrs.spec.bars.bars[0].barres[0].segments[0])
     expect(copie!.node.attrs.spec.bars.bars[1].barres[0].segments[0].filtre).toBeUndefined()
     expect(documentInvalidPath(doc.value)).toBeNull()
 
-    // Muter le filtre de segment de la copie ne fuit jamais dans l'original.
-    filtreCopie.conditions.A.condition.valeur = 1
-    expect(filtreOriginal.conditions.A.condition.valeur).toBe(20_000)
-    expect(filtre.conditions.A!.condition).toMatchObject({ valeur: 20_000 })
+    // L'expression de segment est une chaîne : aucune mutation partagée possible.
+    expect(filtreOriginal).toBe('A ET B')
   })
 
   it('changer les options de Barres de la copie ne touche pas l’original', async () => {
     const { vm, figures, selectionner, dupliquer } = await monter([figure(SPEC_BARRES, 'fig-b')])
-    const avant = JSON.parse(JSON.stringify(figures()[0]!.node.toJSON()))
+    const avant = sansConditionsRef(figures()[0]!.node)
     selectionner(0)
     dupliquer()
     await settle()
@@ -406,7 +412,7 @@ describe('Dupliquer une figure de Barres (#1448)', () => {
 
     expect(figures()[1]!.node.attrs.spec.bars.orientation).toBe('colonnes')
     expect(figures()[1]!.node.attrs.spec.bars.sort).toBe('manuel')
-    expect(JSON.parse(JSON.stringify(figures()[0]!.node.toJSON()))).toEqual(avant)
+    expect(sansConditionsRef(figures()[0]!.node)).toEqual(avant)
     expect(figures()[0]!.node.attrs.spec.bars.orientation).toBe('lignes')
   })
 })
@@ -435,9 +441,10 @@ describe('copie JSON d’une figure (#1448)', () => {
     expect(copie.attrs.spec).not.toBe(source.attrs.spec)
 
     // Muter la copie ne fuit jamais dans la source.
-    copie.attrs.spec.filtre.conditions.A.condition.valeur = 1
+    copie.attrs.spec.encodings.x.resource = 'modifie'
     copie.content[0].content[0].text = 'Modifié'
-    expect(source.attrs.spec.filtre.conditions.A.condition.valeur).toBe(20_000)
+    expect(source.attrs.spec.encodings.x.resource).toBe('ind_x')
+    expect(source.attrs.spec.filtre).toBe('A ET B')
     expect(source.content[0].content[0].text).toBe('T')
   })
 
@@ -467,7 +474,6 @@ describe('Dupliquer une figure Courbe (#1448, #1471)', () => {
     expect(specCopie.courbe.reperes.y).toEqual({ value: 42, axis: 'y', label: 'Repère courbe' })
     expect(specCopie.courbe.series[0]!.alpha).toBe(45)
     expect(specCopie.filtre).toEqual(filtre)
-    expect(specCopie.filtre).not.toBe(originale!.node.attrs.spec.filtre)
 
     expect(ed.state.selection).toBeInstanceOf(NodeSelection)
     expect((ed.state.selection as NodeSelection).node.attrs.id).toBe(copie!.node.attrs.id)

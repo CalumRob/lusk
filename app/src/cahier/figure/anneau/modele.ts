@@ -34,7 +34,7 @@ import type { AdmittedCohort, CohortSource } from '@/atelier/types'
 import type { ComposeFigureInput } from '../core/types'
 import type { FigureModel } from '../core/types'
 import type { FigureCell, FigureLevel } from '../types'
-import type { FigureSegment } from '../core/segment'
+import type { FigureSegmentResolu } from '../core/segment'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import {
   anneauxPlats, assurerIdsAnneau, clePartAnneau, idGroupeAnneau, nomGroupeAnneau, tourCompletEffectif,
@@ -42,7 +42,7 @@ import {
 } from './brouillon'
 import {
   type FigureAnneauEchelle, type FigureAnneauGroupeModel, type FigureAnneauLegendEntry, type FigureAnneauPartModel,
-  type FigureAnneauRing, type FigureAnneauRingModel, type FigureAnneauSpec, type FigureAnneauTourComplet,
+  type FigureAnneauRing, type FigureAnneauRingModel, type FigureAnneauRingResolu, type FigureAnneauSpec, type FigureAnneauSpecLike, type FigureAnneauTourComplet,
 } from './types'
 
 const nombreFr = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
@@ -53,7 +53,7 @@ function formatNombre(valeur: number): string {
 }
 
 /** Les cellules d'un Anneau : parts et Cellule d'un cercle complet. */
-export function cellulesDesAnneaux(spec: FigureAnneauSpec): FigureCell[] {
+export function cellulesDesAnneaux(spec: FigureAnneauSpecLike<{ cell: FigureCell }>): FigureCell[] {
   const out: FigureCell[] = []
   const seen = new Set<string>()
   const ajouter = (cell: FigureCell): void => {
@@ -72,7 +72,7 @@ export function cellulesDesAnneaux(spec: FigureAnneauSpec): FigureCell[] {
 }
 
 /** Les sources servies d'une Figure Anneau, une fois chacune. */
-export function sourcesDesAnneaux(spec: import('../types').CahierFigureSpec, cohorts: readonly AdmittedCohort[]): CohortSource[] {
+export function sourcesDesAnneaux(spec: import('../types').CahierFigureSpecResolu, cohorts: readonly AdmittedCohort[]): CohortSource[] {
   const unites: UniteSourceFigure[] = []
   for (const groupe of spec.anneau?.groupes ?? []) {
     for (const anneau of groupe.rings) {
@@ -92,7 +92,7 @@ export function sourcesDesAnneaux(spec: import('../types').CahierFigureSpec, coh
 }
 
 interface PartEvaluee {
-  part: FigureSegment
+  part: FigureSegmentResolu
   ringId: string
   ringIndex: number
   writtenIndex: number
@@ -152,7 +152,7 @@ export function composeFigureAnneau(input: ComposeFigureInput): FigureModel {
   const echelleCommun = echelleEffective === 'commun'
 
   const ringsEvalues: Array<{
-    ring: FigureAnneauRing
+    ring: FigureAnneauRingResolu
     id: string
     groupeId: string
     index: number
@@ -177,7 +177,7 @@ export function composeFigureAnneau(input: ComposeFigureInput): FigureModel {
     let occurrenceOrdinal = 0
     for (const [writtenIndex, writtenPart] of ring.parts.entries()) {
       const sourceKey = clePartAnneau(ringId, writtenIndex)
-      const expanded: Array<{ segment: FigureSegment; suffixe: string }> = []
+      const expanded: Array<{ segment: FigureSegmentResolu; suffixe: string }> = []
       if (writtenPart.territory.kind === 'generator') {
         const binding = writtenPart.territory
         const filtreSegment = resoudreFiltre(writtenPart.filtre)
@@ -550,7 +550,9 @@ function resoudreTourPropre(
     return { tour: Number.isFinite(tour.valeur) && tour.valeur > 0 ? tour.valeur : null, raison: null }
   }
   // Total d'un indicateur : la Cellule lue à son propre rattachement, par la même évaluation de segment.
-  const segmentTour = { ...segmentDe(tour.cell), territory: tour.territory }
+  const { filtre: _filtreTour, ...baseTour } = segmentDe(tour.cell)
+  void _filtreTour
+  const segmentTour: FigureSegmentResolu = { ...baseTour, territory: tour.territory }
   const evaluation = evaluerSegmentFigure(segmentTour, evaluationCtx)
   const label = celluleTexte(evaluation.resource, tour.cell) || tour.cell.resource
   const tourCellule = { value: evaluation.value, reason: evaluation.reason, label }

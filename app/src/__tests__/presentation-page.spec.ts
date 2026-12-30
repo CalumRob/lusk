@@ -11,6 +11,7 @@ import { routes } from '@/router'
 import AtelierView from '@/views/AtelierView.vue'
 import CahierPublieView from '@/views/CahierPublieView.vue'
 
+import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
 class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
 
 beforeEach(() => { vi.stubGlobal('ResizeObserver', ResizeObserverMock); window.localStorage.clear() })
@@ -54,6 +55,7 @@ describe('presentation de Page partagee (#1279 ronde 2)', () => {
   it('le composant presente la Page comme l’Apercu de l’Atelier : feuille, grand titre, contexte', () => {
     const wrapper = mount(PresentationPage, {
       props: {
+        conditionsDuCahier: LISTE_CONDITIONS_VIDE,
         page: pageAvecContenu,
         index: 1,
         totalPages: 1,
@@ -78,6 +80,7 @@ describe('presentation de Page partagee (#1279 ronde 2)', () => {
   it('un titre vide affiche le titre de Page par defaut, comme le sommaire', () => {
     const wrapper = mount(PresentationPage, {
       props: {
+        conditionsDuCahier: LISTE_CONDITIONS_VIDE,
         page: { ...pageAvecContenu, title: '' },
         index: 1,
         totalPages: 3,

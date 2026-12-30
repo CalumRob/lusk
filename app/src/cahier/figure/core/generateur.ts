@@ -16,7 +16,7 @@ import {
   FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL, figureTerritoireDeveloppeLabel,
 } from '../../content'
 import type {
-  FigureBar, FigureBarGroup, FigureBarPlacement, FigureBarSegment, FigureBarsSpec,
+  FigureBarGroupResolu, FigureBarPlacement, FigureBarResolu, FigureBarSegmentResolu, FigureBarsSpecResolu,
 } from '../barres/types'
 import type { FigureTerritoryBinding, FigureTerritorySource } from './segment'
 import { memeSourceTerritoire } from './segment'
@@ -173,7 +173,7 @@ export function totaliserComptesGenerateurs(
 }
 
 interface DeploiementBarres {
-  bars: FigureBarGroup[]
+  bars: FigureBarGroupResolu[]
   generatedBy: ReadonlyMap<string, string>
   /**
    * Comptes des segments de chaque barre membre générée, alignés sur ses
@@ -233,7 +233,7 @@ interface ConfigurationGeneratricePile {
  * quand elle existe : même source, même niveau, même placement effectif.
  * C'est la condition de la réplication de pile (sinon : sémantique par segment).
  */
-function configurationGeneratricePile(barre: FigureBar): ConfigurationGeneratricePile | null {
+function configurationGeneratricePile(barre: FigureBarResolu): ConfigurationGeneratricePile | null {
   const segments = barre.segments
   if (!segments.length) return null
   const premier = segments[0]!
@@ -260,7 +260,7 @@ function configurationGeneratricePile(barre: FigureBar): ConfigurationGeneratric
  * écrit. Les autres cas (sélection partielle, sources ou niveaux différents)
  * gardent la sémantique par segment.
  */
-export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): DeploiementBarres {
+export function deployerBarres(spec: FigureBarsSpecResolu, ctx: ContexteDeploiement): DeploiementBarres {
   const plats = sousBarres(spec)
   const aGenerateur = plats.some((sous) => sous.barre.segments.some((segment) => segment.territory.kind === 'generator'))
   if (!aGenerateur) {
@@ -275,13 +275,13 @@ export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): 
     pris.add(idBarre(sous.barre, sous.indexPlat))
     pris.add(idGroupe(sous.groupe, sous.indexGroupe))
   }
-  const indexPlatParBarre = new Map<FigureBar, number>(plats.map((sous) => [sous.barre, sous.indexPlat]))
+  const indexPlatParBarre = new Map<FigureBarResolu, number>(plats.map((sous) => [sous.barre, sous.indexPlat]))
   const groupes = groupesDesBarres(spec)
-  const out: FigureBarGroup[] = []
+  const out: FigureBarGroupResolu[] = []
 
   for (const [indexGroupe, groupe] of groupes.entries()) {
     const groupeId = idGroupe(groupe, indexGroupe)
-    let barresEnCours: FigureBar[] = []
+    let barresEnCours: FigureBarResolu[] = []
     let residuelEmis = false
     /** Émet les barres résiduelles au fil de la séquence ; un groupe scindé après un premier morceau reçoit un id dérivé stable. */
     const emettreResiduel = (): void => {
@@ -325,7 +325,7 @@ export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): 
           const id = idLibre(`${parentId}::${membre.territoire}`, pris)
           generatedBy.set(id, parentId)
           comptesMembres.set(id, indexSegments.map((indexSegment) => parSegment[indexSegment]!.compte))
-          const segmentsMembre: FigureBarSegment[] = indexSegments.map((indexSegment) => {
+          const segmentsMembre: FigureBarSegmentResolu[] = indexSegments.map((indexSegment) => {
             const source = parSegment[indexSegment]!.segment
             const filtre = copieFiltreSegment(source.filtre)
             return {
@@ -336,7 +336,7 @@ export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): 
               ...(source.alpha !== undefined ? { alpha: source.alpha } : {}),
             }
           })
-          const barreMembre: FigureBar = {
+          const barreMembre: FigureBarResolu = {
             id,
             segments: segmentsMembre,
             ...(barre.showName !== undefined ? { showName: barre.showName } : {}),
@@ -380,13 +380,13 @@ export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): 
           generatedBy.set(id, parentId)
           comptesMembres.set(id, [compte])
           const filtre = copieFiltreSegment(segment.filtre)
-          const membreSegment: FigureBarSegment = {
+          const membreSegment: FigureBarSegmentResolu = {
             cell: segment.cell,
             territory: { kind: 'fixed', type: binding.level, id: membre.territoire },
             ...(filtre ? { filtre } : {}),
             ...(segment.alpha !== undefined ? { alpha: segment.alpha } : {}),
           }
-          const barreMembre: FigureBar = {
+          const barreMembre: FigureBarResolu = {
             id,
             segments: [membreSegment],
             ...(barre.showName !== undefined ? { showName: barre.showName } : {}),

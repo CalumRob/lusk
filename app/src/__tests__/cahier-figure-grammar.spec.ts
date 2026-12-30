@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
-import type { CahierFigureSpec } from '../cahier/figure/types'
+import type { CahierFigureSpecResolu } from '../cahier/figure/types'
 import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
 import { cahierSources, composeFigure, figureSources } from '../cahier/figure/grammar'
 import { sourceTexte } from '../cahier/figure/sources'
@@ -92,15 +92,15 @@ const cohorts: AdmittedCohort[] = [
   ], insee),
 ]
 
-function spec(overrides: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
+function spec(overrides: Partial<CahierFigureSpecResolu> = {}): CahierFigureSpecResolu {
   return {
     ...figurePourPrereglage('nuage', 'commune')!,
     encodings: { x: xCell, y: yCell },
     ...overrides,
-  }
+  } as unknown as CahierFigureSpecResolu
 }
 
-function compose(overrides: Partial<CahierFigureSpec> = {}) {
+function compose(overrides: Partial<CahierFigureSpecResolu> = {}) {
   return composeFigure({
     spec: spec(overrides),
     reference: atelierReferenceFixture,
@@ -325,7 +325,7 @@ describe('grammaire de Figure — légende et sources', () => {
         }],
       },
     ]
-    const declaredSpec: CahierFigureSpec = {
+    const declaredSpec: CahierFigureSpecResolu = {
       ...spec(),
       encodings: {
         x: { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } },
@@ -456,12 +456,12 @@ describe('grammaire de Figure - échelle de couleur numérique (#1336)', () => {
 
   it('recolorer un modèle donne le même résultat qu une recomposition complète', async () => {
     const { composeFigure, recolourFigure } = await import('../cahier/figure/grammar')
-    const avant: CahierFigureSpec = spec({
+    const avant: CahierFigureSpecResolu = spec({
       encodings: { x: xCell, y: yCell, colour: xCell },
       colours: { scale: { preset: 'terracotta', mode: 'classes', classes: 5 } },
     })
     const base = composeFigure({ spec: avant, reference: atelierReferenceFixture, cohorts, discovery })
-    const apres: CahierFigureSpec = {
+    const apres: CahierFigureSpecResolu = {
       ...avant,
       colours: { scale: { preset: 'corail-indigo', mode: 'classes', classes: 6, center: { kind: 'zero' } } },
     }

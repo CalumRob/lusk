@@ -6,6 +6,7 @@ import type { FigureModel } from '../grammar'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { FigurePrereglage } from '../prereglages'
 import type { FiltreSpecData } from '../core/filtre'
+import type { ListeConditionsCahier } from '../../conditions/listeCahier'
 import type { FigureBarsSpec } from '../barres/types'
 import type { FigureCourbeSpec } from '../courbe/types'
 import type { FigureAnneauSpec } from '../anneau/types'
@@ -123,6 +124,8 @@ export interface EnvironnementPanneau {
   celluleValide(cell: FigureColourSource | null | undefined, level?: FigureLevel): boolean
   etatEncodage(enc: FigureEncoding): string
   resumeFiltre(): string
+  /** La liste des Conditions du Cahier en brouillon (#1654). */
+  conditionsDuCahier(): ListeConditionsCahier
   draftFiltre(): FiltreSpecData
   setDraftFiltre(filtre: FiltreSpecData): void
 

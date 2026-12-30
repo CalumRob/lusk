@@ -1,3 +1,4 @@
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 /**
  * Le rendu de l'Anneau (#1575, groupes #1581) : le dessin partagé
  * `CahierDonutChart` porte des groupes côte à côte (1 à 3 anneaux concentriques
@@ -130,7 +131,7 @@ function specAnneau(anneau: Partial<FigureAnneauSpec> = {}, overrides: Partial<C
 
 function composer(spec: CahierFigureSpec) {
   return composeFigure({
-    spec,
+    spec: resoudreSpecFigure(spec, LISTE_CONDITIONS_VIDE),
     reference: atelierReferenceFixture,
     cohorts,
     discovery,
@@ -149,6 +150,7 @@ function monterToile(spec: CahierFigureSpec, options: { withModel?: boolean; cel
   const w = mount(AnneauCanvas, {
     ...(options.attach ? { attachTo: document.body } : {}),
     props: {
+      conditionsDuCahier: LISTE_CONDITIONS_VIDE,
       spec: spec.anneau!,
       modele: options.withModel === false ? null : modele,
       reference: atelierReferenceFixture,
@@ -507,6 +509,7 @@ describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1
     for (const height of HAUTEURS) {
       const apercu = mount(DocumentRenderer, {
         props: {
+          conditionsDuCahier: LISTE_CONDITIONS_VIDE,
           document: documentPour(height) as never,
           reference: atelierReferenceFixture,
           cohorts,
@@ -690,6 +693,7 @@ describe('Anneau — Total d’un indicateur de bout en bout (#1581)', () => {
     }
     const apercu = mount(DocumentRenderer, {
       props: {
+        conditionsDuCahier: LISTE_CONDITIONS_VIDE,
         document: documentFigure as never,
         reference: atelierReferenceFixture,
         cohorts,

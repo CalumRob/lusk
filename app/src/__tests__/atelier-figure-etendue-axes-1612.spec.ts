@@ -1,3 +1,5 @@
+import { sansConditionsRef } from '@/atelier/figureAttrs'
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 /**
  * #1612 — Étendue (d'axe) : bornes auteur des axes numériques, valeurs hors
  * étendue non dessinées, flèche au bord de l'axe, compte vivant dans le
@@ -125,7 +127,7 @@ function documentPour(spec: CahierFigureSpec): CahierDocument {
 const territoire = reference[0]!
 
 function composer(spec: CahierFigureSpec) {
-  return composeFigure({ spec, reference, cohorts, discovery, cahierTerritory: territoire })
+  return composeFigure({ spec: resoudreSpecFigure(spec, LISTE_CONDITIONS_VIDE), reference, cohorts, discovery, cahierTerritory: territoire })
 }
 
 const montages: Array<{ unmount: () => void }> = []
@@ -139,7 +141,7 @@ beforeEach(() => {
 
 function monterApercu(spec: CahierFigureSpec) {
   const wrapper = mount(DocumentRenderer, {
-    props: { document: documentPour(spec), reference, cohorts, discovery, loading: false, erreur: null, territoire },
+    props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document: documentPour(spec), reference, cohorts, discovery, loading: false, erreur: null, territoire },
   })
   montages.push(wrapper)
   return wrapper
@@ -148,6 +150,7 @@ function monterApercu(spec: CahierFigureSpec) {
 async function monterDialog(spec: CahierFigureSpec) {
   const wrapper = mount(DialoguePresentationFigure, {
     props: {
+      conditionsDuCahier: LISTE_CONDITIONS_VIDE,
       open: true,
       figureNode: figureNode(spec),
       reference,
@@ -713,7 +716,7 @@ describe('Atelier — l’étendue posée dans le dialogue s’applique en direc
     await settle()
 
     expect((figureCourant().attrs.spec as CahierFigureSpec).axes?.y?.maximum).toBe(500)
-    expect(documentInvalidPath({ type: 'doc', content: [figureCourant().toJSON()] })).toBeNull()
+    expect(documentInvalidPath({ type: 'doc', content: [sansConditionsRef(figureCourant().toJSON())] })).toBeNull()
     expect(wrapper.find('[data-presentation-apercu] [data-etendue-fleche="max"]').exists()).toBe(true)
     expect(wrapper.find('.cahier-doc-root [data-etendue-fleche="max"]').exists()).toBe(true)
     expect(wrapper.find('[data-presentation-axe-hors-etendue]').text()).toContain('1 valeur hors de l’étendue')

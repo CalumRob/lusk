@@ -6,11 +6,12 @@
 
 import { acquireCelluleRefs, planCelluleRefs } from '@/cellules'
 import type { AcquisitionOptions, CelluleRefRead } from '@/cellules'
-import { cahierFigures, pageFigures, type Cahier, type CahierPage } from '@/cahier/cahier'
+import { cahierFigures, LISTE_CONDITIONS_VIDE, pageFigures, type Cahier, type CahierPage, type ListeConditionsCahier } from '@/cahier/cahier'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { acquireFigureCohorts } from '@/cahier/figure/read'
 import type { FigureLevel } from '@/cahier/figure/types'
 import { cellulesLuesConditions } from '@/cahier/regles/registreConditions'
+import { entreesReferenceesRegle } from '@/cahier/regles/evaluer'
 import { cohortKey, planifierLecturesFigures } from './figureReadPlan'
 import type { AtelierState, CellRef, FigureSpec } from './state'
 import type { AdmittedCohort, CelluleDemand } from './types'
@@ -73,9 +74,9 @@ export async function acquireCellules(state: AtelierState, options: AcquisitionO
  * contrôleur de lecture qui ne les chargerait pas jugerait sur du vent.
  * Exporté pour le chargement d'emblée de toutes les Pages (revue #1636).
  */
-export function lecturesReglePage(page: CahierPage): CelluleRefRead[] {
+export function lecturesReglePage(page: CahierPage, liste: ListeConditionsCahier): CelluleRefRead[] {
   if (!page.regle) return []
-  return cellulesLuesConditions(page.regle.conditions).map((lecture) => ({ cell: lecture.cell, level: lecture.level }))
+  return cellulesLuesConditions(entreesReferenceesRegle(page.regle, liste)).map((lecture) => ({ cell: lecture.cell, level: lecture.level }))
 }
 
 export function planifierLecturesPage(
@@ -83,11 +84,12 @@ export function planifierLecturesPage(
   cohorts: readonly AdmittedCohort[],
   niveauCahier?: FigureLevel | null,
   discovery?: readonly FigureDiscoveryResource[],
+  liste?: ListeConditionsCahier,
 ): { missing: CelluleRefRead[] } {
-  const { missing } = planifierLecturesFigures(pageFigures(page), cohorts, niveauCahier, discovery)
+  const { missing } = planifierLecturesFigures(pageFigures(page, liste ?? LISTE_CONDITIONS_VIDE), cohorts, niveauCahier, discovery)
   const have = new Set(cohorts.map((c) => cohortKey(c.cell, c.level)))
   const vues = new Set(missing.map((r) => cohortKey(r.cell, r.level)))
-  const regleManquantes = lecturesReglePage(page).filter((r) => {
+  const regleManquantes = lecturesReglePage(page, liste ?? LISTE_CONDITIONS_VIDE).filter((r) => {
     const cle = cohortKey(r.cell, r.level)
     if (have.has(cle) || vues.has(cle)) return false
     vues.add(cle)
@@ -112,6 +114,7 @@ export function planifierLecturesCritiques(
   niveauCahier?: FigureLevel | null,
   discovery?: readonly FigureDiscoveryResource[],
   lecturesSupplementaires: readonly CelluleRefRead[] = [],
+  liste?: ListeConditionsCahier,
 ): { missing: CelluleRefRead[] } {
   const have = new Set(cohorts.map((c) => cohortKey(c.cell, c.level)))
   const vues = new Set<string>()
@@ -126,9 +129,9 @@ export function planifierLecturesCritiques(
   }
   for (const page of pages) {
     if (pageCritiqueId === null || page.id === pageCritiqueId) {
-      ajoute(planifierLecturesPage(page, cohorts, niveauCahier, discovery).missing)
+      ajoute(planifierLecturesPage(page, cohorts, niveauCahier, discovery, liste).missing)
     } else {
-      ajoute(lecturesReglePage(page))
+      ajoute(lecturesReglePage(page, liste ?? LISTE_CONDITIONS_VIDE))
     }
   }
   // Lectures supplémentaires du MÊME plan (revue round 9) : les Cellules des

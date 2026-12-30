@@ -30,11 +30,18 @@ export type FigureTerritoryBinding =
 export interface FigureSegment {
   cell: FigureCell
   territory: FigureTerritoryBinding
-  /** Filtre de population du SEGMENT, cumulé avec celui de la figure ; absent = figure seule. */
-  filtre?: FiltreSpecData
+  /**
+   * Filtre de population du SEGMENT (#1654) : une expression sur les lettres
+   * de la liste des Conditions du Cahier, cumulée avec celle de la figure ;
+   * absente ou vide = figure seule.
+   */
+  filtre?: string
   /** Alpha du SEGMENT : éclaircissement en % (0–100) ; absent = 100 (pleine couleur). */
   alpha?: number
 }
+
+/** La forme résolue du segment pour le moteur : son expression résolue sur la liste du Cahier. */
+export type FigureSegmentResolu = Omit<FigureSegment, 'filtre'> & { filtre?: FiltreSpecData }
 
 /** Le segment par défaut d'une Cellule : le territoire du Cahier. */
 export function segmentDe(cell: FigureCell): FigureSegment {

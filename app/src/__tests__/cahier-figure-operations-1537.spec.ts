@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { commettreFigure, definirEncodage, definirFiltreFigure, definirNiveau, changerPrereglage, reporterVersMarque } from '@/cahier/figure/operations'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import type { CahierFigureSpec, FigureCell } from '@/cahier/figure/types'
-import type { FiltreSpecData, FiltreConditionEntree } from '@/cahier/figure/core/filtre'
 
 const cellX: FigureCell = { resource: 'densite', coordinates: {} }
 const cellY: FigureCell = { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } }
@@ -22,9 +21,9 @@ function specBase(overrides: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
   }
 }
 
-function filtreA(): FiltreSpecData {
-  const node: FiltreConditionEntree = { source: { kind: 'cellule', cellule: cellX, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 } }
-  return { conditions: { A: node }, expression: 'A', auto: true }
+/** L'expression stockée du filtre type (#1654) : la Condition A vit dans la liste du Cahier. */
+function filtreA(): string {
+  return 'A'
 }
 
 describe('operations nouvelles (#1537)', () => {
@@ -57,11 +56,11 @@ describe('operations nouvelles (#1537)', () => {
 
   it('definirFiltreFigure pose puis retire (vidage delegue a retirerFiltre; regle "vide" partagee)', () => {
     const avec = definirFiltreFigure(specBase(), filtreA())
-    expect(avec.filtre?.expression).toBe('A')
+    expect(avec.filtre).toBe('A')
     // null => retrait (delegue)
     expect(definirFiltreFigure(avec, null).filtre).toBeUndefined()
     // filtre sans conditions => retrait (meme predicat partage, pas de 2e implementation)
-    const vide: FiltreSpecData = { conditions: {} as unknown as FiltreSpecData['conditions'], expression: '', auto: true }
+    const vide = ''
     expect(definirFiltreFigure(avec, vide).filtre).toBeUndefined()
     // la loi de commit normalise aussi
     expect(commettreFigure(specBase(), { ...avec, filtre: vide }).filtre).toBeUndefined()
@@ -81,7 +80,7 @@ describe('operations nouvelles (#1537)', () => {
     const cible: CahierFigureSpec = { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { points: false }, texts: {}, bars: { bars: [], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' } }
     const res = reporterVersMarque(cible, source)
     expect(res.rows.level).toBe('epci')
-    expect(res.filtre?.expression).toBe('A')
+    expect(res.filtre).toBe('A')
     expect(res.texts.title).toBe('T')
     expect(res.display).toEqual({ points: false })
     expect(res.alignments?.title).toBe('centre')

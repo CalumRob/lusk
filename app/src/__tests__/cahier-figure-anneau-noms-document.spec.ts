@@ -1,3 +1,4 @@
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 /**
  * Anneaux : le nom d'un groupe est un texte du document de la Figure (#1600) —
  * conteneur `figureGroupNames` et un `figureGroupName` par groupe (`groupeId`,
@@ -403,7 +404,7 @@ describe('Noms de groupe Anneau — sync du document avec le modèle (#1600)', (
       groupe([ring('r3', [part(cellA)], { kind: 'somme' }, 'Troisième')], 'g3'),
     ],
   })
-  const model = composeFigure({ spec, reference: atelierReferenceFixture, cohorts, discovery, cahierTerritory: cahier })
+  const model = composeFigure({ spec: resoudreSpecFigure(spec, LISTE_CONDITIONS_VIDE), reference: atelierReferenceFixture, cohorts, discovery, cahierTerritory: cahier })
   const nomsModele = model.anneau!.groupes.map((g) => g.name)
 
   it('un document Anneau sans conteneur ne gagne aucun nom : le conteneur absent reste absent (#1607)', async () => {
@@ -529,7 +530,7 @@ describe('Noms de groupe Anneau — édition native du document, undo et recharg
       } finally { deuxieme.wrapper.unmount() }
       // Aperçu et Modifier relus s'accordent sur le nom publié.
       const apercu = mount(DocumentRenderer, {
-        props: { document: recharge, reference: atelierReferenceFixture, cohorts, discovery, territoire: cahier },
+        props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document: recharge, reference: atelierReferenceFixture, cohorts, discovery, territoire: cahier },
       })
       try {
         expect(apercu.find('[data-figure-group-name="g1"]').text()).toBe('Nom publié')
@@ -579,7 +580,7 @@ describe('Noms de groupe Anneau — bascule de marque et documents non-Anneau (#
       expect(wrapper.find('[data-figure-text="figureGroupNames"]').exists()).toBe(false)
 
       const apercu = mount(DocumentRenderer, {
-        props: { document: docRef.value, reference: atelierReferenceFixture, cohorts, discovery, territoire: cahier },
+        props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document: docRef.value, reference: atelierReferenceFixture, cohorts, discovery, territoire: cahier },
       })
       try {
         expect(apercu.find('[data-figure-text="figureGroupNames"]').exists()).toBe(false)
@@ -603,7 +604,7 @@ describe('Noms de groupe Anneau — bascule de marque et documents non-Anneau (#
       expect(typesEnfantsFigure(ed)).toContain('figureGroupNames')
       expect(nomsDuDoc(ed)).toEqual([{ groupeId: 'g1', texte: 'Nom auto', auto: true, gras: false }])
       const apercuRetour = mount(DocumentRenderer, {
-        props: { document: docRef.value, reference: atelierReferenceFixture, cohorts, discovery, territoire: cahier },
+        props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document: docRef.value, reference: atelierReferenceFixture, cohorts, discovery, territoire: cahier },
       })
       try {
         expect(apercuRetour.find('[data-figure-group-name="g1"]').text()).toBe('Nom auto')
@@ -618,7 +619,7 @@ describe('Noms de groupe Anneau — bascule de marque et documents non-Anneau (#
       ...TEXTES_SIX.slice(4),
     ])
     const apercu = mount(DocumentRenderer, {
-      props: { document: stale, reference: atelierReferenceFixture, cohorts, discovery, territoire: cahier },
+      props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document: stale, reference: atelierReferenceFixture, cohorts, discovery, territoire: cahier },
     })
     try {
       expect(apercu.find('[data-figure-text="figureGroupNames"]').exists()).toBe(false)
@@ -646,7 +647,7 @@ describe('Noms de groupe Anneau — bascule de marque et documents non-Anneau (#
       ...TEXTES_SIX.slice(4),
     ])
     const apercu = mount(DocumentRenderer, {
-      props: { document: stale, reference: atelierReferenceFixture, cohorts, discovery, territoire: cahier },
+      props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document: stale, reference: atelierReferenceFixture, cohorts, discovery, territoire: cahier },
     })
     try {
       expect(apercu.find('[data-figure-group-name]').exists()).toBe(false)
@@ -670,6 +671,7 @@ describe('Noms de groupe Anneau — Aperçu et Modifier rendent le même bloc al
   function monterApercu(doc: CahierDocument) {
     return mount(DocumentRenderer, {
       props: {
+        conditionsDuCahier: LISTE_CONDITIONS_VIDE,
         document: doc,
         reference: atelierReferenceFixture,
         cohorts,
@@ -842,9 +844,10 @@ describe('Noms de groupe Anneau — le champ « Nom du groupe » et le nœud du 
 
   async function monterToileAnneau(anneauSpec: FigureAnneauSpec, specComplete: CahierFigureSpec) {
     const { default: AnneauCanvas } = await import('@/cahier/figure/anneau/AnneauCanvas.vue')
-    const modele = composeFigure({ spec: specComplete, reference: atelierReferenceFixture, cohorts, discovery, cahierTerritory: cahier }).anneau ?? null
+    const modele = composeFigure({ spec: resoudreSpecFigure(specComplete, LISTE_CONDITIONS_VIDE), reference: atelierReferenceFixture, cohorts, discovery, cahierTerritory: cahier }).anneau ?? null
     const w = mount(AnneauCanvas, {
       props: {
+        conditionsDuCahier: LISTE_CONDITIONS_VIDE,
         spec: anneauSpec,
         modele,
         reference: atelierReferenceFixture,
@@ -892,7 +895,7 @@ describe('Noms de groupe Anneau — le champ « Nom du groupe » et le nœud du 
       expect('libelle' in (figureDuDoc(ed).attrs.spec as CahierFigureSpec).anneau!.groupes[0]!).toBe(false)
       // Aperçu et Modifier affichent le même nom écrit.
       const apercu = mount(DocumentRenderer, {
-        props: { document: docRef.value, reference: atelierReferenceFixture, cohorts, discovery, territoire: cahier },
+        props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document: docRef.value, reference: atelierReferenceFixture, cohorts, discovery, territoire: cahier },
       })
       try {
         expect(apercu.find('[data-figure-group-name="g1"]').text()).toBe('Mon créneau')
@@ -963,7 +966,7 @@ describe('Noms de groupe Anneau — le champ « Nom du groupe » et le nœud du 
       // Modifier affiche le nom tapé comme texte du document, l'Aperçu aussi.
       expect(wrapper.find(`[data-figure-group-name="${nouveauGroupe.id}"]`).text()).toBe('Mon groupe neuf')
       const apercu = mount(DocumentRenderer, {
-        props: { document: docRef.value, reference: atelierReferenceFixture, cohorts, discovery, territoire: cahier },
+        props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document: docRef.value, reference: atelierReferenceFixture, cohorts, discovery, territoire: cahier },
       })
       try {
         expect(apercu.find('[data-figure-group-name="g1"]').text()).toBe('Nom écrit')
@@ -1034,7 +1037,7 @@ describe('Noms de groupe Anneau — le champ « Nom du groupe » et le nœud du 
       expect(JSON.stringify(specStockee.anneau).includes('libelle')).toBe(false)
 
       const apercu = mount(DocumentRenderer, {
-        props: { document: docRef.value, reference: atelierReferenceFixture, cohorts, discovery, territoire: cahier },
+        props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document: docRef.value, reference: atelierReferenceFixture, cohorts, discovery, territoire: cahier },
       })
       try {
         expect(apercu.find('[data-figure-group-name="g1"]').text()).toBe('Ancien nom')

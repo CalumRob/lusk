@@ -1,3 +1,4 @@
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 /**
  * Barres groupées (#1452) : créneaux, sous-barres, demi-teinte.
  *
@@ -92,7 +93,7 @@ function specDe(bars: FigureBarsSpec): CahierFigureSpec {
 
 function compose(spec: CahierFigureSpec) {
   const model = composeFigure({
-    spec, reference: atelierReferenceFixture, cohorts, discovery, cahierTerritory: cahier,
+    spec: resoudreSpecFigure(spec, LISTE_CONDITIONS_VIDE), reference: atelierReferenceFixture, cohorts, discovery, cahierTerritory: cahier,
   })
   expect(model.bars).toBeTruthy()
   return model.bars!

@@ -15,12 +15,13 @@ import { figureReads, planFigureReads } from '@/cahier/figure/read'
 import { combinerFiltresEt, resoudreFiltre, texteAppercuFiltre, type FiltreSpecData } from '@/cahier/figure/core/filtre'
 import { definirTerritoire, definirTerritoireBarres, developperSegment, replierSegment } from '@/cahier/figure/barres/brouillon'
 import type {
-  FigureBar, FigureBarGroup, FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource,
+  FigureBarGroupResolu, FigureBarResolu, FigureBarsSpecResolu, FigureTerritoryBinding, FigureTerritorySource,
 } from '@/cahier/figure/barres/types'
 import { developperSerie, replierSerie } from '@/cahier/figure/courbe/brouillon'
 import type { FigureCourbeSerie, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
 import { displayedByDefault } from '@/cahier/figure/types'
-import type { CahierFigureSpec } from '@/cahier/figure/types'
+import type { CahierFigureSpecResolu } from '@/cahier/figure/types'
+import { resoudrePartBarres, specStockeeAvecListeDepuisResolue } from '@/cahier/conditions/listeCahier'
 import type { Territoire } from '@/payload/types'
 
 const reference: Territoire[] = [
@@ -104,7 +105,7 @@ function arbre(filtre: FiltreSpecData | null | undefined) {
   return resoudreFiltre(filtre).arbre
 }
 
-function specBarres(territory: FigureTerritoryBinding, extra: Record<string, unknown> = {}): FigureBarsSpec {
+function specBarres(territory: FigureTerritoryBinding, extra: Record<string, unknown> = {}): FigureBarsSpecResolu {
   return {
     bars: [{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell: CELL, territory }] }] }],
     orientation: 'colonnes',
@@ -176,10 +177,10 @@ function docCourbe(territory: unknown): unknown {
 }
 
 function figureBarres(
-  groupes: FigureBarGroup[],
-  override: Partial<CahierFigureSpec> = {},
-  barsExtra: Partial<FigureBarsSpec> = {},
-): CahierFigureSpec {
+  groupes: FigureBarGroupResolu[],
+  override: Partial<CahierFigureSpecResolu> = {},
+  barsExtra: Partial<FigureBarsSpecResolu> = {},
+): CahierFigureSpecResolu {
   return {
     prereglage: 'barres',
     mark: 'bar',
@@ -196,16 +197,16 @@ function figureBarres(
       ...barsExtra,
     },
     ...override,
-  }
+  } as unknown as CahierFigureSpecResolu
 }
 
-function composerBarres(spec: CahierFigureSpec, cahier: Territoire | null = null) {
+function composerBarres(spec: CahierFigureSpecResolu, cahier: Territoire | null = null) {
   const modele = composeFigure({ spec, reference, cohorts: COHORTES, discovery: DISCOVERY, cahierTerritory: cahier })
   expect(modele.bars).toBeTruthy()
   return modele.bars!
 }
 
-function groupe(id: string, barres: FigureBarGroup['barres']): FigureBarGroup {
+function groupe(id: string, barres: FigureBarGroupResolu['barres']): FigureBarGroupResolu {
   return { id, barres }
 }
 
@@ -279,9 +280,9 @@ const COURBE_COHORTES: AdmittedCohort[] = COURBE_HORIZONS.flatMap((horizon, inde
 
 function figureCourbe(
   series: FigureCourbeSerie[],
-  override: Partial<CahierFigureSpec> = {},
+  override: Partial<CahierFigureSpecResolu> = {},
   courbeExtra: Partial<FigureCourbeSpec> = {},
-): CahierFigureSpec {
+): CahierFigureSpecResolu {
   return {
     prereglage: 'courbe',
     mark: 'line',
@@ -296,10 +297,10 @@ function figureCourbe(
       ...courbeExtra,
     },
     ...override,
-  }
+  } as unknown as CahierFigureSpecResolu
 }
 
-function composerCourbe(spec: CahierFigureSpec, cahier: Territoire | null = null) {
+function composerCourbe(spec: CahierFigureSpecResolu, cahier: Territoire | null = null) {
   const modele = composeFigure({
     spec,
     reference,
@@ -493,7 +494,7 @@ describe('expansion modèle Barres (#1487)', () => {
     const gen: FigureTerritoryBinding = {
       kind: 'generator', source: { kind: 'fixed', type: 'region', id: '53' }, level: 'commune',
     }
-    const fixe = (id: string): FigureBar => ({
+    const fixe = (id: string): FigureBarResolu => ({
       id, segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } }],
     })
     const spec = figureBarres([groupe('g1', [
@@ -561,9 +562,10 @@ describe('expansion modèle Barres (#1487)', () => {
         { cell: CELL2, territory: { kind: 'fixed', type: 'epci', id: '200000001' } },
       ],
     }])])
-    const dev0 = developperSegment(depart.bars!, 'b1', 0, { level: 'commune', placement: 'dans-groupe' })
+    const departStocke = specStockeeAvecListeDepuisResolue(depart).spec.bars!
+    const dev0 = developperSegment(departStocke, 'b1', 0, { level: 'commune', placement: 'dans-groupe' })
     const developpe = developperSegment(dev0, 'b1', 1, { level: 'commune', placement: 'dans-groupe' })
-    const docDeveloppe: CahierFigureSpec = { ...depart, bars: developpe }
+    const docDeveloppe: CahierFigureSpecResolu = { ...depart, bars: resoudrePartBarres(developpe, specStockeeAvecListeDepuisResolue(depart).liste) }
     const modeleDeveloppe = composerBarres(docDeveloppe)
     expect(modeleDeveloppe.bars.map((b) => b.id)).toEqual(['b1::22001', 'b1::22002'])
     expect(modeleDeveloppe.bars.map((b) => b.segments.length)).toEqual([2, 2])
@@ -571,7 +573,7 @@ describe('expansion modèle Barres (#1487)', () => {
     const replie0 = replierSegment(developpe, 'b1', 0)
     const replie = replierSegment(replie0, 'b1', 1)
     expect(replie.bars[0]!.barres[0]!.segments).toEqual(depart.bars!.bars[0]!.barres[0]!.segments)
-    const modeleReplie = composerBarres({ ...depart, bars: replie })
+    const modeleReplie = composerBarres({ ...depart, bars: resoudrePartBarres(replie, specStockeeAvecListeDepuisResolue(depart).liste) })
     expect(modeleReplie.bars.map((b) => b.id)).toEqual(['b1'])
     expect(modeleReplie.bars[0]!.segments).toHaveLength(2)
   })
@@ -756,7 +758,7 @@ describe('expansion modèle Barres (#1487)', () => {
   })
 
   it('générateur au milieu d’un groupe multi-barres, dans le créneau : les membres remplacent le parent à son index', () => {
-    const fixe = (id: string): FigureBar => ({ id, segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } }] })
+    const fixe = (id: string): FigureBarResolu => ({ id, segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } }] })
     const spec = figureBarres([
       groupe('g1', [fixe('b0'), barreGen('b1', GEN_EPCI_X, 'dans-groupe'), fixe('b2')]),
     ])
@@ -768,7 +770,7 @@ describe('expansion modèle Barres (#1487)', () => {
   })
 
   it('générateur au milieu d’un groupe multi-barres, en nouveaux créneaux : barres avant, membres, barres après', () => {
-    const fixe = (id: string): FigureBar => ({ id, segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } }] })
+    const fixe = (id: string): FigureBarResolu => ({ id, segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } }] })
     const spec = figureBarres([
       groupe('g1', [fixe('b0'), barreGen('b1', GEN_EPCI_X, 'nouveaux-groupes'), fixe('b2')]),
     ])
@@ -847,7 +849,7 @@ describe('expansion modèle Barres (#1487)', () => {
     // #1452 : le nom auto du créneau suit sa première sous-barre.
     expect(bars.groupes![0]!.name).toBe(bars.bars[0]!.name)
     // Un libellé de créneau écrit reste maître du nom du créneau.
-    const avecCreneau: FigureBarsSpec = {
+    const avecCreneau: FigureBarsSpecResolu = {
       ...base.bars!,
       bars: [{ ...base.bars!.bars[0]!, libelle: 'Mon créneau' }],
     }
@@ -994,7 +996,7 @@ describe('plan de lecture Atelier et libellés exhaustifs (#1487)', () => {
 
 describe('brouillon — développer / replier (#1487)', () => {
   it('Barres : développer écrit source + niveau explicite et placement sur le segment ; replier revient à la source', () => {
-    const depart: FigureBarsSpec = {
+    const departResolu: FigureBarsSpecResolu = {
       ...specBarres({ kind: 'fixed', type: 'epci', id: '200000001' }),
       bars: [{
         id: 'g1',
@@ -1004,6 +1006,10 @@ describe('brouillon — développer / replier (#1487)', () => {
         }],
       }],
     }
+    const depart = specStockeeAvecListeDepuisResolue({
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
+      encodings: {}, display: displayedByDefault(), texts: {}, bars: departResolu,
+    }).spec.bars!
     const developpe = developperSegment(depart, 'b1', 0, { level: 'commune', placement: 'nouveaux-groupes' })
     const segment = developpe.bars[0]!.barres[0]!.segments[0]!
     expect(segment.territory).toEqual({
@@ -1014,7 +1020,7 @@ describe('brouillon — développer / replier (#1487)', () => {
     expect(segment.placement).toBe('nouveaux-groupes')
     expect(segment.cell).toEqual(CELL)
     expect(developpe.bars[0]!.barres[0]!.segments[0]!.alpha).toBe(45)
-    expect(segment.filtre).toEqual(rural)
+    expect(segment.filtre).toBe('A')
 
     const replie = replierSegment(developpe, 'b1', 0)
     const retour = replie.bars[0]!.barres[0]!.segments[0]!
@@ -1024,7 +1030,7 @@ describe('brouillon — développer / replier (#1487)', () => {
   })
 
   it('Barres : développer depuis le Cahier garde la source Cahier ; niveau et placement toujours écrits', () => {
-    const depart = specBarres({ kind: 'cahier' })
+    const depart = specStockeeAvecListeDepuisResolue(figureBarres([groupe('g1', [barreGen('b1', { kind: 'cahier' }, 'dans-groupe')])])).spec.bars!
     const developpe = developperSegment(depart, 'b1', 0, { level: 'departement', placement: 'dans-groupe' })
     expect(developpe.bars[0]!.barres[0]!.segments[0]!.territory).toEqual({
       kind: 'generator',
@@ -1043,7 +1049,7 @@ describe('brouillon — développer / replier (#1487)', () => {
   })
 
   it('Barres : réassigner un territoire sur un segment générateur remplace le binding et retire le placement', () => {
-    const depart = specBarres({ kind: 'cahier' })
+    const depart = specStockeeAvecListeDepuisResolue(figureBarres([groupe('g1', [barreGen('b1', { kind: 'cahier' }, 'dans-groupe')])])).spec.bars!
     const developpe = developperSegment(depart, 'b1', 0, { level: 'commune', placement: 'dans-groupe' })
     const fixe = definirTerritoire(developpe, 'b1', 0, { kind: 'fixed', type: 'region', id: '53' })
     expect(fixe.bars[0]!.barres[0]!.segments[0]!.territory).toEqual({ kind: 'fixed', type: 'region', id: '53' })

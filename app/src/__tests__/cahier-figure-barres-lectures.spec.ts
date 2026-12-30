@@ -7,12 +7,12 @@ import { describe, expect, it } from 'vitest'
 import { planifierLecturesFigures } from '@/atelier/figureReadPlan'
 import type { AdmittedCohort } from '@/atelier/types'
 import { figureReads } from '@/cahier/figure/read'
-import type { CahierFigureSpec } from '@/cahier/figure/types'
+import type { CahierFigureSpecResolu } from '@/cahier/figure/types'
 
 const voiture = { resource: 'acces_voiture', coordinates: { mode: 'voiture' } }
 const velo = { resource: 'acces_velo', coordinates: { mode: 'velo' } }
 
-function spec(bars: Array<Array<{ cell: typeof voiture; territory: { kind: 'cahier' } | { kind: 'fixed'; type: 'region' | 'commune'; id: string } }>>): CahierFigureSpec {
+function spec(bars: Array<Array<{ cell: typeof voiture; territory: { kind: 'cahier' } | { kind: 'fixed'; type: 'region' | 'commune'; id: string } }>>): CahierFigureSpecResolu {
   return {
     prereglage: 'barres',
     mark: 'bar',

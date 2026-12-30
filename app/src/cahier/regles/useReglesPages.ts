@@ -5,6 +5,7 @@ import type { Territoire } from '@/payload/types'
 import type { CahierPage } from '../cahier'
 import { reglePageVerbaliseeLabel } from '../content'
 import type { ContexteFiltre } from './registreConditions'
+import type { ListeConditionsCahier } from '../conditions/listeCahier'
 import {
   evaluerReglesPages, pageMasqueeParRegle, verbaliserRegle,
   type ResultatRegle,
@@ -30,6 +31,8 @@ export interface SourcesReglesPages {
   pages: () => readonly CahierPage[]
   territoire: () => Territoire | null | undefined
   contexte: () => ContexteFiltre
+  /** La liste des Conditions du Cahier (#1654) : les Règles s'y lisent. */
+  conditions: () => ListeConditionsCahier
   pageEnAttente?: (page: CahierPage) => boolean
 }
 
@@ -49,7 +52,7 @@ export interface ReglesPages {
 
 export function useReglesPages(sources: SourcesReglesPages): ReglesPages {
   const contexte = computed(() => sources.contexte())
-  const resultats = computed(() => evaluerReglesPages(sources.pages(), sources.territoire(), contexte.value))
+  const resultats = computed(() => evaluerReglesPages(sources.pages(), sources.territoire(), contexte.value, sources.conditions()))
   const pagesMasquees = computed<ReadonlySet<string>>(() => {
     const res = resultats.value
     return new Set(
@@ -78,7 +81,7 @@ export function useReglesPages(sources: SourcesReglesPages): ReglesPages {
     },
     regleTexte: (page) => {
       if (!page.regle) return null
-      const texte = verbaliserRegle(page.regle, contexte.value)
+      const texte = verbaliserRegle(page.regle, sources.conditions(), contexte.value)
       return texte ? reglePageVerbaliseeLabel(texte) : null
     },
   }

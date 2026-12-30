@@ -13,6 +13,7 @@ import type {
 import type { Territoire } from '@/payload/types'
 import { domRect } from './helpers/domRect'
 
+import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
 const reference: Territoire[] = [
   { territoire: '22001', type: 'commune', nom: 'Commune A', departement: '22', epci: 'EPCI A' },
 ] as Territoire[]
@@ -64,6 +65,7 @@ function modeleSimple(): FigureBarsModel {
 function monter(spec: FigureBarsSpec, modeleFigure: FigureBarsModel, extra: Record<string, unknown> = {}) {
   return mount(BarresCanvas, {
     props: {
+      conditionsDuCahier: LISTE_CONDITIONS_VIDE,
       spec: specBarres(spec),
       modele: modeleFigure,
       reference,

@@ -2,14 +2,14 @@ import type { AdmittedCohort } from '@/atelier/types'
 import { figureReads } from '@/cahier/figure/read'
 import type { CelluleRefRead } from '@/cahier/figure/read'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
-import type { CahierFigureSpec, FigureLevel } from '@/cahier/figure/types'
+import type { CahierFigureSpecResolu, FigureLevel } from '@/cahier/figure/types'
 
 export function cohortKey(cell: { resource: string; coordinates: Record<string, string> }, level: string): string {
   return cell.resource + String.fromCharCode(0) + JSON.stringify(cell.coordinates) + String.fromCharCode(0) + level
 }
 
 export function planifierLecturesFigures(
-  specs: readonly CahierFigureSpec[],
+  specs: readonly CahierFigureSpecResolu[],
   cohorts: readonly AdmittedCohort[],
   niveauCahier?: FigureLevel | null,
   discovery?: readonly FigureDiscoveryResource[],

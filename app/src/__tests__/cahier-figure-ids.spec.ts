@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 
 import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
 
+import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
 const spec = {
   prereglage: 'nuage-territoires',
   mark: 'point',
@@ -29,6 +30,7 @@ describe('Figure SVG ids (#1316)', () => {
   it('rend deux figures sans ids SVG dupliqués (renderer)', () => {
     const wrapper = mount(DocumentRenderer, {
       props: {
+        conditionsDuCahier: LISTE_CONDITIONS_VIDE,
         document: doc(),
         reference: [],
         cohorts: [],

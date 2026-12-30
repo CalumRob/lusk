@@ -682,8 +682,62 @@ export const FIGURE_FILTRE_PORTEE_LABEL = 'Portée du filtre'
 export const FIGURE_FILTRE_PORTEE_FIGURE_LABEL = 'Figure entière'
 export const FIGURE_FILTRE_PORTEE_AIDE_TEXT = 'Cliquez un segment pour filtrer ce segment ; « Figure entière » revient à la figure.'
 export const FIGURE_FILTRE_AUCUN_LABEL = 'aucun'
+/** Suffixe de la carte Filtre : les Conditions de l'expression dont aucune borne n'est posée (« C sans borne »). */
+export const FIGURE_FILTRE_SANS_BORNE_LABEL = 'sans borne'
+/** « B », « B et C », « B, C et D » : les lettres d'une raison de refus. */
+function enumererLettres(lettres: readonly string[]): string {
+  if (lettres.length <= 1) return lettres.join('')
+  return `${lettres.slice(0, -1).join(', ')} et ${lettres[lettres.length - 1]}`
+}
+/** La carte Filtre d'une expression dont certaines Conditions n'ont pas de borne : « A ET B (B sans borne) ». */
+export function filtreSansBorneLabel(texte: string, lettres: readonly string[], toutes = false): string {
+  // Toutes les Conditions citées sont sans borne : « (sans borne) » suffit, la carte est étroite.
+  return toutes ? `${texte} (${FIGURE_FILTRE_SANS_BORNE_LABEL})` : `${texte} (${enumererLettres(lettres)} ${FIGURE_FILTRE_SANS_BORNE_LABEL})`
+}
+/**
+ * La raison pour laquelle Valider / Appliquer est refusé tant qu'une Condition de
+ * Valeur n'a pas de borne : une Valeur sans borne ne peut pas être stockée (le
+ * validateur la refuse, et le rechargement jetterait le Cahier). #1654.
+ */
+export function borneManquanteLabel(lettres: readonly string[]): string {
+  const seule = lettres.length === 1
+  return `Posez une borne pour ${enumererLettres(lettres)}, ou retirez-${seule ? 'la' : 'les'}.`
+}
 export const FIGURE_FILTRE_AJOUTER_CONDITION_LABEL = '+ Condition'
-export const FIGURE_FILTRE_RETIRER_CONDITION_LABEL = 'Retirer la condition'
+export const FIGURE_FILTRE_RETIRER_CONDITION_LABEL = 'Retirer de l’expression'
+export const FIGURE_FILTRE_TOUTES_CONDITIONS_LABEL = 'Toutes les conditions du Cahier'
+export const FIGURE_FILTRE_LISTE_TITRE_LABEL = 'Conditions du Cahier'
+export const FIGURE_FILTRE_UTILISER_CONDITION_LABEL = 'Utiliser dans le filtre'
+export const FIGURE_FILTRE_MODIFIER_CONDITION_LABEL = 'Modifier'
+export const FIGURE_FILTRE_SUPPRIMER_CONDITION_LABEL = 'Supprimer'
+export const FIGURE_FILTRE_COPIE_FIGURE_LABEL = 'Modifier pour cette figure seulement'
+export const FIGURE_FILTRE_CREER_CONDITION_LABEL = 'Ou créer une nouvelle condition'
+export const FIGURE_FILTRE_EXPRESSION_VIDE_AIDE_TEXT = 'Vide : aucune restriction — toute la population compte.'
+export const FIGURE_FILTRE_CONDITION_NIVEAU_TEXT = 'Cette condition porte sur le niveau du territoire : elle sert aux Règles de Page, pas au filtre d’une figure.'
+/** « utilisée par… » d'une Condition (#1654), usages nommés par le Cahier. */
+export function conditionUtiliseeParLabel(usages: readonly string[]): string {
+  return usages.length ? `utilisée par ${usages.join(', ')}` : ''
+}
+/** L'usage « le filtre en cours » d'un brouillon d'éditeur (#1654 revue) : le libellé du refus de suppression. */
+export const FIGURE_FILTRE_EN_COURS_LABEL = 'le filtre en cours'
+/** L'usage d'un filtre de segment encore en brouillon dans le dialogue (#1654 revue). */
+export const FIGURE_FILTRE_SEGMENT_BROUILLON_LABEL = 'un segment de cette figure'
+/** L'usage d'un filtre de part encore en brouillon dans le dialogue (#1654 revue). */
+export const FIGURE_FILTRE_PARTIE_BROUILLON_LABEL = 'une partie de cette figure'
+/** Un filtre qui nomme une Condition absente de la liste : la figure montre ce texte au lieu de données élargies (#1654 revue). */
+export const FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT = 'Une condition du filtre de cette figure est introuvable : ouvrez le filtre pour la vérifier.'
+/** Un filtre de figure qui nomme une Condition de niveau (réservée aux Règles de Page) : message propre, qui renvoie à l'ouverture du filtre (#1654 revue 2). */
+export const FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT = 'Le filtre de cette figure utilise une condition sur le niveau du territoire, réservée aux Règles de Page : ouvrez le filtre pour la retirer.'
+/** Un filtre de figure dont l'expression ne se lit pas (opérateur pendant, parenthèse manquante…) : ce texte renvoie à l'ouverture du filtre (#1654 revue 2). */
+export const FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT = 'Le filtre de cette figure est illisible : ouvrez le filtre pour le corriger.'
+/** Le libellé « utilisée par… » d'une Figure (#1654 revue), titre de sa Page. */
+export function figureDeLaPageLabel(titrePage: string): string {
+  return `Figure de la page « ${titrePage} »`
+}
+/** Le libellé « utilisée par… » d'une Règle de Page (#1654 revue), titre de la Page. */
+export function regleDeLaPageLabel(titrePage: string): string {
+  return `Règle de la page « ${titrePage} »`
+}
 export const FIGURE_FILTRE_CONDITIONS_LABEL = 'Conditions'
 export const FIGURE_FILTRE_EXPRESSION_LABEL = 'Expression'
 export const FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS = 'ET/OU/NON ou AND/OR/NOT. Parenthèses acceptées.'
@@ -697,6 +751,10 @@ export const FIGURE_FILTRE_MINIMUM_LABEL = 'Minimum'
 export const FIGURE_FILTRE_MAXIMUM_LABEL = 'Maximum'
 export const FIGURE_FILTRE_AUCUNE_CONDITION_TEXT = 'Aucune condition : la figure n’est pas filtrée.'
 export const FIGURE_FILTRE_AUCUNE_VALEUR_TEXT = 'Aucune valeur lue pour cette variable à ce niveau pour l’instant.'
+/** Une Cellule à coordonnées permanentes incomplètes (#1654 revue) : jamais « pour l’instant » — elle ne se complétera pas seule. */
+export function figureFiltreCelluleIncompletText(coordonnees: readonly string[]): string {
+  return `Variable incomplète : il manque ${coordonnees.join(', ')}.`
+}
 export const FIGURE_FILTRE_LECTURE_EN_COURS_TEXT = 'Lecture en cours…'
 /** Filtre sans effet membres sur aucune barre (#1089 revue S6) : ligne pleine de l'aperçu, jamais un blanc. */
 export const FIGURE_FILTRE_BARRES_SANS_EFFET_TEXT = 'Ce filtre ne change pas les valeurs des barres.'
@@ -779,6 +837,8 @@ export const REGLE_INDICATEUR_LABEL = 'Indicateur'
 export const REGLE_SEUIL_LABEL = 'Seuil'
 /** Le préfixe de la Règle verbalisée sous le titre de la Page en « Modifier ». */
 export const REGLE_PAGE_PREFIXE_LABEL = 'Règle de la page'
+/** L'usage d'une Condition par la Règle de la Page en cours d'édition (refus de suppression, aligné sur le préfixe). */
+export const REGLE_PAGE_UTILISATION_LABEL = `la ${REGLE_PAGE_PREFIXE_LABEL.charAt(0).toLowerCase()}${REGLE_PAGE_PREFIXE_LABEL.slice(1)}`
 /** La marque du sommaire en « Modifier » pour une Page dont la Règle n’est pas Oui. */
 export const REGLE_PAGE_MARQUE_SOMMAIRE_LABEL = 'conditions non remplies'
 /** L’état vide quand aucune Page ne s’applique au territoire courant (Aperçu, Format). */
@@ -812,6 +872,10 @@ export const REGLE_VALEUR_LIBRE_LABEL = 'Choisissez un seuil'
 export const REGLE_CONDITION_AJOUTER_LABEL = 'Ajouter une condition'
 export const REGLE_CONDITION_RETIRER_LABEL = 'Retirer la condition'
 export const REGLE_CONDITION_NOM_LABEL = 'Nom (optionnel)'
+/** Refus de suppression d'une Condition encore utilisée (#1654), usages nommés. */
+export function conditionEncoreUtiliseeLabel(lettre: string, usages: readonly string[]): string {
+  return `La condition ${lettre} est encore utilisée : ${usages.join(', ')}. Retirez-la d’abord de ces expressions pour la supprimer.`
+}
 export const REGLE_CONDITION_KIND_LABEL = 'Type de condition'
 export const REGLE_NIVEAU_MESURE_LABEL = 'Mesurée sur'
 /**

@@ -12,7 +12,6 @@
  */
 import { alphaStockee } from '../core/alpha'
 import { cellKey } from '@/atelier/state'
-import type { FiltreSpecData } from '../core/filtreNotions'
 import {
   copieBinding, copierSource, memeTerritoireBinding, segmentDe as segmentPartage, sourceDeBinding,
   type FigureSegment, type FigureTerritoryBinding,
@@ -24,8 +23,9 @@ import type { FigureSort } from '../core/tri'
 import type { FigureCell, FigureLevel } from '../types'
 import {
   FIGURE_ANNEAU_ECHELLE_DEFAUT, FIGURE_ANNEAU_MAX_CONCENTRIQUES,
-  type FigureAnneauEchelle, type FigureAnneauGroupe, type FigureAnneauPart,
-  type FigureAnneauRing, type FigureAnneauSpec, type FigureAnneauTourComplet,
+  type FigureAnneauEchelle, type FigureAnneauGroupe, type FigureAnneauGroupeLike, type FigureAnneauPart,
+  type FigureAnneauRing, type FigureAnneauRingLike, type FigureAnneauSpec, type FigureAnneauSpecLike,
+  type FigureAnneauTourComplet,
 } from './types'
 
 /**
@@ -53,12 +53,12 @@ export function anneauVide(): FigureAnneauSpec {
 }
 
 /** L'id stable d'un anneau : le sien, sinon sa place écrite (à plat, tous groupes confondus). */
-export function idAnneau(anneau: FigureAnneauRing, index: number): string {
+export function idAnneau(anneau: { id?: string }, index: number): string {
   return anneau.id?.trim() ? anneau.id : `anneau-${index + 1}`
 }
 
 /** L'id stable d'un groupe d'anneaux : le sien, sinon sa place écrite. */
-export function idGroupeAnneau(groupe: FigureAnneauGroupe, index: number): string {
+export function idGroupeAnneau(groupe: { id?: string }, index: number): string {
   return groupe.id?.trim() ? groupe.id : `groupe-${index + 1}`
 }
 
@@ -92,19 +92,19 @@ export function parserClePartAnneau(cle: string): { anneauId: string; partIndex:
 }
 
 /** Un anneau situé : son groupe, ses places dans le groupe et à plat. */
-export interface AnneauLocalise {
-  groupe: FigureAnneauGroupe
+export interface AnneauLocalise<Part = FigureAnneauPart> {
+  groupe: FigureAnneauGroupeLike<Part>
   indexGroupe: number
   groupeId: string
-  anneau: FigureAnneauRing
+  anneau: FigureAnneauRingLike<Part>
   indexAnneau: number
   anneauId: string
   indexPlat: number
 }
 
 /** Tous les anneaux de la spec, à plat, dans l'ordre écrit (groupes puis anneaux). */
-export function anneauxPlats(spec: FigureAnneauSpec): AnneauLocalise[] {
-  const out: AnneauLocalise[] = []
+export function anneauxPlats<Part>(spec: FigureAnneauSpecLike<Part>): AnneauLocalise<Part>[] {
+  const out: AnneauLocalise<Part>[] = []
   spec.groupes.forEach((groupe, indexGroupe) => {
     const groupeId = idGroupeAnneau(groupe, indexGroupe)
     groupe.rings.forEach((anneau, indexAnneau) => {
@@ -118,7 +118,7 @@ export function anneauxPlats(spec: FigureAnneauSpec): AnneauLocalise[] {
 }
 
 /** Les groupes d'une spec, avec leur id stable et leur place écrite. */
-export function groupesAnneau(spec: FigureAnneauSpec): Array<{ groupe: FigureAnneauGroupe; index: number; id: string }> {
+export function groupesAnneau<Part>(spec: FigureAnneauSpecLike<Part>): Array<{ groupe: FigureAnneauGroupeLike<Part>; index: number; id: string }> {
   return spec.groupes.map((groupe, index) => ({ groupe, index, id: idGroupeAnneau(groupe, index) }))
 }
 
@@ -140,7 +140,7 @@ export function tourCompletEffectif(
  * unique : la sélection, l'édition et les opérations nomment un anneau ou un
  * groupe par cet id, jamais par sa place dessinée.
  */
-export function assurerIdsAnneau(spec: FigureAnneauSpec): FigureAnneauSpec {
+export function assurerIdsAnneau<Part>(spec: FigureAnneauSpecLike<Part>): FigureAnneauSpecLike<Part> {
   const pris = new Set<string>()
   // Les ids écrits valides d'abord, pour qu'un élément sans id ne prenne jamais le leur.
   let indexPlat = 0
@@ -211,15 +211,11 @@ function nouvelIdGroupe(spec: FigureAnneauSpec): string {
   return nouvelId(spec, 'groupe')
 }
 
-function copieFiltre(filtre: FiltreSpecData): FiltreSpecData {
-  return JSON.parse(JSON.stringify(filtre)) as FiltreSpecData
-}
-
 function copiePart(part: FigureAnneauPart): FigureAnneauPart {
   return {
     cell: part.cell,
     territory: copieBinding(part.territory),
-    ...(part.filtre ? { filtre: copieFiltre(part.filtre) } : {}),
+    ...(part.filtre ? { filtre: part.filtre } : {}),
     ...(part.alpha !== undefined ? { alpha: part.alpha } : {}),
   }
 }
@@ -463,7 +459,7 @@ export function definirAlphaPart(
 export function appliquerFiltrePartsAnneau(
   spec: FigureAnneauSpec,
   cles: readonly string[],
-  filtre: FiltreSpecData,
+  filtre: string,
 ): FigureAnneauSpec {
   const base = assurerIdsAnneau(spec)
   if (!cles.length) return spec
@@ -476,7 +472,7 @@ export function appliquerFiltrePartsAnneau(
     parAnneau.set(cible.anneauId, ensemble)
   }
   if (!parAnneau.size) return spec
-  const avecCondition = Object.keys(filtre.conditions ?? {}).length > 0
+  const avecCondition = filtre.trim().length > 0
   let plat = 0
   let change = false
   const groupes = base.groupes.map((groupe) => {
@@ -489,7 +485,7 @@ export function appliquerFiltrePartsAnneau(
         if (!indices.has(partIndex)) return part
         if (avecCondition) {
           anneauChange = true
-          return { ...part, filtre: copieFiltre(filtre) }
+          return { ...part, filtre }
         }
         if (part.filtre === undefined) return part
         anneauChange = true
@@ -668,8 +664,8 @@ export function uniteVerrouilleeAnneau(
 }
 
 /** Toutes les unités des parts écrites de la figure, dans l'ordre écrit. */
-function unitesAnneau(
-  spec: FigureAnneauSpec | null | undefined,
+function unitesAnneau<Part extends { cell: FigureCell }>(
+  spec: FigureAnneauSpecLike<Part> | null | undefined,
   discovery: readonly DiscoveryResource[],
 ): Array<string | null> {
   if (!spec) return []
@@ -682,8 +678,8 @@ function unitesAnneau(
  * seulement quand au moins une part existe et que chaque part porte la même
  * unité (« sans unité » comprise comme sa propre classe, comme aux Barres).
  */
-export function unitesPartageesAnneau(
-  spec: FigureAnneauSpec | null | undefined,
+export function unitesPartageesAnneau<Part extends { cell: FigureCell }>(
+  spec: FigureAnneauSpecLike<Part> | null | undefined,
   discovery: readonly DiscoveryResource[],
 ): { partage: boolean; unite: string | null } {
   const unites = unitesAnneau(spec, discovery)

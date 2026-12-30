@@ -22,6 +22,7 @@ vi.mock('@/cahier/figure/grammar', () => ({
 
 import DocumentEditor from '@/atelier/DocumentEditor.vue'
 
+import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
 const editorStub = { state: { selection: {} }, isActive: () => false, getAttributes: () => ({}) } as any
 
 const hotes: HTMLElement[] = []
@@ -477,7 +478,7 @@ describe('Boîte à outils — interligne (#1400)', () => {
         { type: 'paragraph', content: [{ type: 'text', text: 'Trois' }] },
       ],
     } as any
-    const w = mount(DocumentRenderer, { props: { document: doc, reference: [], cohorts: [], discovery: [] } })
+    const w = mount(DocumentRenderer, { props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document: doc, reference: [], cohorts: [], discovery: [] } })
     const ps = w.findAll('p')
     expect((ps[0]!.element as HTMLElement).style.lineHeight).toBe('1.5')
     expect((ps[0]!.element as HTMLElement).style.textAlign).toBe('center')

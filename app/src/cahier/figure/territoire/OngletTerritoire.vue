@@ -62,6 +62,7 @@ import {
 } from '@/cahier/content'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { resoudreFiltre, type FiltreSpecData } from '@/cahier/figure/core/filtre'
+import { expressionDepuisFiltreResolu, resoudrePartBarres, type ListeConditionsCahier, type UtilisationCondition } from '@/cahier/conditions/listeCahier'
 import { alphaEffectif, FIGURE_ALPHA_DEFAUT } from '@/cahier/figure/core/alpha'
 import { indexCohorts } from '@/cahier/figure/core/cohortes'
 import {
@@ -149,8 +150,12 @@ const props = withDefaults(defineProps<{
   filtreFigure: FiltreSpecData | null
   /** Filtres effectifs par SEGMENT écrit, clé `barId::rang` (#1488). */
   filtresSegments: Readonly<Record<string, FiltreSpecData>>
-  /** Le brouillon de filtre de la portée courante, possédé par DataChooser. */
-  filtreCourant: FiltreSpecData
+  /** L'expression du brouillon de filtre de la portée courante, possédée par DataChooser (#1654). */
+  expressionCourante: string
+  /** La liste des Conditions du Cahier en brouillon (#1654). */
+  conditionsDuCahier: ListeConditionsCahier
+  /** Les utilisations stockées des lettres (#1654). */
+  utilisationsConditions?: Readonly<Record<string, readonly UtilisationCondition[]>>
   /** Verbalisation du filtre actif de la portée courante, ou null. */
   filtreResume: string | null
   /** Le contexte FiltreEditor partagé avec l'onglet Filtre (mêmes données, même moteur). */
@@ -165,6 +170,8 @@ const props = withDefaults(defineProps<{
     chargement: boolean
     apercu: string | null
     territoire: Territoire | null
+    conditionsDuCahier?: ListeConditionsCahier
+    utilisations?: Readonly<Record<string, readonly UtilisationCondition[]>>
   }
   loading: boolean
   /** La Cellule de l'indicateur choisi dans le catalogue, pour « Utiliser l'indicateur choisi ». */
@@ -177,7 +184,10 @@ const emit = defineEmits<{
   'update:bars': [spec: FigureBarsSpec]
   'update:courbe': [spec: FigureCourbeSpec]
   'update:anneau': [spec: FigureAnneauSpec]
-  'maj-filtre': [filtre: FiltreSpecData]
+  'maj-filtre': [expression: string]
+  'maj-conditions': [liste: ListeConditionsCahier]
+  /** La Condition dont le détail est ouvert : l'hôte lit sa Cellule même hors expression. */
+  'selection-filtre': [lettre: string | null]
   'maj-portee-filtre': [clesSegments: string[]]
 }>()
 
@@ -560,8 +570,11 @@ const porteeFiltreLibelle = computed<string>(() => {
   return FIGURE_TERRITOIRE_FILTRE_FIGURE_SCOPE_LABEL
 })
 
-function majFiltre(filtre: FiltreSpecData): void {
-  emit('maj-filtre', filtre)
+function majFiltre(expression: string): void {
+  emit('maj-filtre', expression)
+}
+function majConditions(liste: ListeConditionsCahier): void {
+  emit('maj-conditions', liste)
 }
 
 const selectionModeleBarres = computed(() => selectionModeleDepuisSegments(props.bars, props.modeleBarres, ciblesSegmentsChoisies.value))
@@ -916,10 +929,10 @@ const totalBarresApresOperation = computed<number | null>(() => {
     placement: placementChoisi.value,
   })
   for (const [cle, filtre] of Object.entries(props.filtresSegments)) {
-    bars = appliquerFiltreSegments(bars, [cle], filtre)
+    bars = appliquerFiltreSegments(bars, [cle], expressionDepuisFiltreResolu(filtre) ?? '')
   }
   const filtreFigure = resoudreFiltre(props.filtreFigure)
-  const { bars: groupes } = deployerBarres(bars, {
+  const { bars: groupes } = deployerBarres(resoudrePartBarres(bars, props.conditionsDuCahier), {
     reference: props.reference,
     cahier: props.cahier,
     filtreFigure: filtreFigure.arbre,
@@ -1175,8 +1188,12 @@ function confirmerDialogue(): void {
         </p>
         <FiltreEditor
           class="onglet-territoire__filtre-editeur"
-          :model-value="filtreCourant"
+          :model-value="expressionCourante"
+          :conditions="conditionsDuCahier"
+          :utilisations="utilisationsConditions ?? {}"
           @update:model-value="majFiltre"
+          @update:conditions="majConditions"
+          @selectionnee="(lettre) => emit('selection-filtre', lettre)"
           v-bind="contexteFiltre"
         />
       </section>

@@ -1,3 +1,4 @@
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 /**
  * L'écrivain unique de figure synchronise les textes/entrées auto (ADR-0058, #1524).
  * Régression : un handler qui ne synchronisait pas avant (removeFigureEncoding)
@@ -104,7 +105,7 @@ describe('écrivain unique — sync des textes auto', () => {
     // Le texte auto de l'axe Y doit avoir été resynchronisé (plus le stale).
     expect(axeYTexte).not.toBe('STALE Y')
 
-    const model = composeFigure({ spec: specApres!, reference, cohorts: [], discovery })
+    const model = composeFigure({ spec: resoudreSpecFigure(specApres!, LISTE_CONDITIONS_VIDE), reference, cohorts: [], discovery })
     const defauts = textesParDefautDeFigure(model, (model?.sources?.entries ?? []) as any, { loading: false, ecrit: {} })
     expect(axeYTexte).toBe((defauts as Record<string, string | undefined>).y ?? '')
   })

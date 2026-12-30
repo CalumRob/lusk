@@ -15,7 +15,8 @@ import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import {
   EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_REFERENCE_ECHEC_TEXT, EVALUATION_REGLE_ECHEC_TEXT,
-  FIGURE_VALEURS_INDISPONIBLES_TEXT,
+  FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT,
+  FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
 } from '@/cahier/content'
 import { cleIndexCohorte } from '@/cahier/figure/core/cohortes'
 import type { CollectionMasque } from '@/geo/types'
@@ -23,7 +24,9 @@ import type { Territoire } from '@/payload/types'
 import { useEvaluationCahier } from '@/cahier/evaluation/useEvaluationCahier'
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
 import { useReglesPages } from '@/cahier/regles/useReglesPages'
-import type { RegleSpecData } from '@/cahier/regles/types'
+import {
+  LISTE_CONDITIONS_VIDE, resoudreSpecFigure, type ListeConditionsCahier,
+} from '@/cahier/conditions/listeCahier'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
 
 const population = { resource: 'population', coordinates: {} }
@@ -68,28 +71,25 @@ const pagePlain = (id: string, extra: Partial<CahierPage> = {}): CahierPage => (
   ...extra,
 })
 
-const regleValeur = (seuil: number): RegleSpecData => ({
-  conditions: {
-    A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: seuil } } },
-  },
-  expression: 'A',
-  auto: false,
+const listeValeur = (seuil: number): ListeConditionsCahier => ({
+  entrees: { A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: seuil } } } },
+  allouees: 1,
 })
 
-const regleAttribut = (): RegleSpecData => ({
-  conditions: {
-    A: { condition: { kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: ['D1'] } },
-  },
-  expression: 'A',
-  auto: false,
-})
+const LISTE_ATTRIBUT: ListeConditionsCahier = {
+  entrees: { A: { condition: { kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: ['D1'] } } },
+  allouees: 1,
+}
 
-const cahierDe = (id: string, pages: CahierPage[], territoireId = '22001'): Cahier => ({
+const cahierDe = (
+  id: string, pages: CahierPage[], territoireId = '22001', conditions?: ListeConditionsCahier,
+): Cahier => ({
   schemaVersion: CAHIER_SCHEMA_VERSION,
   id,
   title: 'Cahier',
   pages,
   territoire: { type: 'commune', id: territoireId, nom: 'Commune A' },
+  ...(conditions ? { conditions } : {}),
 })
 
 interface FauxChargeurs {
@@ -149,8 +149,8 @@ describe('Évaluation du Cahier — en attente ≠ Inconnu (#1645)', () => {
     const faux = fauxChargeurs()
     const cahierRef = ref<Cahier | null>(cahierDe('c1', [
       pagePlain('sans-regle'),
-      pagePlain('valeur', { regle: regleValeur(20_000) }),
-    ]))
+      pagePlain('valeur', { regle: 'A' }),
+    ], '22001', listeValeur(20_000)))
     const territoireRef = ref<Territoire | null>(communeA)
     const session = monterSession(cahierRef, territoireRef, faux)
     const scope = effectScope()
@@ -164,6 +164,7 @@ describe('Évaluation du Cahier — en attente ≠ Inconnu (#1645)', () => {
         discovery: session.discovery.value ?? [],
         territoire: territoireRef.value,
       }),
+      conditions: () => cahierRef.value?.conditions ?? LISTE_CONDITIONS_VIDE,
       pageEnAttente: (page) => session.pageEnAttente(page),
     }))!
 
@@ -191,7 +192,7 @@ describe('Évaluation du Cahier — en attente ≠ Inconnu (#1645)', () => {
 
   it('Condition Attribut avant l’arrivée de la référence : en attente, pas Inconnu', async () => {
     const faux = fauxChargeurs()
-    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pagePlain('attribut', { regle: regleAttribut() })]))
+    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pagePlain('attribut', { regle: 'A' })], '22001', LISTE_ATTRIBUT))
     const territoireRef = ref<Territoire | null>(communeA)
     const session = monterSession(cahierRef, territoireRef, faux)
 
@@ -222,9 +223,9 @@ describe('Évaluation du Cahier — chaque fait lu une fois', () => {
       id: 'figure',
       title: 'Page figure',
       document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: figureSpec } }] },
-      regle: regleValeur(1),
+      regle: 'A',
     }
-    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pageFigure]))
+    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pageFigure], '22001', listeValeur(1)))
     const territoireRef = ref<Territoire | null>(communeA)
     const session = monterSession(cahierRef, territoireRef, faux)
 
@@ -281,7 +282,7 @@ describe('Évaluation du Cahier — chaque fait lu une fois', () => {
 describe('Évaluation du Cahier — génération : une réponse tardive ne fusionne jamais', () => {
   it('changement de territoire pendant une lecture : la cohorte de l’ancienne génération est ignorée', async () => {
     const faux = fauxChargeurs()
-    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pagePlain('valeur', { regle: regleValeur(20_000) })]))
+    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pagePlain('valeur', { regle: 'A' })], '22001', listeValeur(20_000)))
     const territoireRef = ref<Territoire | null>(communeA)
     const session = monterSession(cahierRef, territoireRef, faux)
 
@@ -310,7 +311,7 @@ describe('Évaluation du Cahier — génération : une réponse tardive ne fusio
 
   it('changement de Cahier pendant une lecture : la réponse tardive est ignorée', async () => {
     const faux = fauxChargeurs()
-    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pagePlain('valeur', { regle: regleValeur(20_000) })]))
+    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pagePlain('valeur', { regle: 'A' })], '22001', listeValeur(20_000)))
     const territoireRef = ref<Territoire | null>(communeA)
     const session = monterSession(cahierRef, territoireRef, faux)
 
@@ -320,7 +321,7 @@ describe('Évaluation du Cahier — génération : une réponse tardive ne fusio
     await tick()
     expect(faux.lectures).toHaveLength(1)
 
-    cahierRef.value = cahierDe('c2', [pagePlain('autre', { regle: regleValeur(1) })])
+    cahierRef.value = cahierDe('c2', [pagePlain('autre', { regle: 'A' })], '22001', listeValeur(1))
     await tick()
     faux.lectures[0]!.deferred.resoudre([cohorte(population, 'commune', [['22001', 99_000]])])
     await tick()
@@ -329,7 +330,7 @@ describe('Évaluation du Cahier — génération : une réponse tardive ne fusio
 
   it('matérialisation d’une copie en référence (nouvel id, mêmes Pages) : les faits lus sont portés, rien n’est relu (#1653 revue item 4)', async () => {
     const faux = fauxChargeurs()
-    const cahierRef = ref<Cahier | null>(cahierDe('c-publie', [pagePlain('valeur', { regle: regleValeur(20_000) })]))
+    const cahierRef = ref<Cahier | null>(cahierDe('c-publie', [pagePlain('valeur', { regle: 'A' })], '22001', listeValeur(20_000)))
     const territoireRef = ref<Territoire | null>(communeA)
     const session = monterSession(cahierRef, territoireRef, faux)
 
@@ -343,7 +344,7 @@ describe('Évaluation du Cahier — génération : une réponse tardive ne fusio
 
     // Première édition de la copie : nouvel id, contenu identique
     // (`materialiserCopie`, publication.ts) — les faits ne repartent pas.
-    cahierRef.value = cahierDe('c-materiel', cahierRef.value!.pages)
+    cahierRef.value = cahierDe('c-materiel', cahierRef.value!.pages, '22001', listeValeur(20_000))
     await tick()
     expect(session.cohorts.value).toHaveLength(1)
     expect(session.etatCellule(population, 'commune')).toBe('lu')
@@ -354,7 +355,7 @@ describe('Évaluation du Cahier — génération : une réponse tardive ne fusio
 describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel essai', () => {
   it('échec de lecture : un appel, message nommé, aucune relance automatique ; Réessayer relit une fois', async () => {
     const faux = fauxChargeurs()
-    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pagePlain('valeur', { regle: regleValeur(20_000) })]))
+    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pagePlain('valeur', { regle: 'A' })], '22001', listeValeur(20_000)))
     const territoireRef = ref<Territoire | null>(communeA)
     const session = monterSession(cahierRef, territoireRef, faux)
 
@@ -390,7 +391,7 @@ describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel
 
   it('échec de la référence : Attribut réglé (pas en attente), erreur nommée ; Réessayer relit la référence une fois', async () => {
     const faux = fauxChargeurs()
-    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pagePlain('attribut', { regle: regleAttribut() })]))
+    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pagePlain('attribut', { regle: 'A' })], '22001', LISTE_ATTRIBUT))
     const territoireRef = ref<Territoire | null>(communeA)
     const session = monterSession(cahierRef, territoireRef, faux)
 
@@ -433,7 +434,7 @@ describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel
 
   it('catalogue en échec : la Cellule de la Règle se règle (jamais en attente bloqué), Réessayer relit le catalogue puis planifie (#1653 revue item 1)', async () => {
     const faux = fauxChargeurs()
-    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pagePlain('valeur', { regle: regleValeur(20_000) })]))
+    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pagePlain('valeur', { regle: 'A' })], '22001', listeValeur(20_000)))
     const territoireRef = ref<Territoire | null>(communeA)
     const session = monterSession(cahierRef, territoireRef, faux)
     const page = cahierRef.value!.pages[0]!
@@ -516,9 +517,9 @@ describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel
       id: 'figure',
       title: 'Page figure',
       document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: figureSpec } }] },
-      regle: regleValeur(20_000),
+      regle: 'A',
     }
-    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pageFigure]))
+    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pageFigure], '22001', listeValeur(20_000)))
     const territoireRef = ref<Territoire | null>(communeA)
     const session = monterSession(cahierRef, territoireRef, faux)
 
@@ -538,7 +539,9 @@ describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel
     expect(session.pageEnAttente(pageFigure)).toBe(false)
     // Seule la figure est en échec, nommé côté figure — pas au niveau page.
     expect(session.etatCellule({ resource: 'autre', coordinates: {} }, 'commune')).toBe('echec')
-    expect(session.erreurFigure(figureSpec)).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    // Une lecture en échec se répare en relisant : « Réessayer » est offert.
+    expect(session.erreurFigure(resoudreSpecFigure(figureSpec, LISTE_CONDITIONS_VIDE)))
+      .toEqual({ message: FIGURE_VALEURS_INDISPONIBLES_TEXT, reessayable: true })
     expect(session.erreurLectures.value).toBeNull()
 
     const appelsAvant = faux.lectures.length
@@ -549,7 +552,7 @@ describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel
     expect(nouveaux[0]!.reads.map((r) => r.cell.resource)).toEqual(['autre'])
     nouveaux[0]!.deferred.resoudre([])
     await tick()
-    expect(session.erreurFigure(figureSpec)).toBeNull()
+    expect(session.erreurFigure(resoudreSpecFigure(figureSpec, LISTE_CONDITIONS_VIDE))).toBeNull()
     expect(session.erreurLectures.value).toBeNull()
   })
 
@@ -576,13 +579,77 @@ describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel
     faux.lectures[0]!.deferred.rejeter(new Error('boom figure'))
     await tick()
     // L'échec de figure ne remonte pas au message de page : il est porté par la figure.
-    expect(session.erreurFigure(figureSpec)).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(session.erreurFigure(resoudreSpecFigure(figureSpec, LISTE_CONDITIONS_VIDE)))
+      .toEqual({ message: FIGURE_VALEURS_INDISPONIBLES_TEXT, reessayable: true })
     expect(session.erreurLectures.value).toBeNull()
+  })
+
+  it('filtre irrésoluble : erreurFigure nomme la condition manquante, jamais un élargissement (#1654 revue)', async () => {
+    const faux = fauxChargeurs()
+    const pageFigure: CahierPage = {
+      id: 'figure', title: 'Page figure',
+      document: {
+        type: 'doc',
+        content: [{
+          type: 'figure',
+          attrs: {
+            spec: {
+              prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+              encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'population', coordinates: {} } },
+              display: {}, texts: {},
+            },
+          },
+        }],
+      },
+    }
+    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pageFigure], '22001', listeValeur(20_000)))
+    const territoireRef = ref<Territoire | null>(communeA)
+    const session = monterSession(cahierRef, territoireRef, faux)
+    await tick()
+    faux.catalogues[0]!.resoudre([])
+    faux.references[0]!.resoudre(atelierReferenceFixture)
+    await tick()
+    for (const appel of faux.lectures) appel.deferred.resoudre([])
+    await tick()
+
+    const specDe = (filtre: string): CahierFigureSpec => ({
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'population', coordinates: {} } },
+      display: {}, texts: {}, filtre,
+    })
+    // Une erreur de DÉFINITION ne se répare pas en relisant : jamais « Réessayer »,
+    // un message distinct par cause, chacun renvoyant à l'ouverture du filtre.
+    // Lettre absente de la liste.
+    expect(session.erreurFigure(resoudreSpecFigure(specDe('Z'), listeValeur(20_000))))
+      .toEqual({ message: FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, reessayable: false })
+    // Condition de niveau utilisée dans un filtre de population.
+    const listeNiveau: ListeConditionsCahier = {
+      entrees: { A: { condition: { kind: 'niveau', niveaux: ['commune'] } } },
+      allouees: 1,
+    }
+    expect(session.erreurFigure(resoudreSpecFigure(specDe('A'), listeNiveau)))
+      .toEqual({ message: FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT, reessayable: false })
+    // Expression illisible (opérateur pendant) sur une liste qui définit A.
+    expect(session.erreurFigure(resoudreSpecFigure(specDe('A ET'), listeValeur(20_000))))
+      .toEqual({ message: FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT, reessayable: false })
+    // Segment de Barres au filtre irrésoluble : même loi que le filtre de figure.
+    const specBarres: CahierFigureSpec = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
+      encodings: { colour: { kind: 'source', par: 'territoire' } }, display: {}, texts: {},
+      bars: {
+        bars: [{ barres: [{ segments: [{ cell: { resource: 'population', coordinates: {} }, territory: { kind: 'cahier' }, filtre: 'Z' }] }] }],
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
+      },
+    }
+    expect(session.erreurFigure(resoudreSpecFigure(specBarres, listeValeur(20_000))))
+      .toEqual({ message: FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, reessayable: false })
+    // Filtre résoluble : aucune erreur de filtre, lecture saine.
+    expect(session.erreurFigure(resoudreSpecFigure(specDe('A'), listeValeur(20_000)))).toBeNull()
   })
 
   it('fait inexistant pour le territoire : lu sans cohorte, absent sans message', async () => {
     const faux = fauxChargeurs()
-    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pagePlain('valeur', { regle: regleValeur(20_000) })]))
+    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pagePlain('valeur', { regle: 'A' })], '22001', listeValeur(20_000)))
     const territoireRef = ref<Territoire | null>(communeA)
     const session = monterSession(cahierRef, territoireRef, faux)
 

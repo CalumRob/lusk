@@ -21,13 +21,25 @@ import type {
 } from './types'
 import { FIGURE_AXIS_FORMATS } from './types'
 
+/**
+ * Le minimum lisible d'une spec pour les axes : la forme stockée comme la
+ * forme résolue (#1654) le portent — les lecteurs d'axes ne regardent ni
+ * les encodages ni les filtres.
+ */
+export interface SpecLisibleAxes {
+  mark: CahierFigureSpec['mark']
+  axes?: CahierFigureSpec['axes']
+  bars?: { orientation?: string; inclineLabels?: boolean; labels?: Record<string, string> }
+  courbe?: { inclineLabels?: boolean }
+}
+
 export interface FigureAxeApplicable {
   axe: FigureAxisKey
   kind: FigureAxisKind
 }
 
 /** Les axes qu'une marque porte, dans l'ordre d'affichage : catégories puis valeurs. */
-export function axesApplicables(spec: CahierFigureSpec | null | undefined): FigureAxeApplicable[] {
+export function axesApplicables(spec: SpecLisibleAxes | null | undefined): FigureAxeApplicable[] {
   if (!spec) return []
   switch (spec.mark) {
     case 'point':
@@ -44,12 +56,12 @@ export function axesApplicables(spec: CahierFigureSpec | null | undefined): Figu
 }
 
 /** L'axe des catégories de la marque, ou null si la marque n'en a pas. */
-export function axeCategorie(spec: CahierFigureSpec | null | undefined): FigureAxisKey | null {
+export function axeCategorie(spec: SpecLisibleAxes | null | undefined): FigureAxisKey | null {
   return axesApplicables(spec).find((entree) => entree.kind === 'categorie')?.axe ?? null
 }
 
 /** Les réglages bruts d'un axe dans la spec. */
-export function reglagesAxe(spec: CahierFigureSpec, axe: FigureAxisKey): FigureAxisPresentation {
+export function reglagesAxe(spec: SpecLisibleAxes, axe: FigureAxisKey): FigureAxisPresentation {
   return spec.axes?.[axe] ?? {}
 }
 
@@ -62,7 +74,7 @@ export function formatAxeValide(valeur: unknown): valeur is FigureAxisFormat {
  * L'inclinaison des étiquettes d'un axe de catégories : le réglage partagé
  * prime ; à défaut, l'ancien champ de la marque (migration en lecture).
  */
-export function resoudreInclineLabels(spec: CahierFigureSpec, axeCategorieAxe: FigureAxisKey): boolean {
+export function resoudreInclineLabels(spec: SpecLisibleAxes, axeCategorieAxe: FigureAxisKey): boolean {
   const reglage = reglagesAxe(spec, axeCategorieAxe).inclineLabels
   if (typeof reglage === 'boolean') return reglage
   if (spec.mark === 'bar') return spec.bars?.inclineLabels === true
@@ -86,13 +98,13 @@ export function nettoyerRenommages(valeur: unknown): Record<string, string> {
 }
 
 /** Les renommages de catégories écrits dans la source partagée. */
-export function renommagesAxe(spec: CahierFigureSpec, axe: FigureAxisKey): Record<string, string> {
+export function renommagesAxe(spec: SpecLisibleAxes, axe: FigureAxisKey): Record<string, string> {
   return nettoyerRenommages(reglagesAxe(spec, axe).labelOverrides)
 }
 
 /** La présentation résolue d'un axe numérique (graduations, étiquettes, format). */
 export function resoudrePresentationNumerique(
-  spec: CahierFigureSpec,
+  spec: SpecLisibleAxes,
   axe: FigureAxisKey,
 ): FigureAxisPresentationResolue {
   const reglage = reglagesAxe(spec, axe)
@@ -115,7 +127,7 @@ export interface EtendueAxe {
 }
 
 /** Les bornes d'étendue écrites d'un axe (une borne non finie est ignorée). */
-export function etendueAxe(spec: CahierFigureSpec, axe: FigureAxisKey): EtendueAxe {
+export function etendueAxe(spec: SpecLisibleAxes, axe: FigureAxisKey): EtendueAxe {
   const reglage = reglagesAxe(spec, axe)
   const etendue: EtendueAxe = {}
   if (typeof reglage.minimum === 'number' && Number.isFinite(reglage.minimum)) etendue.minimum = reglage.minimum
@@ -212,7 +224,7 @@ export function parserBorneEtendue(texte: string): number | undefined | null {
 
 /** La présentation résolue d'un axe de catégories (étiquettes, inclinaison). */
 export function resoudrePresentationCategorie(
-  spec: CahierFigureSpec,
+  spec: SpecLisibleAxes,
   axe: FigureAxisKey,
 ): FigureAxisPresentationResolue {
   const reglage = reglagesAxe(spec, axe)
@@ -226,7 +238,7 @@ export function resoudrePresentationCategorie(
 
 /** La présentation résolue d'un axe selon sa nature pour la marque. */
 export function resoudrePresentationAxe(
-  spec: CahierFigureSpec,
+  spec: SpecLisibleAxes,
   axe: FigureAxisKey,
   kind: FigureAxisKind,
 ): FigureAxisPresentationResolue {

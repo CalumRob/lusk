@@ -24,7 +24,7 @@ import LigneSource from '@/components/LigneSource.vue'
 import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
 import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import PresentationPage from '@/cahier/PresentationPage.vue'
-import { cahierMontreSources, pageFigures, type Cahier } from '@/cahier/cahier'
+import { cahierMontreSources, LISTE_CONDITIONS_VIDE, pageFigures, type Cahier } from '@/cahier/cahier'
 import { encodeCahierFragment } from '@/cahier/fragment'
 import { chargerCahierPublie, copieReferencePublie, estIdentiteContenu, texteRaisonChargementPublie } from '@/cahier/publication'
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
@@ -90,11 +90,12 @@ const reglesPages = useReglesPages({
     discovery: discovery.value ?? [],
     territoire: territoire.value,
   }),
+  conditions: () => cahier.value?.conditions ?? LISTE_CONDITIONS_VIDE,
   pageEnAttente: (page) => evaluation.pageEnAttente(page),
 })
 const pagesVisibles = reglesPages.pagesVisibles
 const sourcesCahier = computed(() =>
-  cahier.value ? sourcesDesFigures(pagesVisibles.value.flatMap(pageFigures), cohorts.value, discovery.value ?? []) : [],
+  cahier.value ? sourcesDesFigures(pagesVisibles.value.flatMap((page) => pageFigures(page, cahier.value?.conditions ?? LISTE_CONDITIONS_VIDE)), cohorts.value, discovery.value ?? []) : [],
 )
 const montreSources = computed(() => (cahier.value ? cahierMontreSources({ ...cahier.value, pages: pagesVisibles.value }) : false))
 
@@ -179,6 +180,7 @@ onUnmounted(() => { detruit = true; jetonFichier = null })
             :discovery="discovery ?? []"
             :loading="evaluation.enAttente.value"
             :erreur="erreurLectures"
+            :conditions-du-cahier="cahier?.conditions ?? LISTE_CONDITIONS_VIDE"
             :erreur-figure="(spec) => evaluation.erreurFigure(spec)"
             :en-attente="reglesPages.estEnAttente(page.id)"
             :peut-reessayer="true"

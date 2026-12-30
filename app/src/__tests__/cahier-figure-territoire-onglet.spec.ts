@@ -24,7 +24,8 @@ import EnteteGroupeTerritoire from '@/cahier/figure/territoire/EnteteGroupeTerri
 import LigneTerritoire from '@/cahier/figure/territoire/LigneTerritoire.vue'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { displayedByDefault } from '@/cahier/figure/types'
-import type { CahierFigureSpec } from '@/cahier/figure/types'
+import type { CahierFigureSpec, CahierFigureSpecResolu } from '@/cahier/figure/types'
+import { specStockeeAvecListeDepuisResolue } from '@/cahier/conditions/listeCahier'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { FiltreSpecData } from '@/cahier/figure/core/filtre'
 import {
@@ -36,7 +37,7 @@ import {
 } from '@/cahier/figure/core/territoireOnglet'
 import { composeFigure } from '@/cahier/figure/grammar'
 import type {
-  FigureBar, FigureBarGroup, FigureBarsSpec, FigureTerritoryBinding,
+  FigureBarGroupResolu, FigureBarResolu, FigureBarsSpecResolu, FigureTerritoryBinding,
 } from '@/cahier/figure/barres/types'
 import type { FigureCourbeSerie, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
 import type { FigureAnneauPart, FigureAnneauRing, FigureAnneauSpec } from '@/cahier/figure/anneau/types'
@@ -131,14 +132,14 @@ const aucun: FiltreSpecData = {
   expression: 'A', auto: true,
 }
 
-function barreSpec(groupes: FigureBarGroup[]): FigureBarsSpec {
+function barreSpec(groupes: FigureBarGroupResolu[]): FigureBarsSpecResolu {
   return {
     bars: groupes, orientation: 'colonnes', sort: 'manuel', percentScale: false,
     nameSource: 'cellule',
   }
 }
 
-function docBarres(groupes: FigureBarGroup[], filtre?: FiltreSpecData): CahierFigureSpec {
+function docBarres(groupes: FigureBarGroupResolu[], filtre?: FiltreSpecData): CahierFigureSpecResolu {
   return {
     prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
     encodings: {}, display: displayedByDefault(), texts: {},
@@ -147,7 +148,7 @@ function docBarres(groupes: FigureBarGroup[], filtre?: FiltreSpecData): CahierFi
   }
 }
 
-function docCourbe(series: FigureCourbeSerie[], filtre?: FiltreSpecData): CahierFigureSpec {
+function docCourbe(series: FigureCourbeSerie[], filtre?: FiltreSpecData): CahierFigureSpecResolu {
   return {
     prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' },
     encodings: {}, display: displayedByDefault(), texts: {},
@@ -158,7 +159,7 @@ function docCourbe(series: FigureCourbeSerie[], filtre?: FiltreSpecData): Cahier
   }
 }
 
-function docAnneau(rings: FigureAnneauRing[]): CahierFigureSpec {
+function docAnneau(rings: FigureAnneauRing[]): CahierFigureSpecResolu {
   const specAnneau: FigureAnneauSpec = {
     groupes: rings.length ? [{ id: 'g1', rings }] : [], echelle: 'chacun-le-sien', tri: 'manuel',
   }
@@ -166,7 +167,7 @@ function docAnneau(rings: FigureAnneauRing[]): CahierFigureSpec {
     prereglage: 'anneau', mark: 'arc', rows: { kind: 'level', level: 'region' },
     encodings: { colour: { kind: 'source', par: 'cellule' } }, display: displayedByDefault(), texts: {},
     anneau: specAnneau,
-  }
+  } as unknown as CahierFigureSpecResolu
 }
 
 function partAnneau(cell: FigureAnneauPart['cell'], territory: FigureTerritoryBinding): FigureAnneauPart {
@@ -175,9 +176,9 @@ function partAnneau(cell: FigureAnneauPart['cell'], territory: FigureTerritoryBi
 
 function barre(
   id: string,
-  segments: FigureBar['segments'],
-  extra: Partial<Omit<FigureBar, 'segments'>> & { filtre?: FiltreSpecData } = {},
-): FigureBar {
+  segments: FigureBarResolu['segments'],
+  extra: Partial<Omit<FigureBarResolu, 'segments'>> & { filtre?: FiltreSpecData } = {},
+): FigureBarResolu {
   const { filtre, ...reste } = extra
   // Ancienne écriture des fixtures (#1453) : le filtre de barre est réparti
   // sur chaque segment (#1488), jamais conservé au niveau de la barre.
@@ -185,7 +186,7 @@ function barre(
   return { id, segments: segmentsFiltres, ...reste }
 }
 
-function groupe(id: string, barres: FigureBar[]): FigureBarGroup {
+function groupe(id: string, barres: FigureBarResolu[]): FigureBarGroupResolu {
   return { id, barres }
 }
 
@@ -234,12 +235,18 @@ async function attendreAcquisitions(): Promise<void> {
 }
 
 const montages: Array<{ unmount: () => void }> = []
-function monterChoix(spec: CahierFigureSpec, props: Record<string, unknown> = {}) {
+/** La part Barres stockée des groupes résolus, pour les ops pures du brouillon. */
+const barsStockees = (groupes: Parameters<typeof docBarres>[0]) =>
+  specStockeeAvecListeDepuisResolue(docBarres(groupes)).spec.bars!
+
+function monterChoix(spec: CahierFigureSpecResolu, props: Record<string, unknown> = {}) {
+  const convertie = specStockeeAvecListeDepuisResolue(spec)
   const wrapper = mount(DataChooser, {
     attachTo: document.body,
     props: {
       open: true, discovery, loading: false, error: null,
-      level: 'commune', spec, targetEncoding: null,
+      level: 'commune', spec: convertie.spec, targetEncoding: null,
+      conditionsDuCahier: convertie.liste,
       prereglages: FIGURE_PREREGLAGES, reference, territoire: CAHIER_REGION,
       ...props,
     },
@@ -285,7 +292,7 @@ describe('Territoire(s) - logique pure (#1488)', () => {
   })
 
   it('assignation collective Barres : chaque segment choisi change, les autres restent, une seule spec rendue', () => {
-    const spec = barreSpec([
+    const spec = barsStockees([
       groupe('g1', [
         barre('b1', [segment(CELL, FIXED_REGION, 'dans-groupe'), segment(CELL2, CAHIER)]),
         barre('b2', [segment(CELL, FIXED_COMMUNE)]),
@@ -304,7 +311,7 @@ describe('Territoire(s) - logique pure (#1488)', () => {
   })
 
   it('développer/replier collectif Barres : même niveau et placement sur chaque segment choisi', () => {
-    const spec = barreSpec([
+    const spec = barsStockees([
       groupe('g1', [
         barre('b1', [segment(CELL, FIXED_EPCI_X), segment(CELL2, FIXED_COMMUNE)]),
         barre('b2', [segment(CELL, FIXED_EPCI_X)]),
@@ -380,24 +387,25 @@ describe('Territoire(s) - logique pure (#1488)', () => {
         barre('b2', [segment(CELL, { kind: 'generator', source: FIXED_EPCI_X, level: 'commune' }, 'dans-groupe')]),
       ]),
     ])
-    const doc: CahierFigureSpec = {
+    const doc: CahierFigureSpecResolu = {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
       encodings: {}, display: displayedByDefault(), texts: {}, bars: spec,
     }
     const modele = composeFigure({ spec: doc, reference, cohorts: [], discovery })
-    const cibleOrdinaire = cibleModeleDepuisSegment(spec, modele.bars, 'b1', 1)
+    const specOps = specStockeeAvecListeDepuisResolue(doc).spec.bars!
+    const cibleOrdinaire = cibleModeleDepuisSegment(specOps, modele.bars, 'b1', 1)
     expect(cibleOrdinaire).toMatchObject({ barId: 'b1', segmentIndex: 1 })
     const membre = modele.bars!.bars.find((b) => b.generatedBy === 'b2')!
-    const cibleGeneree = cibleModeleDepuisSegment(spec, modele.bars, membre.id, 0)
+    const cibleGeneree = cibleModeleDepuisSegment(specOps, modele.bars, membre.id, 0)
     expect(cibleGeneree).toMatchObject({ barId: 'b2', segmentIndex: 0 })
-    expect(selectionModeleDepuisSegments(spec, modele.bars, [{ barId: 'b2', segmentIndex: 0, key: 'b2::0' }]))
+    expect(selectionModeleDepuisSegments(specOps, modele.bars, [{ barId: 'b2', segmentIndex: 0, key: 'b2::0' }]))
       .toContain(`${membre.id}::0`)
 
     const courbeSpec: FigureCourbeSpec = {
       series: [serie('s1', { kind: 'generator', source: FIXED_EPCI_X, level: 'commune' })],
       axe: 'horizon', nameSource: 'cellule',
     }
-    const courbeDoc: CahierFigureSpec = {
+    const courbeDoc: CahierFigureSpecResolu = {
       prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' },
       encodings: {}, display: displayedByDefault(), texts: {}, courbe: courbeSpec,
     }
@@ -473,7 +481,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
   })
 
   it('Nuage : aucun onglet Territoire(s)', async () => {
-    const spec: CahierFigureSpec = {
+    const spec: CahierFigureSpecResolu = {
       prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
       encodings: {}, display: displayedByDefault(), texts: {},
     }
@@ -521,7 +529,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect(w.find('[data-developper]').attributes('disabled')).toBeUndefined()
 
     await boutonTexte(w, 'Valider').trigger('click')
-    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     expect(saved.bars!.bars[0]!.barres[0]!.segments[1]!.territory).toEqual(FIXED_EPCI_X)
     expect(saved.bars!.bars[0]!.barres[1]!.segments[0]!.territory).toEqual(FIXED_EPCI_X)
     expect(saved.bars!.bars[0]!.barres[0]!.segments[0]!.territory).toEqual(FIXED_REGION)
@@ -542,7 +550,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect(w.find('[data-territoire-cible="s2"] [data-binding]').text()).toBe('Territoire du Cahier')
     expect(w.find('[data-territoire-cible="s3"] [data-binding]').text()).toBe('EPCI X')
     await boutonTexte(w, 'Valider').trigger('click')
-    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     expect(saved.courbe!.series.map((s) => s.territory)).toEqual([CAHIER, CAHIER, FIXED_EPCI_X])
   })
 
@@ -604,7 +612,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
       .toBe('Développé — EPCI X · communes')
     expect(w2.find('[data-replier]').text()).toBe(FIGURE_TERRITOIRE_REPLIER_LABEL)
     await boutonTexte(w2, 'Valider').trigger('click')
-    const saved = w2.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w2.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     const seg = saved.bars!.bars[0]!.barres[0]!.segments[0]!
     expect(seg.territory).toEqual({ kind: 'generator', source: FIXED_EPCI_X, level: 'commune' })
     expect(seg.placement).toBe('nouveaux-groupes')
@@ -633,7 +641,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     await dialogue.find('[data-confirmer-developper]').trigger('click')
     expect(w.find('[data-dialogue-developper]').exists()).toBe(false)
     await boutonTexte(w, 'Valider').trigger('click')
-    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     expect(saved.courbe!.series[0]!.territory).toEqual({ kind: 'generator', source: FIXED_REGION, level: 'commune' })
     expect(saved.courbe!.series[1]!.territory).toEqual(FIXED_EPCI_X)
   })
@@ -659,13 +667,13 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     await dialogue.find('[data-annuler-developper]').trigger('click')
     expect(w.find('[data-territoire-cible="s1"] [data-binding]').text()).toBe('Bretagne')
     await boutonTexte(w, 'Valider').trigger('click')
-    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     expect(saved.courbe!.series[0]!.territory).toEqual(FIXED_REGION)
   })
 
   it('Courbe : le filtre de sous-barre des Barres n’entre pas dans l’aperçu d’une série', async () => {
     // Une série Cahier sur region, figure sans filtre : 4 communes retenues sur 4, même si un filtre « aucun » traîne sur une barre.
-    const spec: CahierFigureSpec = {
+    const spec: CahierFigureSpecResolu = {
       ...docCourbe([serie('s1', CAHIER)]),
       bars: barreSpec([groupe('g1', [barre('b1', [segment(CELL, FIXED_REGION)], { filtre: aucun })])]),
     }
@@ -722,7 +730,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect(w.find('[data-territoire-cible="r1::1"] [data-binding]').text()).toBe('Territoire du Cahier')
 
     await boutonTexte(w, 'Valider').trigger('click')
-    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     expect(saved.anneau!.groupes[0]!.rings[0]!.parts[0]!.territory).toEqual(CAHIER)
   })
 
@@ -745,7 +753,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect(w.find('[data-territoire-cible="b1::0"] [data-binding]').text()).toBe('EPCI X')
     expect(w.find('[data-replier]').exists()).toBe(false)
     await boutonTexte(w, 'Valider').trigger('click')
-    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     const seg = saved.bars!.bars[0]!.barres[0]!.segments[0]!
     expect(seg.territory).toEqual(FIXED_EPCI_X)
     expect(seg.placement).toBeUndefined()
@@ -763,7 +771,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     await w.find('[data-replier]').trigger('click')
     expect(w.find('[data-territoire-cible="s1"] [data-binding]').text()).toBe('Bretagne')
     await boutonTexte(w, 'Valider').trigger('click')
-    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     expect(saved.courbe!.series[0]!.territory).toEqual(FIXED_REGION)
   })
 
@@ -858,7 +866,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
         barre('b2', [segment(CELL2, FIXED_EPCI_X)], { filtre: littoralC }),
       ]),
     ])
-    const spec: CahierFigureSpec = {
+    const spec: CahierFigureSpecResolu = {
       ...base,
       bars: { ...base.bars!, labels: { b1: 'Barre rurale', b2: 'Barre littorale' } },
     }
@@ -890,7 +898,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
         ]),
       ]),
     ])
-    const spec: CahierFigureSpec = {
+    const spec: CahierFigureSpecResolu = {
       ...base,
       bars: { ...base.bars!, labels: { b1: 'Barre mixte' } },
     }
@@ -927,7 +935,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
         barre('b2', [segment(CELL2, FIXED_EPCI_X)], { filtre: aucun }),
       ]),
     ])
-    const spec: CahierFigureSpec = {
+    const spec: CahierFigureSpecResolu = {
       ...base,
       bars: { ...base.bars!, labels: { b1: 'Barre rurale', b2: 'Barre zéro' } },
     }
@@ -968,7 +976,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect((dialogue.find('[data-placement-option="nouveaux-groupes"] input').element as HTMLInputElement).checked).toBe(true)
     await dialogue.find('[data-confirmer-developper]').trigger('click')
     await boutonTexte(w, 'Valider').trigger('click')
-    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     expect(saved.bars!.bars[0]!.barres[0]!.segments[0]).toEqual(segmentGen)
   })
 
@@ -984,7 +992,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect((dialogue.find('[data-niveau-option="commune"] input').element as HTMLInputElement).checked).toBe(true)
     await dialogue.find('[data-confirmer-developper]').trigger('click')
     await boutonTexte(w, 'Valider').trigger('click')
-    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     expect(saved.courbe!.series[0]!.territory).toEqual(gen)
   })
 
@@ -1025,7 +1033,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect(w.find('[data-territoire-cible="b1::0"] [data-binding]').text()).toBe('EPCI X')
     expect(w.find('[data-territoire-cible="b2::0"] [data-binding]').text()).toBe('Bretagne')
     await boutonTexte(w, 'Valider').trigger('click')
-    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     const segGen = saved.bars!.bars[0]!.barres[0]!.segments[0]!
     const segFixe = saved.bars!.bars[0]!.barres[1]!.segments[0]!
     expect(segGen.territory).toEqual(FIXED_EPCI_X)
@@ -1040,7 +1048,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
         barre('b1', [segment(CELL, { kind: 'fixed', type: 'epci', id: EPCI_VARIABLE }), segment(CELL2, { kind: 'fixed', type: 'epci', id: EPCI_VARIABLE })]),
       ]),
     ])
-    const spec: CahierFigureSpec = {
+    const spec: CahierFigureSpecResolu = {
       ...base,
       bars: { ...base.bars!, labels: { b1: 'Barre double' } },
     }
@@ -1138,7 +1146,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
         barre('b2', [segment(CELL2, FIXED_REGION)]),
       ]),
     ])
-    const spec: CahierFigureSpec = {
+    const spec: CahierFigureSpecResolu = {
       ...base,
       bars: { ...base.bars!, labels: { b1: 'Barre A', b2: 'Barre B' } },
     }
@@ -1165,7 +1173,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     await w.find(`[data-territoire-cible="${idBrut}::0"]`).trigger('click')
     expect(w.find('[data-filtre-portee]').text()).toBe('Filtre du segment « Indicateur »')
     expect(w.find('[data-filtre-portee]').text()).not.toContain(idBrut)
-    const avecNom: CahierFigureSpec = {
+    const avecNom: CahierFigureSpecResolu = {
       ...spec,
       bars: { ...spec.bars!, labels: { [idBrut]: 'Mon nom' } },
     }
@@ -1203,7 +1211,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     await boutonTexte(w, 'Valider').trigger('click')
     const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
     const filtreSegment = saved.bars!.bars[0]!.barres[0]!.segments[0]!.filtre
-    expect(filtreSegment?.conditions.A?.condition).toEqual({ kind: 'dans', valeurs: ['C'] })
+    expect(filtreSegment).toBe('A')
     expect(saved.filtre).toBeUndefined()
     expect(saved.bars!.bars[0]!.barres[1]!.segments[0]!.filtre).toBeUndefined()
   })
@@ -1224,7 +1232,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
     await boutonTexte(w, 'Valider').trigger('click')
     const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
-    expect(saved.filtre?.conditions.A?.condition).toEqual({ kind: 'dans', valeurs: ['C'] })
+    expect(saved.filtre).toBe('A')
   })
 
   it('Territoire(s) : édition multi-barres puis changement de sélection scelle le brouillon sur les barres quittées', async () => {
@@ -1249,9 +1257,9 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     await boutonTexte(w, 'Valider').trigger('click')
     const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
     const [b1, b2] = saved.bars!.bars[0]!.barres
-    expect(b1!.segments[0]!.filtre?.conditions.A?.condition).toEqual({ kind: 'dans', valeurs: ['C'] })
-    expect(b2!.segments[0]!.filtre?.conditions.A?.condition).toEqual({ kind: 'dans', valeurs: ['C'] })
-    expect(b1!.segments[0]!.filtre).not.toBe(b2!.segments[0]!.filtre)
+    // Format stocké (#1654) : l'expression seule sur les segments, la liste part au Cahier.
+    expect(b1!.segments[0]!.filtre).toBe('A')
+    expect(b2!.segments[0]!.filtre).toBe('A')
   })
 
   it('Territoire(s) : les compteurs du dialogue Développer suivent le brouillon de barre édité dans le panneau', async () => {
@@ -1291,7 +1299,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
 
 describe('Territoire(s) — alpha par segment/série (#1489)', () => {
   it('écritures collectives : chaque cible choisie reçoit l’alpha, les autres restent ; 100 s’écrit absent', () => {
-    const spec = barreSpec([
+    const spec = barsStockees([
       groupe('g1', [
         barre('b1', [segment(CELL, FIXED_REGION), segment(CELL2, CAHIER)]),
         barre('b2', [segment(CELL, FIXED_REGION)]),
@@ -1325,7 +1333,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
         barre('b1', [segment(CELL, FIXED_REGION), segment(CELL2, CAHIER)]),
       ]),
     ])
-    const avecAlpha: CahierFigureSpec = {
+    const avecAlpha: CahierFigureSpecResolu = {
       ...spec,
       bars: {
         ...spec.bars!,
@@ -1351,7 +1359,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     await plage().setValue('70')
     expect((w.find('[data-alpha-saisie]').element as HTMLInputElement).value).toBe('70')
     await boutonTexte(w, 'Valider').trigger('click')
-    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     expect(saved.bars!.bars[0]!.barres[0]!.segments[0]!.alpha).toBe(70)
     expect(saved.bars!.bars[0]!.barres[0]!.segments[1]!.alpha).toBeUndefined()
   })
@@ -1372,7 +1380,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     await w.find('[data-alpha-plage]').setValue('60')
     expect((w.find('[data-alpha-saisie]').element as HTMLInputElement).value).toBe('60')
     await boutonTexte(w, 'Valider').trigger('click')
-    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     expect(saved.bars!.bars[0]!.barres[0]!.segments[0]!.alpha).toBe(60)
     expect(saved.bars!.bars[0]!.barres[1]!.segments[0]!.alpha).toBe(60)
 
@@ -1384,7 +1392,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     expect((w2.find('[data-alpha-saisie]').element as HTMLInputElement).value).toBe('60')
     await w2.find('[data-alpha-plage]').setValue('100')
     await boutonTexte(w2, 'Valider').trigger('click')
-    const plein = w2.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const plein = w2.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     expect(plein.bars!.bars[0]!.barres[0]!.segments[0]!.alpha).toBeUndefined()
   })
 
@@ -1395,7 +1403,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
         barre('b2', [segment(CELL2, CAHIER)]),
       ]),
     ])
-    const mixte: CahierFigureSpec = {
+    const mixte: CahierFigureSpecResolu = {
       ...spec,
       bars: {
         ...spec.bars!,
@@ -1427,7 +1435,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     expect((w.find('[data-alpha-saisie]').element as HTMLInputElement).value).toBe('60')
     expect(w.find('[data-alpha-plage]').attributes('data-alpha-indetermine')).toBeUndefined()
     await boutonTexte(w, 'Valider').trigger('click')
-    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     expect(saved.bars!.bars[0]!.barres[0]!.segments[0]!.alpha).toBe(60)
     expect(saved.bars!.bars[0]!.barres[1]!.segments[0]!.alpha).toBe(60)
   })
@@ -1439,7 +1447,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
         barre('b2', [segment(CELL2, CAHIER)]),
       ]),
     ])
-    const uniforme70: CahierFigureSpec = {
+    const uniforme70: CahierFigureSpecResolu = {
       ...spec,
       bars: {
         ...spec.bars!,
@@ -1481,7 +1489,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     await w.find('[data-territoire-cible="b1::0"]').trigger('click')
     await w.find('[data-alpha-plage]').setValue('45')
     await boutonTexte(w, 'Valider').trigger('click')
-    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     expect(saved.bars!.bars[0]!.barres[0]!.segments[0]!.alpha).toBe(45)
     const modele = composeFigure({
       spec: saved, reference, cohorts: [], discovery,
@@ -1503,7 +1511,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     expect(w.find('[data-panneau-territoire]').text()).toContain('2 séries sélectionnées')
     await w.find('[data-alpha-plage]').setValue('70')
     await boutonTexte(w, 'Valider').trigger('click')
-    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     expect(saved.courbe!.series.map((s) => s.alpha)).toEqual([70, 70])
   })
 
@@ -1555,7 +1563,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     await flushPromises()
     expect((saisie().element as HTMLInputElement).value).toBe('0')
     await boutonTexte(w, 'Valider').trigger('click')
-    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     expect(saved.courbe!.series.map((s) => s.alpha)).toEqual([0, 0])
   })
 
@@ -1581,7 +1589,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     expect((w.find('[data-alpha-saisie]').element as HTMLInputElement).value).toBe('37')
     expect((w.find('[data-alpha-plage]').element as HTMLInputElement).value).toBe('37')
     await boutonTexte(w, 'Valider').trigger('click')
-    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     expect(saved.bars!.bars[0]!.barres[0]!.segments[0]!.alpha).toBe(37)
     expect(saved.bars!.bars[0]!.barres[1]!.segments[0]!.alpha).toBe(37)
   })
@@ -1630,7 +1638,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     await boutonTexte(w, 'Valider').trigger('click')
     const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
     const filtreSegment = saved.bars!.bars[0]!.barres[0]!.segments[0]!.filtre
-    expect(filtreSegment?.conditions.A?.condition).toEqual({ kind: 'dans', valeurs: ['C'] })
+    expect(filtreSegment).toBe('A')
     expect(saved.filtre).toBeUndefined()
     expect(saved.bars!.bars[0]!.barres[1]!.segments[0]!.filtre).toBeUndefined()
   })
@@ -1687,7 +1695,7 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     await detailApres.find('[data-alpha-detail="b1::0"]').setValue('30')
     await detailApres.find('[data-alpha-detail="b1::0"]').trigger('change')
     await boutonTexte(w, 'Valider').trigger('click')
-    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     const segmentsB1 = saved.bars!.bars[0]!.barres[0]!.segments
     expect(segmentsB1.map((seg) => seg.territory)).toEqual([CAHIER, CAHIER])
     expect(segmentsB1.map((seg) => seg.alpha)).toEqual([30, 60])
@@ -1751,7 +1759,7 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     await ligneApres.find('[data-tour-indicateur]').setValue('part_b')
     await flushPromises()
     await boutonTexte(w, 'Valider').trigger('click')
-    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     const [r1, r2] = saved.anneau!.groupes[0]!.rings
     expect(r1!.parts.map((p) => p.territory)).toEqual([CAHIER, CAHIER])
     expect(r1!.tourComplet.kind).toBe('cellule')
@@ -1820,7 +1828,7 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     await utiliserActif.trigger('click')
     await flushPromises()
     await boutonTexte(w, 'Valider').trigger('click')
-    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpecResolu
     expect(saved.anneau!.groupes[0]!.rings[0]!.tourComplet).toEqual({
       kind: 'cellule', cell: CELL2, territory: { kind: 'cahier' },
     })

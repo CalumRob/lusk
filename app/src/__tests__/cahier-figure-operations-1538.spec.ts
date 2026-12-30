@@ -5,7 +5,6 @@ import { barresVides, ajouterBarre, segmentDe, assurerIdsBarres } from '@/cahier
 import { courbeVide, ajouterSerie, serieDe } from '@/cahier/figure/courbe/brouillon'
 import { idBarre, sousBarres, cleCibleSegment } from '@/cahier/figure/barres/types'
 import type { CahierFigureSpec, FigureCell } from '@/cahier/figure/types'
-import type { FiltreSpecData, FiltreConditionEntree } from '@/cahier/figure/core/filtre'
 
 const cell: FigureCell = { resource: 'densite', coordinates: {} }
 
@@ -18,9 +17,8 @@ function specCourbe(): CahierFigureSpec {
 function specNuage(): CahierFigureSpec {
   return { prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { points: false }, texts: {} }
 }
-function filtreA(): FiltreSpecData {
-  const node: FiltreConditionEntree = { source: { kind: 'cellule', cellule: cell, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 } }
-  return { conditions: { A: node }, expression: 'A', auto: true }
+function filtreA(): string {
+  return 'A'
 }
 
 describe('opérations de part au niveau spec (#1538)', () => {
@@ -72,7 +70,7 @@ describe('opérations de part au niveau spec (#1538)', () => {
     const cle = cleCibleSegment(idBarre(plat.barre, plat.indexPlat), 0)
     const r = appliquerFiltreSegmentsBarres(base, [cle], filtreA())
     const seg = sousBarres(r.bars!)[0]!.barre.segments[0]!
-    expect(seg.filtre?.expression).toBe('A')
+    expect(seg.filtre).toBe('A')
     // la source reste intacte
     expect(sousBarres(base.bars!)[0]!.barre.segments[0]!.filtre).toBeUndefined()
   })

@@ -8,6 +8,7 @@ import type { Extensions } from '@tiptap/core'
 import { VueNodeViewRenderer } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import Underline from '@tiptap/extension-underline'
+import { Document as TiptapDocument } from '@tiptap/extension-document'
 import { Table } from '@tiptap/extension-table'
 import { TableRow } from '@tiptap/extension-table-row'
 import { TableCell } from '@tiptap/extension-table-cell'
@@ -33,6 +34,8 @@ import {
   styleDeCellule,
 } from '@/cahier/document'
 
+import { isRecord } from '@/payload/semanticRows'
+import { entreeListeInvalidePath } from '@/cahier/regles/validation'
 import FigureNodeView from './FigureNodeView.vue'
 import FigureLegendEntryNodeView from './FigureLegendEntryNodeView.vue'
 import { figureSelectionTactilePlugin } from './figureSelection'
@@ -530,6 +533,32 @@ function specFigureDepuisHtml(el: HTMLElement): unknown {
   return figureSpecInvalidPath(spec) === null ? spec : null
 }
 
+/**
+ * Les Conditions référencées portées par une copie de Figure (#1654 revue) :
+ * l'identité du Cahier source et ses entrées référencées, en JSON dans
+ * `data-conditions-ref` — posées seulement sur le fragment sérialisé au
+ * presse-papiers, jamais dans le document de l'éditeur au repos.
+ */
+function refConditionsDepuisHtml(el: HTMLElement): unknown {
+  const brut = el.getAttribute('data-conditions-ref')
+  if (!brut) return null
+  let valeur: unknown
+  try {
+    valeur = JSON.parse(brut)
+  } catch {
+    return null
+  }
+  if (!isRecord(valeur)) return null
+  const { cahierId, entrees } = valeur
+  if (typeof cahierId !== 'string' || !cahierId || !isRecord(entrees)) return null
+  // Forme fermée (même loi que le fichier du Cahier) : une seule entrée
+  // invalide refuse toute la charge, jamais une liste partielle.
+  for (const [lettre, entree] of Object.entries(entrees)) {
+    if (entreeListeInvalidePath(lettre, entree, 'conditionsRef') !== null) return null
+  }
+  return { cahierId, entrees }
+}
+
 function attrsFigureDepuisHtml(el: HTMLElement): Record<string, unknown> | false {
   // Refus du nœud entier sans spec valide. Tiptap appelle ce getAttrs puis y
   // fusionne les attributs parsés par leurs parseHTML (les siens gagnent) :
@@ -580,6 +609,11 @@ const FigureNode = Node.create({
       id: {
         default: null,
         parseHTML: (el: HTMLElement) => el.getAttribute('id') || null,
+      },
+      conditionsRef: {
+        default: null,
+        parseHTML: refConditionsDepuisHtml,
+        renderHTML: (attrs) => (attrs.conditionsRef ? { 'data-conditions-ref': JSON.stringify(attrs.conditionsRef) } : {}),
       },
     }
   },
@@ -748,9 +782,27 @@ const FigureTextAutoExt = Extension.create({
   },
 })
 
+/**
+ * Le nœud racine : il porte, le temps de la session d'édition, la liste des
+ * Conditions du Cahier et la Règle de la Page (#1654 revue) — là où l'historique
+ * Tiptap les couvre, pour qu'un Valider (figure + liste) soit UN pas d'annulation.
+ * Ces attributs ne sont jamais émis dans le document stocké (retirés à la sortie
+ * de l'éditeur) : la source au repos reste `Cahier.conditions` / `CahierPage.regle`.
+ */
+const CahierDocumentNode = TiptapDocument.extend({
+  addAttributes() {
+    return {
+      conditions: { default: null },
+      regle: { default: null },
+    }
+  },
+})
+
 export function extensionsCahier(): Extensions {
   return [
+    CahierDocumentNode,
     StarterKit.configure({
+      document: false,
       blockquote: false, code: false, codeBlock: false, strike: false, horizontalRule: false, dropcursor: false,
       link: false,
       underline: false,

@@ -4,6 +4,9 @@ import { mount } from '@vue/test-utils'
 import DataChooser from '@/cahier/figure/DataChooser.vue'
 import { normaliserSpecFigure } from '@/cahier/figure/persistanceMarque'
 import { composeFigure } from '@/cahier/figure/grammar'
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
+
+const resolue = (spec: CahierFigureSpec) => resoudreSpecFigure(spec, LISTE_CONDITIONS_VIDE)
 import { planifierLecturesFigures } from '@/atelier/figureReadPlan'
 import { commettreFigure, definirEncodage } from '@/cahier/figure/operations'
 import { typeCouleurFigure } from '@/cahier/figure/couleurFigure'
@@ -56,7 +59,7 @@ describe('#1539 - Couleur unifiee', () => {
     expect(normaliserSpecFigure(n1 as any)).toEqual(n1)
 
     const mOld = composeFigure({ spec: n1, reference: [territoire] as any, cohorts: [cohort(cellA, [{ value: 10, territoireId: 'T1' }])] as any, discovery: discovery as any })
-    const mNew = composeFigure({ spec: specBarres({ kind: 'source', par: 'cellule' }), reference: [territoire] as any, cohorts: [cohort(cellA, [{ value: 10, territoireId: 'T1' }])] as any, discovery: discovery as any })
+    const mNew = composeFigure({ spec: resolue(specBarres({ kind: 'source', par: 'cellule' })), reference: [territoire] as any, cohorts: [cohort(cellA, [{ value: 10, territoireId: 'T1' }])] as any, discovery: discovery as any })
     expect(mOld.bars?.bars[0]?.segments[0]?.fill).toBe(mNew.bars?.bars[0]?.segments[0]?.fill)
   })
 
@@ -70,7 +73,7 @@ describe('#1539 - Couleur unifiee', () => {
     expect(n1.courbe.colourSource).toBeUndefined()
     expect(n2.courbe.colourSource).toBeUndefined()
     const mOld = composeFigure({ spec: n1, reference: [territoire] as any, cohorts: [cohort(cellA, [{ value: 10, territoireId: 'T1' }])] as any, discovery: discovery as any })
-    const mNew = composeFigure({ spec: specCourbe({ kind: 'source', par: 'cellule' }), reference: [territoire] as any, cohorts: [cohort(cellA, [{ value: 10, territoireId: 'T1' }])] as any, discovery: discovery as any })
+    const mNew = composeFigure({ spec: resolue(specCourbe({ kind: 'source', par: 'cellule' })), reference: [territoire] as any, cohorts: [cohort(cellA, [{ value: 10, territoireId: 'T1' }])] as any, discovery: discovery as any })
     expect(mOld.courbe?.series[0]?.color).toBe(mNew.courbe?.series[0]?.color)
   })
 
@@ -89,7 +92,7 @@ describe('#1539 - Couleur unifiee', () => {
 
   it('Barres: attribut de reference => categories', () => {
     const spec = specBarres({ kind: 'reference', attribute: 'departement' })
-    const model = composeFigure({ spec, reference, cohorts: [cohort(cellA, [{ value: 10, territoireId: 'T1' }]), cohort(cellB, [{ value: 20, territoireId: 'T2' }])] as any, discovery: discovery as any })
+    const model = composeFigure({ spec: resolue(spec), reference, cohorts: [cohort(cellA, [{ value: 10, territoireId: 'T1' }]), cohort(cellB, [{ value: 20, territoireId: 'T2' }])] as any, discovery: discovery as any })
     expect(model.bars?.legend.length).toBeGreaterThan(0)
     expect(model.colourLegend).toBeUndefined()
   })
@@ -98,8 +101,8 @@ describe('#1539 - Couleur unifiee', () => {
     const specTerritoire = specBarres({ kind: 'source', par: 'territoire' })
     const specCellule = specBarres({ kind: 'source', par: 'cellule' })
     const cohorts = [cohort(cellA, [{ value: 10, territoireId: 'T1' }]), cohort(cellB, [{ value: 20, territoireId: 'T2' }])] as any
-    const mt = composeFigure({ spec: specTerritoire, reference, cohorts, discovery: discovery as any })
-    const mc = composeFigure({ spec: specCellule, reference, cohorts, discovery: discovery as any })
+    const mt = composeFigure({ spec: resolue(specTerritoire), reference, cohorts, discovery: discovery as any })
+    const mc = composeFigure({ spec: resolue(specCellule), reference, cohorts, discovery: discovery as any })
     expect(mt.bars!.bars[0]!.segments[0]!.fill).toBeTruthy()
     expect(mc.bars!.bars[0]!.segments[0]!.fill).toBeTruthy()
     // territoire colore par territoire: deux territoires => deux couleurs distinctes
@@ -116,7 +119,7 @@ describe('#1539 - Couleur unifiee', () => {
 
   it('Courbe: attribut de reference => categories', () => {
     const spec = specCourbe({ kind: 'reference', attribute: 'departement' })
-    const model = composeFigure({ spec, reference, cohorts: [cohort(cellA, [{ value: 10, territoireId: 'T1' }]), cohort(cellB, [{ value: 20, territoireId: 'T2' }])] as any, discovery: discovery as any })
+    const model = composeFigure({ spec: resolue(spec), reference, cohorts: [cohort(cellA, [{ value: 10, territoireId: 'T1' }]), cohort(cellB, [{ value: 20, territoireId: 'T2' }])] as any, discovery: discovery as any })
     expect(model.courbe?.legend.length).toBeGreaterThan(0)
     expect(model.colourLegend).toBeUndefined()
   })
@@ -195,7 +198,7 @@ describe('#1539 - Couleur unifiee', () => {
 
   it('les lectures planifiees incluent la variable de Couleur au niveau du segment (Barres)', () => {
     const spec = specBarres(cellNum)
-    const plan = planifierLecturesFigures([spec], [], 'commune', discovery as any)
+    const plan = planifierLecturesFigures([resolue(spec)], [], 'commune', discovery as any)
     expect(plan.missing.some((r: any) => r.cell.resource === 'densite' && r.level === 'commune')).toBe(true)
   })
 

@@ -1,3 +1,4 @@
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 /**
  * La Figure de Barres (#1369) : modèle composé depuis ses entrées seulement.
  *
@@ -111,7 +112,7 @@ function compose(
   options: { cahierTerritory?: Territoire | null; cohorts?: AdmittedCohort[] } = {},
 ) {
   return composeFigure({
-    spec: specValue,
+    spec: resoudreSpecFigure(specValue, LISTE_CONDITIONS_VIDE),
     reference: atelierReferenceFixture,
     cohorts: options.cohorts ?? cohorts,
     discovery,

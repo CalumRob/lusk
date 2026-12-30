@@ -1,3 +1,4 @@
+import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
 /**
  * Le modèle de sélection « façon bureau » (#1578) : une seule implémentation
  * partagée par le catalogue, les valeurs d'une coordonnée et la toile des
@@ -71,6 +72,7 @@ function specBarresVide(): CahierFigureSpec {
 
 function envSimule(etat: { spec: CahierFigureSpec }, compteur: { appels: number }): EnvironnementPanneau {
   return {
+    conditionsDuCahier: () => LISTE_CONDITIONS_VIDE,
     discovery: () => discovery,
     reference: () => [],
     territoire: () => null,
@@ -1040,6 +1042,7 @@ function specToile(): FigureBarsSpec {
 function monterToile() {
   const wrapper = mount(BarresCanvas, {
     props: {
+      conditionsDuCahier: LISTE_CONDITIONS_VIDE,
       spec: specToile(), modele: modeleToile(), reference: [], cahier: null, unite: '%',
       loading: false, cible: { kind: 'nouvelle' } as const,
     },

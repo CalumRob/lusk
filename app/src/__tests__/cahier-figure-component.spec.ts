@@ -1,3 +1,4 @@
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 /**
  * Le Bloc Figure rendu dans l'Atelier (#1272, #1306) : titre et sous-titre
  * éditables en place et alignables, titres d'axes et libellé de légende
@@ -109,7 +110,7 @@ function monte(
 ) {
   return mount(CahierFigure, {
     props: {
-      figure,
+      figure: resoudreSpecFigure(figure, LISTE_CONDITIONS_VIDE),
       uid,
       reference: atelierReferenceFixture,
       cohorts,

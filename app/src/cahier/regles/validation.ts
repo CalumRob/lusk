@@ -1,20 +1,22 @@
 import { isRecord } from '@/payload/semanticRows'
 
+import { indiceLettre } from '../conditions/listeCahier'
 import { VALEUR_RELATIVE_TERRITOIRE } from '../figure/referencesCouleur'
 import { resoudreRegle } from './evaluer'
 import { descripteurCondition, validerCondition } from './registreConditions'
-import type { ConditionRegleStockee, RegleSpecData } from './types'
+import type { ConditionRegleStockee } from './types'
+import type { ListeConditionsCahier } from '../conditions/listeCahier'
 
 /**
- * Le validateur fermé de la Règle de Page stockée (#1631, ADR-0052) : la
- * même enveloppe que le Filtre de population (`conditions` par lettre,
- * `expression` verbatim, `auto`), les Conditions fermées par le registre
- * (`clesAutorisees` + `valider`, seul endroit qui regarde les kinds), et —
- * contrairement au Filtre, dont une expression tapée fautive se charge pour
- * montrer son erreur — une expression illisible REFUSE le fichier : une
- * Règle de Page ne doit jamais porter en silence une Page absente partout.
- * Les lettres inutilisées restent légitimes (sous-ensemble, #1630 revue) :
- * le panneau les signale, le schéma ne les refuse pas.
+ * Le validateur fermé de la liste des Conditions du Cahier et de la Règle de
+ * Page stockée (#1631, ADR-0052 ; forme #1654, ADR-0060) : les Conditions
+ * vivent dans la liste du Cahier, fermées par le registre (`clesAutorisees` +
+ * `valider`, seul endroit qui regarde les kinds) ; la Règle d'une Page n'est
+ * qu'un texte d'expression sur les lettres de cette liste. Une expression
+ * illisible ou nommant une lettre absente REFUSE le fichier : une Règle de
+ * Page ne doit jamais porter en silence une Page absente partout. Les
+ * lettres inutilisées restent légitimes (sous-ensemble, #1630 revue) : le
+ * panneau les signale, le schéma ne les refuse pas.
  */
 
 const hasOnlyKeys = (value: Record<string, unknown>, allowed: readonly string[]): boolean => {
@@ -49,42 +51,78 @@ function formeFermeeCondition(condition: Record<string, unknown>, lettrePath: st
   return null
 }
 
-/**
- * Le chemin du champ fautif d'une Règle de Page stockée, ou null si la forme
- * est exactement celle du schéma fermé. `path` est le préfixe du champ
- * (`pages[0].regle` depuis `parseCahier`).
- */
-export function regleSpecInvalidePath(value: unknown, path: string): string | null {
-  if (!isRecord(value)) return path
-  if (!hasOnlyKeys(value, ['conditions', 'expression', 'auto'])) return path
-  if (!isRecord(value.conditions)) return `${path}.conditions`
-  const lettres = Object.keys(value.conditions)
-  if (lettres.length === 0) return `${path}.conditions`
-  for (const lettre of [...lettres].sort()) {
-    const lettrePath = `${path}.conditions.${lettre}`
-    if (!/^[A-Z]$/.test(lettre)) return lettrePath
-    const entree = value.conditions[lettre]
-    if (!isRecord(entree) || !hasOnlyKeys(entree, ['nom', 'condition'])) return lettrePath
-    if (entree.nom !== undefined && typeof entree.nom !== 'string') return `${lettrePath}.nom`
-    const condition = entree.condition
-    if (!isRecord(condition)) return `${lettrePath}.condition`
-    if (typeof condition.kind !== 'string' || !descripteurCondition(condition.kind)) {
-      return `${lettrePath}.condition.kind « ${String(condition.kind)} »`
-    }
-    const descripteur = descripteurCondition(condition.kind)!
-    if (!hasOnlyKeys(condition, descripteur.clesAutorisees)) return `${lettrePath}.condition`
-    const formeErr = formeFermeeCondition(condition, `${lettrePath}.condition`)
-    if (formeErr) return formeErr
-    const erreurs = validerCondition(condition as unknown as ConditionRegleStockee)
-    if (erreurs.length) return `${lettrePath}.condition`
+/** Le chemin du champ fautif d'une entrée de Condition (liste du Cahier ou Règle), ou null. */
+function entreeConditionInvalidePath(entree: Record<string, unknown>, path: string): string | null {
+  if (!hasOnlyKeys(entree, ['nom', 'condition'])) return path
+  if (entree.nom !== undefined && typeof entree.nom !== 'string') return `${path}.nom`
+  const condition = entree.condition
+  if (!isRecord(condition)) return `${path}.condition`
+  if (typeof condition.kind !== 'string' || !descripteurCondition(condition.kind)) {
+    return `${path}.condition.kind « ${String(condition.kind)} »`
   }
-  if (typeof value.expression !== 'string' || value.expression.length > 500) return `${path}.expression`
-  if (typeof value.auto !== 'boolean') return `${path}.auto`
-  // Une expression tapée doit se parser sur les Conditions définies ; en mode
-  // auto le texte suit les Conditions à l'évaluation, sa forme suffit.
-  if (!value.auto) {
-    const { erreur } = resoudreRegle(value as unknown as RegleSpecData)
-    if (erreur) return `${path}.expression`
+  const descripteur = descripteurCondition(condition.kind)!
+  if (!hasOnlyKeys(condition, descripteur.clesAutorisees)) return `${path}.condition`
+  // Borne historique du Filtre (#1089) : au plus 64 valeurs catégorielles choisies.
+  if (Array.isArray(condition.valeurs) && condition.valeurs.length > 64) return `${path}.condition.valeurs`
+  const formeErr = formeFermeeCondition(condition, `${path}.condition`)
+  if (formeErr) return formeErr
+  const erreurs = validerCondition(condition as unknown as ConditionRegleStockee)
+  if (erreurs.length) return `${path}.condition`
+  return null
+}
+
+/**
+ * Le validateur fermé de la liste des Conditions du Cahier stockée (#1654,
+ * ADR-0060 décision 1) : entrées par lettre permanente, chacune fermée par
+ * le registre des Conditions, et un compteur `allouees` qui ne peut jamais
+ * réattribuer une lettre présente (ni une lettre supprimée — le compteur
+ * est la seule mémoire des lettres mortes). `path` est le préfixe du champ
+ * (`conditions` depuis `parseCahier`).
+ */
+export function listeConditionsInvalidePath(value: unknown, path: string): string | null {
+  if (!isRecord(value)) return path
+  if (!hasOnlyKeys(value, ['entrees', 'allouees'])) return path
+  if (!isRecord(value.entrees)) return `${path}.entrees`
+  if (typeof value.allouees !== 'number' || !Number.isInteger(value.allouees) || value.allouees < 0) {
+    return `${path}.allouees`
+  }
+  for (const lettre of Object.keys(value.entrees).sort()) {
+    const entreeErr = entreeListeInvalidePath(lettre, value.entrees[lettre], path)
+    if (entreeErr) return entreeErr
+    if (value.allouees <= indiceLettre(lettre)) return `${path}.allouees`
+  }
+  return null
+}
+
+/**
+ * Le chemin du champ fautif d'une entrée de la liste sous sa lettre (clef en
+ * lettres majuscules + forme fermée de l'entrée), ou null. Partagé par le
+ * fichier du Cahier et par le presse-papiers d'une figure copiée : une seule
+ * loi de ce qu'est une Condition de la liste (#1654 revue 2).
+ */
+export function entreeListeInvalidePath(lettre: string, entree: unknown, path: string): string | null {
+  const lettrePath = `${path}.entrees.${lettre}`
+  if (!/^[A-Z]+$/.test(lettre)) return lettrePath
+  if (!isRecord(entree)) return lettrePath
+  return entreeConditionInvalidePath(entree, lettrePath)
+}
+
+/**
+ * Le chemin du champ fautif d'une Règle de Page stockée (#1654) : un texte
+ * d'expression sur les lettres de la liste du Cahier — forme fermée. Une
+ * expression illisible REFUSE le fichier (une Règle ne doit jamais porter
+ * en silence une Page absente partout) ; vide = pas de Règle, jamais écrit.
+ * `path` est le préfixe du champ (`pages[0].regle` depuis `parseCahier`).
+ */
+export function regleSpecInvalidePath(
+  value: unknown,
+  path: string,
+  liste: ListeConditionsCahier,
+): string | null {
+  if (typeof value !== 'string' || value.length > 500) return path
+  if (value.trim()) {
+    const { erreur } = resoudreRegle(value, liste)
+    if (erreur) return `${path} « ${erreur.message} »`
   }
   return null
 }

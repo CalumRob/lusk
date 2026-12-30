@@ -42,7 +42,7 @@ import {
 import { emptyCahier, emptyPage, type Cahier, type CahierPage } from '@/cahier/cahier'
 import { CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
 import type { Editor } from '@tiptap/core'
-import type { CahierFigureSpec, FigureCell, FigureEncoding } from '@/cahier/figure/types'
+import type { CahierFigureSpec, CahierFigureSpecResolu, FigureCell, FigureEncoding } from '@/cahier/figure/types'
 import type { CahierNode } from '@/cahier/document'
 import type { ElementTexteFigure } from '@/cahier/figure/elementsTexte'
 import { repereDe, type ChangementCouleurs } from '@/cahier/figure/operations'
@@ -66,8 +66,8 @@ import { composantEnregistrerDepot } from '@/cahier/chargerComposantDepot'
 import ConditionsPage from '@/atelier/ConditionsPage.vue'
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
 import { useReglesPages } from '@/cahier/regles/useReglesPages'
-import type { RegleSpecData } from '@/cahier/regles/types'
-import { cahierMontreSources, pageFigures } from '@/cahier/cahier'
+import type { ApplicationReglePage } from '@/cahier/regles/types'
+import { cahierMontreSources, LISTE_CONDITIONS_VIDE, pageFigures, utilisationsConditionsDuCahier, type ListeConditionsCahier } from '@/cahier/cahier'
 import LigneSource from '@/components/LigneSource.vue'
 
 import SommairePages from '@/atelier/SommairePages.vue'
@@ -154,6 +154,7 @@ const reglesPages = useReglesPages({
     discovery: evaluation.discovery.value ?? [],
     territoire: territoire.value,
   }),
+  conditions: () => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE,
   pageEnAttente: (page) => evaluation.pageEnAttente(page),
 })
 const pagesMasquees = reglesPages.pagesMasquees
@@ -184,10 +185,44 @@ const indexPageAffichee = computed(() => (mode.value === 'apercu'
 const totalPagesAffichees = computed(() => (mode.value === 'apercu' ? pagesPourApercu.value.length : pages.value.length))
 const regleTextePageAffichee = computed(() => (mode.value === 'modifier' ? reglesPages.regleTexte(pageAffichee.value) : null))
 
-function appliquerReglePage(regle: RegleSpecData | undefined): void {
+function appliquerReglePage(application: ApplicationReglePage): void {
+  // Une transaction de l'éditeur (#1654 revue) : liste et Règle changent dans
+  // le même pas d'annulation que le document ; la synchronisation ci-dessous
+  // reporte ensuite dans le Cahier, une seule source au repos.
+  if (editorRef.value?.appliquerConditionsEtRegle) {
+    editorRef.value.appliquerConditionsEtRegle(application.liste, application.expression ?? null)
+    return
+  }
   const pageId = pageCourante.value.id
   modifierCahier((c) => ({
     ...c,
+    conditions: application.liste,
+    pages: c.pages.map((p) => {
+      if (p.id !== pageId) return p
+      if (application.expression) return { ...p, regle: application.expression }
+      const copie = { ...p }
+      delete copie.regle
+      return copie
+    }),
+  }))
+  // L'Évaluation dérive le nouveau plan du Cahier modifié — rien à relancer ici.
+}
+
+/**
+ * La synchronisation liste/Règle depuis l'éditeur (#1654 revue) : appelée par
+ * `DocumentEditor` à chaque transaction qui change les attributs de session
+ * (Valider, panneau, collage, annuler/rétablir) — le Cahier au repos suit, un
+ * seul commit, aucun second état.
+ */
+function synchroniserConditionsDepuisEditeur(liste: ListeConditionsCahier, regle: string | null): void {
+  const pageId = pageCourante.value.id
+  const actuel = cahier.value
+  const regleActuelle = actuel.pages.find((p) => p.id === pageId)?.regle ?? null
+  const listeActuelle = actuel.conditions ?? LISTE_CONDITIONS_VIDE
+  if (JSON.stringify(listeActuelle) === JSON.stringify(liste) && regleActuelle === regle) return
+  modifierCahier((c) => ({
+    ...c,
+    conditions: liste,
     pages: c.pages.map((p) => {
       if (p.id !== pageId) return p
       if (regle) return { ...p, regle }
@@ -196,8 +231,12 @@ function appliquerReglePage(regle: RegleSpecData | undefined): void {
       return copie
     }),
   }))
-  // L'Évaluation dérive le nouveau plan du Cahier modifié — rien à relancer ici.
 }
+/** La liste des Conditions du Cahier et ses utilisations (#1654) : le panneau dev et les éditeurs de filtre la lisent ici, une seule source. */
+const conditionsCahier = computed(() => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE)
+const utilisationsConditions = computed(() => utilisationsConditionsDuCahier(cahierAffiche.value))
+provide('conditionsCahier', conditionsCahier)
+provide('utilisationsConditions', utilisationsConditions)
 /** Le contexte du wrapper « Conditions de la Page » (`ConditionsPage.vue`, revue #1636). */
 provide('reglePageCourante', pageCourante)
 provide('appliquerReglePage', appliquerReglePage)
@@ -394,14 +433,15 @@ const figureEditable = computed(() => mode.value === 'modifier')
 
 provide('cahierTerritoire', territoire)
 
-provide('cahierFigureContext', { reference, cohorts, discovery, loading: enAttente, editable: figureEditable, demanderLectures: evaluation.demanderLectures, erreurFigure: (spec: CahierFigureSpec) => evaluation.erreurFigure(spec), reessayer: () => evaluation.reessayer(), loadingBrouillon: evaluation.brouillonEnChargement, erreurBrouillon: evaluation.brouillonErreur })
+provide('cahierFigureContext', { reference, cohorts, discovery, loading: enAttente, editable: figureEditable, demanderLectures: evaluation.demanderLectures, conditionsDuCahier: computed(() => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE), synchroniserConditions: synchroniserConditionsDepuisEditeur, cahierId: computed(() => cahierAffiche.value.id), erreurFigure: (spec: CahierFigureSpecResolu) => evaluation.erreurFigure(spec), reessayer: () => evaluation.reessayer(), loadingBrouillon: evaluation.brouillonEnChargement, erreurBrouillon: evaluation.brouillonErreur })
 
-const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.flatMap(pageFigures), cohorts.value, discovery.value ?? []))
+const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.flatMap((page) => pageFigures(page, cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE)), cohorts.value, discovery.value ?? []))
 
 /* -------------------------------------------------------- figure builder */
 
 type EditorHandle = {
-  insertFigure: (spec: CahierFigureSpec, options?: { nue?: boolean }) => void
+  insertFigure: (spec: CahierFigureSpec, options?: { nue?: boolean }, liste?: ListeConditionsCahier) => void
+  appliquerConditionsEtRegle?: (liste: ListeConditionsCahier, regle: string | null) => void
   editor: Editor | undefined
   isPhone: boolean
   toolbarState: any
@@ -415,17 +455,30 @@ function ouvrirEditeurFigure(encoding?: string) {
   if (!discovery.value) void evaluation.assurerCatalogue()
   void evaluation.assurerReference()
 }
-function enregistrerFigure(spec: CahierFigureSpec, options?: { nue?: boolean }) {
+function enregistrerFigure(spec: CahierFigureSpec, options?: { nue?: boolean }, liste?: ListeConditionsCahier) {
   const page = pageCourante.value
   if (editorRef.value && mode.value === 'modifier') {
-    editorRef.value.insertFigure(spec, options)
+    // La liste voyage dans la transaction de l'éditeur (#1654 revue) : un seul
+    // pas d'annulation couvre la Figure insérée et la liste.
+    editorRef.value.insertFigure(spec, options, liste)
   } else {
+    if (liste) modifierCahier((c) => ({ ...c, conditions: liste }))
     surDocumentChange(insererFigureDansDocument(page.document, spec, options))
   }
   constructeurOuvert.value = false
 }
-function appliquerFigure(spec: CahierFigureSpec) {
-  editorRef.value?.toolbarActions.applyFigureSpec(spec)
+/** La portée de la Figure en édition (`${pageId}:${figureId}`) pour les usages du brouillon (#1654 revue). */
+const clefFigureEnEdition = computed(() => {
+  const id = (editorRef.value?.toolbarState as { figureAttrs?: { id?: string } } | undefined)?.figureAttrs?.id
+  return id ? `${pageCourante.value.id}:${id}` : undefined
+})
+function appliquerFigure(spec: CahierFigureSpec, _options?: unknown, liste?: ListeConditionsCahier) {
+  if (editorRef.value) {
+    // Même transaction que la Figure (#1654 revue) : la liste suit dans le même pas.
+    editorRef.value.toolbarActions.applyFigureSpec(spec, liste)
+  } else if (liste) {
+    modifierCahier((c) => ({ ...c, conditions: liste }))
+  }
   figureEditOuvert.value = false
   figureEditEncoding.value = null
 }
@@ -761,6 +814,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 :discovery="discovery ?? []"
                 :loading="enAttente"
                 :erreur="erreurLectures"
+                :conditions-du-cahier="cahierAffiche.conditions ?? LISTE_CONDITIONS_VIDE"
                 :erreur-figure="(spec) => evaluation.erreurFigure(spec)"
                 :en-attente="reglesPages.estEnAttente(pageAffichee.id)"
                 :peut-reessayer="true"
@@ -853,6 +907,8 @@ onBeforeRouteLeave(async () => { await flush() })
         :target-encoding="null"
         :reference="reference ?? []"
         :territoire="territoire"
+        :conditions-du-cahier="conditionsCahier"
+        :utilisations-conditions="utilisationsConditions"
         @retry="() => evaluation.reessayer()"
         @save="enregistrerFigure"
         @cancel="constructeurOuvert = false"
@@ -870,6 +926,9 @@ onBeforeRouteLeave(async () => { await flush() })
         :target-encoding="(figureEditEncoding as any)"
         :reference="reference ?? []"
         :territoire="territoire"
+        :conditions-du-cahier="conditionsCahier"
+        :utilisations-conditions="utilisationsConditions"
+        :clef-figure="clefFigureEnEdition"
         @retry="() => evaluation.reessayer()"
         @save="appliquerFigure"
         @cancel="figureEditOuvert = false; figureEditEncoding = null"
@@ -891,6 +950,7 @@ onBeforeRouteLeave(async () => { await flush() })
         :cohorts="cohorts"
         :discovery="discovery ?? []"
         :loading="enAttente"
+        :conditions-du-cahier="cahierAffiche.conditions ?? LISTE_CONDITIONS_VIDE"
         :erreur-figure="(spec) => evaluation.erreurFigure(spec)"
         :territoire="territoire"
         :figure-mark-color="editorRef?.toolbarState?.figureMarkColor"

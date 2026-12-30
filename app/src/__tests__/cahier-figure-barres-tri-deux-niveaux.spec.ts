@@ -1,3 +1,4 @@
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 /**
  * Barres — tri à deux niveaux (#1490).
  *
@@ -99,7 +100,7 @@ function specDe(bars: FigureBarsSpec): CahierFigureSpec {
 
 function compose(spec: CahierFigureSpec) {
   const model = composeFigure({
-    spec, reference: atelierReferenceFixture, cohorts, discovery, cahierTerritory: cahier,
+    spec: resoudreSpecFigure(spec, LISTE_CONDITIONS_VIDE), reference: atelierReferenceFixture, cohorts, discovery, cahierTerritory: cahier,
   })
   expect(model.bars).toBeTruthy()
   return model.bars!
@@ -342,6 +343,7 @@ describe('contrôles de tri dans l’onglet Barres (#1490)', () => {
   function monterCanvas(spec: FigureBarsSpec) {
     return mount(BarresCanvas, {
       props: {
+        conditionsDuCahier: LISTE_CONDITIONS_VIDE,
         spec, modele: null, reference: atelierReferenceFixture, cahier,
         unite: '%', loading: false, cible: { kind: 'nouvelle' } as const,
       },

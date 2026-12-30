@@ -1,5 +1,6 @@
 import type { FiltreCondition } from '@/comparaison/loi'
 
+import type { ListeConditionsCahier } from '../conditions/listeCahier'
 import type { FigureCell, FigureLevel } from '../figure/types'
 
 /**
@@ -59,23 +60,20 @@ export interface ConditionValeur {
 
 export type ConditionRegleStockee = ConditionNiveau | ConditionAttribut | ConditionValeur
 
-/** Une Condition lettrée d'une Règle, avec son nom optionnel. */
+/**
+ * Une entrée de la liste des Conditions du Cahier (#1654), avec son nom
+ * optionnel — la lettre est la clé dans `ListeConditionsCahier.entrees`.
+ */
 export interface ConditionRegleEntree {
   /** Nom libre donné par l'auteur ; absent = la lettre seule identifie la Condition. */
   nom?: string
   condition: ConditionRegleStockee
 }
 
-/**
- * Une Règle stockée : Conditions lettrées + un texte d'expression tapé
- * verbatim + `auto` (vrai tant que l'auteur n'a rien tapé). Même enveloppe
- * que le stockage du Filtre de population (`FiltreSpecData`) — l'arbre
- * n'existe qu'à l'évaluation.
- */
-export interface RegleSpecData {
-  conditions: Record<string, ConditionRegleEntree>
-  expression: string
-  auto: boolean
+/** Ce que le panneau des Conditions de la Page rend à son application (#1654) : l'expression de la Page et la liste éditée. */
+export interface ApplicationReglePage {
+  expression: string | undefined
+  liste: ListeConditionsCahier
 }
 
 /**

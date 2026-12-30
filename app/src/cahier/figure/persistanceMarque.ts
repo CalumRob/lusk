@@ -17,7 +17,7 @@ export interface ContexteValidationFigure {
   isFigureCell(value: unknown): boolean
   isTerritoryBinding(value: unknown): boolean
   isFigureAlpha(value: unknown): boolean
-  validateFiltreSpec(value: unknown, path: string): string | null
+  validateFiltreExpression(value: unknown, path: string): string | null
   validateRepereObject(value: unknown, path: string): string | null
   validateReperesObject(value: unknown, path: string): string | null
 }

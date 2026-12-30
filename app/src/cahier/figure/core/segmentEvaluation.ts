@@ -23,7 +23,7 @@ import {
 } from './filtre'
 import { resoudreTerritoire } from './generateur'
 import { ajouterSourcesCohorte } from './sourcesFigure'
-import type { FigureSegment } from './segment'
+import type { FigureSegmentResolu } from './segment'
 
 export interface ContexteEvaluationSegment {
   reference: readonly Territoire[]
@@ -68,7 +68,7 @@ export interface ResultatEvaluationSegment {
  * des Barres et de l'Anneau (les seuls appelants).
  */
 export function evaluerSegmentFigure(
-  segment: FigureSegment,
+  segment: FigureSegmentResolu,
   ctx: ContexteEvaluationSegment,
   options: { compteGenere?: CompteGenereSegment } = {},
 ): ResultatEvaluationSegment {

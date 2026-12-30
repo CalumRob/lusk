@@ -1,3 +1,4 @@
+import type { ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
 /**
  * Sous-titre auto sous filtre (#1089 revue, défaut vivant a) : un nœud de
  * sous-titre vidé puis figé `auto: false` (édition puis effacement dans
@@ -36,20 +37,16 @@ const cohorts: any[] = [{
   values: [{ territory: '53', type: 'region', nom: 'Bretagne', value: 0.4, status: 'measured', sources: [] }],
 }]
 
+const LISTE_SUBTITLE: ListeConditionsCahier = {
+  entrees: { A: { condition: { kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: ['7'] } } },
+  allouees: 1,
+}
+
 const specBarres: CahierFigureSpec = {
   prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
   encodings: {}, display: { },
   texts: {},
-  filtre: {
-    conditions: {
-      A: {
-        source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' },
-        condition: { kind: 'dans', valeurs: ['7'] },
-      },
-    },
-    expression: 'A',
-    auto: true,
-  },
+  filtre: 'A',
   bars: {
     bars: [{ barres: [{ segments: [{ cell: voiture, territory: { kind: 'fixed', type: 'region', id: '53' } }] }] }],
     orientation: 'colonnes', sort: 'manuel', percentScale: false,
@@ -76,7 +73,7 @@ describe('sous-titre auto figé vide sous filtre (#1089 revue a)', () => {
       type: 'doc',
       content: [{ type: 'figure', attrs: { id: 'f1', spec: specBarres, width: 'full' }, content: textes(false) }],
     } as any
-    const wrapper = mount(DocumentRenderer, { props: { document: doc, reference, cohorts, discovery } })
+    const wrapper = mount(DocumentRenderer, { props: { document: doc, reference, cohorts, discovery, conditionsDuCahier: LISTE_SUBTITLE } })
     montages.push(wrapper)
     const subtitle = wrapper.find('.cahier-figure-text--subtitle')
     expect(subtitle.exists()).toBe(true)
@@ -91,7 +88,7 @@ describe('sous-titre auto figé vide sous filtre (#1089 revue a)', () => {
       type: 'doc',
       content: [{ type: 'figure', attrs: { id: 'f1', spec: specBarres, width: 'full' }, content: enfants }],
     } as any
-    const wrapper = mount(DocumentRenderer, { props: { document: doc, reference, cohorts, discovery } })
+    const wrapper = mount(DocumentRenderer, { props: { document: doc, reference, cohorts, discovery, conditionsDuCahier: LISTE_SUBTITLE } })
     montages.push(wrapper)
     expect(wrapper.find('.cahier-figure-text--title').text()).toBe('')
     // Le nœud de sous-titre est présent : son texte régénéré s'affiche (#1607).
@@ -106,7 +103,7 @@ describe('sous-titre auto figé vide sous filtre (#1089 revue a)', () => {
       type: 'doc',
       content: [{ type: 'figure', attrs: { id: 'f1', spec: specBarres, width: 'full' }, content: enfants }],
     } as any
-    const wrapper = mount(DocumentRenderer, { props: { document: doc, reference, cohorts, discovery } })
+    const wrapper = mount(DocumentRenderer, { props: { document: doc, reference, cohorts, discovery, conditionsDuCahier: LISTE_SUBTITLE } })
     montages.push(wrapper)
     expect(wrapper.find('.cahier-figure-text--subtitle').text()).toBe('Mon sous-titre maison')
   })
@@ -130,6 +127,7 @@ describe('sous-titre auto figé vide sous filtre (#1089 revue a)', () => {
     const ctx = {
       reference: ref<any>(reference), cohorts: ref<any[]>([]), discovery: ref<any>(discovery),
       loading: ref(false), erreur: ref<string | null>(null), editable: ref(true),
+      conditionsDuCahier: ref(LISTE_SUBTITLE),
     }
     const docRef = ref(doc as any)
     const Harness = defineComponent({
@@ -172,6 +170,7 @@ describe('sous-titre auto figé vide sous filtre (#1089 revue a)', () => {
     const ctx = {
       reference: ref<any>(reference), cohorts: ref<any[]>([]), discovery: ref<any>(discovery),
       loading: ref(false), erreur: ref<string | null>(null), editable: ref(true),
+      conditionsDuCahier: ref(LISTE_SUBTITLE),
     }
     const docRef = ref(doc as any)
     const Harness = defineComponent({

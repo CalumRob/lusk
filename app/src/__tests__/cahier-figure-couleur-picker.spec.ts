@@ -14,6 +14,7 @@ import { displayedByDefault } from '@/cahier/figure/types'
 import type { CahierNode } from '@/cahier/document'
 import { ENSEMBLES_CATEGORIELS, FAMILLES_ATOMES, atomeForte, atomePale, valeurAtome } from '@/couleurs/atomes'
 
+import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
 const cell = { resource: 'acces_voiture', coordinates: { mode: 'voiture' } }
 
 function specNuage(scale?: FigureColourScale): CahierFigureSpec {
@@ -43,6 +44,7 @@ function monter(spec: CahierFigureSpec, extra: Record<string, unknown> = {}) {
     attachTo: hote,
     global: { stubs: { teleport: true } },
     props: {
+      conditionsDuCahier: LISTE_CONDITIONS_VIDE,
       open: true,
       figureNode: noeudFigure(spec),
       reference: [], cohorts: [], discovery: [], loading: false, erreur: null,

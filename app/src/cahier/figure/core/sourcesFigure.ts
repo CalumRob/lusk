@@ -6,7 +6,7 @@
  */
 import type { AdmittedCohort, CohortSource } from '@/atelier/types'
 
-import type { CahierFigureSpec, FigureCell } from '../types'
+import type { CahierFigureSpecResolu, FigureCell } from '../types'
 import { sourcesOfCells, sourcesOfReads } from './cohortes'
 import { lecturesFiltre, niveauxMembresFiltre, type FiltreSpecData } from './filtre'
 import { niveauLecteurBinding } from './generateur'
@@ -41,7 +41,7 @@ export function ajouterSourcesCohorte(
 
 /** Les sources servies des unités (parts/segments) d'une Figure, une fois chacune. */
 export function collecterSourcesSegments(
-  spec: CahierFigureSpec,
+  spec: CahierFigureSpecResolu,
   unites: readonly UniteSourceFigure[],
   cohorts: readonly AdmittedCohort[],
 ): CohortSource[] {

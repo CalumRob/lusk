@@ -50,6 +50,7 @@ import type { FigureSort } from '../core/tri'
 import type { FigureCell } from '../types'
 import { libelleTerritoireBinding } from '../core/generateur'
 import { verbaliserFiltre } from '../core/filtre'
+import { resoudreFiltreDepuisListe, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
 import { creerSelectionCles } from '../panneaux'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { FigureTerritoryBinding } from '../core/segment'
@@ -60,6 +61,8 @@ import NoteCibleToile from '../toile/NoteCibleToile.vue'
 
 const props = withDefaults(defineProps<{
   spec: FigureAnneauSpec
+  /** La liste des Conditions du Cahier (#1654), pour verbaliser les filtres de parts (obligatoire : une liste absente en rendrait un faux, revue 3). */
+  conditionsDuCahier: ListeConditionsCahier
   modele: FigureAnneauModel | null
   reference: readonly Territoire[]
   cahier: Territoire | null
@@ -156,8 +159,8 @@ function surRetirerFiltrePart(sourceKey: string): void {
 
 function resumeFiltrePart(part: FigureAnneauSpec['groupes'][number]['rings'][number]['parts'][number]): string | null {
   if (!part.filtre) return null
-  return verbaliserFiltre(part.filtre, { discovery: props.discovery, reference: props.reference })
-    ?? (part.filtre.expression?.trim() || null)
+  return verbaliserFiltre(resoudreFiltreDepuisListe(part.filtre, props.conditionsDuCahier).filtre, { discovery: props.discovery, reference: props.reference })
+    ?? (part.filtre.trim() || null)
 }
 
 function libellePart(part: FigureAnneauSpec['groupes'][number]['rings'][number]['parts'][number], modelePart: FigureAnneauPartModel | null, position: number): string {

@@ -15,12 +15,19 @@ import { isRecord } from '@/payload/semanticRows'
 import { lireSelectionCanonique, type SelectionComparaison } from '@/fiche/comparisonContext'
 import { randomUuid } from '@/uuid'
 
-import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE } from './content'
+import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, figureDeLaPageLabel, regleDeLaPageLabel } from './content'
 import { CAHIER_SCHEMA_VERSION, documentHasSources, documentFigures, documentInvalidPath, emptyDocument, type CahierDocument } from './document'
 import { convertLegacyCahier, parseLegacyV1V2, upgradeV3FigureNodes } from './conversion'
-import type { CahierFigureSpec } from './figure/types'
-import { regleSpecInvalidePath } from './regles/validation'
-import type { RegleSpecData } from './regles/types'
+import type { CahierFigureSpec, CahierFigureSpecResolu } from './figure/types'
+import { cleCibleSegment, idBarre, sousBarres } from './figure/barres/types'
+import { listeConditionsInvalidePath, regleSpecInvalidePath } from './regles/validation'
+import {
+  LISTE_CONDITIONS_VIDE, resoudreSpecFigure, utilisationsParLettre,
+  type ListeConditionsCahier, type SourceUtilisationCondition, type UtilisationCondition,
+} from './conditions/listeCahier'
+
+export type { ListeConditionsCahier }
+export { LISTE_CONDITIONS_VIDE }
 
 export { CAHIER_SCHEMA_VERSION }
 export type { CahierDocument }
@@ -35,7 +42,7 @@ export interface CahierPage {
    * Format — là où elle n'est pas Oui pour le territoire. Forme fermée
    * ADR-0052 (`regles/validation.ts`), même enveloppe que le Filtre.
    */
-  regle?: RegleSpecData
+  regle?: string
 }
 
 export interface CahierTerritoire {
@@ -65,6 +72,12 @@ export interface Cahier {
   comparaison?: SelectionComparaison
   /** La référence au fichier publié dont ce Cahier est la copie (#1279). */
   reference?: ReferencePubliee
+  /**
+   * La liste des Conditions du Cahier (#1654, ADR-0060 décision 1) : lettres
+   * permanentes jamais réutilisées ; les filtres de figure et les Règles de
+   * Page ne sont que des expressions sur ces lettres. Absente = liste vide.
+   */
+  conditions?: ListeConditionsCahier
 }
 
 type CahierRejection = 'unknown-version' | 'invalid'
@@ -126,7 +139,7 @@ export function parseCahier(valeur: unknown): CahierValidation {
   if (valeur.schemaVersion !== CAHIER_SCHEMA_VERSION) {
     return { ok: false, rejection: 'unknown-version', detail: 'schemaVersion' }
   }
-  if (!hasOnlyKeys(valeur, ['schemaVersion', 'id', 'title', 'pages', 'territoire', 'comparaison', 'reference'])) return invalid('cahier')
+  if (!hasOnlyKeys(valeur, ['schemaVersion', 'id', 'title', 'pages', 'territoire', 'comparaison', 'reference', 'conditions'])) return invalid('cahier')
   if (!isId(valeur.id)) return invalid('id')
   if (typeof valeur.title !== 'string') return invalid('title')
   if (!Array.isArray(valeur.pages)) return invalid('pages')
@@ -143,6 +156,16 @@ export function parseCahier(valeur: unknown): CahierValidation {
   if (valeur.pages.length === 0 && !reference) return invalid('pages')
   if (valeur.pages.length > 0 && reference) return invalid('reference')
 
+  // La liste des Conditions du Cahier (#1654) : forme fermée, compteur qui
+  // ne réattribue jamais une lettre. Validée avant les Pages : les Règles
+  // (slice expressions) se lisent ensuite sur cette liste.
+  let conditions: ListeConditionsCahier | undefined
+  if ('conditions' in valeur && valeur.conditions !== undefined) {
+    const conditionsErr = listeConditionsInvalidePath(valeur.conditions, 'conditions')
+    if (conditionsErr) return invalid(conditionsErr)
+    conditions = valeur.conditions as ListeConditionsCahier
+  }
+
   const pageIds = new Set<string>()
   const pages: CahierPage[] = []
   for (const [pageIndex, rawPage] of valeur.pages.entries()) {
@@ -155,16 +178,17 @@ export function parseCahier(valeur: unknown): CahierValidation {
     const migratedDoc = upgradeV3FigureNodes(rawPage.document as CahierDocument)
     const docErr = documentInvalidPath(migratedDoc)
     if (docErr) return invalid(`${pagePath}.${docErr}`)
-    let regle: RegleSpecData | undefined
+    let regle: string | undefined
     if (rawPage.regle !== undefined) {
-      const regleErr = regleSpecInvalidePath(rawPage.regle, `${pagePath}.regle`)
+      const regleErr = regleSpecInvalidePath(rawPage.regle, `${pagePath}.regle`, conditions ?? LISTE_CONDITIONS_VIDE)
       if (regleErr) return invalid(regleErr)
-      regle = rawPage.regle as RegleSpecData
+      regle = rawPage.regle as string
     }
     pages.push({ id: rawPage.id, title: rawPage.title, document: migratedDoc as CahierDocument, ...(regle ? { regle } : {}) })
   }
   const cahier: Cahier = { schemaVersion: CAHIER_SCHEMA_VERSION, id: valeur.id, title: valeur.title, pages }
   if (reference) cahier.reference = reference
+  if (conditions) cahier.conditions = conditions
   if ('territoire' in valeur && valeur.territoire !== undefined && valeur.territoire !== null) {
     const t = valeur.territoire
     if (!isRecord(t) || !hasOnlyKeys(t, ['type', 'id', 'nom'])) return invalid('territoire')
@@ -194,14 +218,93 @@ export function pageHasContent(page: CahierPage): boolean {
   return true
 }
 
-/** Les Figures d'une Page, dans l'ordre de lecture. */
-export function pageFigures(page: CahierPage): CahierFigureSpec[] {
-  return documentFigures(page.document) as CahierFigureSpec[]
+/**
+ * Les Figures d'une Page, dans l'ordre de lecture, RÉSOLUES sur la liste
+ * des Conditions du Cahier (#1654) : la forme du moteur, jamais la forme
+ * stockée. Sans liste (défaut), les expressions ne nomment rien — les
+ * figures sans filtre sont inchangées.
+ */
+export function pageFigures(
+  page: CahierPage,
+  liste: ListeConditionsCahier = LISTE_CONDITIONS_VIDE,
+): CahierFigureSpecResolu[] {
+  return (documentFigures(page.document) as CahierFigureSpec[])
+    .map((spec) => resoudreSpecFigure(spec, liste))
 }
 
-/** Les Figures d'un Cahier, toutes Pages confondues. */
-export function cahierFigures(cahier: Cahier): CahierFigureSpec[] {
-  return cahier.pages.flatMap(pageFigures)
+/** Les Figures d'un Cahier, toutes Pages confondues, résolues sur sa liste. */
+export function cahierFigures(cahier: Cahier): CahierFigureSpecResolu[] {
+  const liste = cahier.conditions ?? LISTE_CONDITIONS_VIDE
+  return cahier.pages.flatMap((page) => pageFigures(page, liste))
+}
+
+/**
+ * Toutes les expressions du Cahier qui nomment des Conditions (#1654) :
+ * filtres de figures et de leurs segments/parts, Règles de Page — chacune
+ * libellée pour l'auteur (« utilisée par… », refus de suppression).
+ */
+/** Les Figures d'un document avec leurs ids de nœud, dans l'ordre du document. */
+function figuresAvecIds(document: CahierDocument): Array<{ id: string; spec: CahierFigureSpec }> {
+  const out: Array<{ id: string; spec: CahierFigureSpec }> = []
+  const visite = (noeud: unknown): void => {
+    if (!noeud || typeof noeud !== 'object') return
+    const rec = noeud as { type?: string; attrs?: { id?: unknown; spec?: unknown }; content?: unknown[] }
+    if (rec.type === 'figure') {
+      out.push({ id: String(rec.attrs?.id ?? ''), spec: rec.attrs?.spec as CahierFigureSpec })
+    }
+    if (Array.isArray(rec.content)) {
+      for (const enfant of rec.content) visite(enfant)
+    }
+  }
+  visite(document)
+  return out
+}
+
+export function expressionsDuCahier(cahier: Cahier): SourceUtilisationCondition[] {
+  const out: SourceUtilisationCondition[] = []
+  for (const page of cahier.pages) {
+    const libelleFigure = figureDeLaPageLabel(page.title)
+    if (page.regle?.trim()) {
+      out.push({ clef: `${page.id}:regle`, libelle: regleDeLaPageLabel(page.title), expression: page.regle })
+    }
+    for (const { id: figureId, spec } of figuresAvecIds(page.document)) {
+      const clefFigure = `${page.id}:${figureId}`
+      if (spec.filtre?.trim()) out.push({ clef: clefFigure, libelle: libelleFigure, expression: spec.filtre })
+      if (spec.bars) {
+        for (const sous of sousBarres(spec.bars)) {
+          const barId = idBarre(sous.barre, sous.indexPlat)
+          sous.barre.segments.forEach((segment, indexSegment) => {
+            if (segment.filtre?.trim()) {
+              out.push({
+                clef: `${clefFigure}:seg:${cleCibleSegment(barId, indexSegment)}`,
+                libelle: libelleFigure,
+                expression: segment.filtre,
+              })
+            }
+          })
+        }
+      }
+      ;(spec.anneau?.groupes ?? []).forEach((groupe, indexGroupe) => {
+        groupe.rings.forEach((ring, indexRing) => {
+          ring.parts.forEach((part, indexPart) => {
+            if (part.filtre?.trim()) {
+              out.push({
+                clef: `${clefFigure}:part:${indexGroupe}:${indexRing}:${indexPart}`,
+                libelle: libelleFigure,
+                expression: part.filtre,
+              })
+            }
+          })
+        })
+      })
+    }
+  }
+  return out
+}
+
+/** Les utilisations de chaque lettre dans le Cahier : lettre → usages (« utilisée par… »). */
+export function utilisationsConditionsDuCahier(cahier: Cahier): Record<string, UtilisationCondition[]> {
+  return utilisationsParLettre(expressionsDuCahier(cahier))
 }
 
 /**

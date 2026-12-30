@@ -1,5 +1,5 @@
 import type { FigureMark } from '../types'
-import type { CahierFigureSpec } from '../types'
+import type { CahierFigureSpecResolu } from '../types'
 
 import type { DescripteurCompositionMarque } from './descripteurCompositionMarque'
 import { compositionNuage } from '../nuage/composition'
@@ -45,7 +45,7 @@ export function markPourModeFiltre(mode: 'nuage' | 'barres' | 'courbe' | 'anneau
  * sans `courbe`) retombe sur la composition Nuage au lieu de déréférencer la part
  * absente. C'est le seul point qui connaît ce repli.
  */
-export function compositionMarquePourSpec(spec: CahierFigureSpec): DescripteurCompositionMarque {
+export function compositionMarquePourSpec(spec: CahierFigureSpecResolu): DescripteurCompositionMarque {
   const composition = compositionMarqueOuNuage(spec.mark)
   const part = composition.part
   if (part && !spec[part]) return compositionMarque('point')

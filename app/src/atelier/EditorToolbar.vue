@@ -17,6 +17,7 @@ import { uniteVerrouillee, type ChangementBarres } from '@/cahier/figure/barres/
 import { type ChangementCourbe, uniteCourbeVerrouillee } from '@/cahier/figure/courbe/brouillon'
 import { estFigureToile as estFigureToileSpec } from '@/cahier/figure/estFigureToile'
 import { verbaliserFiltre } from '@/cahier/figure/core/filtre'
+import { LISTE_CONDITIONS_VIDE, resoudreFiltreDepuisListe, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { CategorieFigureCouleur } from '@/cahier/figure/couleurFigure'
 import type { ChangementCouleurs } from '@/cahier/figure/operations'
@@ -76,6 +77,8 @@ const props = defineProps<{
   figureXAxis?: { minimum: number; maximum: number } | null
   /** La référence territoriale : catégories des prédicats de référence (#1089). */
   figureReference?: readonly Territoire[]
+  /** La liste des Conditions du Cahier (#1654) : le résumé du filtre s'y résout. */
+  conditionsDuCahier?: ListeConditionsCahier
   /** Couleurs résolues par l'hôte pour les variantes rapides (#1614). */
   figureMarkColor?: string | null
   figureCategories?: readonly CategorieFigureCouleur[]
@@ -173,10 +176,10 @@ function appliquerVariante(variante: VarianteCouleurFigure): void {
 /** Le résumé de la rangée « Filtre » des Données (#1089 revue) : la verbalisation, ou « aucun ». */
 const resumeFiltre = computed(() => {
   const filtre = figureSpec.value?.filtre
-  if (!filtre || !Object.keys(filtre.conditions).length) return FIGURE_FILTRE_AUCUN_LABEL
-  return verbaliserFiltre(filtre, { discovery: props.figureDiscovery ?? [], reference: props.figureReference ?? [] })
-    ?? filtre.expression
-    ?? FIGURE_FILTRE_AUCUN_LABEL
+  if (!filtre?.trim()) return FIGURE_FILTRE_AUCUN_LABEL
+  const resolu = resoudreFiltreDepuisListe(filtre, props.conditionsDuCahier ?? LISTE_CONDITIONS_VIDE)
+  return verbaliserFiltre(resolu.filtre, { discovery: props.figureDiscovery ?? [], reference: props.figureReference ?? [] })
+    ?? (resolu.erreur?.message ?? filtre)
 })
 
 /* ------------------------------------------------- barres (#1369) */
@@ -555,7 +558,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
                   <span class="ed-figure-row__value">{{ resumeFiltre }}</span>
                 </button>
                 <button
-                  v-if="figureSpec?.filtre && Object.keys(figureSpec.filtre.conditions).length > 0"
+                  v-if="figureSpec?.filtre?.trim()"
                   type="button"
                   class="ed-figure-row__retirer"
                   :aria-label="`${FIGURE_RETIRER_VARIABLE_LABEL} ${FIGURE_SECTION_FILTRE_LABEL}`"

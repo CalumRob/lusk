@@ -46,20 +46,11 @@ describe('persistance Figure : aller-retour identique (pin du comportement pré-
       display: { ...displayedByDefault() },
       texts: {},
       reperes: { x: { value: 10, label: 'Repere X' }, y: { cellule: CELL } },
-      filtre: {
-        conditions: {
-          A: {
-            source: { kind: 'reference', attribut: 'departement', niveau: 'commune' },
-            condition: { kind: 'au-moins', valeur: 1000 },
-          },
-        },
-        expression: 'A',
-        auto: true,
-      },
+      filtre: 'A',
     }
     const { spec, err } = normaliser(nuage)
     expect(err).toBeNull()
-    const attendu = '{"prereglage":"nuage","mark":"point","rows":{"kind":"level","level":"commune"},"encodings":{"x":{"resource":"reseau_routier","coordinates":{"detail":"route"}},"y":{"resource":"autre","coordinates":{"x":"1"}}},"display":{"points":false},"texts":{},"reperes":{"x":{"value":10,"label":"Repere X"},"y":{"cellule":{"resource":"reseau_routier","coordinates":{"detail":"route"}}}},"filtre":{"conditions":{"A":{"source":{"kind":"reference","attribut":"departement","niveau":"commune"},"condition":{"kind":"au-moins","valeur":1000}}},"expression":"A","auto":true}}'
+    const attendu = '{"prereglage":"nuage","mark":"point","rows":{"kind":"level","level":"commune"},"encodings":{"x":{"resource":"reseau_routier","coordinates":{"detail":"route"}},"y":{"resource":"autre","coordinates":{"x":"1"}}},"display":{"points":false},"texts":{},"reperes":{"x":{"value":10,"label":"Repere X"},"y":{"cellule":{"resource":"reseau_routier","coordinates":{"detail":"route"}}}},"filtre":"A"}'
     expect(JSON.stringify(spec)).toBe(attendu)
     // idempotent
     const { spec: spec2, err: err2 } = normaliser(spec)
@@ -120,7 +111,7 @@ describe('persistance Figure : aller-retour identique (pin du comportement pré-
     }
     const { spec, err } = normaliser(barres)
     expect(err).toBeNull()
-    const attendu = '{"prereglage":"barres","mark":"bar","rows":{"kind":"level","level":"region"},"encodings":{"colour":{"kind":"source","par":"cellule"}},"display":{"points":false},"texts":{},"bars":{"bars":[{"id":"g1","libelle":"Groupe 1","barres":[{"id":"b1","segments":[{"cell":{"resource":"reseau_routier","coordinates":{"detail":"route"}},"territory":{"kind":"cahier"},"filtre":{"conditions":{"A":{"source":{"kind":"reference","attribut":"departement","niveau":"commune"},"condition":{"kind":"dans","valeurs":["@territoire"]}}},"expression":"A","auto":true},"alpha":45},{"cell":{"resource":"autre","coordinates":{"x":"1"}},"territory":{"kind":"fixed","type":"region","id":"53"},"filtre":{"conditions":{"A":{"source":{"kind":"reference","attribut":"departement","niveau":"commune"},"condition":{"kind":"dans","valeurs":["@territoire"]}}},"expression":"A","auto":true},"alpha":45}]},{"id":"b2","segments":[{"cell":{"resource":"reseau_routier","coordinates":{"detail":"route"}},"territory":{"kind":"generator","source":{"kind":"cahier"},"level":"commune"},"placement":"nouveaux-groupes"}]}]},{"barres":[{"id":"legacy-flat","segments":[{"cell":{"resource":"autre","coordinates":{"x":"1"}},"territory":{"kind":"cahier"}}]}],"id":"groupe-1"}],"orientation":"colonnes","sort":"descendant","percentScale":false,"nameSource":"territoire","inclineLabels":true,"barWidth":"large","sortSousBarres":"manuel"}}'
+    const attendu = '{"prereglage":"barres","mark":"bar","rows":{"kind":"level","level":"region"},"encodings":{"colour":{"kind":"source","par":"cellule"}},"display":{"points":false},"texts":{},"bars":{"bars":[{"id":"g1","libelle":"Groupe 1","barres":[{"id":"b1","segments":[{"cell":{"resource":"reseau_routier","coordinates":{"detail":"route"}},"territory":{"kind":"cahier"},"filtre":"A","alpha":45},{"cell":{"resource":"autre","coordinates":{"x":"1"}},"territory":{"kind":"fixed","type":"region","id":"53"},"filtre":"A","alpha":45}]},{"id":"b2","segments":[{"cell":{"resource":"reseau_routier","coordinates":{"detail":"route"}},"territory":{"kind":"generator","source":{"kind":"cahier"},"level":"commune"},"placement":"nouveaux-groupes"}]}]},{"barres":[{"id":"legacy-flat","segments":[{"cell":{"resource":"autre","coordinates":{"x":"1"}},"territory":{"kind":"cahier"}}]}],"id":"groupe-1"}],"orientation":"colonnes","sort":"descendant","percentScale":false,"nameSource":"territoire","inclineLabels":true,"barWidth":"large","sortSousBarres":"manuel"}}'
     expect(JSON.stringify(spec)).toBe(attendu)
     const { spec: spec2, err: err2 } = normaliser(spec)
     expect(err2).toBeNull()
