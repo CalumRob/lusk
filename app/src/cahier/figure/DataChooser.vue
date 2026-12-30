@@ -306,6 +306,13 @@ const onglet = ref<'donnees' | 'filtre' | 'territoire'>('donnees')
  * pour ne jamais monter deux éditeurs de filtre sur le même brouillon.
  */
 const sectionsOuvertes = ref<ReadonlySet<string>>(new Set())
+/**
+ * La section ciblée à l'ouverture (#1666) en attente du premier watcher de
+ * dimension active : sans elle, l'avancement initial (ex. l'encodage X) rouvre
+ * sa section catalogue et referme la cible (ex. Couleurs) par l'exclusivité.
+ * Consommée au premier passage du watcher, puis levée au tick suivant.
+ */
+const cibleOuvertureInitiale = ref<string | null>(null)
 /** Les sections dont le corps est le catalogue partagé (liste + détail) de l'hôte. */
 const SECTIONS_CATALOGUE: ReadonlySet<string> = new Set(['toile', 'x', 'y', 'size', 'colour', 'variable'])
 function ouvrirSection(id: string): void {
@@ -2040,7 +2047,18 @@ const controleurActif = computed<ControleurPanneau>(() => controleurPourMarque(m
 // ouverture au clic déjà gérée) : sa section s'ouvre, avec l'exclusivité.
 // Enregistré ici, après `controleurActif` : l'évaluation immédiate du watcher
 // lit la dimension active dès l'enregistrement.
-watch(sectionActiveId, (id) => { if (id) ouvrirSection(id) })
+watch(sectionActiveId, (id) => {
+  if (!id) return
+  const cible = cibleOuvertureInitiale.value
+  if (cible && cible !== id) {
+    // Premier passage après l'ouverture : la cible gagne sur la dimension
+    // active initiale (sinon l'exclusivité catalogue la referme aussitôt).
+    ouvrirSection(cible)
+    cibleOuvertureInitiale.value = null
+    return
+  }
+  ouvrirSection(id)
+})
 
 /* ---------------------------------------------- ouverture du dialogue */
 
@@ -2113,7 +2131,12 @@ function initFromProps(): void {
   // La section ciblée par l'ouverture (#1666) s'ouvre en plus, avec les mêmes
   // exclusivités que le clic (un seul catalogue, Population ↔ Territoire(s)).
   const cibleSection = props.sectionCible
-  if (cibleSection && (sectionsDeclarees.value as readonly string[]).includes(cibleSection)) {
+  cibleOuvertureInitiale.value = cibleSection && (sectionsDeclarees.value as readonly string[]).includes(cibleSection)
+    ? cibleSection
+    : null
+  // Levée au tick suivant : le watcher ci-dessus (flush pré-rendu) a consommé la cible.
+  void nextTick(() => { cibleOuvertureInitiale.value = null })
+  if (cibleOuvertureInitiale.value) {
     if (SECTIONS_CATALOGUE.has(cibleSection)) {
       for (const autre of SECTIONS_CATALOGUE) if (autre !== cibleSection) ouvertesInitiales.delete(autre)
     }
