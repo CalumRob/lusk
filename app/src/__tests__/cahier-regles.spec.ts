@@ -103,7 +103,7 @@ const departement22 = sur('22')
 const bretagne = sur('53')
 
 const evalue = (condition: ConditionRegleStockee, territoire: Territoire) =>
-  evaluerCondition(condition, territoire, ctx)
+  evaluerCondition(condition, territoire, ctx, LISTE_CONDITIONS_VIDE)
 
 /* ------------------------------------------------------------ Niveau */
 
@@ -128,10 +128,10 @@ describe('règles — Condition Niveau', () => {
   })
 
   it('validateur : niveaux vides, inconnus ou dupliqués refusés ; liste saine acceptée', () => {
-    expect(validerCondition({ kind: 'niveau', niveaux: ['commune', 'region'] })).toEqual([])
-    expect(validerCondition({ kind: 'niveau', niveaux: [] })).not.toEqual([])
-    expect(validerCondition({ kind: 'niveau', niveaux: ['commune', 'commune'] })).not.toEqual([])
-    expect(validerCondition({ kind: 'niveau', niveaux: ['arrondissement'] as never[] })).not.toEqual([])
+    expect(validerCondition({ kind: 'niveau', niveaux: ['commune', 'region'] }, LISTE_CONDITIONS_VIDE)).toEqual([])
+    expect(validerCondition({ kind: 'niveau', niveaux: [] }, LISTE_CONDITIONS_VIDE)).not.toEqual([])
+    expect(validerCondition({ kind: 'niveau', niveaux: ['commune', 'commune'] }, LISTE_CONDITIONS_VIDE)).not.toEqual([])
+    expect(validerCondition({ kind: 'niveau', niveaux: ['arrondissement'] as never[] }, LISTE_CONDITIONS_VIDE)).not.toEqual([])
   })
 
   it('verbalisation : les niveaux nommés joints par « ou », aucun niveau = texte vide', () => {
@@ -141,7 +141,7 @@ describe('règles — Condition Niveau', () => {
   })
 
   it('aucune Cellule lue', () => {
-    expect(cellulesLuesCondition({ kind: 'niveau', niveaux: ['commune'] })).toEqual([])
+    expect(cellulesLuesCondition({ kind: 'niveau', niveaux: ['commune'] }, LISTE_CONDITIONS_VIDE)).toEqual([])
   })
 })
 
@@ -190,17 +190,17 @@ describe('règles — Condition Attribut', () => {
   it('valeur relative « même catégorie que le territoire » (#1463, même résolution que le Filtre)', () => {
     const cond: ConditionRegleStockee = { kind: 'attribut', attribut: 'epci', niveauMesure: 'commune', valeurs: ['@territoire'] }
     const ctxFocal = { ...ctx, territoireFocal: communeA }
-    expect(evaluerCondition(cond, communeB, ctxFocal)).toBe('oui') // même EPCI que 22001
-    expect(evaluerCondition(cond, communeC, ctxFocal)).toBe('non') // autre EPCI
-    expect(evaluerCondition(cond, communeB, ctx)).toBe('inconnu') // aucun territoire focal
+    expect(evaluerCondition(cond, communeB, ctxFocal, LISTE_CONDITIONS_VIDE)).toBe('oui') // même EPCI que 22001
+    expect(evaluerCondition(cond, communeC, ctxFocal, LISTE_CONDITIONS_VIDE)).toBe('non') // autre EPCI
+    expect(evaluerCondition(cond, communeB, ctx, LISTE_CONDITIONS_VIDE)).toBe('inconnu') // aucun territoire focal
   })
 
   it('validateur : attribut vide ou inconnu, aucun niveau/valeur, niveau inconnu refusés', () => {
-    expect(validerCondition({ kind: 'attribut', attribut: 'littoral', niveauMesure: 'commune', valeurs: ['C'] })).toEqual([])
-    expect(validerCondition({ kind: 'attribut', attribut: '', niveauMesure: 'commune', valeurs: ['C'] })).not.toEqual([])
-    expect(validerCondition({ kind: 'attribut', attribut: 'inconnu', niveauMesure: 'commune', valeurs: ['C'] })).not.toEqual([])
-    expect(validerCondition({ kind: 'attribut', attribut: 'littoral', niveauMesure: 'commune', valeurs: [] })).not.toEqual([])
-    expect(validerCondition({ kind: 'attribut', attribut: 'littoral', niveauMesure: 'arrondissement' as never, valeurs: ['C'] })).not.toEqual([])
+    expect(validerCondition({ kind: 'attribut', attribut: 'littoral', niveauMesure: 'commune', valeurs: ['C'] }, LISTE_CONDITIONS_VIDE)).toEqual([])
+    expect(validerCondition({ kind: 'attribut', attribut: '', niveauMesure: 'commune', valeurs: ['C'] }, LISTE_CONDITIONS_VIDE)).not.toEqual([])
+    expect(validerCondition({ kind: 'attribut', attribut: 'inconnu', niveauMesure: 'commune', valeurs: ['C'] }, LISTE_CONDITIONS_VIDE)).not.toEqual([])
+    expect(validerCondition({ kind: 'attribut', attribut: 'littoral', niveauMesure: 'commune', valeurs: [] }, LISTE_CONDITIONS_VIDE)).not.toEqual([])
+    expect(validerCondition({ kind: 'attribut', attribut: 'littoral', niveauMesure: 'arrondissement' as never, valeurs: ['C'] }, LISTE_CONDITIONS_VIDE)).not.toEqual([])
   })
 
   it('verbalisation : même nom que le Filtre pour la même Condition (classe de densité)', () => {
@@ -209,7 +209,7 @@ describe('règles — Condition Attribut', () => {
   })
 
   it('aucune Cellule lue (l’attribut vient de la référence territoriale)', () => {
-    expect(cellulesLuesCondition({ kind: 'attribut', attribut: 'epci', niveauMesure: 'commune', valeurs: ['200000001'] })).toEqual([])
+    expect(cellulesLuesCondition({ kind: 'attribut', attribut: 'epci', niveauMesure: 'commune', valeurs: ['200000001'] }, LISTE_CONDITIONS_VIDE)).toEqual([])
   })
 })
 
@@ -273,19 +273,19 @@ describe('règles — Condition Valeur', () => {
 
   it('validateur : seuils du Filtre (≥ / ≤ / entre) sains acceptés ; « au-dessous » retiré, autre opérateur, bornes incohérentes, cellule ou niveau mauvais refusés', () => {
     const saine: ConditionRegleStockee = { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } }
-    expect(validerCondition(saine)).toEqual([])
-    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-plus', valeur: 1 } })).toEqual([])
-    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'entre', minimum: 10, maximum: 20 } })).toEqual([])
-    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'dans', valeurs: ['1'] } as never })).not.toEqual([])
-    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-dessous', valeur: 1 } as never })).not.toEqual([])
-    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'entre', minimum: 30, maximum: 20 } })).not.toEqual([])
-    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: Number.NaN } })).not.toEqual([])
-    expect(validerCondition({ kind: 'valeur', cellule: { resource: '', coordinates: {} }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } })).not.toEqual([])
-    expect(validerCondition({ kind: 'valeur', cellule: { resource: 'population', coordinates: { axe: 3 as never } }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } })).not.toEqual([])
-    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'arrondissement' as never, condition: { kind: 'au-moins', valeur: 1 } })).not.toEqual([])
+    expect(validerCondition(saine, LISTE_CONDITIONS_VIDE)).toEqual([])
+    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-plus', valeur: 1 } }, LISTE_CONDITIONS_VIDE)).toEqual([])
+    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'entre', minimum: 10, maximum: 20 } }, LISTE_CONDITIONS_VIDE)).toEqual([])
+    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'dans', valeurs: ['1'] } as never }, LISTE_CONDITIONS_VIDE)).not.toEqual([])
+    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-dessous', valeur: 1 } as never }, LISTE_CONDITIONS_VIDE)).not.toEqual([])
+    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'entre', minimum: 30, maximum: 20 } }, LISTE_CONDITIONS_VIDE)).not.toEqual([])
+    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: Number.NaN } }, LISTE_CONDITIONS_VIDE)).not.toEqual([])
+    expect(validerCondition({ kind: 'valeur', cellule: { resource: '', coordinates: {} }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } }, LISTE_CONDITIONS_VIDE)).not.toEqual([])
+    expect(validerCondition({ kind: 'valeur', cellule: { resource: 'population', coordinates: { axe: 3 as never } }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } }, LISTE_CONDITIONS_VIDE)).not.toEqual([])
+    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'arrondissement' as never, condition: { kind: 'au-moins', valeur: 1 } }, LISTE_CONDITIONS_VIDE)).not.toEqual([])
     // « libre » du Filtre (aucun seuil encore posé) est un état de brouillon du
     // panneau, jamais une forme stockée.
-    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 0 }, libre: true })).not.toEqual([])
+    expect(validerCondition({ kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 0 }, libre: true }, LISTE_CONDITIONS_VIDE)).not.toEqual([])
   })
 
   it('validateur fermé : une Valeur stockée « libre » refuse le fichier (jamais un seuil littéral déguisé)', () => {
@@ -335,13 +335,13 @@ describe('règles — Condition Valeur', () => {
   })
 
   it('Cellules lues : la Cellule au niveau mesuré, une seule fois', () => {
-    expect(cellulesLuesCondition({ kind: 'valeur', cellule: population, niveauMesure: 'epci', condition: { kind: 'au-moins', valeur: 1 } }))
+    expect(cellulesLuesCondition({ kind: 'valeur', cellule: population, niveauMesure: 'epci', condition: { kind: 'au-moins', valeur: 1 } }, LISTE_CONDITIONS_VIDE))
       .toEqual([{ cell: population, level: 'epci' }])
     // Aucune Cellule choisie encore (défaut frais du brouillon) : rien à lire — jamais de clé creuse.
     expect(cellulesLuesCondition({
       kind: 'valeur', cellule: { resource: '', coordinates: {} }, niveauMesure: 'commune',
       condition: { kind: 'au-moins', valeur: 0 }, libre: true,
-    })).toEqual([])
+    }, LISTE_CONDITIONS_VIDE)).toEqual([])
   })
 })
 
@@ -366,10 +366,10 @@ const listePartielle = (...lettres: string[]): ListeConditionsCahier => ({
 
 describe('règles — évaluation d’une Règle', () => {
   it('valeur de chaque Condition lettrée, calculées à la main', () => {
-    expect(evaluerConditions(ENTREES_TEST, communeA, ctx)).toEqual({ A: 'oui', B: 'non', C: 'oui' })
-    expect(evaluerConditions(ENTREES_TEST, communeB, ctx)).toEqual({ A: 'oui', B: 'oui', C: 'non' })
-    expect(evaluerConditions(ENTREES_TEST, communeD, ctx)).toEqual({ A: 'oui', B: 'inconnu', C: 'inconnu' })
-    expect(evaluerConditions(ENTREES_TEST, departement22, ctx)).toEqual({ A: 'non', B: 'inconnu', C: 'inconnu' })
+    expect(evaluerConditions(ENTREES_TEST, communeA, ctx, { entrees: ENTREES_TEST, allouees: 3 })).toEqual({ A: 'oui', B: 'non', C: 'oui' })
+    expect(evaluerConditions(ENTREES_TEST, communeB, ctx, { entrees: ENTREES_TEST, allouees: 3 })).toEqual({ A: 'oui', B: 'oui', C: 'non' })
+    expect(evaluerConditions(ENTREES_TEST, communeD, ctx, { entrees: ENTREES_TEST, allouees: 3 })).toEqual({ A: 'oui', B: 'inconnu', C: 'inconnu' })
+    expect(evaluerConditions(ENTREES_TEST, departement22, ctx, { entrees: ENTREES_TEST, allouees: 3 })).toEqual({ A: 'non', B: 'inconnu', C: 'inconnu' })
   })
 
   it('une lettre seule : Oui correspond, Non ne correspond pas', () => {
@@ -539,12 +539,12 @@ describe('règles — un seul noyau avec le Filtre de population', () => {
     }
     const parId = indexDe(reference).parTypeId
     // Commune A jugée sur son EPCI X (35 000) ; commune C sur son EPCI Y (25 000).
-    expect(evaluerCondition(condition, communeA, ctx))
+    expect(evaluerCondition(condition, communeA, ctx, LISTE_CONDITIONS_VIDE))
       .toBe(resoudrePredicatSurTerritoire(predicat, epciX, ctx, parId, new Map()))
-    expect(evaluerCondition(condition, communeA, ctx)).toBe('oui')
-    expect(evaluerCondition(condition, communeC, ctx))
+    expect(evaluerCondition(condition, communeA, ctx, LISTE_CONDITIONS_VIDE)).toBe('oui')
+    expect(evaluerCondition(condition, communeC, ctx, LISTE_CONDITIONS_VIDE))
       .toBe(resoudrePredicatSurTerritoire(predicat, sur('200000002'), ctx, parId, new Map()))
-    expect(evaluerCondition(condition, communeC, ctx)).toBe('non')
+    expect(evaluerCondition(condition, communeC, ctx, LISTE_CONDITIONS_VIDE)).toBe('non')
   })
 
   it('même résolution pour l’Attribut mesuré sur un ancêtre', () => {
@@ -557,9 +557,9 @@ describe('règles — un seul noyau avec le Filtre de population', () => {
       condition: { kind: 'dans', valeurs: ['22'] },
     }
     const parId = indexDe(reference).parTypeId
-    expect(evaluerCondition(condition, communeA, ctx))
+    expect(evaluerCondition(condition, communeA, ctx, LISTE_CONDITIONS_VIDE))
       .toBe(resoudrePredicatSurTerritoire(predicat, epciX, ctx, parId, new Map()))
-    expect(evaluerCondition(condition, communeA, ctx)).toBe('oui')
+    expect(evaluerCondition(condition, communeA, ctx, LISTE_CONDITIONS_VIDE)).toBe('oui')
   })
 
   it('le stockage ne connaît toujours pas « au-dessous » : l’ancien filtre objet est refusé, la liste refuse l’opérateur', () => {
@@ -593,7 +593,7 @@ describe('règles — un seul noyau avec le Filtre de population', () => {
       C: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'epci', condition: { kind: 'au-plus', valeur: 1 } } as ConditionRegleStockee },
       D: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'entre', minimum: 0, maximum: 1 } } as ConditionRegleStockee },
     }
-    expect(cellulesLuesConditions(conditions)).toEqual([
+    expect(cellulesLuesConditions(conditions, { entrees: conditions, allouees: 3 })).toEqual([
       { cell: population, level: 'commune' },
       { cell: population, level: 'epci' },
     ])
@@ -619,9 +619,9 @@ describe('règles — le registre est le seul endroit qui regarde les kinds', ()
   const regionSeule: ConditionRegleStockee = { kind: 'niveau', niveaux: ['region'] }
 
   it('évaluateur, validateur, Cellules lues et verbalisation passent tous par l’entrée du registre', () => {
-    expect(evaluerCondition(regionSeule, communeA, ctx, registreFactice)).toBe('oui') // le vrai registre dirait « non »
-    expect(validerCondition({ kind: 'niveau', niveaux: [] }, registreFactice)).toEqual([]) // le vrai registre refuse
-    expect(cellulesLuesCondition(regionSeule, registreFactice)).toEqual([{ cell: population, level: 'commune' }])
+    expect(evaluerCondition(regionSeule, communeA, ctx, LISTE_CONDITIONS_VIDE, registreFactice)).toBe('oui') // le vrai registre dirait « non »
+    expect(validerCondition({ kind: 'niveau', niveaux: [] }, LISTE_CONDITIONS_VIDE, registreFactice)).toEqual([]) // le vrai registre refuse
+    expect(cellulesLuesCondition(regionSeule, LISTE_CONDITIONS_VIDE, registreFactice)).toEqual([{ cell: population, level: 'commune' }])
     expect(verbaliserCondition(regionSeule, ctx, registreFactice)).toBe('Niveau factice')
   })
 
@@ -637,14 +637,14 @@ describe('règles — le registre est le seul endroit qui regarde les kinds', ()
 
   it('kind absent du registre : Inconnu / erreur nommée / rien — jamais Oui', () => {
     const futurKind = { kind: 'futur-kind', niveaux: ['commune'] } as never
-    expect(evaluerCondition(futurKind, communeA, ctx)).toBe('inconnu')
-    expect(validerCondition(futurKind)).toHaveLength(1)
-    expect(validerCondition(futurKind)[0]).toContain('futur-kind')
-    expect(cellulesLuesCondition(futurKind)).toEqual([])
+    expect(evaluerCondition(futurKind, communeA, ctx, LISTE_CONDITIONS_VIDE)).toBe('inconnu')
+    expect(validerCondition(futurKind, LISTE_CONDITIONS_VIDE)).toHaveLength(1)
+    expect(validerCondition(futurKind, LISTE_CONDITIONS_VIDE)[0]).toContain('futur-kind')
+    expect(cellulesLuesCondition(futurKind, LISTE_CONDITIONS_VIDE)).toEqual([])
     expect(verbaliserCondition(futurKind, ctx)).toBe('')
     const sansNiveau = { ...REGISTRE_CONDITIONS, niveau: undefined as never }
     expect(descripteurCondition('niveau', sansNiveau)).toBeUndefined()
-    expect(evaluerCondition(regionSeule, communeA, ctx, sansNiveau)).toBe('inconnu')
+    expect(evaluerCondition(regionSeule, communeA, ctx, LISTE_CONDITIONS_VIDE, sansNiveau)).toBe('inconnu')
   })
 
   it('le code d’évaluation ne contient aucun aiguillage par kind (scan du module d’évaluation)', () => {

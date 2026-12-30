@@ -32,6 +32,7 @@ import { bornesDepuisCondition, conditionDepuisBornes, etatLibre } from '../cond
 import { coordonneesManquantes } from '../conditions/celluleIncomplet'
 import CartesConditions, { type CarteCondition } from '../conditions/CartesConditions.vue'
 import EditeurRang from '../conditions/EditeurRang.vue'
+import { niveauxPublies } from '../conditions/niveauxPublies'
 import ChampExpression from '../conditions/ChampExpression.vue'
 import DetailCondition, { type EtendueComplete, type ModeDetailCondition } from '../conditions/DetailCondition.vue'
 import SelecteurVariableCondition, { type KindSupplementaire } from '../conditions/SelecteurVariableCondition.vue'
@@ -152,7 +153,7 @@ const selectionnee = computed(() => {
 
 const valeursLettres = computed<Record<string, 'oui' | 'non' | 'inconnu'>>(() => {
   if (!props.territoire) return {}
-  return evaluerConditions(brouillonListe.value.entrees, props.territoire, ctxFiltre.value, undefined, brouillonListe.value)
+  return evaluerConditions(brouillonListe.value.entrees, props.territoire, ctxFiltre.value, brouillonListe.value)
 })
 
 /** Les Conditions incomplètes du brouillon (borne manquante ou Rang sans champ, #1656) : une seule loi. */
@@ -168,7 +169,7 @@ function libelleValeur(lettre: string): string {
   if (!props.territoire) return REGLE_SANS_TERRITOIRE_LABEL
   const valeur = valeursLettres.value[lettre] ?? 'inconnu'
   const libelle = valeur === 'oui' ? REGLE_OUI_LABEL : valeur === 'non' ? REGLE_NON_LABEL : REGLE_INCONNU_LABEL
-  const lue = valeurLueCondition(brouillonListe.value.entrees[lettre]!.condition, props.territoire, ctxFiltre.value)
+  const lue = valeurLueCondition(brouillonListe.value.entrees[lettre]!.condition, props.territoire, ctxFiltre.value, brouillonListe.value)
   return lue ? `${libelle} · ${lue}` : libelle
 }
 
@@ -275,12 +276,6 @@ function niveauPourAttribut(attributKey: string): FigureLevel {
   const niveaux = attribut.niveaux.filter((n) => categoriesReference(attribut, props.reference, n).length > 0)
   const typeTerritoire = props.territoire?.type as FigureLevel | undefined
   return (typeTerritoire && niveaux.includes(typeTerritoire) ? typeTerritoire : niveaux[0] ?? attribut.niveaux[0]) ?? 'commune'
-}
-function niveauxPublies(ressource: FigureDiscoveryResource): FigureLevel[] {
-  const autorises = ressource.allowed_levels
-    ? FIGURE_LEVELS.filter((niveau) => ressource.allowed_levels!.includes(niveau))
-    : [...FIGURE_LEVELS]
-  return autorises.length ? autorises : [...FIGURE_LEVELS]
 }
 function onChoisirKind(id: string): void {
   const entree = descripteurCondition(id)
@@ -411,7 +406,7 @@ const cohortesPresente = computed(() => {
 const lecturesBrouillonEnCours = ref<string[]>([])
 const lecturesBrouillonDemandees = new Set<string>()
 watch(
-  () => cellulesLuesConditions(brouillonListe.value.entrees, undefined, brouillonListe.value),
+  () => cellulesLuesConditions(brouillonListe.value.entrees, brouillonListe.value),
   (lectures) => {
     if (!props.demanderLectures) return
     const demande = lectures.filter((lecture) => {
@@ -497,7 +492,7 @@ const erreurs = computed<string[]>(() => {
   const incompletes = new Set(incompletesBrouillon.value.map((i) => i.lettre))
   for (const lettre of lettres.value) {
     if (incompletes.has(lettre)) continue
-    liste.push(...validerCondition(brouillonListe.value.entrees[lettre]!.condition, undefined, brouillonListe.value))
+    liste.push(...validerCondition(brouillonListe.value.entrees[lettre]!.condition, brouillonListe.value))
   }
   if (refusSuppression.value) liste.push(refusSuppression.value)
   if (brouillonExpression.value.trim()) {

@@ -94,6 +94,42 @@ describe('la couture d\u2019écriture de la liste de session', () => {
     expect(listeConditionsInvalidePath(listeIllisible, 'conditions')).not.toBeNull()
   })
 
+  it('validateur fermé hostile : un « Parmi » non textuel refuse le fichier sans jamais lancer (revue 2)', () => {
+    // A parmi B (cycle en formation), B avec un « parmi » tableau (hostile) :
+    // la validation forme d'abord TOUTES les entrées, puis un seul passage de
+    // cycle — jamais d'exception remontée au chargeur.
+    const brute = {
+      entrees: {
+        A: {
+          condition: {
+            kind: 'rang', cellule, niveauMesure: 'commune', parmi: 'B',
+            comparaison: { kind: 'rang-max', rang: 1 },
+          },
+        },
+        B: {
+          condition: {
+            kind: 'rang', cellule, niveauMesure: 'commune', parmi: ['A'],
+            comparaison: { kind: 'rang-max', rang: 1 },
+          },
+        },
+      },
+      allouees: 2,
+    }
+    let chemin: string | null = null
+    expect(() => { chemin = listeConditionsInvalidePath(brute, 'conditions') }).not.toThrow()
+    expect(chemin).not.toBeNull()
+    // Même hostilité après une entrée saine complète.
+    const brute2 = {
+      entrees: {
+        A: { condition: posee },
+        B: { condition: { kind: 'rang', cellule: null, niveauMesure: 'commune', parmi: 42, comparaison: null } },
+      },
+      allouees: 2,
+    }
+    expect(() => listeConditionsInvalidePath(brute2, 'conditions')).not.toThrow()
+    expect(listeConditionsInvalidePath(brute2, 'conditions')).not.toBeNull()
+  })
+
   it('laisse passer une liste complète, et une écriture de Règle seule', () => {
     const complete: ListeConditionsCahier = { entrees: { A: { condition: posee }, C: { condition: attribut } }, allouees: 3 }
     expect(() => remplacerAttributsDoc(tr(), { conditions: complete, regle: 'A' })).not.toThrow()

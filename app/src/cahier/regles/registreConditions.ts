@@ -57,11 +57,17 @@ export interface EditeurCondition<C extends ConditionRegleStockee> {
   /** L'entrée du sélecteur de variable partagé par laquelle ce kind se choisit. */
   entreeSelecteur: EntreeSelecteurCondition
   /**
+   * Vrai quand ce kind se crée depuis le sélecteur du Filtre de population
+   * (le Rang, #1656 portée propriétaire) ; absent = kinds des Règles seuls.
+   */
+  offrirDansFiltre?: boolean
+  /**
    * La valeur lue sur le territoire mesuré, pour le panneau (« Commune »,
    * « Rural dispersé », « 5 000 hab. ») ; null quand rien n'a pu être lu —
-   * le panneau montre alors Oui/Non/Inconnu sans valeur inventée.
+   * le panneau montre alors Oui/Non/Inconnu sans valeur inventée. `liste`
+   * (requise, #1656 revue 4) résout les références internes (Parmi d'un Rang).
    */
-  valeurLue: (condition: C, territoire: Territoire, ctx: ContexteFiltre) => string | null
+  valeurLue: (condition: C, territoire: Territoire, ctx: ContexteFiltre, liste: ListeConditionsCahier) => string | null
 }
 
 /**
@@ -79,16 +85,17 @@ export interface EntreeRegistreCondition<C extends ConditionRegleStockee = Condi
   editeur: EditeurCondition<C>
   /** Les seules clés de la forme stockée fermée (ADR-0052, validateur #1631). */
   clesAutorisees: readonly string[]
-  /** Erreurs de forme de la Condition stockée ; liste vide = valide. `liste` (quand fournie) résout les références internes (Parmi d'un Rang). */
-  valider: (condition: C, liste?: ListeConditionsCahier) => string[]
+  /** Erreurs de forme de la Condition stockée ; liste vide = valide. `liste` (requise) résout les références internes (Parmi d'un Rang). */
+  valider: (condition: C, liste: ListeConditionsCahier) => string[]
   /**
    * Oui / Non / Inconnu de la Condition sur ce territoire — jamais un quatrième état.
-   * `registre`/`liste`/`rangEnCours` sont threadés par le dispatch pour les kinds
-   * qui résolvent d'autres Conditions (Parmi d'un Rang, #1656) ; les autres les ignorent.
+   * `liste` (requise, #1656 revue 4) résout les références internes pour les
+   * kinds qui lisent d'autres Conditions (Parmi d'un Rang) ; `lettrePropre`
+   * nomme la Condition évaluée quand elle est connue (détection de cycle).
    */
-  evaluer: (condition: C, territoire: Territoire, ctx: ContexteFiltre, registre: RegistreConditions, liste?: ListeConditionsCahier, rangEnCours?: ReadonlySet<ConditionRang>) => ValeurTriFiltre
-  /** Les Cellules publiées lues par la Condition, avec leur niveau mesuré. `liste` résout les références internes (Parmi d'un Rang). */
-  cellulesLues: (condition: C, liste?: ListeConditionsCahier) => Array<{ cell: FigureCell; level: FigureLevel }>
+  evaluer: (condition: C, territoire: Territoire, ctx: ContexteFiltre, registre: RegistreConditions, liste: ListeConditionsCahier, lettrePropre?: string) => ValeurTriFiltre
+  /** Les Cellules publiées lues par la Condition, avec leur niveau mesuré. `liste` (requise) résout les références internes (Parmi d'un Rang). */
+  cellulesLues: (condition: C, liste: ListeConditionsCahier) => Array<{ cell: FigureCell; level: FigureLevel }>
   /** La verbalisation de la Condition pour l'auteur. */
   verbaliser: (condition: C, ctx: ContexteVerbalisationFiltre) => string
 }
@@ -339,7 +346,10 @@ export function parmiRenvoieALaCondition(liste: ListeConditionsCahier, lettrePro
     visitees.add(lettre)
     const condition = liste.entrees[lettre]?.condition
     if (!condition || condition.kind !== 'rang') continue
-    for (const referencee of lettresReferenceesExpression(condition.parmi ?? '')) {
+    // Forme hostile (validateur sur entrées brutes, revue 2) : un « Parmi »
+    // non textuel ne se parcourt jamais — la forme est refusée ailleurs.
+    if (typeof condition.parmi !== 'string') continue
+    for (const referencee of lettresReferenceesExpression(condition.parmi)) {
       if (referencee === lettrePropre) return true
       if (!visitees.has(referencee)) file.push(referencee)
     }
@@ -375,25 +385,22 @@ function erreursComparaisonRang(comparaison: unknown): string[] {
  * Le premier champ manquant d'un Rang en brouillon, dans l'ordre de
  * l'éditeur (Indicateur → Parmi → Comparaison) — la MÊME loi que la borne
  * manquante d'une Valeur (`conditionsIncompletes` la consomme, #1656).
- * Sans `liste`, le Parmi ne peut être ni analysé ni vérifié cyclique : ces
- * motifs restent alors non constatés (l'évaluation rendra Inconnu).
+ * La `liste` (requise) résout le « Parmi » : analyse et cycle y sont vérifiés.
  */
 export function motifIncompletRang(
   condition: ConditionRang,
-  liste?: ListeConditionsCahier,
+  liste: ListeConditionsCahier,
   lettrePropre?: string,
 ): { motif: MotifIncompletRang; message?: string } | null {
   const cellule = condition.cellule as { resource?: unknown } | undefined
   if (!cellule || typeof cellule.resource !== 'string' || !cellule.resource) return { motif: 'indicateur' }
   const parmi = typeof condition.parmi === 'string' ? condition.parmi : ''
   if (!parmi.trim()) return { motif: 'parmi-vide' }
-  if (liste) {
-    const resolu = parserExpressionLettres<ConditionRegleEntree, FeuilleParmiRang>(
-      parmi, liste.entrees, (lettre) => ({ kind: 'predicat', lettre }), { exigerToutesLesLettres: false },
-    )
-    if (!resolu.ok) return { motif: 'parmi-illisible', message: resolu.erreur.message }
-    if (lettrePropre && parmiRenvoieALaCondition(liste, lettrePropre)) return { motif: 'parmi-cycle' }
-  }
+  const resolu = parserExpressionLettres<ConditionRegleEntree, FeuilleParmiRang>(
+    parmi, liste.entrees, (lettre) => ({ kind: 'predicat', lettre }), { exigerToutesLesLettres: false },
+  )
+  if (!resolu.ok) return { motif: 'parmi-illisible', message: resolu.erreur.message }
+  if (lettrePropre && parmiRenvoieALaCondition(liste, lettrePropre)) return { motif: 'parmi-cycle' }
   if (erreursComparaisonRang(condition.comparaison).length) return { motif: 'comparaison' }
   return null
 }
@@ -411,8 +418,6 @@ export interface OptionsGroupeRang {
   lettrePropre?: string
   /** Le territoire du Modèle auquel le « Parmi » est évalué (défaut : celui du contexte). */
   territoireFocal?: Territoire | null
-  /** Les Rang en cours de résolution (garde anti-cycle à l'exécution, threadée par l'évaluateur). */
-  rangEnCours?: ReadonlySet<ConditionRang>
   registre?: RegistreConditions
 }
 
@@ -422,30 +427,30 @@ export interface OptionsGroupeRang {
  * (tous les territoires au niveau mesuré) filtrés par le « Parmi » — une
  * expression sur les lettres de la liste du Cahier, évaluée pour chaque
  * candidat sur le territoire focal du Modèle par l'évaluateur du registre
- * (jamais une seconde grammaire ni un second évaluateur). « Parmi » vide =
- * aucun filtre ; illisible, lettre absente ou cyclique = erreur nommée et
- * aucun passant, jamais le niveau entier élargi.
+ * (jamais une seconde grammaire ni un second évaluateur). « Parmi » vide,
+ * illisible, lettre absente ou cyclique = erreur nommée et aucun passant,
+ * jamais le niveau entier élargi (revue 5 : vide est incomplet partout).
+ * L'unique détection de cycle est le graphe de lettres
+ * (`parmiRenvoieALaCondition`), partagée par validation, évaluation et
+ * verbalisation (revue 3).
  */
 export function resoudreGroupeRang(
   condition: ConditionRang,
-  liste: ListeConditionsCahier | undefined,
+  liste: ListeConditionsCahier,
   ctx: ContexteFiltre,
   options: OptionsGroupeRang = {},
 ): GroupeRangResolu {
   const candidats = ctx.reference.filter((t) => t.type === condition.niveauMesure)
   const texte = typeof condition.parmi === 'string' ? condition.parmi : ''
-  if (!texte.trim()) return { candidats, passants: candidats, erreur: null }
-  if (!liste) {
+  if (!texte.trim()) {
     return {
       candidats, passants: [],
-      erreur: { message: 'Le groupe « Parmi » du rang ne peut pas être résolu sans la liste des conditions du Cahier.', position: 0 },
-    }
-  }
-  if (options.rangEnCours?.has(condition)) {
-    const lettre = options.lettrePropre ?? ''
-    return {
-      candidats, passants: [],
-      erreur: { message: lettre ? rangIncompletLabel(lettre, 'parmi-cycle') : 'Le « Parmi » du rang renvoie au rang lui-même.', position: 0 },
+      erreur: {
+        message: options.lettrePropre
+          ? rangIncompletLabel(options.lettrePropre, 'parmi-vide')
+          : 'Écrivez « Parmi » pour ce rang.',
+        position: 0,
+      },
     }
   }
   if (options.lettrePropre && parmiRenvoieALaCondition(liste, options.lettrePropre)) {
@@ -460,8 +465,6 @@ export function resoudreGroupeRang(
   )
   if (!resolu.ok) return { candidats, passants: [], erreur: resolu.erreur }
   const registre = options.registre ?? REGISTRE_CONDITIONS
-  const enCours = new Set<ConditionRang>(options.rangEnCours)
-  enCours.add(condition)
   const ctxCandidat: ContexteFiltre = {
     ...ctx,
     territoireFocal: options.territoireFocal ?? ctx.territoireFocal,
@@ -471,7 +474,9 @@ export function resoudreGroupeRang(
     resolu.arbre,
     (feuille) => {
       const entree = liste.entrees[feuille.lettre]
-      return entree ? evaluerCondition(entree.condition, candidat, ctxCandidat, registre, liste, enCours) : 'inconnu'
+      // La lettre de la feuille est son `lettrePropre` : un Rang imbriqué y
+      // vérifie son propre cycle sur le graphe de lettres (revue 3).
+      return entree ? evaluerCondition(entree.condition, candidat, ctxCandidat, liste, registre, feuille.lettre) : 'inconnu'
     },
   ) === 'oui')
   return { candidats, passants, erreur: null }
@@ -491,14 +496,16 @@ function infoRang(
   territoire: Territoire,
   ctx: ContexteFiltre,
   registre: RegistreConditions,
-  liste?: ListeConditionsCahier,
-  rangEnCours?: ReadonlySet<ConditionRang>,
+  liste: ListeConditionsCahier,
   lettrePropre?: string,
 ): InfoRang | null {
   const mesure = territoireMesure(territoire, condition.niveauMesure, ctx)
   if (!mesure) return null
+  // Le focal du « Parmi » est celui du contexte (territoire du Cahier/Modèle) ;
+  // absent, celui du territoire évalué (revue bloquant 1 : un Rang imbriqué se
+  // résout sur le focal, jamais sur le candidat).
   const resolu = resoudreGroupeRang(condition, liste, ctx, {
-    territoireFocal: territoire, rangEnCours, registre, lettrePropre,
+    territoireFocal: ctx.territoireFocal ?? territoire, registre, lettrePropre,
   })
   if (resolu.erreur) return null
   const passants = resolu.passants
@@ -532,10 +539,10 @@ export function rangDuTerritoire(
   condition: ConditionRang,
   territoire: Territoire,
   ctx: ContexteFiltre,
-  liste?: ListeConditionsCahier,
+  liste: ListeConditionsCahier,
 ): { rang: number; total: number } | null {
   if (!condition.cellule?.resource) return null
-  const info = infoRang(condition, territoire, ctx, REGISTRE_CONDITIONS, liste ?? ctx.conditionsCahier)
+  const info = infoRang(condition, territoire, ctx, REGISTRE_CONDITIONS, liste)
   if (!info?.rangHaut || info.rangHaut.eligibles < 2) return null
   return { rang: info.rangHaut.position, total: info.rangHaut.eligibles }
 }
@@ -553,7 +560,7 @@ function comparaisonRangOk(
   return false
 }
 
-function validerRang(condition: ConditionRang, liste?: ListeConditionsCahier): string[] {
+function validerRang(condition: ConditionRang, liste: ListeConditionsCahier): string[] {
   const erreurs: string[] = []
   const cellule = condition.cellule as { resource?: unknown; coordinates?: unknown } | undefined
   if (!cellule || typeof cellule.resource !== 'string' || !cellule.resource) {
@@ -570,7 +577,7 @@ function validerRang(condition: ConditionRang, liste?: ListeConditionsCahier): s
   const parmi = condition.parmi
   if (typeof parmi !== 'string' || !parmi.trim()) {
     erreurs.push('Une Condition Rang écrit son groupe « Parmi ».')
-  } else if (liste) {
+  } else {
     // Même refus que l'expression d'une Règle : un « Parmi » illisible ou
     // nommant une lettre absente ne se stocke jamais — le parseur partagé
     // tranche, jamais un second parseur.
@@ -609,10 +616,7 @@ function minusculeFragment(texte: string): string {
   return texte.charAt(0).toLocaleLowerCase('fr-FR') + texte.slice(1)
 }
 
-/** Garde anti-cycle de la verbalisation d'un « Parmi » (#1656) : les lettres de Rang déjà en cours de verbalisation ne se développent pas une seconde fois. */
-type ContexteVerbalisationInterne = ContexteVerbalisationFiltre & { rangEnCoursVerbalisation?: ReadonlySet<string> }
-
-function verbaliserParmi(parmi: string, ctx: ContexteVerbalisationFiltre, visitees: ReadonlySet<string>): string {
+function verbaliserParmi(parmi: string, ctx: ContexteVerbalisationFiltre): string {
   const liste = ctx.conditionsCahier
   if (!liste || !parmi?.trim()) return ''
   const resolu = parserExpressionLettres<ConditionRegleEntree, FeuilleParmiRang>(
@@ -624,18 +628,16 @@ function verbaliserParmi(parmi: string, ctx: ContexteVerbalisationFiltre, visite
     if (!entree) return lettre
     const nom = entree.nom?.trim()
     if (nom) return `${lettre} · ${nom}`
-    // Un Rang cyclique ne se verbalise pas en boucle : sa lettre suffit.
-    if (entree.condition.kind === 'rang' && visitees.has(lettre)) return lettre
-    const prochaines = new Set(visitees)
-    if (entree.condition.kind === 'rang') prochaines.add(lettre)
-    const sousContexte: ContexteVerbalisationInterne = { ...ctx, rangEnCoursVerbalisation: prochaines }
-    return verbaliserCondition(entree.condition, sousContexte) || lettre
+    // Un Rang cyclique ne se développe pas : sa lettre suffit — l'unique
+    // détection est le graphe de lettres (revue 3), jamais un ensemble local.
+    if (entree.condition.kind === 'rang' && parmiRenvoieALaCondition(liste, lettre)) return lettre
+    return verbaliserCondition(entree.condition, ctx) || lettre
   })
 }
 
 function cellulesLuesRang(
   condition: ConditionRang,
-  liste: ListeConditionsCahier | undefined,
+  liste: ListeConditionsCahier,
   visitees: Set<ConditionRang>,
 ): Array<{ cell: FigureCell; level: FigureLevel }> {
   if (visitees.has(condition)) return []
@@ -649,28 +651,19 @@ function cellulesLuesRang(
     out.push(lecture)
   }
   if (condition.cellule?.resource) pousse({ cell: condition.cellule, level: condition.niveauMesure })
-  if (liste && typeof condition.parmi === 'string') {
+  if (typeof condition.parmi === 'string') {
     for (const lettre of lettresReferenceesExpression(condition.parmi)) {
       const entree = liste.entrees[lettre]
       if (!entree) continue
       if (entree.condition.kind === 'rang') {
         for (const lecture of cellulesLuesRang(entree.condition, liste, visitees)) pousse(lecture)
       } else {
-        for (const lecture of cellulesLues(entree.condition, liste, visitees)) pousse(lecture)
+        const descripteur = entreePour(entree.condition, REGISTRE_CONDITIONS)
+        for (const lecture of descripteur?.cellulesLues(entree.condition, liste) ?? []) pousse(lecture)
       }
     }
   }
   return out
-}
-
-function cellulesLues(
-  condition: ConditionRegleStockee,
-  liste: ListeConditionsCahier | undefined,
-  visitees: Set<ConditionRang>,
-): Array<{ cell: FigureCell; level: FigureLevel }> {
-  if (condition.kind === 'rang') return cellulesLuesRang(condition, liste, visitees)
-  const entree = entreePour(condition, REGISTRE_CONDITIONS)
-  return entree ? entree.cellulesLues(condition, liste) : []
 }
 
 const entreeRang: EntreeRegistreCondition<ConditionRang> = {
@@ -685,16 +678,17 @@ const entreeRang: EntreeRegistreCondition<ConditionRang> = {
       comparaison: { kind: 'top-pourcent', pourcentage: 10 },
     }),
     entreeSelecteur: 'kind',
-    valeurLue: (condition, territoire, ctx) => {
-      const lecture = rangDuTerritoire(condition, territoire, ctx)
+    offrirDansFiltre: true,
+    valeurLue: (condition, territoire, ctx, liste) => {
+      const lecture = rangDuTerritoire(condition, territoire, ctx, liste)
       return lecture ? regleRangSurLabel(lecture.rang, lecture.total) : null
     },
   },
   clesAutorisees: ['kind', 'cellule', 'niveauMesure', 'parmi', 'comparaison'],
   valider: validerRang,
-  evaluer: (condition, territoire, ctx, registre, liste, rangEnCours) => {
+  evaluer: (condition, territoire, ctx, registre, liste, lettrePropre) => {
     if (!condition.cellule?.resource) return 'inconnu'
-    const info = infoRang(condition, territoire, ctx, registre, liste ?? ctx.conditionsCahier, rangEnCours)
+    const info = infoRang(condition, territoire, ctx, registre, liste, lettrePropre)
     // Même seuil que la lecture : moins de 2 valeurs classées = Inconnu.
     if (!info?.rangHaut || info.rangHaut.eligibles < 2) return 'inconnu'
     return comparaisonRangOk(condition.comparaison, info.rangHaut, info.rangBas) ? 'oui' : 'non'
@@ -711,8 +705,7 @@ const entreeRang: EntreeRegistreCondition<ConditionRang> = {
     // Le groupe (« Parmi ») et le niveau mesuré sont nommés, comme les autres
     // kinds nomment leur variable et leur seuil — sans eux, « dans les
     // 10 premiers % » ne dit ni de qui ni mesuré où (ADR-0057 : aucun groupe de Page).
-    const visitees = (ctx as ContexteVerbalisationInterne).rangEnCoursVerbalisation ?? new Set<string>()
-    const groupeTexte = verbaliserParmi(condition.parmi, ctx, visitees)
+    const groupeTexte = verbaliserParmi(condition.parmi, ctx)
     const avecGroupe = groupeTexte
       ? (tete ? `${tete} parmi ${minusculeFragment(groupeTexte)}` : minusculeFragment(groupeTexte))
       : tete
@@ -749,52 +742,52 @@ export function descripteurCondition(
 
 /**
  * Oui / Non / Inconnu d'une Condition stockée sur un territoire ; kind inconnu = Inconnu, jamais Oui.
- * `liste` (défaut : celle du contexte) résout les références internes — le
- * « Parmi » d'un Rang (#1656) ; `rangEnCours` est la garde anti-cycle
- * threadée par la résolution des groupes.
+ * `liste` est REQUISE (#1656 revue 4) : elle résout les références internes —
+ * le « Parmi » d'un Rang — jamais synthétisée en silence. `lettrePropre`
+ * nomme la Condition quand l'appelant la connaît (cycle du graphe de lettres).
  */
 export function evaluerCondition(
   condition: ConditionRegleStockee,
   territoire: Territoire,
   ctx: ContexteFiltre,
+  liste: ListeConditionsCahier,
   registre: RegistreConditions = REGISTRE_CONDITIONS,
-  liste?: ListeConditionsCahier,
-  rangEnCours?: ReadonlySet<ConditionRang>,
+  lettrePropre?: string,
 ): ValeurTriFiltre {
   const entree = entreePour(condition, registre)
-  return entree ? entree.evaluer(condition, territoire, ctx, registre, liste ?? ctx.conditionsCahier, rangEnCours) : 'inconnu'
+  return entree ? entree.evaluer(condition, territoire, ctx, registre, liste, lettrePropre) : 'inconnu'
 }
 
-/** Les erreurs de forme d'une Condition stockée ; kind inconnu = une erreur nommée. */
+/** Les erreurs de forme d'une Condition stockée ; kind inconnu = une erreur nommée. `liste` est requise. */
 export function validerCondition(
   condition: ConditionRegleStockee,
+  liste: ListeConditionsCahier,
   registre: RegistreConditions = REGISTRE_CONDITIONS,
-  liste?: ListeConditionsCahier,
 ): string[] {
   const entree = entreePour(condition, registre)
   return entree ? entree.valider(condition, liste) : [`Kind de Condition inconnu : « ${String(condition.kind)} ».`]
 }
 
-/** Les Cellules lues par une Condition stockée ; kind inconnu = aucune. */
+/** Les Cellules lues par une Condition stockée ; kind inconnu = aucune. `liste` est requise. */
 export function cellulesLuesCondition(
   condition: ConditionRegleStockee,
+  liste: ListeConditionsCahier,
   registre: RegistreConditions = REGISTRE_CONDITIONS,
-  liste?: ListeConditionsCahier,
 ): Array<{ cell: FigureCell; level: FigureLevel }> {
-  if (condition.kind === 'rang') return cellulesLuesRang(condition, liste, new Set())
   const entree = entreePour(condition, registre)
   return entree ? entree.cellulesLues(condition, liste) : []
 }
 
-/** La valeur lue d'une Condition stockée sur le territoire mesuré ; kind inconnu = aucune. */
+/** La valeur lue d'une Condition stockée sur le territoire mesuré ; kind inconnu = aucune. `liste` est requise. */
 export function valeurLueCondition(
   condition: ConditionRegleStockee,
   territoire: Territoire,
   ctx: ContexteFiltre,
+  liste: ListeConditionsCahier,
   registre: RegistreConditions = REGISTRE_CONDITIONS,
 ): string | null {
   const entree = entreePour(condition, registre)
-  return entree ? entree.editeur.valeurLue(condition, territoire, ctx) : null
+  return entree ? entree.editeur.valeurLue(condition, territoire, ctx, liste) : null
 }
 
 /** La verbalisation d'une Condition stockée ; kind inconnu = texte vide. */
@@ -819,19 +812,18 @@ export function conditionDependDeLaReference(condition: ConditionRegleStockee): 
 
 /**
  * Les Cellules lues par les Conditions d'une Règle, sans doublon, par lettre.
- * `liste` (défaut : le record lui-même reconverti en liste) résout le
- * « Parmi » des Rang (#1656) : ses Conditions référencées sont lues aussi.
+ * `liste` est REQUISE (#1656 revue 4) : elle résout le « Parmi » des Rang —
+ * ses Conditions référencées sont lues aussi, jamais sous-lues en silence.
  */
 export function cellulesLuesConditions(
   conditions: Record<string, ConditionRegleEntree>,
+  liste: ListeConditionsCahier,
   registre: RegistreConditions = REGISTRE_CONDITIONS,
-  liste?: ListeConditionsCahier,
 ): Array<{ cell: FigureCell; level: FigureLevel }> {
-  const listeEffective = liste ?? { entrees: conditions, allouees: 0 }
   const seen = new Set<string>()
   const out: Array<{ cell: FigureCell; level: FigureLevel }> = []
   for (const lettre of Object.keys(conditions).sort()) {
-    for (const lecture of cellulesLuesCondition(conditions[lettre]!.condition, registre, listeEffective)) {
+    for (const lecture of cellulesLuesCondition(conditions[lettre]!.condition, liste, registre)) {
       const key = cleIndexCohorte(lecture.cell, lecture.level)
       if (seen.has(key)) continue
       seen.add(key)

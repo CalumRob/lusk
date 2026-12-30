@@ -163,6 +163,7 @@ describe('Évaluation du Cahier — en attente ≠ Inconnu (#1645)', () => {
         cohorts: session.cohorts.value,
         discovery: session.discovery.value ?? [],
         territoire: territoireRef.value,
+        conditions: cahierRef.value?.conditions ?? LISTE_CONDITIONS_VIDE,
       }),
       conditions: () => cahierRef.value?.conditions ?? LISTE_CONDITIONS_VIDE,
       pageEnAttente: (page) => session.pageEnAttente(page),

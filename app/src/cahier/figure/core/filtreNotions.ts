@@ -35,6 +35,14 @@ import { VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference } fr
 import type { FigureDiscoveryResource } from '../discovery'
 import type { FigureCell, FigureLevel } from '../types'
 import { cleIndexCohorte, resolveCohortValue, type CohortIndexMap } from './cohortes'
+// Le registre des Conditions (#1656) : un prédicat Rang se juge et se verbalise
+// par l'évaluateur partagé des Règles — import différé à l'usage (fonctions),
+// jamais une seconde loi. Le registre importe ce module pour la résolution
+// de prédicat : le cycle ne s'active qu'à l'appel.
+import {
+  REGISTRE_CONDITIONS, cellulesLuesCondition, evaluerCondition,
+  verbaliserCondition as verbaliserConditionRang,
+} from '../../regles/registreConditions'
 import type { FigureModel } from './types'
 
 export { conditionTriFiltre }
@@ -61,6 +69,20 @@ export function evaluerFiltreNeutre(
 export type FiltreSource =
   | { kind: 'cellule'; cellule: FigureCell; niveau: FigureLevel }
   | { kind: 'reference'; attribut: string; niveau: FigureLevel }
+  /**
+   * Une Condition Rang du Cahier (#1656 portée propriétaire) : le prédicat
+   * est le Rang lui-même, résolu par l'évaluateur du registre (une seule loi
+   * Règles/Filtre). `liste` est l'instantané de la liste au moment de la
+   * résolution (spec résolue en mémoire, jamais stockée) : le « Parmi » s'y
+   * résout sans contexte supplémentaire.
+   */
+  | {
+    kind: 'rang'
+    rang: import('../../regles/types').ConditionRang
+    lettre: string
+    niveau: FigureLevel
+    liste: import('../../conditions/listeCahier').ListeConditionsCahier
+  }
 
 export interface FiltrePredicat {
   kind: 'predicat'
@@ -110,8 +132,8 @@ export interface FiltreSpecData {
   refus?: GenreRefusFiltre
 }
 
-/** Les causes d'un filtre irrésoluble : lettre absente de la liste, Condition de niveau, expression illisible, Condition Rang (#1656). */
-export type GenreRefusFiltre = 'lettre-absente' | 'niveau' | 'illisible' | 'rang'
+/** Les trois causes d'un filtre irrésoluble : lettre absente de la liste, Condition de niveau, expression illisible. */
+export type GenreRefusFiltre = 'lettre-absente' | 'niveau' | 'illisible'
 
 /**
  * La cause pour laquelle un filtre ne se résout pas, ou null s'il se résout.
@@ -508,12 +530,22 @@ export function predicatsFiltre(expr: FiltreExpression | null | undefined): Filt
 export function lecturesFiltre(filtre: FiltreSpecData | null | undefined): Array<{ cell: FigureCell; level: FigureLevel }> {
   const seen = new Set<string>()
   const out: Array<{ cell: FigureCell; level: FigureLevel }> = []
-  for (const predicat of predicatsSpecFiltre(filtre)) {
-    if (predicat.source.kind !== 'cellule') continue
-    const key = cleIndexCohorte(predicat.source.cellule, predicat.source.niveau)
-    if (seen.has(key)) continue
+  const pousse = (cell: FigureCell, level: FigureLevel): void => {
+    const key = cleIndexCohorte(cell, level)
+    if (seen.has(key)) return
     seen.add(key)
-    out.push({ cell: predicat.source.cellule, level: predicat.source.niveau })
+    out.push({ cell, level })
+  }
+  for (const predicat of predicatsSpecFiltre(filtre)) {
+    if (predicat.source.kind === 'cellule') {
+      pousse(predicat.source.cellule, predicat.source.niveau)
+    } else if (predicat.source.kind === 'rang') {
+      // Le plan du Rang : son indicateur ET les Cellules de son « Parmi »
+      // (même loi que les Règles, jamais une seconde énumération).
+      for (const lecture of cellulesLuesCondition(predicat.source.rang, predicat.source.liste)) {
+        pousse(lecture.cell, lecture.level)
+      }
+    }
   }
   return out
 }
@@ -714,6 +746,12 @@ export function resoudrePredicatSurTerritoire(
   cacheRelatif?: Map<string, string | null>,
 ): ValeurTriFiltre {
   const { source, condition } = predicat
+  if (source.kind === 'rang') {
+    // Un Rang se juge par l'évaluateur du registre (même loi que les Règles) :
+    // le territoire passé est déjà la mesure (soi-même ou l'ancêtre résolu par
+    // l'appelant), le focal reste celui du contexte — le territoire du Cahier.
+    return evaluerCondition(source.rang, territoire, ctx, source.liste, REGISTRE_CONDITIONS, source.lettre)
+  }
   if (source.kind === 'reference') {
     const attribut = attributReference(source.attribut)
     if (!attribut) return 'inconnu'
@@ -915,6 +953,11 @@ function nombreTexte(valeur: number): string { return FORMAT_NOMBRE.format(valeu
 
 function libellePredicatFiltre(predicat: FiltrePredicat, ctx: ContexteVerbalisationFiltre): string {
   const { source, condition } = predicat
+  if (source.kind === 'rang') {
+    // La verbalisation du registre (indicateur, comparaison, « Parmi »),
+    // en fragment minuscule comme les autres prédicats du Filtre.
+    return minuscule(verbaliserConditionRang(source.rang, { ...ctx, conditionsCahier: source.liste }))
+  }
   if (source.kind === 'reference') {
     const attribut = attributReference(source.attribut)
     // Repli générique honnête (revue item 6) : jamais le code brut dans le texte lecteur.
@@ -1006,12 +1049,18 @@ export function verbaliserFiltre(
 export function cellulesFiltre(filtre: FiltreSpecData | null | undefined): FigureCell[] {
   const seen = new Set<string>()
   const out: FigureCell[] = []
-  for (const predicat of predicatsSpecFiltre(filtre)) {
-    if (predicat.source.kind !== 'cellule') continue
-    const key = cellKey(predicat.source.cellule)
-    if (seen.has(key)) continue
+  const pousse = (cell: FigureCell): void => {
+    const key = cellKey(cell)
+    if (seen.has(key)) return
     seen.add(key)
-    out.push(predicat.source.cellule)
+    out.push(cell)
+  }
+  for (const predicat of predicatsSpecFiltre(filtre)) {
+    if (predicat.source.kind === 'cellule') {
+      pousse(predicat.source.cellule)
+    } else if (predicat.source.kind === 'rang') {
+      for (const lecture of cellulesLuesCondition(predicat.source.rang, predicat.source.liste)) pousse(lecture.cell)
+    }
   }
   return out
 }

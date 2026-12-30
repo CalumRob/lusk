@@ -846,10 +846,6 @@ export const REGLE_RANG_VALEUR_LABEL = 'Nombre'
 export const REGLE_RANG_INCOMPLET_LABEL = 'Rang incomplet'
 /** La lecture du rang du territoire courant dans l'éditeur du Rang. */
 export const REGLE_RANG_LECTURE_LABEL = 'Rang du territoire'
-/** L'effet d'un Rang dans le Filtre de population d'une figure : il sert aux Règles, jamais au filtre d'une figure (#1656). */
-export const REGLE_RANG_EFFET_FIGURE_TEXT = 'Cette condition compare le rang du territoire dans un groupe : elle sert aux Règles de Page et de Modèle, pas au filtre de cette figure.'
-/** Un filtre de figure qui nomme une Condition Rang : message propre, qui renvoie à l'ouverture du filtre (#1656). */
-export const FIGURE_FILTRE_CONDITION_RANG_TEXT = 'Le filtre de cette figure utilise une condition de rang, réservée aux Règles de Page et de Modèle : ouvrez le filtre pour la retirer.'
 /** La lecture du rang pour l'auteur (« rang 3 sur 4 »), même loi que l'évaluation (#1656). */
 export function regleRangSurLabel(rang: number, total: number): string {
   return `rang ${formaterNombreFR(rang)} sur ${formaterNombreFR(total)}`

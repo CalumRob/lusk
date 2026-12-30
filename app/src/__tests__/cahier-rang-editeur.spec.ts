@@ -183,6 +183,9 @@ describe('Condition Rang — panneau des Conditions de la Page, au clic (#1656)'
   })
 
   it('le résumé du groupe dit « en cours » tant que les données manquent, jamais un compte faux', async () => {
+    // Aucune cohorte, aucun drapeau de chargement : seul `donneesPresentes`
+    // dans EditeurRang peut tenir le résumé à « en cours » — sans lui, des
+    // comptes faux (0 retenue) s'afficheraient ici.
     const w = mount(PanneauConditionsPage, {
       props: {
         regle: undefined,
@@ -191,7 +194,6 @@ describe('Condition Rang — panneau des Conditions de la Page, au clic (#1656)'
         reference,
         cohorts: [],
         discovery,
-        chargement: true,
       },
     })
     await w.get('[data-conditions-page-ouvrir]').trigger('click')
@@ -199,6 +201,7 @@ describe('Condition Rang — panneau des Conditions de la Page, au clic (#1656)'
     await w.get('[data-condition-kind="rang"]').trigger('click')
     await attendre()
     expect(w.get('[data-rang-resume-groupe]').text()).toContain('Lecture en cours')
+    expect(w.get('[data-rang-resume-groupe]').text()).not.toContain('retenue')
     expect(w.get('[data-rang-lecture]').text()).toContain('Lecture en cours')
     w.unmount()
   })
@@ -235,7 +238,7 @@ function monterFiltreEditor() {
 }
 
 describe('Condition Rang — éditeur de filtre de figure, au clic (#1656)', () => {
-  it('créer le Rang dans le filtre : l’indicateur, le « Parmi » et la comparaison se règlent dans cet ordre ; la figure ne le nomme pas', async () => {
+  it('créer le Rang dans le filtre : l’indicateur, le « Parmi » et la comparaison se règlent dans cet ordre ; le Rang rejoint l’expression', async () => {
     const { w, appliquerEmis, listeCourante, expressionCourante } = monterFiltreEditor()
     await w.get('[data-filtre-ajouter-condition]').trigger('click')
     await w.get('[data-condition-kind="rang"]').trigger('click')
@@ -265,8 +268,8 @@ describe('Condition Rang — éditeur de filtre de figure, au clic (#1656)', () 
     expect(listeCourante().entrees.B!.condition).toMatchObject({
       kind: 'rang', parmi: 'A', comparaison: { kind: 'top-pourcent', pourcentage: 25 },
     })
-    // Le Rang sert aux Règles, jamais au filtre de la figure : l'expression reste vide.
-    expect(expressionCourante()).toBe('')
+    // Le Rang rejoint l'expression du filtre comme les autres kinds (#1656 portée).
+    expect(expressionCourante()).toBe('B')
     w.unmount()
   })
 })
@@ -329,9 +332,7 @@ afterEach(() => {
 })
 
 describe('Condition Rang — dialogue de données : Valider désactivé avec raison (#1656)', () => {
-  it('un Rang frais dans la liste du brouillon bloque Valider avec sa raison ; retiré, Valider revient', async () => {
-    const { liste: avecRangFrais } = { liste: LISTE_CONDITIONS_VIDE }
-    void avecRangFrais
+  it('créer un Rang depuis le filtre de figure : Valider bloqué avec raison, puis la figure trace exactement les communes du rang', async () => {
     const w = monterDataChooser(listeAvecA)
     await attendre()
     // Créer le Rang depuis l'éditeur de filtre (le sélecteur partagé).
@@ -351,11 +352,32 @@ describe('Condition Rang — dialogue de données : Valider désactivé avec rai
     ;(champParmi.element as HTMLInputElement).value = 'A'
     await champParmi.trigger('input')
     await attendre()
-    // Complet : Valider se réactive, et la liste commise porte le Rang.
+    // Le résumé du groupe se calcule dans le dialogue de figure (les Cellules
+    // du Rang entrent dans le plan de lecture) : 4 retenues sur 6 candidates.
+    expect(w.get('[data-rang-resume-groupe]').text()).not.toContain('Lecture en cours')
+    expect(w.get('[data-rang-resume-groupe]').text()).toContain('4')
+    expect(w.get('[data-rang-lecture]').text()).toContain('rang 1 sur 4')
+    // Complet : Valider se réactive. L'aperçu du filtre applique le Rang
+    // (délai de 250 ms du dialogue) : top 10 % parmi les 4 de l'EPCI X ⇒
+    // seuil 0,4 ⇒ aucune commune tracée.
     expect((boutonValider(w).element as HTMLButtonElement).disabled).toBe(false)
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    await attendre()
+    expect(w.get('[data-filtre-apercu]').text()).toContain('0 commune')
+    // Comparaison 25 % ⇒ rang ≤ 1 ⇒ les deux ex æquo à 100 sont tracées.
+    const champValeur = w.get('[data-rang-comparaison-valeur]')
+    ;(champValeur.element as HTMLInputElement).value = '25'
+    await champValeur.trigger('input')
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    await attendre()
+    expect(w.get('[data-filtre-apercu]').text()).toMatch(/2 communes/)
     await boutonValider(w).trigger('click')
     await attendre()
+    const specComise = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    expect(specComise.filtre).toBe('B')
     const listeComise = w.emitted('save')!.at(-1)![2] as ListeConditionsCahier
-    expect(listeComise.entrees.B!.condition).toMatchObject({ kind: 'rang', parmi: 'A' })
+    expect(listeComise.entrees.B!.condition).toMatchObject({
+      kind: 'rang', parmi: 'A', comparaison: { kind: 'top-pourcent', pourcentage: 25 },
+    })
   })
 })

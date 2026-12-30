@@ -552,9 +552,15 @@ function refConditionsDepuisHtml(el: HTMLElement): unknown {
   const { cahierId, entrees } = valeur
   if (typeof cahierId !== 'string' || !cahierId || !isRecord(entrees)) return null
   // Forme fermée (même loi que le fichier du Cahier) : une seule entrée
-  // invalide refuse toute la charge, jamais une liste partielle.
+  // invalide refuse toute la charge, jamais une liste partielle. Le contexte
+  // est la référence copiée entière : un « Parmi » y nomme ses lettres (#1656).
+  const listeRef = {
+    entrees: entrees as import('@/cahier/conditions/listeCahier').ListeConditionsCahier['entrees'],
+    allouees: 0,
+  }
   for (const [lettre, entree] of Object.entries(entrees)) {
-    if (entreeListeInvalidePath(lettre, entree, 'conditionsRef') !== null) return null
+    if (!/^[A-Z]+$/.test(lettre)) return null
+    if (entreeListeInvalidePath(lettre, entree, 'conditionsRef', listeRef) !== null) return null
   }
   return { cahierId, entrees }
 }

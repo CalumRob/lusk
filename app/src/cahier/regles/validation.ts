@@ -51,8 +51,8 @@ function formeFermeeCondition(condition: Record<string, unknown>, lettrePath: st
   return null
 }
 
-/** Le chemin du champ fautif d'une entrée de Condition (liste du Cahier ou Règle), ou null. `listeContexte` résout les références internes (le « Parmi » d'un Rang, #1656). */
-function entreeConditionInvalidePath(entree: Record<string, unknown>, path: string, listeContexte?: ListeConditionsCahier): string | null {
+/** Le chemin du champ fautif d'une entrée de Condition (liste du Cahier ou Règle), ou null. `liste` (requise) résout les références internes (le « Parmi » d'un Rang, #1656). */
+function entreeConditionInvalidePath(entree: Record<string, unknown>, path: string, liste: ListeConditionsCahier): string | null {
   if (!hasOnlyKeys(entree, ['nom', 'condition'])) return path
   if (entree.nom !== undefined && typeof entree.nom !== 'string') return `${path}.nom`
   const condition = entree.condition
@@ -66,7 +66,7 @@ function entreeConditionInvalidePath(entree: Record<string, unknown>, path: stri
   if (Array.isArray(condition.valeurs) && condition.valeurs.length > 64) return `${path}.condition.valeurs`
   const formeErr = formeFermeeCondition(condition, `${path}.condition`)
   if (formeErr) return formeErr
-  const erreurs = validerCondition(condition as unknown as ConditionRegleStockee, undefined, listeContexte)
+  const erreurs = validerCondition(condition as unknown as ConditionRegleStockee, liste)
   if (erreurs.length) return `${path}.condition`
   return null
 }
@@ -87,13 +87,18 @@ export function listeConditionsInvalidePath(value: unknown, path: string): strin
     return `${path}.allouees`
   }
   // La liste brute sert de contexte aux références internes (le « Parmi »
-  // d'un Rang se résout sur ses lettres, #1656) — les entrées sont déjà
-  // fermées une à une avant tout parcours de cycle.
+  // d'un Rang se résout sur ses lettres, #1656). DEUX passes (revue 2) :
+  // d'abord la forme fermée de CHAQUE entrée (gardes de type partout —
+  // une forme hostile refuse le fichier, jamais une exception), ensuite
+  // un seul passage de cycle sur des entrées déjà saines.
   const listeBrute = { entrees: value.entrees as ListeConditionsCahier['entrees'], allouees: value.allouees }
-  for (const lettre of Object.keys(value.entrees).sort()) {
+  const lettres = Object.keys(value.entrees).sort()
+  for (const lettre of lettres) {
     const entreeErr = entreeListeInvalidePath(lettre, value.entrees[lettre], path, listeBrute)
     if (entreeErr) return entreeErr
     if (value.allouees <= indiceLettre(lettre)) return `${path}.allouees`
+  }
+  for (const lettre of lettres) {
     // Un « Parmi » qui renvoie à sa propre Condition (directement ou par une
     // chaîne de Rang) refuse le fichier (#1656) : il ne s'évaluerait jamais.
     const condition = (value.entrees[lettre] as { condition?: { kind?: unknown; parmi?: unknown } }).condition
@@ -111,11 +116,11 @@ export function listeConditionsInvalidePath(value: unknown, path: string): strin
  * fichier du Cahier et par le presse-papiers d'une figure copiée : une seule
  * loi de ce qu'est une Condition de la liste (#1654 revue 2).
  */
-export function entreeListeInvalidePath(lettre: string, entree: unknown, path: string, listeContexte?: ListeConditionsCahier): string | null {
+export function entreeListeInvalidePath(lettre: string, entree: unknown, path: string, liste: ListeConditionsCahier): string | null {
   const lettrePath = `${path}.entrees.${lettre}`
   if (!/^[A-Z]+$/.test(lettre)) return lettrePath
   if (!isRecord(entree)) return lettrePath
-  return entreeConditionInvalidePath(entree, lettrePath, listeContexte)
+  return entreeConditionInvalidePath(entree, lettrePath, liste)
 }
 
 /**

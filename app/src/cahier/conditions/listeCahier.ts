@@ -12,7 +12,7 @@
  * les deux mondes, jamais une seconde grammaire.
  */
 import {
-  borneManquanteLabel, FIGURE_FILTRE_CONDITION_NIVEAU_TEXT, FIGURE_FILTRE_CONDITION_RANG_TEXT,
+  borneManquanteLabel, FIGURE_FILTRE_CONDITION_NIVEAU_TEXT,
   rangIncompletLabel, type MotifIncompletRang,
 } from '../content'
 import {
@@ -251,13 +251,24 @@ export function retirerConditionDuBrouillon(
 
 /* --------------------------------------------------- couture avec le Filtre */
 
+/** Le contexte de conversion d'un Rang vers le moteur de filtre (#1656) : sa lettre et sa liste. */
+export interface ContexteConversionRang {
+  lettre: string
+  liste: ListeConditionsCahier
+}
+
 /**
  * Le test d'une Condition de la liste en entrée du moteur de Filtre de
- * population : Attribut → référence + « dans », Valeur → Cellule + seuil.
+ * population : Attribut → référence + « dans », Valeur → Cellule + seuil,
+ * Rang → prédicat Rang résolu par le registre (incomplet = libre, inerte).
  * Une Condition de niveau n'a pas d'équivalent en population (toutes les
  * lignes d'une figure partagent un niveau) : null, jamais un prédicat inventé.
+ * Un Rang sans `contexte` (lettre + liste) ne peut pas être converti : null.
  */
-export function entreeFiltreDepuisTest(test: ConditionRegleStockee): FiltreConditionEntree | null {
+export function entreeFiltreDepuisTest(
+  test: ConditionRegleStockee,
+  contexte?: ContexteConversionRang,
+): FiltreConditionEntree | null {
   // Même conversion que l'évaluation des Règles (`predicatAttribut`/`predicatValeur`
   // du registre, libre compris) : une seule couture test → prédicat du moteur.
   if (test.kind === 'attribut') {
@@ -272,6 +283,20 @@ export function entreeFiltreDepuisTest(test: ConditionRegleStockee): FiltreCondi
       ...(predicat.libre ? { libre: true } : {}),
     }
   }
+  if (test.kind === 'rang') {
+    if (!contexte) return null
+    const incomplet = motifIncompletRang(test, contexte.liste, contexte.lettre) !== null
+    return {
+      source: {
+        kind: 'rang', rang: test, lettre: contexte.lettre,
+        niveau: test.niveauMesure, liste: contexte.liste,
+      },
+      // Le seuil factice n'est jamais lu : la branche Rang du moteur juge le
+      // Rang lui-même ; `libre` (incomplet) le rend inerte comme une Valeur libre.
+      condition: { kind: 'au-moins', valeur: 0 },
+      ...(incomplet ? { libre: true } : {}),
+    }
+  }
   return null
 }
 
@@ -281,6 +306,7 @@ export function entreeFiltreDepuisTest(test: ConditionRegleStockee): FiltreCondi
  * Valeur. Les autres combinaisons n'existent pas dans les éditeurs : null.
  */
 export function testDepuisEntreeFiltre(entree: FiltreConditionEntree): ConditionRegleStockee | null {
+  if (entree.source.kind === 'rang') return entree.source.rang
   if (entree.source.kind === 'reference') {
     if (entree.condition.kind !== 'dans') return null
     return {
@@ -323,19 +349,6 @@ export function resoudreFiltreDepuisListe(
   }
   const referencees = lettresReferenceesExpression(texte)
   for (const lettre of referencees) {
-    if (liste.entrees[lettre]?.condition.kind === 'rang') {
-      // Un Rang se juge dans les Règles (Page, Modèle, Choix), jamais comme
-      // prédicat de population d'une figure (#1656) : refus nommé, propre.
-      return {
-        filtre: { conditions: {}, expression: texte, auto: false, refus: 'rang' },
-        erreur: {
-          message: FIGURE_FILTRE_CONDITION_RANG_TEXT,
-          position: Math.max(0, texte.toUpperCase().indexOf(lettre)),
-        },
-      }
-    }
-  }
-  for (const lettre of referencees) {
     if (liste.entrees[lettre]?.condition.kind === 'niveau') {
       return {
         filtre: { conditions: {}, expression: texte, auto: false, refus: 'niveau' },
@@ -350,7 +363,7 @@ export function resoudreFiltreDepuisListe(
   for (const lettre of referencees) {
     const entree = liste.entrees[lettre]
     if (!entree) continue
-    const converted = entreeFiltreDepuisTest(entree.condition)
+    const converted = entreeFiltreDepuisTest(entree.condition, { lettre, liste })
     if (converted) conditions[lettre] = converted
   }
   const resolu = parserExpressionFiltre(texte, conditions, { exigerToutesLesLettres: false })

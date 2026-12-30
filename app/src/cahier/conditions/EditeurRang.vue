@@ -34,6 +34,7 @@ import type { FigureDiscoveryResource } from '../figure/discovery'
 import { cleIndexCohorte, indexCohorts } from '../figure/core/cohortes'
 import { FIGURE_LEVELS, type FigureLevel } from '../figure/types'
 import ChampExpression from './ChampExpression.vue'
+import { niveauxPublies } from './niveauxPublies'
 import SelecteurVariableCondition from './SelecteurVariableCondition.vue'
 import type { ListeConditionsCahier } from './listeCahier'
 import {
@@ -80,12 +81,6 @@ const nomIndicateur = computed(() => {
     || ressource?.label?.trim()
     || props.condition.cellule.resource
 })
-function niveauxPublies(ressource: FigureDiscoveryResource): FigureLevel[] {
-  const autorises = ressource.allowed_levels
-    ? FIGURE_LEVELS.filter((niveau) => ressource.allowed_levels!.includes(niveau))
-    : [...FIGURE_LEVELS]
-  return autorises.length ? autorises : [...FIGURE_LEVELS]
-}
 const niveauxOptions = computed<FigureLevel[]>(() => {
   const ressource = ressourceChoisie.value
   const options = ressource ? niveauxPublies(ressource) : [...FIGURE_LEVELS]
@@ -121,7 +116,7 @@ const erreurParmi = computed(() => {
 })
 /** Toutes les Cellules du Rang (indicateur + Parmi) sont-elles lues ? Sinon le résumé dit l'attente. */
 const donneesPresentes = computed(() => {
-  const requises = cellulesLuesCondition(props.condition, undefined, props.liste)
+  const requises = cellulesLuesCondition(props.condition, props.liste)
   if (!requises.length) return false
   const cles = new Set(props.cohorts.map((c) => c.key))
   return requises.every((lecture) => cles.has(cleIndexCohorte(lecture.cell, lecture.level)))
@@ -163,8 +158,26 @@ function surComparaisonKind(kind: string): void {
   const valeur = Number.isFinite(actuelle) && actuelle > 0 ? actuelle : 1
   emit('update:condition', { ...props.condition, comparaison: comparaisonAvec(kind, valeur) })
 }
+/**
+ * Le tampon local du champ nombre (revue nit) : vider le champ ne devient
+ * jamais « 0 » sous les doigts — le tampon garde le texte tapé, et la valeur
+ * émise est NaN tant qu'il ne se lit pas (motif « comparaison » incomplète).
+ */
+const tamponValeur = ref<string | null>(null)
+watch(() => props.condition.comparaison, (nouvelle) => {
+  // Le tampon ne cède que devant un changement venu d'ailleurs (retour du
+  // parent différent de ce qui a été tapé) ; champ vidé = tampon gardé.
+  const tampon = tamponValeur.value
+  if (tampon === null || !tampon.trim()) return
+  const courante = (nouvelle.kind === 'top-pourcent' || nouvelle.kind === 'bottom-pourcent')
+    ? nouvelle.pourcentage
+    : nouvelle.rang
+  if (Number(tampon.replace(',', '.')) !== courante) tamponValeur.value = null
+})
+const valeurAffichee = computed(() => tamponValeur.value ?? String(valeurComparaison.value))
 function surComparaisonValeur(texte: string): void {
-  const valeur = Number(texte.replace(',', '.'))
+  tamponValeur.value = texte
+  const valeur = texte.trim() ? Number(texte.replace(',', '.')) : Number.NaN
   emit('update:condition', {
     ...props.condition,
     comparaison: comparaisonAvec(props.condition.comparaison.kind, valeur),
@@ -244,7 +257,7 @@ watch(() => [props.condition.cellule.resource, props.condition.niveauMesure], ()
           class="rang-editeur__input" data-rang-comparaison-valeur
           type="number" min="1" step="1" inputmode="numeric"
           :max="estPourcentage ? 100 : undefined"
-          :value="valeurComparaison"
+          :value="valeurAffichee"
           @input="surComparaisonValeur(($event.target as HTMLInputElement).value)"
         />
       </div>

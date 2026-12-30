@@ -36,8 +36,8 @@ export function contexteEvaluationRegles(entree: {
   cohorts: readonly AdmittedCohort[]
   discovery: readonly FigureDiscoveryResource[]
   territoire?: Territoire | null
-  /** La liste des Conditions du Cahier (#1656) : le « Parmi » d'un Rang s'y résout. */
-  conditions?: ListeConditionsCahier
+  /** La liste des Conditions du Cahier (#1656, requise revue 4) : le « Parmi » d'un Rang s'y résout. */
+  conditions: ListeConditionsCahier
 }): ContexteFiltre {
   return {
     reference: entree.reference,
@@ -87,7 +87,7 @@ export function pageRegleEnAttente(page: CahierPage, faits: FaitsRegles, liste: 
   const dependDeReference = Object.values(referencees)
     .some((entree) => conditionDependDeLaReference(entree.condition))
   if (dependDeReference && !faits.referenceReglee) return true
-  return cellulesLuesConditions(referencees, undefined, liste)
+  return cellulesLuesConditions(referencees, liste)
     .some(({ cell, level }) => !faits.celluleReglee(cell, level))
 }
 
@@ -168,7 +168,11 @@ export function verbaliserRegle(
 ): string {
   const { arbre } = resoudreRegle(expression, liste)
   if (!arbre) return ''
-  const texte = verbaliserNoeudRegle(arbre, liste, ctx, false)
+  // Le « Parmi » d'un Rang nommé par la Règle se verbalise sur la même liste.
+  const ctxEffectif: ContexteVerbalisationFiltre = ctx.conditionsCahier
+    ? ctx
+    : { ...ctx, conditionsCahier: liste }
+  const texte = verbaliserNoeudRegle(arbre, liste, ctxEffectif, false)
   if (!texte) return ''
   return texte.charAt(0).toLocaleUpperCase('fr-FR') + texte.slice(1)
 }

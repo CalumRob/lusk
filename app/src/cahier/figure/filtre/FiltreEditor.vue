@@ -42,7 +42,7 @@ import {
   FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE, FIGURE_FILTRE_RETIRER_CONDITION_LABEL,
   FIGURE_FILTRE_SUPPRIMER_CONDITION_LABEL, FIGURE_FILTRE_TOUTES_CONDITIONS_LABEL,
   FIGURE_FILTRE_UTILISER_CONDITION_LABEL,
-  REGLE_CONDITION_NOM_LABEL, REGLE_RANG_EFFET_FIGURE_TEXT,
+  REGLE_CONDITION_NOM_LABEL,
   conditionEncoreUtiliseeLabel, conditionUtiliseeParLabel,
   figureFiltreEffetInclusionAutreNiveauLabel, figureFiltreEffetInclusionMemeNiveauLabel,
   figureFiltreEffetMembresBarresLabel, figureFiltreEffetMembresCourbesLabel, figureFiltreEffetRecalculLabel, figureFiltreRetientLabel,
@@ -53,6 +53,7 @@ import { bornesDepuisCondition, conditionDepuisBornes, etatLibre } from '@/cahie
 import { coordonneesManquantes } from '@/cahier/conditions/celluleIncomplet'
 import CartesConditions from '@/cahier/conditions/CartesConditions.vue'
 import EditeurRang from '@/cahier/conditions/EditeurRang.vue'
+import { niveauxPublies } from '@/cahier/conditions/niveauxPublies'
 import ChampExpression from '@/cahier/conditions/ChampExpression.vue'
 import DetailCondition from '@/cahier/conditions/DetailCondition.vue'
 import SelecteurVariableCondition from '@/cahier/conditions/SelecteurVariableCondition.vue'
@@ -66,7 +67,7 @@ import {
   ajouterLettreExpression, lettresReferenceesExpression, renommerLettresExpression,
   retirerLettreExpression,
 } from '../core/filtreNotions'
-import type { ConditionRegleEntree } from '@/cahier/regles/types'
+import { CONDITION_KINDS, type ConditionRegleEntree } from '@/cahier/regles/types'
 import { descripteurCondition, verbaliserCondition } from '@/cahier/regles/registreConditions'
 
 import type { FigureDiscoveryResource } from '../discovery'
@@ -174,7 +175,9 @@ const selectionnee = computed<{ lettre: string; entree: ConditionRegleEntree } |
 watch(() => selectionnee.value?.lettre ?? null, (lettre) => emit('selectionnee', lettre), { immediate: true })
 /** L'entrée du moteur de filtre de la sélection (null pour une Condition de niveau). */
 const entreeFiltreSelection = computed<FiltreConditionEntree | null>(() =>
-  selectionnee.value ? entreeFiltreDepuisTest(selectionnee.value.entree.condition) : null)
+  selectionnee.value
+    ? entreeFiltreDepuisTest(selectionnee.value.entree.condition, { lettre: selectionnee.value.lettre, liste: props.conditions })
+    : null)
 
 const erreurExpression = computed(() =>
   resoudreFiltreDepuisListe(props.modelValue, props.conditions).erreur)
@@ -205,7 +208,7 @@ function lignePourLettre(lettre: string): string {
   const entree = props.conditions.entrees[lettre]
   if (!entree) return lettre
   const nom = entree.nom?.trim()
-  const convertie = entreeFiltreDepuisTest(entree.condition)
+  const convertie = entreeFiltreDepuisTest(entree.condition, { lettre, liste: props.conditions })
   // Le suffixe « mesurée sur » n'appartient qu'aux Conditions convertibles en
   // prédicat de filtre : un Rang nomme déjà son niveau mesuré dans sa
   // verbalisation du registre (#1656) — ne pas l'ajouter deux fois.
@@ -229,11 +232,12 @@ function nomVariablePourLettre(lettre: string): string {
       || ressource?.label?.trim()
       || FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL
   }
-  const converted = entreeFiltreDepuisTest(entree.condition)
+  const converted = entreeFiltreDepuisTest(entree.condition, { lettre, liste: props.conditions })
   if (!converted) return lignePourLettre(lettre)
   if (converted.source.kind === 'reference') {
     return attributReference(converted.source.attribut)?.label ?? FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL
   }
+  if (converted.source.kind === 'rang') return lignePourLettre(lettre)
   const ressource = resourceForCell(props.discovery, converted.source.cellule.resource)
   return (ressource ? celluleTexte(ressource, converted.source.cellule) : '')
     || ressource?.label?.trim()
@@ -254,9 +258,10 @@ const phraseEffet = computed(() => {
   if (!sel) return ''
   if (sel.entree.condition.kind === 'niveau') return FIGURE_FILTRE_CONDITION_NIVEAU_TEXT
   if (sel.entree.condition.kind === 'rang') {
-    // Incomplet : la raison de la loi unique ; complet : il sert aux Règles (#1656).
+    // Incomplet : la raison de la loi unique ; complet : l'effet générique du
+    // prédicat Rang ci-dessous (inclusion/membres selon le niveau mesuré).
     const incomplet = conditionsIncompletes(props.conditions).find((i) => i.lettre === sel.lettre)
-    return incomplet ? incomplet.message : REGLE_RANG_EFFET_FIGURE_TEXT
+    if (incomplet) return incomplet.message
   }
   const entree = entreeFiltreSelection.value
   if (!entree) return FIGURE_FILTRE_CONDITION_NIVEAU_TEXT
@@ -427,12 +432,6 @@ function ouvrirPourLettre(lettre: string): void {
 function revenirAuDetail(): void {
   reveler('[data-filtre-detail]', true)
 }
-function niveauxPublies(ressource: FigureDiscoveryResource): FigureLevel[] {
-  const autorises = ressource.allowed_levels
-    ? FIGURE_LEVELS.filter((niveau) => ressource.allowed_levels!.includes(niveau))
-    : [...FIGURE_LEVELS]
-  return autorises.length ? autorises : [...FIGURE_LEVELS]
-}
 /**
  * Une variable choisie devient un test de Condition : en ajout une nouvelle
  * Condition (nouvelle lettre permanente, nommée par l'expression) ; en
@@ -481,15 +480,15 @@ function onChoisirCellule(ressource: FigureDiscoveryResource, coordinates: Recor
 
 /**
  * Les kinds sans variable publiée offerts dans le sélecteur partagé de cette
- * portée : le Rang seul (#1656) — source : le registre des Conditions. Il se
- * crée dans la liste du Cahier SANS entrer dans l'expression du filtre (il
- * sert aux Règles, jamais comme prédicat de population) ; son détail s'ouvre
- * pour le régler, et Valider attend qu'il soit complet.
+ * portée, dérivés du registre (`offrirDansFiltre`, comme le panneau dérive
+ * les siens de `entreeSelecteur`) — jamais un identifiant codé en dur ici.
+ * Un kind créé rejoint l'expression comme les autres (`commettreVariable`) ;
+ * Valider attend qu'il soit complet (loi unique des incomplets).
  */
-const kindsSupplementaires = computed(() => {
-  const rang = descripteurCondition('rang')
-  return rang ? [{ id: 'rang', label: rang.libelleKind }] : []
-})
+const kindsSupplementaires = computed(() =>
+  CONDITION_KINDS
+    .filter((kind) => descripteurCondition(kind)?.editeur.offrirDansFiltre)
+    .map((kind) => ({ id: kind, label: descripteurCondition(kind)!.libelleKind })))
 function choisirKind(id: string): void {
   const descripteur = descripteurCondition(id)
   const cible = selecteurOuvert.value
@@ -503,6 +502,7 @@ function choisirKind(id: string): void {
     const ajout = ajouterCondition(props.conditions, condition)
     lettre = ajout.lettre
     emit('update:conditions', ajout.liste)
+    emit('update:modelValue', ajouterLettreExpression(props.modelValue, lettre))
   }
   lettreSelectionnee.value = lettre
   selecteurOuvert.value = null
@@ -670,7 +670,7 @@ const texteRetenuSelection = computed<string | null>(() => {
   const candidats = props.reference.filter((t) => ids.has(t.territoire))
   const compte = compterRetenusCondition(entree, candidats, {
     reference: props.reference, cohorts: indexCohortes.value, discovery: props.discovery,
-    territoireFocal: props.territoire,
+    territoireFocal: props.territoire, conditionsCahier: props.conditions,
   })
   return compte ? figureFiltreRetientLabel(compte.retenus, compte.total, source.niveau) : null
 })
@@ -717,7 +717,8 @@ function niveauxOptions(entree: FiltreConditionEntree): FigureLevel[] {
       ? attribut.niveaux.filter((n) => categoriesReference(attribut, props.reference, n).length > 0)
       : []
   } else {
-    const ressource = resourceForCell(props.discovery, entree.source.cellule.resource)
+    const cellule = entree.source.kind === 'rang' ? entree.source.rang.cellule : entree.source.cellule
+    const ressource = resourceForCell(props.discovery, cellule.resource)
     options = ressource ? niveauxPublies(ressource) : [...FIGURE_LEVELS]
   }
   return options.includes(entree.source.niveau) ? options : [entree.source.niveau, ...options]

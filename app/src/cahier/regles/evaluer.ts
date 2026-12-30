@@ -74,21 +74,20 @@ export function resoudreRegle(
 
 /**
  * La valeur (Oui / Non / Inconnu) de chaque Condition lettrée sur ce territoire.
- * `liste` (défaut : celle du contexte, sinon le record reconverti) résout le
- * « Parmi » des Rang (#1656) — une seule liste threadée, jamais une copie.
+ * `liste` est REQUISE (#1656 revue 4) : elle résout le « Parmi » des Rang —
+ * une seule liste threadée, jamais synthétisée depuis le record.
  */
 export function evaluerConditions(
   conditions: Record<string, ConditionRegleEntree>,
   territoire: Territoire,
   ctx: ContexteFiltre,
+  liste: ListeConditionsCahier,
   registre?: RegistreConditions,
-  liste?: ListeConditionsCahier,
 ): Record<string, ValeurTriFiltre> {
-  const listeEffective = liste ?? ctx.conditionsCahier ?? { entrees: conditions, allouees: 0 }
-  const ctxEffectif = ctx.conditionsCahier ? ctx : { ...ctx, conditionsCahier: listeEffective }
+  const ctxEffectif = ctx.conditionsCahier === liste ? ctx : { ...ctx, conditionsCahier: liste }
   const valeurs: Record<string, ValeurTriFiltre> = {}
   for (const lettre of Object.keys(conditions).sort()) {
-    valeurs[lettre] = evaluerCondition(conditions[lettre]!.condition, territoire, ctxEffectif, registre, listeEffective)
+    valeurs[lettre] = evaluerCondition(conditions[lettre]!.condition, territoire, ctxEffectif, liste, registre, lettre)
   }
   return valeurs
 }
@@ -119,7 +118,7 @@ export function evaluerRegle(
   registre?: RegistreConditions,
 ): ResultatRegle {
   if (!territoire) return { kind: 'sans-territoire' }
-  const conditions = evaluerConditions(entreesReferenceesRegle(expression ?? '', liste), territoire, ctx, registre, liste)
+  const conditions = evaluerConditions(entreesReferenceesRegle(expression ?? '', liste), territoire, ctx, liste, registre)
   const { arbre, erreur } = resoudreRegle(expression, liste)
   if (!arbre) {
     return {
@@ -185,8 +184,8 @@ export function evaluerChoix(
     return { kind: 'sans-territoire', brancheIndex: indexSinon, indexSinon, conditions: {} }
   }
   const conditions = evaluerConditions(
-    choix.conditions, territoire, ctx, registre,
-    { entrees: choix.conditions, allouees: 0 },
+    choix.conditions, territoire, ctx,
+    { entrees: choix.conditions, allouees: 0 }, registre,
   )
   const valeurs: ValeurTriFiltre[] = []
   const erreursExpressions: Record<number, string> = {}

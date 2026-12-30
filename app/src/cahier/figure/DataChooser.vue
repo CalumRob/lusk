@@ -1331,7 +1331,7 @@ function specPourLectures(): CahierFigureSpecResolu {
   const resolue = resoudreSpecFigure(specBrouillonActif(), draftListe.value)
   const lettre = lettreFiltreSelectionnee.value
   const entree = lettre ? draftListe.value.entrees[lettre] : undefined
-  const convertie = entree ? entreeFiltreDepuisTest(entree.condition) : null
+  const convertie = entree ? entreeFiltreDepuisTest(entree.condition, { lettre: lettre!, liste: draftListe.value }) : null
   if (!lettre || !convertie || resolue.filtre?.conditions[lettre]) return resolue
   return {
     ...resolue,
