@@ -46,7 +46,8 @@ interface AttributReference {
   libelleRelatif: string
 }
 
-const parTypeEtId = (type: string, id: string) => `${type}:${id}`
+/** La clé d'identité d'un territoire dans la référence (`type:identifiant`) — l'unique formatage de cette clé. */
+export const parTypeEtId = (type: string, id: string) => `${type}:${id}`
 
 /** La référence indexée par type et identifiant, pour les libellés résolus (EPCI, département). */
 export function indexReference(reference: readonly Territoire[]): Map<string, Territoire> {

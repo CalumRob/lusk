@@ -768,6 +768,8 @@ export function figureFiltreEffetMembresCourbesLabel(niveauMesure: FigureLevel):
 export const FIGURE_FILTRE_EFFET_BARRES_VARIE_TEXT = 'Dans les barres où elle s’applique, elle ne compte que les territoires qui la valident.'
 /** Phrase d'effet d'une condition « dans » sans catégorie choisie (#1089 revue S6) : inerte comme une libre. */
 export const FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT = 'Sans effet tant qu’aucune catégorie n’est choisie.'
+/** Phrase d'effet d'une Condition Territoire sans territoire choisi (#1665) : inerte comme un « dans » vide. */
+export const FIGURE_FILTRE_EFFET_TERRITOIRE_VIDE_TEXT = 'Sans effet tant qu’aucun territoire n’est choisi.'
 /** Phrase d'effet d'une condition libre (#1089 revue nits) : aucune borne posée, aucun effet. */
 export const FIGURE_FILTRE_EFFET_LIBRE_TEXT = 'Sans effet tant qu’aucune borne n’est posée.'
 /** Phrase d'effet sans relation avec la cible (#1089 revue nits) : la valeur publiée reste. */
@@ -826,6 +828,23 @@ export const NIVEAU_SINGULIER_LABELS: Record<FigureLevel, string> = {
 export const REGLE_CONDITION_NIVEAU_LABEL = 'Niveau'
 export const REGLE_CONDITION_ATTRIBUT_LABEL = 'Attribut'
 export const REGLE_CONDITION_VALEUR_LABEL = 'Valeur'
+export const REGLE_CONDITION_TERRITOIRE_LABEL = 'Territoire'
+/** Le sélecteur de liste d'une Condition Territoire (#1665), partagé Filtre et Règle. */
+export const CONDITION_TERRITOIRE_RECHERCHER_LABEL = 'Rechercher un territoire'
+export const CONDITION_TERRITOIRE_CHOISIS_LABEL = 'Territoires choisis'
+export const CONDITION_TERRITOIRE_AUCUN_LABEL = 'Aucun territoire choisi pour l’instant.'
+export function conditionTerritoireRetirerLabel(nom: string): string {
+  return `Retirer « ${nom} »`
+}
+/**
+ * La raison pour laquelle Valider / Appliquer est refusé tant qu'une Condition
+ * Territoire ne nomme aucun territoire : une telle liste ne se stocke pas (le
+ * validateur la refuse, et le rechargement jetterait le Cahier). #1665.
+ */
+export function territoireManquantLabel(lettres: readonly string[]): string {
+  const seule = lettres.length === 1
+  return `Choisissez au moins un territoire pour ${enumererLettres(lettres)}, ou retirez-${seule ? 'la' : 'les'}.`
+}
 
 /* --------------------------------------- Règle de Page (#1631, ADR-0059 §6–8) */
 

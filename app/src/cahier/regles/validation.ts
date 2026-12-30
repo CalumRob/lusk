@@ -41,6 +41,14 @@ function formeFermeeCondition(condition: Record<string, unknown>, lettrePath: st
       if (!hasOnlyKeys(seuil, ['kind', 'minimum', 'maximum'])) return `${lettrePath}.condition`
     }
   }
+  if ('territoires' in condition && Array.isArray(condition.territoires)) {
+    for (const choisi of condition.territoires) {
+      if (!isRecord(choisi) || !hasOnlyKeys(choisi, ['type', 'territoire'])
+        || typeof choisi.type !== 'string' || typeof choisi.territoire !== 'string' || !choisi.territoire) {
+        return `${lettrePath}.territoires`
+      }
+    }
+  }
   if ('valeurs' in condition && Array.isArray(condition.valeurs)) {
     for (const valeur of condition.valeurs) {
       if (typeof valeur === 'string' && valeur.startsWith('@') && valeur !== VALEUR_RELATIVE_TERRITOIRE) {

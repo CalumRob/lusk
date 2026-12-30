@@ -19,10 +19,12 @@ import type { CahierFigureSpecResolu } from '../cahier/figure/types'
 import type { FigureTerritoryBinding } from '../cahier/figure/barres/types'
 import {
   analyserFiltrePourCible, ancetreAuNiveau, conditionTriFiltre, compterRetenusCondition, contrepartieAuNiveau, descendantsAuNiveau, effetPredicatFiltre, evaluerFiltre,
-  expressionAutomatique, libelleConditionFiltre, parserExpressionFiltre, predicatsFiltre, recalculerValeurSurPassants, resoudreFiltre,
-  texteAppercuFiltre, verbaliserFiltre,
+  expressionAutomatique, indexDe, libelleConditionFiltre, parserExpressionFiltre, predicatsFiltre, recalculerValeurSurPassants, resoudreFiltre,
+  resoudrePredicatSurTerritoire, texteAppercuFiltre, verbaliserFiltre,
   type FiltreCondition, type FiltreExpression, type FiltrePredicat, type ValeurTriFiltre,
 } from '../cahier/figure/core/filtre'
+import { ajouterCondition, LISTE_CONDITIONS_VIDE, resoudreFiltreDepuisListe } from '../cahier/conditions/listeCahier'
+import { evaluerCondition } from '../cahier/regles/registreConditions'
 import type { Territoire } from '@/payload/types'
 
 const population = { resource: 'population', coordinates: {} }
@@ -218,6 +220,40 @@ describe('filtre — analyse pour une cible (inclusion, membres, aucun)', () => 
     const analyseB = analyserFiltrePourCible(expr, communeB, 'nuage', ctx)
     expect(analyseB.passants).toEqual([])
     expect(analyseB.exclus).toBe(true)
+  })
+
+  it('Condition Territoire (#1665) dans un filtre de figure : dans la liste = retenue, hors liste = exclue, identité inconnue = Inconnu', () => {
+    const { liste } = ajouterCondition(LISTE_CONDITIONS_VIDE, {
+      kind: 'territoire',
+      territoires: [{ type: 'commune', territoire: '22001' }],
+    })
+    const { filtre, erreur } = resoudreFiltreDepuisListe('A', liste)
+    expect(erreur).toBeNull()
+    const { arbre } = resoudreFiltre(filtre)
+    const gardee = analyserFiltrePourCible(arbre, communeA, 'nuage', ctx)
+    expect(gardee.passants.map((t) => t.territoire)).toEqual(['22001'])
+    expect(gardee.exclus).toBe(false)
+    const communeB = reference.find((t) => t.territoire === '22002')!
+    const exclue = analyserFiltrePourCible(arbre, communeB, 'nuage', ctx)
+    expect(exclue.passants).toEqual([])
+    expect(exclue.exclus).toBe(true)
+    // Identité inconnue : Inconnu au moteur (jamais Non), exclu au sommet comme les autres kinds.
+    const predicat = predicatsFiltre(arbre)[0]!
+    const inconnu = { ...communeA, territoire: '' }
+    expect(resoudrePredicatSurTerritoire(predicat, inconnu, ctx, indexDe(reference).parTypeId)).toBe('inconnu')
+    expect(analyserFiltrePourCible(arbre, inconnu, 'nuage', ctx).exclus).toBe(true)
+    // Aucun niveau mesuré (#1675 ronde 2) : même réponse en Règle et en filtre
+    // pour un candidat plus grossier que la liste — EPCI X n'est pas la commune
+    // 22001 : Non des deux côtés, jamais Oui par ancêtre ni par descendants.
+    expect(resoudrePredicatSurTerritoire(predicat, epciX, ctx, indexDe(reference).parTypeId)).toBe('non')
+    expect(evaluerCondition(
+      { kind: 'territoire', territoires: [{ type: 'commune', territoire: '22001' }] },
+      epciX,
+      ctx,
+    )).toBe('non')
+    const gros = analyserFiltrePourCible(arbre, epciX, 'nuage', ctx)
+    expect(gros.passants).toEqual([])
+    expect(gros.exclus).toBe(true)
   })
 
   it('prédicat commune sur ligne EPCI : membres = communes passantes de l’EPCI', () => {

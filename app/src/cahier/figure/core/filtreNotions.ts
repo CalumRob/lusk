@@ -31,7 +31,7 @@ import {
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL, FIGURE_REASON_ABSENT, FIGURE_REASON_FILTRE_AUCUN_MEMBRE,
   FIGURE_REASON_FILTRE_NON_CALCULABLE, FIGURE_REASON_PUBLICATION, figureFiltreRetenusLabel,
 } from '../../content'
-import { VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference } from '../referencesCouleur'
+import { VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference, indexReference, parTypeEtId } from '../referencesCouleur'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { FigureCell, FigureLevel } from '../types'
 import { cleIndexCohorte, resolveCohortValue, type CohortIndexMap } from './cohortes'
@@ -61,6 +61,12 @@ export function evaluerFiltreNeutre(
 export type FiltreSource =
   | { kind: 'cellule'; cellule: FigureCell; niveau: FigureLevel }
   | { kind: 'reference'; attribut: string; niveau: FigureLevel }
+  /**
+   * Condition Territoire (#1665) : aucun niveau mesuré — le territoire est
+   * jugé sur son identité propre, jamais sur un ancêtre ni ses membres. La
+   * liste choisie voyage en valeurs « dans » (`type:identifiant`).
+   */
+  | { kind: 'territoire' }
 
 export interface FiltrePredicat {
   kind: 'predicat'
@@ -522,6 +528,8 @@ export function lecturesFiltre(filtre: FiltreSpecData | null | undefined): Array
 export function niveauxMembresFiltre(filtre: FiltreSpecData | null | undefined, niveauCible: FigureLevel): FigureLevel[] {
   const niveaux = new Set<FigureLevel>()
   for (const predicat of predicatsSpecFiltre(filtre)) {
+    // Territoire (#1665) : aucun niveau mesuré, il ne requiert aucun membre.
+    if (predicat.source.kind === 'territoire') continue
     if (rangNiveau(predicat.source.niveau) < rangNiveau(niveauCible)) niveaux.add(predicat.source.niveau)
   }
   return [...niveaux]
@@ -706,6 +714,14 @@ export function resoudrePredicatSurTerritoire(
   cacheRelatif?: Map<string, string | null>,
 ): ValeurTriFiltre {
   const { source, condition } = predicat
+  if (source.kind === 'territoire') {
+    // Condition Territoire (#1665) : identité propre du territoire. Identité
+    // inconnue (aucun identifiant porté, type inconnu) = Inconnu, jamais
+    // Non — même garde que les autres kinds (valeur absente = Inconnu).
+    if (condition.kind !== 'dans') return 'inconnu'
+    if (!territoire.territoire || !(TYPES_TERRITOIRE as readonly string[]).includes(territoire.type)) return 'inconnu'
+    return condition.valeurs.includes(parTypeEtId(territoire.type, territoire.territoire)) ? 'oui' : 'non'
+  }
   if (source.kind === 'reference') {
     const attribut = attributReference(source.attribut)
     if (!attribut) return 'inconnu'
@@ -791,6 +807,10 @@ export function membresAuNiveau(
   const applicable = (predicat: FiltrePredicat) => !predicat.libre && !predicatDansVide(predicat)
   const resoudrePour = (candidat: Territoire) => (predicat: FiltrePredicat): ValeurFiltreCible => {
     if (!applicable(predicat)) return 'neutre'
+    // Territoire (#1665) : aucun niveau mesuré — jugé sur le candidat lui-même.
+    if (predicat.source.kind === 'territoire') {
+      return resoudrePredicatSurTerritoire(predicat, candidat, ctx, parId, cacheRelatif)
+    }
     const niveauPredicat = predicat.source.niveau
     if (niveauPredicat === candidat.type) {
       return resoudrePredicatSurTerritoire(predicat, candidat, ctx, parId, cacheRelatif)
@@ -905,6 +925,25 @@ function nombreTexte(valeur: number): string { return FORMAT_NOMBRE.format(valeu
 
 function libellePredicatFiltre(predicat: FiltrePredicat, ctx: ContexteVerbalisationFiltre): string {
   const { source, condition } = predicat
+  if (source.kind === 'territoire') {
+    // Condition Territoire (#1665) : les noms choisis, résolus dans la
+    // référence chargée — jamais les identifiants bruts. Au-delà de trois,
+    // le reste se compte (« et 2 autres territoires »), jamais énuméré.
+    if (condition.kind !== 'dans') return FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL
+    const parCle = indexReference(ctx.reference)
+    const noms = condition.valeurs
+      .map((cle) => parCle.get(cle)?.nom)
+      .filter((nom): nom is string => Boolean(nom))
+    if (!noms.length) return FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL
+    const montres = noms.slice(0, 3)
+    // Le reste se compte sur les noms RÉSOLUS montrés/non montrés, jamais sur
+    // la liste brute (un identifiant absent de la référence n'est ni montré ni compté).
+    const reste = noms.length - montres.length
+    if (reste > 0) {
+      return `${montres.join(', ')} et ${reste} autre${reste > 1 ? 's' : ''} territoire${reste > 1 ? 's' : ''}`
+    }
+    return montres.join(' ou ')
+  }
   if (source.kind === 'reference') {
     const attribut = attributReference(source.attribut)
     // Repli générique honnête (revue item 6) : jamais le code brut dans le texte lecteur.
