@@ -400,7 +400,7 @@ const brancheActiveVide = computed(() => {
   color: var(--editorial-muted, var(--muted));
   overflow-wrap: anywhere;
 }
-.cadre-choix__onglet--actif .cadre-choix__onglet-marque {
+.cadre-choix__onglet-bouton[data-branche-appliquee] .cadre-choix__onglet-marque {
   color: var(--red);
 }
 .cadre-choix__regle {
