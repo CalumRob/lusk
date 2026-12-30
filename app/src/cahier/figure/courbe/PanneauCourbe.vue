@@ -399,8 +399,6 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
   }
 
   const controleur: ControleurPanneauCourbe = {
-    aToile: true,
-    get toileVisible() { return env.onglet() === 'donnees' && env.activeEncoding() !== 'colour' },
     get onglets() { return onglets() },
     niveauVisible: false,
     ariaLabelOnglets: undefined,
@@ -534,7 +532,6 @@ const ctl = computed(() => props.controleur as ControleurPanneauCourbe)
 <template>
   <div class="panneau-marque">
     <CourbeCanvas
-      v-if="props.onglet === 'donnees' && props.activeEncoding !== 'colour'"
       class="choix-donnees__barres"
       :spec="ctl.partieCourbe"
       :modele="props.modele?.courbe ?? null"

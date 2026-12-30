@@ -13,7 +13,7 @@
  * défilement pour `FiltreEditor`). Le choix n'entre dans le document qu'au
  * « Valider ».
  */
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, Plus } from 'lucide-vue-next'
 
 import { celluleCoordinateLabel, celluleCoordinateName, celluleLabel, celluleTexte } from '@/atelier/celluleLabels'
@@ -40,6 +40,7 @@ import {
   FIGURE_SELECTION_MULTIPLE_LABEL, FIGURE_SELECTION_VIDER_LABEL,
   figureDeselectionnerLabel, figureSelectionNombreLabel, figureSelectionnerLabel,
 } from '@/cahier/content'
+import { HAUTEUR_FIGURE_DEFAUT, LARGEUR_FIGURE_DEFAUT, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
 import { NOMS_THEMES } from '@/fiche/onglets'
 import { THEMES_CANONIQUES } from '@/payload/types'
 import { NOMS_TYPES } from '@/fiche/onglets'
@@ -64,6 +65,7 @@ import FiltreEditor from './filtre/FiltreEditor.vue'
 import { iconeMarque } from './dialogue/EnteteDimension.vue'
 import { type OngletDonnee } from './OngletsDonnees.vue'
 import SqueletteDialogueFigure from './dialogue/SqueletteDialogueFigure.vue'
+import { largeurToileFigure } from './dialogue/toile'
 import { estTelephone } from './dialogue/telephone'
 import OngletTerritoire from './territoire/OngletTerritoire.vue'
 import {
@@ -112,7 +114,11 @@ const props = withDefaults(defineProps<{
   utilisationsConditions?: Readonly<Record<string, readonly UtilisationCondition[]>>
   /** La portée de la figure en édition (`${pageId}:${figureId}`, #1654 revue) : ses usages stockés sont remplacés par le brouillon courant. */
   clefFigure?: string
-}>(), { spec: null, targetEncoding: null, mode: 'figure', initiale: null, prereglages: () => FIGURE_PREREGLAGES, reference: () => [], territoire: null, conditionsDuCahier: () => LISTE_CONDITIONS_VIDE, utilisationsConditions: () => ({}), clefFigure: undefined })
+  /** La catégorie de largeur de la Figure éditée : la toile la rend à cette largeur réelle du Format (#1663 revue round 4). */
+  largeurFigure?: LargeurFigure
+  /** La catégorie de hauteur de la Figure éditée, pour la toile. */
+  hauteurFigure?: HauteurFigure
+}>(), { spec: null, targetEncoding: null, mode: 'figure', initiale: null, prereglages: () => FIGURE_PREREGLAGES, reference: () => [], territoire: null, conditionsDuCahier: () => LISTE_CONDITIONS_VIDE, utilisationsConditions: () => ({}), clefFigure: undefined, largeurFigure: LARGEUR_FIGURE_DEFAUT, hauteurFigure: HAUTEUR_FIGURE_DEFAUT })
 
 const emit = defineEmits<{
   save: [spec: CahierFigureSpec, options?: OptionsInsertionFigure, liste?: ListeConditionsCahier]
@@ -345,11 +351,15 @@ function specBrouillonActif(): CahierFigureSpec {
   return specApercu()
 }
 
+/** Le brouillon résolu du modèle rendu (même résolution que la composition, jamais une seconde). */
+const specResolueBrouillon = computed(() =>
+  resoudreSpecFigure(brouillonEnRepereCourant(specBrouillonActif(), props.spec), draftListe.value))
+
 /** Le modèle rendu du brouillon : la toile montre de vraies valeurs, triées, jamais un zéro. */
 const modeleBrouillon = computed<FigureModel | null>(() => {
   if (props.mode === 'variable') return null
   return composeFigure({
-    spec: resoudreSpecFigure(brouillonEnRepereCourant(specBrouillonActif(), props.spec), draftListe.value),
+    spec: specResolueBrouillon.value,
     reference: props.reference,
     cohorts: draftCohorts.value,
     discovery: props.discovery,
@@ -1262,12 +1272,32 @@ const sectionsPourSquelette = computed(() =>
   props.mode === 'variable' ? sectionVariable.value : [sectionType.value, ...sectionsAffichees.value])
 
 /**
- * Pas de colonne de toile quand la marque n'en a pas (Nuage, mode variable) ou
- * quand son panneau la masque dans l'état courant (Courbe/Anneaux sur Population
- * ou Territoire(s), Couleur active) : les sections prennent alors toute la largeur
- * plutôt qu'une colonne vide de 3fr (#1663 revue).
+ * La toile est toujours là en mode figure (#1663 revue round 4) : seule le mode
+ * variable — choisir une Cellule sans figure — n'a pas de colonne de toile.
  */
-const sansToile = computed(() => !controleurActif.value.aToile || !controleurActif.value.toileVisible)
+const sansToile = computed(() => props.mode === 'variable')
+
+/* La largeur de la colonne de toile, mesurée pour la taille réelle de la figure
+   (`largeurToileFigure`) : la zone se réduit à la largeur du Format, jamais
+   élargie au-delà de la colonne. Sans ResizeObserver (tests), la toile prend
+   toute la largeur par CSS. */
+const zoneToile = ref<HTMLElement | null>(null)
+const largeurColonneToile = ref(0)
+let observateurZone: ResizeObserver | null = null
+function mesurerZoneToile(): void {
+  largeurColonneToile.value = zoneToile.value?.parentElement?.clientWidth ?? 0
+}
+onMounted(() => {
+  if (typeof ResizeObserver === 'undefined' || !zoneToile.value) return
+  mesurerZoneToile()
+  observateurZone = new ResizeObserver(mesurerZoneToile)
+  observateurZone.observe(zoneToile.value)
+})
+onBeforeUnmount(() => { observateurZone?.disconnect(); observateurZone = null })
+const styleCanvas = computed<Record<string, string> | undefined>(() => {
+  const px = largeurToileFigure(largeurColonneToile.value, props.largeurFigure)
+  return px > 0 ? { maxWidth: `${px}px` } : undefined
+})
 
 /** Le corps d'une section est-il le catalogue partagé ? */
 function estSectionCatalogue(id: string): boolean { return SECTIONS_CATALOGUE.has(id) }
@@ -1563,19 +1593,23 @@ watch(() => props.open, (open) => {
     </template>
 
     <template #toile>
-      <component
-        :is="panneauComposantActif"
-        :controleur="controleurActif"
-        :brouillon="brouillonLecture"
-        :modele="modeleBrouillon"
-        :discovery="props.discovery"
-        :reference="props.reference"
-        :territoire="props.territoire"
-        :loading="valeursChargement"
-        :active-encoding="activeEncoding"
-        :onglet="onglet"
-        :cohorts="draftCohorts"
-      />
+      <div ref="zoneToile" class="choix-donnees__canvas" :style="styleCanvas">
+        <component
+          :is="panneauComposantActif"
+          :controleur="controleurActif"
+          :brouillon="brouillonLecture"
+          :spec-resolue="specResolueBrouillon"
+          :hauteur-figure="hauteurFigure"
+          :modele="modeleBrouillon"
+          :discovery="props.discovery"
+          :reference="props.reference"
+          :territoire="props.territoire"
+          :loading="valeursChargement"
+          :active-encoding="activeEncoding"
+          :onglet="onglet"
+          :cohorts="draftCohorts"
+        />
+      </div>
     </template>
 
     <template #section="{ id }">

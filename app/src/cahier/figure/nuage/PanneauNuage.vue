@@ -121,8 +121,6 @@ export function creerPanneauNuage(env: EnvironnementPanneau): ControleurPanneau 
   }
 
   const controleur: ControleurPanneau = {
-    aToile: false,
-    toileVisible: false,
     get onglets() { return onglets() },
     niveauVisible: true,
     ariaLabelOnglets: FIGURE_SECTION_DONNEES_LABEL,
@@ -160,15 +158,76 @@ export function creerPanneauNuage(env: EnvironnementPanneau): ControleurPanneau 
 </script>
 
 <script setup lang="ts">
-import type { PropsPanneau } from '../panneaux'
+/**
+ * La toile du Nuage (#1663 revue round 4) : le brouillon vivant dessiné par le
+ * MÊME composant que la figure en page (`CahierScatterCloud`, via la facette de
+ * rendu `renduNuage.propsEditeur` — jamais un second dessin), points et infobulle
+ * construits comme `FigureNodeView` (mêmes helpers partagés). Avant X/Y, le
+ * modèle ne porte aucun point : le cadre tient avec le texte vide du modèle.
+ */
+import { computed } from 'vue'
 
-defineProps<PropsPanneau>()
+import { APERCU_LABEL, FIGURE_AUCUN_POINT_TEXT, figurePlotLabel } from '@/cahier/content'
+import { HAUTEUR_FIGURE_DEFAUT } from '@/cahier/document'
+import { NOMS_TYPES } from '@/fiche/onglets'
+import { lignesInfobulleNuage, type FigurePoint } from '../grammar'
+import { resoudreEspacementFigure } from '../espacement'
+import type { CahierScatterPoint, CahierScatterTooltipContent } from '../marks/cahierScatterGeometry'
+import type { PropsPanneau } from '../panneaux'
+import { renduNuage } from './rendu'
+
+const props = defineProps<PropsPanneau>()
+
+const markColor = computed(() => props.brouillon.colours?.mark ?? 'var(--cahier-theme-strong)')
+const scatterPoints = computed<CahierScatterPoint[]>(() => (props.modele?.points ?? []).map((point: FigurePoint) => ({
+  key: point.key, x: point.x, y: point.y, isFocal: Boolean(point.isFocal), fill: point.fill ?? markColor.value,
+  horsEtendue: point.horsEtendue,
+})))
+function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
+  return {
+    title: props.modele?.points.find((p) => p.key === point.key)?.territory.nom ?? point.key,
+    subtitle: props.modele ? NOMS_TYPES[props.modele.level] ?? '' : '',
+    rows: props.modele
+      ? lignesInfobulleNuage(props.modele, Boolean(props.brouillon.encodings.colour), point)
+      : [],
+  }
+}
+const propsNuage = computed<Record<string, unknown> | null>(() => {
+  const modele = props.modele
+  const spec = props.specResolue
+  if (!modele || !spec) return null
+  return renduNuage.propsEditeur({
+    uid: 'editeur-nuage',
+    spec,
+    modele,
+    axisYText: modele.axes.y?.title ?? '',
+    height: props.hauteurFigure ?? HAUTEUR_FIGURE_DEFAUT,
+    espacement: resoudreEspacementFigure(props.brouillon),
+    plotLabel: figurePlotLabel(modele.points.length, modele.title),
+    loading: props.loading,
+    erreur: null,
+    editable: true,
+    domainKey: JSON.stringify(props.brouillon.encodings ?? {}),
+    scatterPoints: scatterPoints.value,
+    describe,
+    onGeometry: () => {},
+    onEditBarLabel: () => {},
+    onEditGroupLabel: () => {},
+  })
+})
 </script>
 
 <template>
-  <span class="panneau-marque" data-panneau-marque="nuage" aria-hidden="true" />
+  <div class="panneau-marque" data-panneau-marque="nuage">
+    <section class="nuage-toile" data-nuage-canvas :aria-label="APERCU_LABEL">
+      <component :is="renduNuage.composant" v-if="propsNuage" v-bind="propsNuage" />
+      <p v-else class="nuage-toile__vide">{{ FIGURE_AUCUN_POINT_TEXT }}</p>
+    </section>
+  </div>
 </template>
 
 <style scoped>
-.panneau-marque { display: none; }
+.panneau-marque { display: contents; }
+.nuage-toile { min-width: 0; width: 100%; }
+.nuage-toile__vide { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); text-align: center; }
 </style>

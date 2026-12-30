@@ -12,8 +12,9 @@ import type { FigureCourbeSpec } from '../courbe/types'
 import type { FigureAnneauSpec } from '../anneau/types'
 import type { OngletDonnee } from '../OngletsDonnees.vue'
 import type { ModifsSelection, ToucheSelection } from './selection'
+import type { HauteurFigure } from '../../document'
 import type {
-  CahierFigureSpec, FigureCell, FigureColourSource, FigureCouleurSourcePar, FigureEncoding, FigureLevel,
+  CahierFigureSpec, CahierFigureSpecResolu, FigureCell, FigureColourSource, FigureCouleurSourcePar, FigureEncoding, FigureLevel,
 } from '../types'
 
 /** Un clic dans la liste des indicateurs (la ressource, et la valeur de détail qui a matché). */
@@ -151,20 +152,6 @@ export interface EnvironnementPanneau {
  * le contrat d'une autre avec des constantes vides.
  */
 export interface ControleurPanneau {
-  /**
-   * La marque rend une toile d'édition dans son panneau (Barres, Courbe, Anneaux, #1663) :
-   * l'Éditeur de figure lui réserve alors la colonne de gauche. Sans toile (Nuage), la
-   * colonne de sections prend toute la largeur utile. Requis : une marque ne peut pas
-   * perdre sa toile en silence (#1663 revue).
-   */
-  readonly aToile: boolean
-  /**
-   * Le panneau rend sa toile (édition ou miniature) dans le slot `toile` pour
-   * l'état courant de l'environnement (#1663 revue) : quand elle est masquée
-   * (Courbe/Anneaux sur Population ou Territoire(s), Couleur active), l'Éditeur
-   * repasse en pleine largeur de sections plutôt que de garder une colonne vide.
-   */
-  readonly toileVisible: boolean
   readonly onglets: readonly OngletDonnee[]
   readonly niveauVisible: boolean
   readonly ariaLabelOnglets: string | undefined
@@ -272,6 +259,13 @@ export interface ControleurPanneau {
 export interface PropsPanneau {
   controleur: ControleurPanneau
   brouillon: CahierFigureSpec
+  /**
+   * Le brouillon résolu (filtre sur les lettres du Cahier), pour les rendus qui
+   * lisent une spec résolue — la toile du Nuage via `propsEditeur` (#1663 revue).
+   */
+  specResolue?: CahierFigureSpecResolu | null
+  /** La catégorie de hauteur de la Figure éditée, pour la toile (défaut `normal`). */
+  hauteurFigure?: HauteurFigure
   modele: FigureModel | null
   discovery: readonly FigureDiscoveryResource[]
   reference: readonly Territoire[]

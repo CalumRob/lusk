@@ -457,8 +457,6 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
   }
 
   const controleur: ControleurPanneauAnneau = {
-    aToile: true,
-    get toileVisible() { return env.onglet() === 'donnees' && env.activeEncoding() !== 'colour' },
     get onglets() { return onglets() },
     niveauVisible: false,
     ariaLabelOnglets: undefined,
@@ -563,7 +561,6 @@ const ctl = computed(() => props.controleur as ControleurPanneauAnneau)
   <div class="panneau-marque" data-panneau-marque="anneau">
     <AnneauCanvas
       :conditions-du-cahier="ctl.conditionsDuCahier()"
-      v-if="props.onglet === 'donnees' && props.activeEncoding !== 'colour'"
       class="choix-donnees__anneau"
       :spec="ctl.partieAnneau"
       :modele="props.modele?.anneau ?? null"

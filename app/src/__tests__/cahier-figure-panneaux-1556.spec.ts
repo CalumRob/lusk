@@ -1,4 +1,4 @@
-import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 /**
  * Contrat des panneaux du dialogue de données (#1556) : chaque panneau est
  * monté seul, avec son environnement hôte simulé, et possède son parcours de
@@ -292,7 +292,7 @@ describe('PanneauNuage monté seul (#1556)', () => {
       legend: { entries: [] },
       emptyText: null,
     } as unknown as import('@/cahier/figure/grammar').FigureModel
-    const w = monterPanneau(PanneauNuage, controleur, etat, { modele: modeleNuage })
+    const w = monterPanneau(PanneauNuage, controleur, etat, { modele: modeleNuage, specResolue: resoudreSpecFigure(etat.spec, LISTE_CONDITIONS_VIDE) })
     expect(w.find('[data-nuage-canvas] svg').exists()).toBe(true)
     expect(w.findAll('[data-nuage-canvas] circle').length).toBeGreaterThan(0)
   })
@@ -391,16 +391,13 @@ describe('PanneauBarres monté seul (#1556)', () => {
 })
 
 describe('PanneauAnneau monté seul (#1575)', () => {
-  it('ne rend la toile que sur l’onglet Données : aucun canvas sur Territoire(s) ni Filtre (#1592)', () => {
+  it('rend la toile sur tous les onglets : le brouillon vivant reste visible pendant l’édition (#1663 revue round 4, remplace #1592)', () => {
     const { env, etat } = creerHote(figurePourPrereglage('anneau', 'commune')!)
     const controleur = creerPanneauAnneau(env)
-    const wDonnees = monterPanneau(PanneauAnneau, controleur, etat, { onglet: 'donnees' })
-    expect(wDonnees.find('[data-anneau-canvas]').exists()).toBe(true)
-    wDonnees.unmount()
-    for (const onglet of ['territoire', 'filtre'] as const) {
+    for (const onglet of ['donnees', 'territoire', 'filtre'] as const) {
       const wOnglet = monterPanneau(PanneauAnneau, controleur, etat, { onglet })
       expect(wOnglet.find('[data-panneau-marque="anneau"]').exists()).toBe(true)
-      expect(wOnglet.find('[data-anneau-canvas]').exists()).toBe(false)
+      expect(wOnglet.find('[data-anneau-canvas]').exists()).toBe(true)
       wOnglet.unmount()
     }
   })

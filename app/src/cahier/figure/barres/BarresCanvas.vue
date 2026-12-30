@@ -70,10 +70,17 @@ const props = defineProps<{
   labelOverrides?: Readonly<Record<string, string>>
   /** La barre que le prochain choix de Cellule remplira, nommée par son id (de barre ou de groupe, #1452). */
   cible: { kind: 'nouvelle' } | { kind: 'segment'; barId: string } | { kind: 'groupe'; groupeId: string }
+  /**
+   * Les segments de la portée de filtre choisis (#1663 revue round 4) : quand
+   * fourni, les clics de segments pilotent la portée (`segmentPortee`) au lieu
+   * de la sélection de renommage interne — la toile unique porte l'interaction.
+   */
+  segmentsPortee?: readonly string[]
 }>()
 
 const emit = defineEmits<{
   'update:spec': [spec: FigureBarsSpec]
+  segmentPortee: [barId: string, index: number]
   /** Renommer un libellé de catégorie (barre ou créneau) : la source partagée est écrite par l'hôte. */
   renameCategory: [cle: string, libelle: string | null]
   ajouter: []
@@ -164,6 +171,7 @@ function selectionnerBarreSeule(barId: string): void {
   if (idsDesBarres().includes(cible)) selection.value = [cible]
 }
 function surSelectionSegment(barId: string, segmentIndex: number, modifs?: { ctrl?: boolean; shift?: boolean }): void {
+  if (props.segmentsPortee) { emit('segmentPortee', barId, segmentIndex); return }
   const m = { ctrl: Boolean(modifs?.ctrl), shift: Boolean(modifs?.shift) }
   selectionSegments.clic(cleCibleSegment(barId, segmentIndex), m, clesSegmentsOrdonnees.value)
   if (!m.ctrl && !m.shift) selectionnerBarreSeule(barId)
@@ -185,6 +193,10 @@ function surToucheSegment(
   touche: ' ' | 'Enter' | 'ArrowUp' | 'ArrowDown',
   modifs: { shift: boolean },
 ): void {
+  if (props.segmentsPortee && (touche === ' ' || touche === 'Enter')) {
+    emit('segmentPortee', barId, segmentIndex)
+    return
+  }
   const cle = cleCibleSegment(barId, segmentIndex)
   const ordre = clesSegmentsOrdonnees.value
   if (touche === ' ' || touche === 'Enter') {
@@ -532,7 +544,7 @@ const noteCible = computed(() => {
         segments-selectionnables
         :loading="loading"
         :selected-bars="selection"
-        :selected-segments="selectionSegments.cles"
+        :selected-segments="props.segmentsPortee ?? selectionSegments.cles"
         @select-bar="surSelectionBar"
         @select-segment="surSelectionSegment"
         @touche-segment="surToucheSegment"

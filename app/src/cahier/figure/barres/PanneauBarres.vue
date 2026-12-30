@@ -566,11 +566,6 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
   }
 
   const controleur: ControleurPanneauBarres = {
-    aToile: true,
-    // La miniature de portée (onglet Filtre) occupe la toile comme la toile d'édition.
-    get toileVisible() {
-      return env.onglet() === 'filtre' || (env.onglet() === 'donnees' && env.activeEncoding() !== 'colour')
-    },
     get onglets() { return onglets() },
     niveauVisible: false,
     ariaLabelOnglets: undefined,
@@ -692,7 +687,6 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import CahierBarChart from '../marks/CahierBarChart.vue'
 import BarresCanvas from './BarresCanvas.vue'
 import { renommagesAxe } from '../axesPresentation'
 import type { PropsPanneau } from '../panneaux'
@@ -708,6 +702,9 @@ const libellesPartages = computed(() => {
 
 <template>
   <div class="panneau-marque">
+    <!-- La portée du filtre se choisit sur la toile unique (#1663 revue round 4) :
+         la barre d'outils reste au-dessus, les clics de segments dessinent la
+         portée via `segmentsPortee` — plus de miniature dupliquée. -->
     <section v-if="props.onglet === 'filtre'" class="choix-donnees__portee" :aria-label="FIGURE_FILTRE_PORTEE_LABEL">
       <div class="choix-donnees__portee-entete">
         <span class="choix-donnees__label">{{ FIGURE_FILTRE_PORTEE_LABEL }}</span>
@@ -719,28 +716,11 @@ const libellesPartages = computed(() => {
           @click="ctl.surPorteeFigure"
         >{{ FIGURE_FILTRE_PORTEE_FIGURE_LABEL }}</button>
       </div>
-      <div class="choix-donnees__portee-canvas" data-canvas-portee contenteditable="false">
-        <CahierBarChart
-          v-if="props.modele?.bars"
-          :bars="props.modele.bars"
-          height="normal"
-          :height-px="150"
-          mode="lecteur"
-          interactive
-          selection-seule
-          selection-segments
-          toile
-          :loading="props.loading"
-          :selected-segments="ctl.segmentsFiltreChoisis"
-          @select-segment="(barId: string, index: number) => ctl.basculerSegmentModeleFiltre(barId, index, props.modele?.bars ?? null)"
-        />
-      </div>
       <p class="choix-donnees__portee-aide">{{ FIGURE_FILTRE_PORTEE_AIDE_TEXT }}</p>
     </section>
 
     <BarresCanvas
       :conditions-du-cahier="ctl.conditionsDuCahier()"
-      v-if="props.onglet === 'donnees' && props.activeEncoding !== 'colour'"
       class="choix-donnees__barres"
       :spec="ctl.partieBars"
       :modele="props.modele?.bars ?? null"
@@ -751,6 +731,8 @@ const libellesPartages = computed(() => {
       :loading="props.loading"
       :label-overrides="libellesPartages"
       :cible="ctl.cibleBarre"
+      :segments-portee="(props.onglet === 'filtre' || props.onglet === 'territoire') ? ctl.segmentsFiltreChoisis : undefined"
+      @segment-portee="(barId: string, index: number) => ctl.basculerSegmentModeleFiltre(barId, index, props.modele?.bars ?? null)"
       @update:spec="ctl.surPartieBars($event)"
       @rename-category="(cle: string, libelle: string | null) => ctl.surRenommerCategorie(cle, libelle)"
       @ajouter="ctl.definirCibleBarre({ kind: 'nouvelle' })"

@@ -605,7 +605,6 @@ export const FIGURE_SECTION_TERRITOIRE_LABEL = 'Territoire(s)'
 export function figureTerritoireSegmentsCountLabel(nombre: number): string {
   return `${nombre} segment${nombre > 1 ? 's' : ''}`
 }
-export const FIGURE_TERRITOIRE_CANVAS_AIDE_TEXT = 'Cliquez un segment ou une série pour le sélectionner ; plusieurs clics cumulent la sélection.'
 export const FIGURE_TERRITOIRE_LISTE_SEGMENTS_LABEL = 'Segments de la figure'
 export const FIGURE_TERRITOIRE_LISTE_SERIES_LABEL = 'Séries de la figure'
 export const FIGURE_TERRITOIRE_PANNEAU_VIDE_TEXT = 'Sélectionnez un segment ou une série pour régler son territoire.'
