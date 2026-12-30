@@ -696,7 +696,7 @@ const noteCible = computed(() => {
 .barres-canvas__panneau-entete { gap: 6px; }
 .barres-canvas__panneau-titre { font: 600 0.9rem/1.3 var(--font-body); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 8rem; }
 .barres-canvas__panneau-valeur { font: 600 0.85rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.barres-canvas__segments { min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.barres-canvas__segments { min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
 .barres-canvas__actions { display: flex; flex-wrap: wrap; gap: 4px; }
 .barres-canvas__nom, .barres-canvas__libelle-groupe { flex: 1 1 12rem; }
 .barres-canvas__nom input, .barres-canvas__libelle-groupe input { flex: 1 1 10rem; }

@@ -329,13 +329,17 @@ const noteCible = computed(() => {
 .courbe-canvas__axe { font: 600 0.85rem/1.3 var(--font-body); }
 .courbe-canvas__unite { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
 .courbe-canvas__dessin { min-width: 0; }
-.courbe-canvas__liste { min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.courbe-canvas__item { width: 100%; display: flex; align-items: center; gap: 6px; min-height: 1.8rem; padding: 0 0.4rem; border: 1px solid transparent; background: transparent; color: inherit; font: 400 0.82rem/1.3 var(--font-body); cursor: pointer; text-align: left; }
-.courbe-canvas__item[aria-pressed="true"] { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+/* La liste des séries (#1663 revue round 8) : lignes du catalogue des tiroirs —
+   filet fin, survol teinté, sélection lavée, nom en 500. */
+.courbe-canvas__liste { min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.courbe-canvas__item { width: 100%; display: flex; align-items: center; gap: 6px; min-height: 2rem; padding: 0.35rem 0.25rem; border: 0; border-top: 1px solid var(--red-soft); background: transparent; color: inherit; font: 500 0.9rem/1.3 var(--font-body); cursor: pointer; text-align: left; }
+.courbe-canvas__item:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.courbe-canvas__item:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.courbe-canvas__item[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .courbe-canvas__item-nom { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .courbe-canvas__item-absent { color: var(--text-secondary); font: var(--type-figure-legend); white-space: nowrap; }
 .courbe-canvas__pastille { width: 10px; height: 3px; border-radius: 2px; flex: 0 0 auto; }
-.courbe-canvas__panneau { min-width: 0; display: grid; gap: 4px; padding: 6px; border: 1px solid color-mix(in srgb, var(--cahier-default) 16%, transparent); background: color-mix(in srgb, var(--paper) 92%, var(--cahier-default)); }
+.courbe-canvas__panneau { min-width: 0; display: grid; gap: 4px; padding: var(--space-2) 0 0; border-top: 1px solid var(--red-soft); }
 .courbe-canvas__panneau-entete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .courbe-canvas__panneau-titre { font: 600 0.9rem/1.3 var(--font-body); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 8rem; }
 .courbe-canvas__panneau-valeur { font: 600 0.85rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -344,11 +348,14 @@ const noteCible = computed(() => {
 .courbe-canvas__territoire { position: relative; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; flex: 0 1 auto; }
 .courbe-canvas__territoire-bouton { max-width: 14rem; min-height: 1.8rem; padding: 0 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 25%, transparent); background: transparent; color: inherit; font: 400 0.8rem/1.2 var(--font-body); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .courbe-canvas__actions { display: flex; flex-wrap: wrap; gap: 4px; }
-.courbe-canvas__action { min-height: 1.8rem; padding: 0 0.5rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: var(--text-secondary); font: 500 0.78rem/1.2 var(--font-body); cursor: pointer; }
-.courbe-canvas__action:hover:not(:disabled) { color: var(--red); border-color: var(--red); }
+.courbe-canvas__action { min-height: 1.8rem; padding: 0.25rem 0.45rem; border: 0; background: transparent; color: var(--text-secondary); font: 500 0.82rem/1.2 var(--font-body); cursor: pointer; white-space: nowrap; }
+.courbe-canvas__action:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--red); }
+.courbe-canvas__action:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .courbe-canvas__action:disabled { opacity: 0.45; cursor: not-allowed; }
-.courbe-canvas__action[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.courbe-canvas__ajouter { justify-self: start; min-height: 2rem; padding: 0.2rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: inherit; font: 500 0.85rem/1.3 var(--font-body); cursor: pointer; }
+.courbe-canvas__action[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.courbe-canvas__ajouter { justify-self: start; min-height: 2rem; padding: 0.25rem 0.45rem; border: 0; background: transparent; color: var(--text-secondary); font: 500 0.85rem/1.3 var(--font-body); cursor: pointer; }
+.courbe-canvas__ajouter:hover { color: var(--red); text-decoration: underline; }
+.courbe-canvas__ajouter:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .courbe-canvas__hint, .courbe-canvas__cible { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
 @media (max-width: 760px) {
   .courbe-canvas__territoire { flex: 1 1 9rem; }

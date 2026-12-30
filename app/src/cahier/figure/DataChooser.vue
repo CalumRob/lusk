@@ -1287,13 +1287,17 @@ const sansToile = computed(() => props.mode === 'variable')
    (tests), l'échelle vaut 1 et la toile prend sa largeur réelle. */
 const zoneToile = ref<HTMLElement | null>(null)
 const contenuToile = ref<HTMLElement | null>(null)
-const tailleZoneToile = ref<{ largeur: number; hauteur: number }>({ largeur: 0, hauteur: 0 })
+const tailleZoneToile = ref<{ largeur: number; hauteur: number; largeurCorps: number }>({ largeur: 0, hauteur: 0, largeurCorps: 0 })
 const hauteurContenuToile = ref(0)
 let observateurZone: ResizeObserver | null = null
 let observateurContenu: ResizeObserver | null = null
 function mesurerZoneToile(): void {
   const parent = zoneToile.value?.parentElement
-  tailleZoneToile.value = { largeur: parent?.clientWidth ?? 0, hauteur: parent?.clientHeight ?? 0 }
+  tailleZoneToile.value = {
+    largeur: parent?.clientWidth ?? 0,
+    hauteur: parent?.clientHeight ?? 0,
+    largeurCorps: parent?.parentElement?.clientWidth ?? 0,
+  }
 }
 function mesurerContenuToile(): void {
   // offsetHeight = la hauteur de disposition, insensible au transform d'échelle.
@@ -1332,6 +1336,20 @@ const styleCanvas = computed<Record<string, string> | undefined>(() => {
   const style: Record<string, string> = { width: `${Math.floor(px * echelle)}px` }
   if (hauteurContenuToile.value > 0 && echelle < 1) style.height = `${Math.floor(hauteurContenuToile.value * echelle)}px`
   return style
+})
+/**
+ * La largeur de la colonne de toile (#1663 revue round 8, choix du propriétaire) :
+ * seulement ce que la figure mise à l'échelle demande — au plus la moitié du
+ * corps, jamais plus que sa largeur réelle, avec un minimum sensible de 260 px ;
+ * les sections prennent le reste. Le téléphone ignore la variable (règle
+ * d'empilement dédiée). Sans mesure (tests), repli CSS du squelette.
+ */
+const styleCorpsToile = computed<Record<string, string> | undefined>(() => {
+  const corps = tailleZoneToile.value.largeurCorps
+  const reelle = largeurReellePx.value
+  if (!(corps > 0) || !(reelle > 0)) return undefined
+  const px = Math.max(260, Math.min(reelle, Math.floor(corps / 2)))
+  return { '--choix-toile-largeur': `${px}px` }
 })
 /** Le contenu disposé à la taille réelle, réduit par transform s'il ne tient pas. */
 const styleContenuToile = computed<Record<string, string> | undefined>(() => {
@@ -1620,6 +1638,7 @@ watch(() => props.open, (open) => {
     :aria-label="FIGURE_SECTION_DONNEES_LABEL"
     :sections="sectionsPourSquelette"
     :sans-toile="sansToile"
+    :corps-style="styleCorpsToile"
     :mode="modeCorps"
     @click.capture="annulerClicDiffere"
     @input.capture="annulerClicDiffere"

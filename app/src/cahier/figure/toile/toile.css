@@ -18,13 +18,14 @@
   padding: var(--space-2, 8px);
 }
 
+/* Sans cadre (#1663 revue round 8) : l'éditeur d'une ligne sous la toile suit la
+   langue des sections — un filet fin au-dessus, ni boîte ni fond teinté. */
 .toile-panneau {
   min-width: 0;
   display: grid;
   gap: 4px;
-  padding: 6px;
-  border: 1px solid color-mix(in srgb, var(--cahier-default) 16%, transparent);
-  background: color-mix(in srgb, var(--paper) 92%, var(--cahier-default));
+  padding: var(--space-2) 0 0;
+  border-top: 1px solid var(--red-soft);
 }
 
 .toile-entete {
@@ -46,15 +47,21 @@
   color: var(--text-secondary);
 }
 
+/* Bouton d'action des lignes éditées (#1663 revue round 8) : sobre comme les
+   boutons des tiroirs — sans cadre, libellé discret, survol teinté. Les
+   variantes --entete (barre d'outils au-dessus du dessin) gardent leur cadre. */
 .toile-bouton {
   min-height: 1.8rem;
-  padding: 0 0.5rem;
-  border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent);
+  padding: 0.25rem 0.45rem;
+  border: 0;
   background: transparent;
   color: var(--text-secondary);
-  font: 500 0.78rem/1.2 var(--font-body);
+  font: 500 0.82rem/1.2 var(--font-body);
   cursor: pointer;
+  white-space: nowrap;
 }
+.toile-bouton:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--editorial-ink, var(--ink)); }
+.toile-bouton:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .toile-bouton[aria-pressed="true"],
 .toile-bouton[aria-expanded="true"] {
   background: var(--ink);
@@ -187,19 +194,24 @@
   color: var(--text-secondary);
 }
 
+/* Les lignes éditées sous la toile (#1663 revue round 8) : même langue que les
+   lignes du catalogue des tiroirs — filet fin, survol teinté, sélection lavée. */
 .toile-segment {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 3px 0;
-  border-top: 1px dashed color-mix(in srgb, var(--cahier-default) 18%, transparent);
+  padding: 0.35rem 0.25rem;
+  border-top: 1px solid var(--red-soft);
+}
+.toile-segment:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 .toile-segment.is-selectionnee {
-  background: color-mix(in srgb, var(--cahier-default) 10%, transparent);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
 }
 .toile-segment__nom {
-  font: 400 0.82rem/1.3 var(--font-body);
+  font: 500 0.9rem/1.3 var(--font-body);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

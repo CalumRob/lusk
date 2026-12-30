@@ -430,10 +430,10 @@ function nomGroupeAffiche(groupe: FigureAnneauSpec['groupes'][number], groupeId:
 .anneau-canvas__entete { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .anneau-canvas__dessin { min-width: 0; }
 .anneau-canvas__groupe { min-width: 0; display: grid; gap: 6px; }
-.anneau-canvas__groupe-entete { gap: 6px; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); }
+.anneau-canvas__groupe-entete { gap: 6px; padding: 0.35rem 0.25rem; border-bottom: 1px solid var(--red-soft); }
 .anneau-canvas__nom-groupe, .anneau-canvas__nom-anneau { flex: 1 1 12rem; }
 .anneau-canvas__nom-groupe input, .anneau-canvas__nom-anneau input { flex: 1 1 8rem; }
 .anneau-canvas__anneau { gap: 6px; }
 .anneau-canvas__anneau-entete { gap: 6px; }
-.anneau-canvas__parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; min-width: 0; }
+.anneau-canvas__parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; min-width: 0; }
 </style>

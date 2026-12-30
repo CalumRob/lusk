@@ -45,6 +45,12 @@ const props = withDefaults(defineProps<{
   sections?: readonly OngletDonnee[] | null
   /** Mode `sections` sans colonne de toile (sections en pleine largeur). */
   sansToile?: boolean
+  /**
+   * Le style du corps en mode `sections` (#1663 revue round 8) : l'hôte y pose
+   * `--choix-toile-largeur`, la largeur que la colonne de toile doit prendre
+   * (celle de la figure mise à l'échelle) ; les sections prennent le reste.
+   */
+  corpsStyle?: Record<string, string>
   ariaLabelOnglets?: string
   /** Étape téléphone : `details` masque la liste, `list` masque le détail. */
   mobileStep?: 'list' | 'details'
@@ -124,6 +130,7 @@ watch(
       v-else-if="props.mode === 'sections'"
       class="choix-donnees__corps choix-donnees__corps--sections"
       :class="{ 'choix-donnees__corps--sans-toile': props.sansToile }"
+      :style="props.corpsStyle"
       @click.self="emit('clic-ailleurs')"
     >
       <div
