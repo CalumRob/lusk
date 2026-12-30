@@ -66,6 +66,12 @@ const attributsOffers = computed(() => {
     && (!requete.trim() || matchesText(requete, attribut.label)))
 })
 
+/** Les kinds supplémentaires filtrés par la même recherche que les attributs (#1656) : un bloc vide ne s'affiche jamais. */
+const kindsOffers = computed(() => {
+  const requete = recherche.value
+  return props.kindsSupplementaires.filter((kind) => !requete.trim() || matchesText(requete, kind.label))
+})
+
 const groupesCellules = computed(() => {
   const requete = recherche.value
   const parTheme = new Map<string, FigureDiscoveryResource[]>()
@@ -145,9 +151,9 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
         :placeholder="FIGURE_RECHERCHER_INDICATEUR_LABEL"
       />
     </label>
-    <div v-if="kindsSupplementaires.length" class="filtre-editeur__references">
+    <div v-if="kindsOffers.length" class="filtre-editeur__references">
       <button
-        v-for="kind in kindsSupplementaires" :key="kind.id" type="button"
+        v-for="kind in kindsOffers" :key="kind.id" type="button"
         class="filtre-editeur__choix"
         :data-condition-kind="kind.id"
         @click="emit('choisirKind', kind.id)"
