@@ -97,8 +97,26 @@ export function contenuTexteFigureInitialJson(
 const ATTRS_NOM_GROUPE_FIGURE = ['groupeId', 'auto'] as const
 export const NOM_NOEUD_CHOIX = 'choix' as const
 export const NOM_NOEUD_BRANCHE = 'branche' as const
-/** Le nom d'une Branche de Choix (#1657) : borne partagée validateur et schéma éditeur. */
+/** Le nom d'une Branche de Choix (#1657) : borne partagée validateur, schéma éditeur et boîte à outils. */
 export const BRANCHE_NOM_LONGUEUR_MAX = 120
+/** L'expression d'une Branche de Choix (#1657) : même borne que les autres expressions de Règle/Filtre. */
+export const BRANCHE_EXPRESSION_LONGUEUR_MAX = 500
+/**
+ * Les conteneurs qu'un Choix ne traverse jamais (#1657) : une seule liste,
+ * partagée par le validateur (côté stockage) et par l'éditeur (garde de
+ * schéma, insertion, collage) — jamais une seconde copie divergente.
+ */
+export const CONTENEURS_SANS_CHOIX = ['choix', 'branche', 'tableCell', 'tableHeader', 'listItem'] as const
+/**
+ * LA destination d'un Choix (#1657) : `ancetres` = les types des nœuds
+ * ancêtres, de la racine (`doc`) au parent du point considéré. Un Choix vit
+ * sous le document, ou sous un bloc de texte de premier niveau (l'insertion
+ * le scinde jusqu'au document) ; tout conteneur fermé entre le point et la
+ * racine interdit — Branche, cellule, item de liste, Figure, liste…
+ */
+export function choixPeutVivreIci(ancetres: readonly string[]): boolean {
+  return ancetres.every((type) => type === 'doc' || type === 'paragraph' || type === 'heading')
+}
 export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure', 'image', NOM_NOEUD_CHOIX, NOM_NOEUD_BRANCHE, ...NOMS_NOEUDS_TEXTE_FIGURE, NOM_NOEUD_ENTREE_LEGENDE, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE] as const
 export const NOMS_MARQUES = ['bold', 'italic', 'underline', 'textStyle', 'highlight', 'figureLegendTitle', 'link'] as const
 export const NIVEAUX_TITRE = [2, 3] as const
@@ -781,7 +799,7 @@ function validateTable(node: Record<string, unknown>, path: string): string | nu
  * une cellule de tableau (`validateCellBlock` ne le connaît pas), ni dans un
  * item de liste (`validateListItem` ne connaît que paragraphes et listes).
  */
-function validateDocBlock(node: Record<string, unknown>, path: string, allowChoix: boolean): string | null {
+function validateDocBlock(node: Record<string, unknown>, path: string, ancetres: readonly string[]): string | null {
   switch (node.type) {
     case 'paragraph': return validateParagraph(node, path)
     case 'heading': return validateHeading(node, path)
@@ -790,7 +808,7 @@ function validateDocBlock(node: Record<string, unknown>, path: string, allowChoi
     case 'table': return validateTable(node, path)
     case 'figure': return validateFigureNode(node, path)
     case 'image': return validateImageNode(node, path)
-    case NOM_NOEUD_CHOIX: return allowChoix ? validateChoixNode(node, path) : invalid(`${path}.type`)
+    case NOM_NOEUD_CHOIX: return choixPeutVivreIci(ancetres) ? validateChoixNode(node, path, ancetres) : invalid(`${path}.type`)
     default: return invalid(`${path}.type`)
   }
 }
@@ -809,7 +827,7 @@ function validateDocBlock(node: Record<string, unknown>, path: string, allowChoi
 function validateBrancheNode(
   node: Record<string, unknown>,
   path: string,
-  options: { sinon: boolean },
+  options: { sinon: boolean; ancetres: readonly string[] },
 ): string | null {
   if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
   if (node.attrs !== undefined) {
@@ -822,7 +840,7 @@ function validateBrancheNode(
     if (options.sinon) {
       if (expression !== undefined && expression !== null) return invalid(`${path}.attrs.expression`)
     } else if (expression !== undefined && expression !== null
-      && (typeof expression !== 'string' || expression.length > 500)) {
+      && (typeof expression !== 'string' || expression.length > BRANCHE_EXPRESSION_LONGUEUR_MAX)) {
       return invalid(`${path}.attrs.expression`)
     }
   }
@@ -832,7 +850,7 @@ function validateBrancheNode(
     const child = node.content[i]
     const p = `${path}.content[${i}]`
     if (!isRecord(child) || typeof child.type !== 'string') return invalid(p)
-    const err = validateDocBlock(child, p, false)
+    const err = validateDocBlock(child, p, [...options.ancetres, NOM_NOEUD_BRANCHE])
     if (err) return err
   }
   return null
@@ -845,7 +863,7 @@ function validateBrancheNode(
  * presse-papiers (`conditionsRef`) n'existe que sur le fragment sérialisé
  * au presse-papiers, jamais dans le document stocké (retirée à l'émission).
  */
-function validateChoixNode(node: Record<string, unknown>, path: string): string | null {
+function validateChoixNode(node: Record<string, unknown>, path: string, ancetres: readonly string[]): string | null {
   if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
   if (node.attrs !== undefined) {
     if (!isRecord(node.attrs) || !hasOnlyKeys(node.attrs, [])) return invalid(`${path}.attrs`)
@@ -855,7 +873,7 @@ function validateChoixNode(node: Record<string, unknown>, path: string): string 
     const child = node.content[i]
     const p = `${path}.content[${i}]`
     if (!isRecord(child) || child.type !== NOM_NOEUD_BRANCHE) return invalid(p)
-    const err = validateBrancheNode(child, p, { sinon: i === node.content.length - 1 })
+    const err = validateBrancheNode(child, p, { sinon: i === node.content.length - 1, ancetres: [...ancetres, NOM_NOEUD_CHOIX] })
     if (err) return err
   }
   return null
@@ -872,7 +890,7 @@ export function documentInvalidPath(value: unknown): string | null {
     const node = content[i]
     const p = `document.content[${i}]`
     if (!isRecord(node) || typeof node.type !== 'string') return invalid(p)
-    const err = validateDocBlock(node, p, true)
+    const err = validateDocBlock(node, p, ['doc'])
     if (err) return err
   }
   return null

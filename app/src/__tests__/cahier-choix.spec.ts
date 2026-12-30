@@ -8,7 +8,12 @@
  * territoire, « Sinon » ; branche vide = rien.
  */
 import { describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
+import { effectScope, nextTick } from 'vue'
+
+import { useEvaluationCahier } from '../cahier/evaluation/useEvaluationCahier'
+import type { CelluleRefRead } from '@/cellules'
+import { atelierReferenceFixture } from './helpers/atelierFixtures'
 
 import DocumentRenderer from '../atelier/DocumentRenderer.vue'
 
@@ -351,6 +356,70 @@ describe('Choix — projection pour l’Aperçu et le publié', () => {
     expect(wRegion.text()).toContain('Autre cas')
     w.unmount()
     wRegion.unmount()
+  })
+
+  it('Évaluation composée : les ressources d’une Branche qui ne s’applique pas ne sont jamais lues', async () => {
+    const figureDe = (resource: string) => ({
+      type: 'figure',
+      attrs: {
+        spec: {
+          prereglage: 'nuage', mark: 'point',
+          rows: { kind: 'level', level: 'commune' },
+          encodings: { x: { resource, coordinates: {} } },
+          display: {}, texts: {},
+        },
+      },
+    })
+    const cahierCompose: Cahier = {
+      schemaVersion: CAHIER_SCHEMA_VERSION,
+      id: 'cahier-choix-compose',
+      title: 'Cahier',
+      territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
+      conditions: LISTE,
+      pages: [{
+        id: 'page-1',
+        title: 'Page',
+        document: {
+          type: 'doc',
+          content: [{
+            type: 'choix',
+            content: [
+              { type: 'branche', attrs: { expression: 'A' }, content: [figureDe('res-commune')] },
+              { type: 'branche', content: [figureDe('res-sinon')] },
+            ],
+          }],
+        } as unknown as CahierDocument,
+      }],
+    }
+    const discoveryCompose = [
+      { resource_id: 'res-commune', allowed_levels: ['commune'] },
+      { resource_id: 'res-sinon', allowed_levels: ['commune'] },
+    ] as never
+    const lectures: CelluleRefRead[][] = []
+    const scope = effectScope()
+    const session = scope.run(() => useEvaluationCahier({
+      cahier: () => cahierCompose,
+      territoire: () => atelierReferenceFixture.find((t) => t.territoire === '22001')!,
+      chargerReference: async () => atelierReferenceFixture,
+      chargerCatalogue: async () => discoveryCompose,
+      lireCellules: async (reads) => {
+        lectures.push([...reads])
+        return reads.map((r) => ({
+          key: `${r.cell.resource}|${r.level}`,
+          cell: r.cell,
+          level: r.level,
+          availability: { status: 'available' },
+          values: [],
+        })) as never
+      },
+    }))!
+    // Laisse le plan dériver et se régler complètement.
+    for (let i = 0; i < 8; i += 1) { await flushPromises(); await nextTick() }
+    const ressourcesLues = lectures.flatMap((lot) => lot.map((r) => r.cell.resource))
+    expect(ressourcesLues).toContain('res-commune')
+    expect(ressourcesLues).not.toContain('res-sinon')
+    expect(session.enAttente.value).toBe(false)
+    scope.stop()
   })
 
   it('nouveauChoixDoc : deux Branches, la seconde « Sinon » vide, document valide', () => {

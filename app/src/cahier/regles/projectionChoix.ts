@@ -35,11 +35,6 @@ function brancheNodes(node: CahierNode): CahierNode[] {
   return noeudsCahier(node.content).filter((c) => c.type === 'branche')
 }
 
-/** Index de la Branche « Sinon » (toujours la dernière) — UN seul endroit. */
-export function indexSinonBranches<T>(branches: readonly T[]): number {
-  return branches.length - 1
-}
-
 export function estBrancheSinon(index: number, total: number): boolean {
   return index === total - 1
 }
@@ -75,6 +70,11 @@ export function expressionsChoixDuNoeud(node: CahierNode): string[] {
  * fournis (tests purs, cohortes complètes), l'absence d'une cohorte vaut
  * fait absent = Inconnu, comme pour une Règle lue sur le même contexte.
  */
+/** Vrai quand un fait nécessaire à l'expression d'une Branche n'est ni lu ni en échec — même loi que les Règles. */
+function brancheEnAttente(expression: string | undefined, faits: FaitsRegles, liste: ListeConditionsCahier): boolean {
+  return Boolean(expression?.trim() && regleEnAttente(expression, faits, liste))
+}
+
 export function evaluerNoeudChoix(
   node: CahierNode,
   territoire: Territoire | null | undefined,
@@ -86,7 +86,7 @@ export function evaluerNoeudChoix(
   if (!spec) return { indexChoisie: null, enAttente: false, resultat: null }
   const enAttente = Boolean(
     territoire && faits
-    && spec.branches.slice(0, -1).some((b) => b.expression?.trim() && regleEnAttente(b.expression, faits, liste)),
+    && spec.branches.slice(0, -1).some((b) => brancheEnAttente(b.expression, faits, liste)),
   )
   if (enAttente) return { indexChoisie: null, enAttente, resultat: null }
   const resultat = evaluerChoix(spec, territoire ?? null, ctx, liste)
@@ -121,7 +121,7 @@ export function documentChoixEnAttente(
       if (enAttente || !estNoeudCahier(node)) continue
       if (node.type === 'choix') {
         const spec = specChoixDuNoeud(node)
-        if (spec?.branches.slice(0, -1).some((b) => b.expression?.trim() && regleEnAttente(b.expression, faits, liste))) {
+        if (spec?.branches.slice(0, -1).some((b) => brancheEnAttente(b.expression, faits, liste))) {
           enAttente = true
           continue
         }

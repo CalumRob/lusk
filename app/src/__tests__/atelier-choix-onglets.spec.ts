@@ -147,7 +147,10 @@ describe('Choix — onglets en Modifier', () => {
     expect(actif.exists()).toBe(true)
     expect(actif.attributes('data-branche-appliquee')).toBeDefined()
     const autres = onglets.filter((o) => o.attributes('aria-selected') !== 'true')
-    for (const o of autres) expect(o.text()).toContain('pas la Branche de ce territoire')
+    for (const o of autres) {
+      expect(o.text()).not.toContain('pas la Branche de ce territoire')
+      expect(o.attributes('aria-label')).toContain('pas la Branche de ce territoire')
+    }
     // Seule la Branche active est montrée dans le cadre (CSS du cadre, jamais
     // le DOM ProseMirror : `data-onglet-actif` + règle qui masque les autres).
     const branchesDom = wrapper.findAll('[data-branche]')
@@ -367,6 +370,184 @@ describe('Choix — aller-retour éditeur et collage', () => {
     await settle()
     expect(documentInvalidPath(doc.value)).toBeNull()
     expect(JSON.stringify(doc.value).length).toBeGreaterThan(avantCollage)
-    expect((gere as unknown) === true || positionsBranche(ed).length >= 6).toBe(true)
+    // Assertion composée (revue) : le collage a produit exactement un second
+    // Choix, expressions et Branches conservées, sans perte ni doublon.
+    expect(gere).toBe(true)
+    const choixEmis: any[] = []
+    const collecte = (noeud: any): void => {
+      if (noeud.type === 'choix') choixEmis.push(noeud)
+      ;(noeud.content ?? []).forEach(collecte)
+    }
+    collecte(doc.value)
+    expect(choixEmis).toHaveLength(2)
+    expect(choixEmis.map((c) => c.content?.length), JSON.stringify(choixEmis)).toEqual([3, 3])
+    for (const choix of choixEmis) {
+      expect(choix.content).toHaveLength(3)
+      expect(choix.content[0].attrs.expression).toBe('A')
+      expect(choix.content[1].attrs.nom).toBe('Grand cas')
+      expect(choix.content[2].attrs?.expression ?? null).toBeNull()
+    }
+    expect(positionsBranche(ed)).toHaveLength(6)
+  })
+})
+
+describe('Choix — revue : aucun chrome d’édition en production', () => {
+  it('le schéma éditeur n’enregistre la vue d’onglets du Choix qu’en développement', async () => {
+    vi.stubEnv('DEV', false)
+    vi.resetModules()
+    try {
+      const mod = await import('@/atelier/editorSchema')
+      const extensions = mod.extensionsCahier() as any[]
+      const choix = extensions.find((e) => e.name === 'choix')
+      expect(choix).toBeTruthy()
+      expect(choix.config.addNodeView.call({
+        name: 'choix',
+        options: {},
+        editor: { app: {}, commands: {}, isEditable: true, extensionManager: { extensions: [] } },
+        type: 'choix',
+      })).toBeNull()
+    } finally {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    }
+  })
+})
+
+describe('Choix — revue : onglet édité, territoire, destinations', () => {
+  it('cliquer un onglet fait de sa Branche celle que la boîte à outils édite (renommer/déplacer/retirer)', async () => {
+    const { wrapper, ed, vm, doc } = await monterEditeur(docAvecChoix())
+    // Curseur initial ailleurs (fin du document), aucun clic dans le contenu.
+    ed.commands.setTextSelection(positionsBranche(ed)[0]!.pos + 2)
+    await settle()
+    await wrapper.findAll('[data-choix-onglet]')[1]!.trigger('click')
+    await settle()
+    // La sélection a suivi l'onglet : une seule source de vérité pour la Branche éditée.
+    expect(vm.toolbarState.choix.indexBranche).toBe(1)
+    vm.toolbarActions.renommerBranche('Branche montrée')
+    await settle()
+    expect(JSON.stringify(doc.value)).toContain('Branche montrée')
+    expect(positionsBranche(ed)[1]!.text).toContain('Autre cas')
+    vm.toolbarActions.deplacerBranche(-1)
+    await settle()
+    expect(documentInvalidPath(doc.value)).toBeNull()
+    expect(positionsBranche(ed).map((b) => b.text)).toEqual(['Autre cas', 'Cas commune', 'Repli'])
+    expect(vm.toolbarState.choix.indexBranche).toBe(0)
+    vm.toolbarActions.retirerBranche()
+    await settle()
+    expect(documentInvalidPath(doc.value)).toBeNull()
+    expect(positionsBranche(ed).map((b) => b.text)).toEqual(['Cas commune', 'Repli'])
+  })
+
+  it('changer de territoire ramène toujours l’onglet à la Branche appliquée, même si elle ne change pas', async () => {
+    const { wrapper, territoire } = await monterEditeur(docAvecChoix())
+    await wrapper.findAll('[data-choix-onglet]')[2]!.trigger('click')
+    await settle()
+    expect(wrapper.find('[data-choix-onglet][aria-selected="true"]').text()).toContain('Sinon')
+    // Autre commune : la Branche appliquée reste la même (0), l'onglet manuel ne tient pas.
+    territoire.value = atelierReferenceFixture.find((t) => t.territoire === '22002')!
+    await settle()
+    const actif = wrapper.find('[data-choix-onglet][aria-selected="true"]')
+    expect(actif.attributes('data-branche-appliquee')).toBeDefined()
+    expect(actif.text()).toContain('Branche 1')
+  })
+
+  it('seule la Branche appliquée est marquée visiblement ; les autres gardent l’information en nom accessible ; « Sinon » sans ligne de règle', async () => {
+    const { wrapper } = await monterEditeur(docAvecChoix())
+    const onglets = wrapper.findAll('[data-choix-onglet]')
+    for (const [i, o] of onglets.entries()) {
+      if (i === 0) {
+        expect(o.text()).toContain('S’applique à ce territoire')
+      } else {
+        expect(o.text()).not.toContain('pas la Branche de ce territoire')
+        expect(o.attributes('aria-label')).toContain('pas la Branche de ce territoire')
+      }
+    }
+    const sinon = onglets[2]!
+    expect(sinon.text().split('Sinon')).toHaveLength(2)
+    expect(sinon.findAll('[data-choix-regle]')).toHaveLength(0)
+  })
+
+  it('destination interdite unifiée : item de liste refusé à l’insertion, au validateur et à la boîte', async () => {
+    const docListe = {
+      type: 'doc',
+      content: [{
+        type: 'bulletList',
+        content: [{ type: 'listItem', content: [texte('Dans la liste')] }],
+      }],
+    } as unknown as CahierDocument
+    expect(documentInvalidPath(docListe)).toBeNull()
+    const docAvecChoixEnListe = {
+      type: 'doc',
+      content: [{
+        type: 'bulletList',
+        content: [{
+          type: 'listItem',
+          content: [{ type: 'choix', content: [
+            { type: 'branche', attrs: { expression: 'A' }, content: [texte('X')] },
+            { type: 'branche', content: [] },
+          ] }],
+        }],
+      }],
+    } as unknown as CahierDocument
+    expect(documentInvalidPath(docAvecChoixEnListe)).not.toBeNull()
+    const { ed, vm, doc } = await monterEditeur(docListe)
+    let posTexte = -1
+    ed.state.doc.descendants((n: any, pos: number) => { if (n.isText && posTexte < 0) posTexte = pos + 1; return true })
+    ed.commands.setTextSelection(posTexte)
+    await settle()
+    expect(vm.toolbarState.choixRefus).toBeTruthy()
+    const avant = JSON.stringify(doc.value)
+    vm.toolbarActions.insertChoix()
+    await settle()
+    expect(JSON.stringify(doc.value)).toBe(avant)
+  })
+
+  it('coller un Choix sur une sélection non vide en cellule interdite n’efface pas la sélection', async () => {
+    const docTable = {
+      type: 'doc',
+      content: [
+        texte('Avant'),
+        {
+          type: 'table',
+          content: [{
+            type: 'tableRow',
+            content: [{ type: 'tableCell', content: [texte('Texte de la cellule')] }],
+          }],
+        },
+      ],
+    } as unknown as CahierDocument
+    const { ed, doc } = await monterEditeur(docTable)
+    // Fabrique le fragment Choix sérialisé comme un presse-papiers externe le porterait.
+    const choixJson = docAvecChoix().content![1]! as any
+    ed.commands.setTextSelection(1)
+    ed.commands.insertContent(choixJson)
+    await settle()
+    let posChoix = -1
+    ed.state.doc.descendants((node: any, pos: number) => {
+      if (node.type.name === 'choix' && posChoix < 0) posChoix = pos
+      return true
+    })
+    const noeudChoix = ed.state.doc.nodeAt(posChoix)
+    const slice = ed.state.doc.slice(posChoix, posChoix + noeudChoix.nodeSize)
+    const { dom } = ed.view.serializeForClipboard(slice)
+    const parsed = DOMParser.fromSchema(ed.schema).parseSlice(dom as unknown as HTMLElement)
+    ed.state.tr.setMeta('x', 1)
+    // Sélectionne le texte de la cellule (non vide), puis colle.
+    let debutCellule = -1
+    let finCellule = -1
+    ed.state.doc.descendants((n: any, pos: number) => {
+      if (n.type.name === 'tableCell') { debutCellule = pos + 2; finCellule = pos + n.nodeSize - 2 }
+      return true
+    })
+    ed.commands.setTextSelection({ from: debutCellule, to: finCellule })
+    const selAvant = { from: ed.state.selection.from, to: ed.state.selection.to }
+    const gere = ed.view.someProp('handlePaste', (f: any) => f(ed.view, new Event('paste'), parsed))
+    await settle()
+    expect(gere).toBe(true)
+    // La sélection visée n'a pas été effacée par un slice vidé de son Choix.
+    expect({ from: ed.state.selection.from, to: ed.state.selection.to }).toEqual(selAvant)
+    expect(JSON.stringify(doc.value)).toContain('Texte de la cellule')
+    expect(choixDansCellule(ed)).toBe(0)
+    expect(documentInvalidPath(doc.value)).toBeNull()
   })
 })

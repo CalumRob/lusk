@@ -20,7 +20,7 @@ import type { EditorState, Transaction } from '@tiptap/pm/state'
 
 import {
   ALIGNEMENT_FIGURE_DEFAUT, ALIGNEMENTS_FIGURE, ALIGNEMENTS_IMAGE, ALIGNEMENTS_TEXTE,
-  ALIGNEMENTS_VERTICAUX_CELLULE, BRANCHE_NOM_LONGUEUR_MAX, HAUTEUR_FIGURE_DEFAUT, HAUTEURS_FIGURE,
+  ALIGNEMENTS_VERTICAUX_CELLULE, BRANCHE_EXPRESSION_LONGUEUR_MAX, BRANCHE_NOM_LONGUEUR_MAX, choixPeutVivreIci, HAUTEUR_FIGURE_DEFAUT, HAUTEURS_FIGURE,
   INTERLIGNES, LARGEUR_FIGURE_DEFAUT, LARGEURS_FIGURE,
   DEFAUTS_CELLULE,
   NIVEAUX_TITRE as NIVEAUX_TITRE_DOC,
@@ -649,9 +649,11 @@ const FigureNode = Node.create({
  */
 const CONTENU_BRANCHE = '(paragraph | heading | bulletList | orderedList | table | figure | image)*'
 
-function choixStructureInvalide(node: PMNode, parentType: string, dansBranche: boolean, dansCellule: boolean): boolean {
+function choixStructureInvalide(node: PMNode, ancetres: readonly string[]): boolean {
   if (node.type.name === NOM_NOEUD_CHOIX) {
-    if (parentType !== 'doc' || dansBranche || dansCellule || node.childCount < 2) return true
+    // LE prédicat de destination partagé (`cahier/document.ts`) : les
+    // ancêtres du Choix — racine au parent — doivent le laisser vivre.
+    if (!choixPeutVivreIci(ancetres) || node.childCount < 2) return true
     for (let i = 0; i < node.childCount; i += 1) {
       if (node.child(i).type.name !== NOM_NOEUD_BRANCHE) return true
     }
@@ -659,12 +661,10 @@ function choixStructureInvalide(node: PMNode, parentType: string, dansBranche: b
     const expression: unknown = derniere ? derniere.attrs.expression : undefined
     if (expression !== null && expression !== undefined) return true
   }
-  if (node.type.name === NOM_NOEUD_BRANCHE && parentType !== NOM_NOEUD_CHOIX) return true
-  const enfantDansBranche = dansBranche || node.type.name === NOM_NOEUD_BRANCHE
-  const enfantDansCellule = dansCellule || node.type.name === 'tableCell' || node.type.name === 'tableHeader'
+  if (node.type.name === NOM_NOEUD_BRANCHE && ancetres[ancetres.length - 1] !== NOM_NOEUD_CHOIX) return true
   let invalide = false
   node.forEach((child) => {
-    if (!invalide && choixStructureInvalide(child, node.type.name, enfantDansBranche, enfantDansCellule)) invalide = true
+    if (!invalide && choixStructureInvalide(child, [...ancetres, node.type.name])) invalide = true
   })
   return invalide
 }
@@ -679,7 +679,7 @@ const GardeChoixExt = Extension.create({
         // le document résultant viole la structure Choix n’est jamais appliquée.
         filterTransaction(tr) {
           if (!tr.docChanged) return true
-          return !choixStructureInvalide(tr.doc, '', false, false)
+          return !choixStructureInvalide(tr.doc, [])
         },
       }),
     ]
@@ -693,7 +693,7 @@ function attrsBrancheDepuisHtml(el: HTMLElement): Record<string, unknown> | fals
   const nom = el.getAttribute('data-branche-nom')
   const expression = el.getAttribute('data-branche-expression')
   if ((nom !== null && nom.length > BRANCHE_NOM_LONGUEUR_MAX)
-    || (expression !== null && expression.length > 500)) return false
+    || (expression !== null && expression.length > BRANCHE_EXPRESSION_LONGUEUR_MAX)) return false
   return {}
 }
 
@@ -741,7 +741,13 @@ const ChoixNode = Node.create({
   },
   parseHTML() { return [{ tag: 'section[data-choix]' }] },
   renderHTML({ HTMLAttributes }) { return ['section', mergeAttributes(HTMLAttributes, { 'data-choix': '', class: 'cahier-choix' }), 0] },
-  addNodeView() { return VueNodeViewRenderer(ChoixNodeView) },
+  /**
+   * Dev seulement (#1657 revue, ADR-0059 décision 7) : en production, aucun
+   * chrome d'onglets — la branche morte est éliminée au build (même garde
+   * que les outils Choix de la boîte), le nœud se rend sans vue dédiée et
+   * la projection lecteur (`DocumentRenderer`) ne passe jamais par ce schéma.
+   */
+  addNodeView() { return import.meta.env.DEV ? VueNodeViewRenderer(ChoixNodeView) : null },
 })
 
 interface CommandProps { state: EditorState; tr: Transaction; dispatch?: (tr: Transaction) => void }

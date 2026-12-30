@@ -4,7 +4,7 @@ import {
   ALargeSmall,
   AlignCenter, AlignJustify, AlignLeft, AlignRight,
   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
-  Baseline, Bold, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Copy, Database, GitBranch, Highlighter, Image as ImageIcon,
+  Baseline, Bold, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Copy, Database, GitBranch, GitBranchPlus, Highlighter, Image as ImageIcon,
   Italic, LetterText, List, ListOrdered, Minus, PaintBucket, PanelBottom, PanelLeft, PanelRight, PanelTop,
   Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
@@ -45,7 +45,7 @@ import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import PanneauAncre from './PanneauAncre.vue'
 import PresetsCouleur from './PresetsCouleur.vue'
 import {
-  INTERLIGNES, PADDINGS_CELLULE,
+  BRANCHE_NOM_LONGUEUR_MAX, INTERLIGNES, PADDINGS_CELLULE,
 } from '@/cahier/document'
 import { POLICES_DECLAREES } from '@/cahier/fonts'
 
@@ -472,13 +472,14 @@ const encodingLabel = (enc: FigureEncoding): string => {
         <button
           v-if="choixDev"
           type="button"
-          class="ed-btn ed-btn--text"
+          class="ed-btn"
           data-choix-mettre-sous-condition
           :disabled="Boolean(choixRefus)"
           :title="choixRefus ?? CHOIX_METTRE_SOUS_CONDITION_LABEL"
+          :aria-label="CHOIX_METTRE_SOUS_CONDITION_LABEL"
           @mousedown.prevent
           @click="emit('mettreSousCondition')"
-        >{{ CHOIX_METTRE_SOUS_CONDITION_LABEL }}</button>
+        ><GitBranchPlus :size="16" /></button>
       </div>
 
       <div class="ed-group">
@@ -651,7 +652,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
           type="text"
           class="ed-choix-nom"
           data-choix-nom-branche
-          maxlength="120"
+          :maxlength="BRANCHE_NOM_LONGUEUR_MAX"
           :value="choix.nom"
           @input="emit('renameBranche', ($event.target as HTMLInputElement).value)"
         />
@@ -846,7 +847,9 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-color-group { display: grid; gap: 4px; min-width: 120px; }
 .ed-color-group__label { font-size: 11px; color: var(--editorial-muted, var(--muted, #666)); }
 .ed-pop__row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.ed-choix-nom { min-height: 28px; padding: 2px 6px; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; color: inherit; font: inherit; font-size: 13px; max-width: 12rem; min-width: 0; }
+/* Le nom de Branche ne se tronque jamais (revue) : libellé insécable, champ àmin-width propre dans la colonne étroite comme dans la barre téléphone. */
+.ed-choix-nom { min-height: 28px; padding: 2px 6px; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; color: inherit; font: inherit; font-size: 13px; flex: 0 1 12rem; min-width: 8rem; }
+.ed-toolbar__context .ed-pop__row > span { flex: 0 0 auto; white-space: nowrap; }
 .ed-pop__row--wrap { flex-wrap: wrap; }
 .ed-pop__row input[type="number"] { width: 56px; }
 /* Dans la surimpression ancrée, le panneau perd sa bordure de séparation en flux. */

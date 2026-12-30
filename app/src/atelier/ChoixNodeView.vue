@@ -16,7 +16,7 @@
  */
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
-import { TextSelection } from '@tiptap/pm/state'
+import { Selection, TextSelection } from '@tiptap/pm/state'
 
 import type { Territoire } from '@/payload/types'
 import type { CahierNode } from '@/cahier/document'
@@ -100,6 +100,20 @@ const ongletActif = ref(0)
 watch(indexAppliquee, (index) => {
   if (index !== null) ongletActif.value = index
 }, { immediate: true })
+
+/**
+ * Tout changement de territoire ramène l'onglet à la Branche appliquée —
+ * même quand c'est la même Branche qu'avant (revue) : l'onglet manuel ne
+ * survit jamais à un changement de territoire. En attente des faits, le
+ * repli est « Sinon » jusqu'au règlement, qui réarme le watcher ci-dessus.
+ */
+const cleTerritoire = computed(() => {
+  const t = territoire.value
+  return t ? `${t.type}:${t.territoire}` : ''
+})
+watch(cleTerritoire, () => {
+  ongletActif.value = indexAppliquee.value ?? Math.max(0, branches.value.length - 1)
+})
 watch(branches, (bs) => {
   if (ongletActif.value > bs.length - 1) ongletActif.value = Math.max(0, bs.length - 1)
 })
@@ -120,11 +134,19 @@ function regleTexte(branche: BrancheVue): string {
   return texte || branche.expression
 }
 
+/** La marque visible : seule la Branche appliquée est marquée (revue) ; les autres restent neutres à l'écran. */
 function marque(branche: BrancheVue): string | null {
   if (!territoire.value || evaluation.value.enAttente) return null
+  return indexAppliquee.value === branche.index ? CHOIX_BRANCHE_APPLIQUEE_LABEL : null
+}
+
+/** Le nom accessible de l'onglet garde l'information complète : appliquée, ou « pas la Branche de ce territoire ». */
+function ariaOnglet(branche: BrancheVue): string {
+  const base = etiquetteBranche(branche)
+  if (!territoire.value || evaluation.value.enAttente) return base
   return indexAppliquee.value === branche.index
-    ? CHOIX_BRANCHE_APPLIQUEE_LABEL
-    : CHOIX_BRANCHE_PAS_CELLE_CI_LABEL
+    ? `${base} — ${CHOIX_BRANCHE_APPLIQUEE_LABEL}`
+    : `${base} — ${CHOIX_BRANCHE_PAS_CELLE_CI_LABEL}`
 }
 
 /** Les positions PM des Branches du Choix courant, relues sur le document vivant. */
@@ -196,8 +218,20 @@ function demanderLecturesBranche(index: number): void {
   if (reads.length) void ctx.demanderLectures(reads)
 }
 
+/**
+ * Cliquer un onglet fait de sa Branche celle qui est éditée (revue) : la
+ * sélection ProseMirror y entre — une seule source de vérité pour « la
+ * Branche en cours d'édition », celle que lisent les outils de la boîte
+ * (renommer, déplacer, retirer visent la Branche montrée).
+ */
 function selectionner(index: number): void {
   ongletActif.value = index
+  const cible = positionsBranches()?.[index]
+  if (cible) {
+    const ed = props.editor
+    const pos = Math.min(cible.pos + 1, ed.state.doc.content.size)
+    ed.view.dispatch(ed.state.tr.setSelection(Selection.near(ed.state.doc.resolve(pos), 1)))
+  }
   demanderLecturesBranche(index)
 }
 
@@ -294,6 +328,7 @@ const brancheActiveVide = computed(() => {
             class="cadre-choix__onglet-bouton"
             data-choix-onglet
             :aria-selected="branche.index === ongletActif"
+            :aria-label="ariaOnglet(branche)"
             :data-branche-appliquee="territoire && indexAppliquee === branche.index ? '' : undefined"
             :data-branche-sinon="branche.sinon ? '' : undefined"
             @click="selectionner(branche.index)"
@@ -326,7 +361,7 @@ const brancheActiveVide = computed(() => {
             />
           </span>
           <span v-else-if="!branche.sinon" class="cadre-choix__regle">{{ regleTexte(branche) }}</span>
-          <span v-else class="cadre-choix__regle cadre-choix__regle--sinon">{{ CHOIX_BRANCHE_SINON_NOM }}</span>
+          <!-- « Sinon » n'a pas de ligne de règle : son nom d'onglet suffit (revue). -->
         </div>
       </div>
       <p
@@ -368,8 +403,10 @@ const brancheActiveVide = computed(() => {
   max-width: 100%;
   padding-bottom: var(--space-1, 4px);
 }
+/* Un seul traitement de l'onglet actif (revue) : le filet d'encre sous son
+   nom. La marque rouge reste réservée à la Branche appliquée, en texte. */
 .cadre-choix__onglet--actif {
-  box-shadow: inset 0 -2px 0 var(--red);
+  box-shadow: inset 0 -2px 0 var(--editorial-ink, var(--ink));
 }
 .cadre-choix__onglet-bouton {
   display: flex;
@@ -433,6 +470,15 @@ const brancheActiveVide = computed(() => {
 .cadre-choix__contenu { min-width: 0; }
 .cadre-choix__contenu :deep([data-branche]) { min-width: 0; }
 @media (max-width: 760px) {
+  /* Téléphone (revue) : les onglets restent sur une ligne, défilante au
+     besoin — jamais empilés sur toute la hauteur du cadre. */
+  .cadre-choix__onglets {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .cadre-choix__onglets::-webkit-scrollbar { display: none; }
+  .cadre-choix__onglet { flex: 0 0 auto; }
   .cadre-choix__onglet-bouton { min-height: 44px; align-items: center; }
 }
 </style>

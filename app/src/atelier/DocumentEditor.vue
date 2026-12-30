@@ -35,6 +35,7 @@ import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/type
 import type { FigureContext } from './FigureNodeView.vue'
 import {
   ALIGNEMENT_FIGURE_DEFAUT, contenuTexteFigureInitialJson, figureSpecInvalidPath, HAUTEUR_FIGURE_DEFAUT, LARGEUR_FIGURE_DEFAUT,
+  BRANCHE_NOM_LONGUEUR_MAX, choixPeutVivreIci, CONTENEURS_SANS_CHOIX,
   NOMS_MARQUES, NOMS_NOEUDS, NOMS_NOEUDS_TEXTE_FIGURE, nextFigureId, NOM_NOEUD_BRANCHE, NOM_NOEUD_CHOIX, NOM_NOEUD_GROUPES_NOM_FIGURE,
   NOM_NOEUD_NOM_GROUPE_FIGURE, ORDRE_NOEUDS_CONTENU_FIGURE, type CahierDocument, type CahierNode,
 } from '@/cahier/document'
@@ -51,7 +52,7 @@ import {
   type ListeConditionsCahier, type RefConditionsCopiees,
 } from '@/cahier/conditions/listeCahier'
 import { lettresReferenceesExpression, renommerLettresExpression } from '@/cahier/figure/core/filtreNotions'
-import { insererChoix, mettreSelectionSousCondition } from './pmJson'
+import { insererChoix, mettreSelectionSousCondition, typesAncetres } from './pmJson'
 import { estBrancheSinon, nouveauChoixDoc } from '@/cahier/regles/projectionChoix'
 import { CHOIX_REFUS_IMBRIQUE_LABEL, CHOIX_REFUS_TABLEAU_LABEL } from '@/cahier/content'
 import type { CahierPage } from '@/cahier/cahier'
@@ -185,8 +186,7 @@ function filterFragment(fragment: Fragment, dansFigure = false, dansChoix = fals
     const enfantsDansFigure = dansFigure || node.type.name === 'figure'
     const enfantsDansChoix = dansChoix || node.type.name === NOM_NOEUD_CHOIX
     const enfantsInterdits = destinationInterdite
-      || node.type.name === NOM_NOEUD_BRANCHE
-      || node.type.name === 'tableCell' || node.type.name === 'tableHeader' || node.type.name === 'listItem'
+      || (CONTENEURS_SANS_CHOIX as readonly string[]).includes(node.type.name)
     let content = node.content.size > 0 ? filterFragment(node.content, enfantsDansFigure, enfantsDansChoix, enfantsInterdits) : node.content
     if (node.type.name === NOM_NOEUD_GROUPES_NOM_FIGURE) {
       // Un groupeId dupliqué rend le document invalide (validateGroupNamesNode) :
@@ -477,20 +477,25 @@ function transformerFragmentCollage(frag: Fragment, etat: EtatCollage): Fragment
 
 function collerSlice(view: EditorView, slice: Slice): boolean {
   const listeActuelle = listeDeSessionPourCollage(view)
-  const $from = view.state.selection.$from
-  let destinationInterdite = false
-  for (let d = $from.depth; d > 0; d -= 1) {
-    const nom = $from.node(d).type.name
-    if (nom === NOM_NOEUD_CHOIX || nom === NOM_NOEUD_BRANCHE || nom === 'tableCell' || nom === 'tableHeader' || nom === 'listItem') {
-      destinationInterdite = true
-      break
-    }
-  }
+  // La destination se juge par LE prédicat partagé (`choixPeutVivreIci` sur
+  // les ancêtres des deux extrémités) — même loi que la boîte et le schéma.
+  const destinationInterdite = !choixPeutVivreIci(typesAncetres(view.state.selection.$from))
+    || !choixPeutVivreIci(typesAncetres(view.state.selection.$to))
   const etat: EtatCollage = { liste: listeActuelle, importees: new Map(), touche: false, destinationInterdite }
   const contenu = transformerFragmentCollage(slice.content, etat)
   if (!etat.touche) return false
+  // Un slice vidé de son Choix interdit ne doit jamais effacer la sélection
+  // visée : le collage est avalé, le document et la sélection restent intacts.
+  if (contenu.size === 0) return true
   const sel = view.state.selection
-  let tr = view.state.tr.replaceRange(sel.from, sel.to, new Slice(contenu, slice.openStart, slice.openEnd))
+  // Un bloc fermé en tête ou en queue (Choix, Figure, Tableau, Image) doit
+  // s'insérer entier : les profondeurs ouvertes du slice parsé (jusqu'au
+  // paragraphe de la première Branche, revue) fusionneraient son premier
+  // contenu dans le paragraphe hôte et perdraient une Branche.
+  const FERMES = new Set(['choix', 'figure', 'table', 'image'])
+  const openStart = contenu.firstChild && FERMES.has(contenu.firstChild.type.name) ? 0 : slice.openStart
+  const openEnd = contenu.lastChild && FERMES.has(contenu.lastChild.type.name) ? 0 : slice.openEnd
+  let tr = view.state.tr.replaceRange(sel.from, sel.to, new Slice(contenu, openStart, openEnd))
   // L'import voyage dans la transaction du collage (#1654 revue) : un annuler retire figure ET import.
   if (etat.liste !== listeActuelle) tr = remplacerAttributsDoc(tr, { conditions: etat.liste })
   view.dispatch(tr)
@@ -1127,7 +1132,6 @@ const choixSelection = computed(() => {
     for (let d = $pos.depth; d > 0; d -= 1) {
       const node = $pos.node(d)
       if (node.type.name === NOM_NOEUD_CHOIX) {
-        const choixPos = $pos.before(d)
         let indexBranche: number | null = null
         let nom = ''
         for (let profondeur = $pos.depth; profondeur > d; profondeur -= 1) {
@@ -1138,7 +1142,6 @@ const choixSelection = computed(() => {
             break
           }
         }
-        void choixPos
         return { choixNode: node, indexBranche, nom }
       }
     }
@@ -1166,10 +1169,12 @@ const choixRefus = computed<string | null>(() => {
   const ed = editor.value
   if (!ed) return null
   if (inTable.value) return CHOIX_REFUS_TABLEAU_LABEL
-  const $from = ed.state.selection.$from
-  for (let d = $from.depth; d > 0; d -= 1) {
-    const nom = $from.node(d).type.name
-    if (nom === NOM_NOEUD_CHOIX || nom === NOM_NOEUD_BRANCHE) return CHOIX_REFUS_IMBRIQUE_LABEL
+  // Même prédicat de destination que l'insertion et le collage (#1657 revue).
+  const ancetres = typesAncetres(ed.state.selection.$from)
+  if (!choixPeutVivreIci(ancetres)) {
+    return ancetres.some((t) => t === 'table' || t === 'tableCell' || t === 'tableHeader')
+      ? CHOIX_REFUS_TABLEAU_LABEL
+      : CHOIX_REFUS_IMBRIQUE_LABEL
   }
   const { from, to, empty } = ed.state.selection
   if (!empty) {
@@ -1551,7 +1556,7 @@ const toolbarActions = {
     const ed = editor.value
     const b = brancheCourantePm()
     if (!ed || !b) return
-    const nettoye = nom.trim().slice(0, 120)
+    const nettoye = nom.trim().slice(0, BRANCHE_NOM_LONGUEUR_MAX)
     ed.view.dispatch(ed.state.tr.setNodeMarkup(b.pos, undefined, { ...b.node.attrs, nom: nettoye || null }))
   },
   setTextColor: (color: string | null) => (editor.value?.chain().focus() as any).setTextColor(color).run(),
