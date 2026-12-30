@@ -171,7 +171,7 @@ describe('#1539 - Couleur unifiee', () => {
     expect(documentInvalidPath(doc)).toContain('figure.encodings.colour')
   })
 
-  it("DataChooser expose l'onglet Couleur pour Barres (mecanisme partage) et le clic masque le canvas", async () => {
+  it("DataChooser expose l'onglet Couleur pour Barres (mecanisme partage) et le canvas reste visible (#1663 revue round 4)", async () => {
     const wrapper = mount(DataChooser, {
       props: { open: true, loading: false, spec: specBarres({ kind: 'source', par: 'cellule' }), prereglages: [{ id: 'barres', label: 'Barres', mark: 'bar', encodings: [] }, { id: 'nuage', label: 'Nuage', mark: 'point', encodings: ['x','y'] }], level: 'commune', discovery, reference } as any,
       global: { stubs: { teleport: true } },
@@ -180,11 +180,11 @@ describe('#1539 - Couleur unifiee', () => {
     const colourTab = buttons.find((b) => b.text().toLowerCase().includes('couleur'))
     expect(colourTab, 'boutons: ' + JSON.stringify(buttons.map((b) => b.text().trim()).filter(Boolean))).toBeTruthy()
     await colourTab!.trigger('click')
-    expect(wrapper.find('.choix-donnees__barres').exists()).toBe(false)
+    expect(wrapper.find('.choix-donnees__barres').exists()).toBe(true)
     wrapper.unmount()
   })
 
-  it("DataChooser expose l'onglet Couleur pour Courbe", async () => {
+  it("DataChooser expose l'onglet Couleur pour Courbe, canvas toujours visible (#1663 revue round 4)", async () => {
     const wrapper = mount(DataChooser, {
       props: { open: true, loading: false, spec: specCourbe({ kind: 'source', par: 'cellule' }), prereglages: [{ id: 'courbe', label: 'Courbe', mark: 'line', encodings: [] }], level: 'commune', discovery, reference } as any,
       global: { stubs: { teleport: true } },
@@ -192,7 +192,7 @@ describe('#1539 - Couleur unifiee', () => {
     const colourTab = wrapper.findAll('button').find((b) => b.text().toLowerCase().includes('couleur'))
     expect(colourTab).toBeTruthy()
     await colourTab!.trigger('click')
-    expect(wrapper.find('.choix-donnees__barres').exists()).toBe(false)
+    expect(wrapper.find('.choix-donnees__barres').exists()).toBe(true)
     wrapper.unmount()
   })
 
