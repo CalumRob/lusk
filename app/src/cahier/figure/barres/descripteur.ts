@@ -9,6 +9,7 @@ export const descripteurBarres: DescripteurMarque = {
   mark: 'bar',
   panel: 'barres',
   aTerritoire: true,
+  sections: ['toile', 'filtre', 'territoire', 'colour', 'axes', 'repere', 'elements', 'mise-en-page', 'style'],
   brouillonVide(prereglage, level) {
     return {
       prereglage: prereglage.id,

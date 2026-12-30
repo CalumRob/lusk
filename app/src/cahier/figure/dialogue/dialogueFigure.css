@@ -155,3 +155,11 @@
   .choix-donnees__canvas-contenu { display: contents; }
   .choix-donnees__sections-colonne { display: block; overflow: visible; }
 }
+
+/* Les corps des sections de présentation (#1666) : piles sobres dans la
+   colonne des sections, mêmes rythmes que le catalogue. */
+.choix-donnees__presentation { display: grid; gap: var(--space-3); min-width: 0; }
+.choix-donnees__presentation-bloc { display: grid; gap: var(--space-2); min-width: 0; }
+.choix-donnees__presentation-ligne { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; }
+.choix-donnees__item--fixe { cursor: default; }
+.choix-donnees__item--fixe:hover { background: transparent; }

@@ -2,9 +2,10 @@
 /**
  * Choix des données d'une Figure (#1327, #1556).
  *
- * Un seul choix pour toute la figure : type, puis les sections de la marque
- * (Données / Population / Territoire(s) / Couleur, #1663 — les anciens onglets
- * du panneau, renommés et ordonnés pour le lecteur). Le parcours de sélection de
+ * Un seul choix pour toute la figure : type, puis les sections déclarées par la
+ * marque (données du panneau, renommées pour le lecteur, puis présentation —
+ * Couleurs unique, Axes, Ligne de repère, Éléments, Mise en page, Style ;
+ * #1663, #1666). Le parcours de sélection de
  * chaque marque vit dans son panneau (`PanneauNuage`, `PanneauBarres`,
  * `PanneauCourbe`, `PanneauAnneau`) ; ce composant n'est que l'hôte : le sélecteur
  * de type, le brouillon actif, les sections, le commit unique au « Valider » et la
@@ -14,7 +15,7 @@
  * « Valider ».
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Check, Plus } from 'lucide-vue-next'
+import { AlignCenter, AlignLeft, AlignRight, ChartBar, ChartColumn, Check, Plus } from 'lucide-vue-next'
 
 import { celluleCoordinateLabel, celluleCoordinateName, celluleLabel, celluleTexte } from '@/atelier/celluleLabels'
 import { acquireCelluleRefs } from '@/cellules'
@@ -30,7 +31,7 @@ import {
   FIGURE_REFERENCES_LABEL, FIGURE_REPERE_CHOISIR_VARIABLE_LABEL,
   FIGURE_COULEUR_PAR_TERRITOIRE_LABEL, FIGURE_COULEUR_PAR_INDICATEUR_LABEL,
   FIGURE_COULEUR_COORDONNEES_INCOMPLETES_LABEL,
-  FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_ICONE, FIGURE_SECTION_POPULATION_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
+  FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_ELEMENTS_LABEL, FIGURE_SECTION_ICONE, FIGURE_SECTION_POPULATION_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
   FIGURE_NUE_LABEL,
   FIGURE_SANS_UNITE_TEXT, FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
   figureReferenceIndisponiblePourNiveauxText,
@@ -39,8 +40,30 @@ import {
   FIGURE_FILTRE_PARTIE_BROUILLON_LABEL, FIGURE_FILTRE_SEGMENT_BROUILLON_LABEL,
   FIGURE_SELECTION_MULTIPLE_LABEL, FIGURE_SELECTION_VIDER_LABEL,
   figureDeselectionnerLabel, figureSelectionNombreLabel, figureSelectionnerLabel,
+  FIGURE_BARRES_ECHELLE_POURCENT_LABEL, FIGURE_BARRES_LARGEUR_LABEL, FIGURE_BARRES_ORIENTATION_LABEL, FIGURE_BARRES_REPERE_LABEL,
+  FIGURE_COULEUR_FIGURE_LABEL, FIGURE_COULEURS_PAR_CATEGORIE_LABEL,
+  FIGURE_DIMENSION_AXES_LABEL, FIGURE_DIMENSION_COULEURS_LABEL, FIGURE_DIMENSION_MISE_EN_PAGE_LABEL, FIGURE_DIMENSION_STYLE_LABEL,
+  FIGURE_ELEMENT_NOMS_BARRES_LABEL, FIGURE_ELEMENT_NOMS_GROUPE_LABEL, FIGURE_ELEMENT_SOUS_TITRE_LABEL,
+  FIGURE_ELEMENT_TITRE_AXE_X_LABEL, FIGURE_ELEMENT_TITRE_AXE_Y_LABEL, FIGURE_ELEMENT_TITRE_LABEL,
+  FIGURE_LEGENDE_LABEL, FIGURE_POINTS_LABEL, FIGURE_PRESENTATION_AFFICHE_LABEL, FIGURE_PRESENTATION_FIGURE_NUE_LABEL,
+  FIGURE_PRESENTATION_INDISPONIBLE_LABEL, FIGURE_PRESENTATION_MASQUE_LABEL, FIGURE_PRESENTATION_TEXTES_AFFICHES_LABEL,
+  FIGURE_MISE_EN_PAGE_ALIGNEMENT_ACTIONS, FIGURE_MISE_EN_PAGE_ALIGNEMENT_LABEL, FIGURE_MISE_EN_PAGE_ALIGNEMENT_LABELS,
+  FIGURE_MISE_EN_PAGE_ESPACEMENT_ACTIONS, FIGURE_MISE_EN_PAGE_ESPACEMENT_LABEL, FIGURE_MISE_EN_PAGE_ESPACEMENT_LABELS,
+  FIGURE_MISE_EN_PAGE_HAUTEUR_ACTIONS, FIGURE_MISE_EN_PAGE_HAUTEUR_LABEL, FIGURE_MISE_EN_PAGE_HAUTEUR_LABELS,
+  FIGURE_MISE_EN_PAGE_LARGEUR_LABEL, FIGURE_MISE_EN_PAGE_LARGEUR_LABELS, FIGURE_MISE_EN_PAGE_LARGEUR_TITRES,
+  FIGURE_REPERE_AXE_X_LABEL, FIGURE_REPERE_AXE_Y_LABEL, FIGURE_REPERE_SOURCE_VARIABLE_LABEL,
+  FIGURE_STYLE_AUCUN_REGLAGE_LABEL,
+  FIGURE_STYLE_ECHELLE_RESUME_LABEL, FIGURE_STYLE_LARGEUR_LABELS, FIGURE_STYLE_NOM_SOURCE_LABEL,
+  FIGURE_STYLE_ORIENTATION_LABELS, FIGURE_STYLE_SOURCE_LABELS, SOURCES_LABEL,
+  figurePresentationAxeLabel, figurePresentationBasculeLabel, figurePresentationResumeAxeCategorie, figurePresentationResumeAxeNumerique,
+  figurePresentationResumeAxes, figurePresentationResumeMiseEnPage,
+  figurePresentationResumeStyle, figurePresentationResumeTextes, figureRepereResumeLabel,
 } from '@/cahier/content'
-import { HAUTEUR_FIGURE_DEFAUT, LARGEUR_FIGURE_DEFAUT, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
+import {
+  ALIGNEMENT_FIGURE_DEFAUT, ALIGNEMENTS_FIGURE, HAUTEURS_FIGURE, HAUTEUR_FIGURE_DEFAUT,
+  LARGEURS_FIGURE, LARGEUR_FIGURE_DEFAUT,
+  type AlignementFigure, type HauteurFigure, type LargeurFigure,
+} from '@/cahier/document'
 import { NOMS_THEMES } from '@/fiche/onglets'
 import { THEMES_CANONIQUES } from '@/payload/types'
 import { NOMS_TYPES } from '@/fiche/onglets'
@@ -48,16 +71,53 @@ import { matchesText } from './search'
 import { niveauAutorise, type FigureDiscoveryResource } from './discovery'
 import { FIGURE_PREREGLAGES, type FigurePrereglage } from './prereglages'
 import type {
-  CahierFigureSpec, CahierFigureSpecResolu, FigureBarsSpec, FigureCell, FigureColourSource, FigureCourbeSpec, FigureEncoding,
-  FigureLevel, FigureMark, OptionsInsertionFigure,
+  CahierFigureSpec, CahierFigureSpecResolu, FigureAxisKey, FigureAxisKind, FigureAxisPresentationResolue, FigureBarsSpec, FigureCell, FigureColourSource, FigureCourbeSpec, FigureEncoding,
+  FigureLevel, FigureMark, FigureSpacing, OptionsInsertionFigure, PresentationFigureBrouillon,
 } from './types'
+import { FIGURE_SPACINGS } from './types'
+import type { CleSectionFigure } from './operations/descripteurMarque'
+import {
+  axesApplicables, categoriesAxe, resoudrePresentationAxe,
+  type ChangementPresentationAxe, type FigureCategorieAxe,
+} from './axesPresentation'
+import { categoriesFigure, domaineCouleurFigure, typeCouleurFigure } from './couleurFigure'
+import {
+  couleurRepereFigure, libelleEchelleCouleursFigure, rangeesCouleursDisponibles,
+  resumeCouleurRepere, resumePaletteCategorielle, resumeTeintesFigure,
+  type CleLigneCouleurs, type ContexteCouleursFigure,
+} from './couleursPresentation'
+import {
+  canvasActif, clesCanvasPourMarque, clesTextesPourMarque, compterTextesAffiches,
+  ELEMENT_PAR_CLE_TEXTE, elementsTextePourMarque, estFigureNue, type CleLigneCanvas, type CleLigneTextes,
+} from './elementsTexte'
+import {
+  clesStylePourMarque, etatStyle, type CleLigneStyle,
+} from './miseEnPageStyle'
+import { resoudreEspacementFigure } from './espacement'
+import {
+  FIGURE_BAR_NAME_SOURCES, FIGURE_BAR_ORIENTATIONS, FIGURE_BAR_WIDTHS, type FigureBarNameSource,
+} from './barres/types'
+import { uniteVerrouillee } from './barres/brouillon'
+import { uniteCourbeVerrouillee } from './courbe/brouillon'
+import { celluleUnit } from '@/atelier/celluleLabels'
+import { formaterNombreFR } from '@/payload/selectors'
+import { valeurRepereParDefaut } from './repere/libelle'
+import type { FigureRepere, FigureRepereAxis } from './repere/types'
+import CouleursPresentationFigure from './CouleursPresentationFigure.vue'
+import AxePresentationDetail from './dialogue/AxePresentationDetail.vue'
+import BlocRepere from './repere/BlocRepere.vue'
+import ChoixVariableRepere from '@/atelier/ChoixVariableRepere.vue'
 import type { FigureAnneauSpec } from './anneau/types'
 import { FIGURE_ENCODINGS, FIGURE_LEVELS } from './types'
 import { ATTRIBUTS_REFERENCE, attributDisponiblePourNiveaux, attributPorteParReference, attributReference } from './referencesCouleur'
 import { descripteurMarqueOptionnel, descripteurMarqueParDefaut, descripteursMarques } from './operations/registreMarques'
 import {
-  brouillonEnRepereCourant, definirEncodage, definirFiltreFigure, definirNiveau, reporterVersMarque,
+  brouillonEnRepereCourant, changerPartieBarres, changerPartieCourbe,
+  definirAffichage, definirCouleurCategorie, definirCouleurMarque, definirCouleurs, definirEncodage,
+  definirEspacement, definirFiltreFigure, definirLibelleCategorie, definirNiveau, definirPresentationAxe,
+  definirRepere, orientationAxesBrouillon, repereDe, reporterVersMarque,
   retirerEncodage as retirerEncodageSpec,
+  type ChangementCouleurs,
 } from './operations'
 import { composeFigure, type FigureModel } from './grammar'
 import AppIcon from '@/components/AppIcon.vue'
@@ -119,7 +179,19 @@ const props = withDefaults(defineProps<{
   largeurFigure?: LargeurFigure
   /** La catégorie de hauteur de la Figure éditée, pour la toile. */
   hauteurFigure?: HauteurFigure
-}>(), { spec: null, targetEncoding: null, mode: 'figure', initiale: null, prereglages: () => FIGURE_PREREGLAGES, reference: () => [], territoire: null, conditionsDuCahier: () => LISTE_CONDITIONS_VIDE, utilisationsConditions: () => ({}), clefFigure: undefined, largeurFigure: LARGEUR_FIGURE_DEFAUT, hauteurFigure: HAUTEUR_FIGURE_DEFAUT })
+  /** L'alignement de la Figure éditée (attribut du nœud) : départ de la Mise en page du brouillon (#1666). */
+  alignementFigure?: AlignementFigure
+  /**
+   * Les types de nœuds de texte présents dans la Figure éditée (#1666) :
+   * départ des Éléments du brouillon ; absent = tous les éléments de la marque.
+   */
+  elementsFigure?: readonly string[]
+  /**
+   * La section à ouvrir en plus à l'ouverture (#1666, raccourci « Présentation »
+   * de la boîte à outils), par exemple « colour » pour les Couleurs.
+   */
+  sectionCible?: string | null
+}>(), { spec: null, targetEncoding: null, mode: 'figure', initiale: null, prereglages: () => FIGURE_PREREGLAGES, reference: () => [], territoire: null, conditionsDuCahier: () => LISTE_CONDITIONS_VIDE, utilisationsConditions: () => ({}), clefFigure: undefined, largeurFigure: LARGEUR_FIGURE_DEFAUT, hauteurFigure: HAUTEUR_FIGURE_DEFAUT, alignementFigure: ALIGNEMENT_FIGURE_DEFAUT, elementsFigure: undefined, sectionCible: null })
 
 const emit = defineEmits<{
   save: [spec: CahierFigureSpec, options?: OptionsInsertionFigure, liste?: ListeConditionsCahier]
@@ -176,6 +248,41 @@ const brouillonLecture = computed(() => brouillonEnRepereCourant(brouillonActif.
 function appliquerAuBrouillonActif(operation: (spec: CahierFigureSpec) => CahierFigureSpec): void {
   const marque = marqueActive.value
   brouillons.value = { ...brouillons.value, [marque]: operation(brouillons.value[marque]) }
+}
+
+/* ---------------------------------------------- présentation du brouillon (#1666)
+ * La présentation entre dans le même Brouillon : sa part spec (espacement,
+ * axes, couleurs, style, repères, drapeaux de toile) passe par les opérations
+ * de figure sur le brouillon actif ; sa part documentaire (présence des
+ * éléments de texte, largeur/hauteur/alignement de la Mise en page) est
+ * portée ici, par marque comme les brouillons, et remise au commit dans les
+ * options de « Valider » — un seul pas d'annulation côté document. Annuler
+ * jette tout, présentation comprise. */
+const elementsParMarque = ref<Record<string, Set<string>>>({})
+function elementsDeMarque(marque: FigureMark): Set<string> {
+  const existant = elementsParMarque.value[marque]
+  if (existant) return existant
+  const initial = props.spec && marqueConnue(props.spec.mark) === marque && props.elementsFigure !== undefined
+    ? new Set(props.elementsFigure)
+    : new Set(elementsTextePourMarque(marque))
+  elementsParMarque.value = { ...elementsParMarque.value, [marque]: initial }
+  return initial
+}
+const elementsPresents = computed(() => elementsDeMarque(marqueActive.value))
+function remplacerElementsMarque(marque: FigureMark, elements: ReadonlySet<string>): void {
+  elementsParMarque.value = { ...elementsParMarque.value, [marque]: new Set(elements) }
+}
+const largeurBrouillon = ref<LargeurFigure>(props.largeurFigure)
+const hauteurBrouillon = ref<HauteurFigure>(props.hauteurFigure)
+const alignementBrouillon = ref<AlignementFigure>(props.alignementFigure)
+/** La présentation commise au « Valider » avec la spec active (#1666). */
+function presentationBrouillon(): PresentationFigureBrouillon {
+  return {
+    elements: [...elementsDeMarque(marqueActive.value)],
+    largeur: largeurBrouillon.value,
+    hauteur: hauteurBrouillon.value,
+    alignement: alignementBrouillon.value,
+  }
 }
 
 const activeEncoding = ref<FigureEncoding | null>(null)
@@ -1134,6 +1241,9 @@ function validate(): void {
     emit('choisirVariable', cell)
     return
   }
+  // La présentation du brouillon voyage dans le même commit (#1666) : un seul
+  // « Valider » pour les données et la présentation.
+  const presentation = presentationBrouillon()
   // Le buffer de filtre est de l'UI : commit unique dans le brouillon au moment de Valider.
   if (erreurExpressionFiltre()) return
   if (conditionIncompleteBrouillon.value) return
@@ -1153,8 +1263,8 @@ function validate(): void {
   if (!controleurActif.value.estCompletPourValider(draft)) return
   // « Nue » n'accompagne que l'insertion : une Figure existante ne la reçoit jamais.
   const listeComise = clonerListeConditions(draftListe.value)
-  if (peutChoisirFigureNue.value && figureNue.value) emit('save', draft, { nue: true }, listeComise)
-  else emit('save', draft, undefined, listeComise)
+  if (peutChoisirFigureNue.value && figureNue.value) emit('save', draft, { nue: true, presentation }, listeComise)
+  else emit('save', draft, { presentation }, listeComise)
 }
 
 function onCancel(): void { emit('cancel') }
@@ -1220,31 +1330,392 @@ const isInsertStart = computed(() => !props.spec && activeEncoding.value === nul
 const territoireVisible = computed(() =>
   props.mode === 'figure' && modeTerritoireActif.value !== null && (descActif.value?.aTerritoire ?? false))
 
-/**
- * Les sections de l'Éditeur (#1663) : le tiroir Type en tête, puis les onglets du
- * panneau actif renommés pour le lecteur (« Filtre » → « Population », la toile →
- * « Données ») et ordonnés Données, Population, Territoire(s), Couleur. Ouverture
- * et icône viennent de l'état de l'hôte (`sectionsOuvertes`, `FIGURE_SECTION_ICONE`)
- * — le squelette ne fait que rendre. Le détail des sections (titres, rangs) sera
- * déclaré par la marque en #1666 ; ici, l'hôte ne fait que présenter les dimensions
- * que le panneau déclare déjà.
- */
-const RANG_SECTION: Readonly<Record<string, number>> = { filtre: 1, territoire: 2, colour: 3 }
+/* ---------------------------------------------- sections de présentation (#1666)
+ * Les corps des sections de présentation déclarées par la marque : les blocs
+ * de l'ancien dialogue Présentation (#1608-#1613) déplacés ici sans réécriture
+ * — mêmes tables (`elementsTexte`, `axesPresentation`, `couleursPresentation`,
+ * `miseEnPageStyle`) et mêmes composants (`AxePresentationDetail`,
+ * `CouleursPresentationFigure`, `BlocRepere`) — mais chaque écriture passe par
+ * une opération de figure sur le brouillon actif (ou l'état porté de la Mise
+ * en page), jamais par le document directement. Lecture sur le brouillon
+ * ramené au repère courant (`brouillonLecture`), comme les panneaux ;
+ * l'écriture des axes retraduit l'axe dans le repère d'origine du brouillon,
+ * que le commit échangera une seule fois (`orientationAxesBrouillon`). */
+
+const LIBELLE_PAR_CLE_TEXTE: Readonly<Record<CleLigneTextes, string>> = {
+  title: FIGURE_ELEMENT_TITRE_LABEL,
+  subtitle: FIGURE_ELEMENT_SOUS_TITRE_LABEL,
+  axisX: FIGURE_ELEMENT_TITRE_AXE_X_LABEL,
+  axisY: FIGURE_ELEMENT_TITRE_AXE_Y_LABEL,
+  groupNames: FIGURE_ELEMENT_NOMS_GROUPE_LABEL,
+  legend: FIGURE_LEGENDE_LABEL,
+  sources: SOURCES_LABEL,
+}
+const LIBELLE_PAR_CLE_CANVAS: Readonly<Record<CleLigneCanvas, string>> = {
+  points: FIGURE_POINTS_LABEL,
+  names: FIGURE_ELEMENT_NOMS_BARRES_LABEL,
+}
+
+interface LigneElements {
+  id: string
+  label: string
+  summary: string
+  actif: boolean
+  element?: string
+  cleCanvas?: CleLigneCanvas
+}
+
+const lignesElements = computed<LigneElements[]>(() => {
+  const marque = marqueActive.value
+  const presents = elementsPresents.value
+  const disp = brouillonLecture.value.display
+  const rows: LigneElements[] = clesTextesPourMarque(marque).map((cle) => {
+    const element = ELEMENT_PAR_CLE_TEXTE[cle]
+    const actif = presents.has(element)
+    return {
+      id: cle,
+      label: LIBELLE_PAR_CLE_TEXTE[cle],
+      summary: actif ? FIGURE_PRESENTATION_AFFICHE_LABEL : FIGURE_PRESENTATION_MASQUE_LABEL,
+      actif,
+      element,
+    }
+  })
+  for (const cle of clesCanvasPourMarque(marque)) {
+    const actif = canvasActif(cle, disp)
+    rows.push({
+      id: cle,
+      label: LIBELLE_PAR_CLE_CANVAS[cle],
+      summary: actif ? FIGURE_PRESENTATION_AFFICHE_LABEL : FIGURE_PRESENTATION_MASQUE_LABEL,
+      actif,
+      cleCanvas: cle,
+    })
+  }
+  const nue = estFigureNue(marque, presents)
+  rows.push({
+    id: 'nue',
+    label: FIGURE_NUE_LABEL,
+    summary: nue ? FIGURE_PRESENTATION_FIGURE_NUE_LABEL : FIGURE_PRESENTATION_TEXTES_AFFICHES_LABEL,
+    actif: nue,
+  })
+  return rows
+})
+
+function basculerLigneElements(ligne: LigneElements): void {
+  const marque = marqueActive.value
+  if (ligne.id === 'nue') {
+    remplacerElementsMarque(marque, ligne.actif
+      ? new Set(elementsTextePourMarque(marque))
+      : new Set())
+    return
+  }
+  if (ligne.cleCanvas) {
+    const cle = ligne.cleCanvas
+    const prochain = !ligne.actif
+    appliquerAuBrouillonActif((spec) => definirAffichage(spec, cle, prochain))
+    return
+  }
+  if (ligne.element) {
+    const element = ligne.element
+    const next = new Set(elementsPresents.value)
+    if (ligne.actif) next.delete(element)
+    else next.add(element)
+    remplacerElementsMarque(marque, next)
+  }
+}
+
+const resumeElementsSection = computed<string>(() => {
+  const marque = marqueActive.value
+  if (estFigureNue(marque, elementsPresents.value)) return FIGURE_NUE_LABEL
+  const { actifs, total } = compterTextesAffiches(marque, elementsPresents.value, brouillonLecture.value.display)
+  return figurePresentationResumeTextes(actifs, total)
+})
+
+/* Axes */
+
+interface LigneAxeSection {
+  axe: FigureAxisKey
+  kind: FigureAxisKind
+  label: string
+  summary: string
+  presentation: FigureAxisPresentationResolue
+  categories: FigureCategorieAxe[]
+  domaineNaturel?: { minimum: number; maximum: number }
+  horsEtendue?: { bas: number; haut: number }
+  etendueIgnoree?: boolean
+}
+
+const lignesAxesSection = computed<LigneAxeSection[]>(() => {
+  const s = brouillonLecture.value
+  const modele = modeleBrouillon.value
+  return axesApplicables(s).map(({ axe, kind }) => {
+    const presentation = resoudrePresentationAxe(s, axe, kind)
+    const categories = kind === 'categorie' ? categoriesAxe(s, axe, modele) : []
+    const axeModele = kind === 'numerique' ? modele?.axes[axe] : undefined
+    const summary = kind === 'numerique'
+      ? figurePresentationResumeAxeNumerique(
+        axeModele?.etendueIgnoree
+          ? { ...presentation, minimum: undefined, maximum: undefined }
+          : presentation,
+      )
+      : figurePresentationResumeAxeCategorie({
+        ...presentation,
+        renommes: categories.filter((categorie) => categorie.renomme).length,
+      })
+    const domaineNaturel = axeModele && axeModele.naturelMinimum !== undefined && axeModele.naturelMaximum !== undefined
+      ? { minimum: axeModele.naturelMinimum, maximum: axeModele.naturelMaximum }
+      : undefined
+    return {
+      axe,
+      kind,
+      label: figurePresentationAxeLabel(axe, kind),
+      summary,
+      presentation,
+      categories,
+      domaineNaturel,
+      horsEtendue: axeModele?.horsEtendue,
+      etendueIgnoree: axeModele?.etendueIgnoree,
+    }
+  })
+})
+
+const resumeAxesSection = computed<string>(() =>
+  figurePresentationResumeAxes(lignesAxesSection.value.map((ligne) => ({ axe: ligne.axe, summary: ligne.summary }))))
+
+/** L'axe lu dans le repère courant retraduit dans le repère d'origine du brouillon (écriture). */
+function axePourEcritureBrouillon(axe: FigureAxisKey): FigureAxisKey {
+  const brouillon = brouillonActif.value
+  if (!brouillon.bars) return axe
+  const origine = orientationAxesBrouillon(brouillon, props.spec)
+  const courant = brouillon.bars?.orientation
+  if (!origine || !courant || origine === courant) return axe
+  return axe === 'x' ? 'y' : 'x'
+}
+
+function changerPresentationAxe(axe: FigureAxisKey, change: ChangementPresentationAxe): void {
+  appliquerAuBrouillonActif((spec) => definirPresentationAxe(spec, axePourEcritureBrouillon(axe), change))
+}
+
+function renommerCategorieAxe(axe: FigureAxisKey, cle: string, libelle: string | null): void {
+  appliquerAuBrouillonActif((spec) => definirLibelleCategorie(spec, axePourEcritureBrouillon(axe), cle, libelle))
+}
+
+/* Ligne de repère (le bloc de la boîte à outils, déplacé ici) */
+
+// Les axes de repère : les axes de valeurs de la marque (les deux pour un
+// Nuage, l'axe de mesure seul pour Barres/Courbe, aucun sans axe de valeurs).
+const axesRepereSection = computed<readonly FigureRepereAxis[]>(() =>
+  axesApplicables(brouillonLecture.value)
+    .filter((entree) => entree.kind === 'numerique')
+    .map((entree) => entree.axe))
+
+function repereSectionDe(axe: FigureRepereAxis): FigureRepere | null {
+  return repereDe(brouillonLecture.value, axe) ?? null
+}
+
+function etendueRepereSection(axe: FigureRepereAxis): { minimum: number; maximum: number } | null {
+  const axeModele = modeleBrouillon.value?.axes?.[axe]
+  return axeModele && typeof axeModele.minimum === 'number' && typeof axeModele.maximum === 'number'
+    ? { minimum: axeModele.minimum, maximum: axeModele.maximum }
+    : null
+}
+
+function uniteRepereSection(axe: FigureRepereAxis): string | null {
+  const s = brouillonLecture.value
+  if (s.bars) return uniteVerrouillee(s.bars, props.discovery)
+  if (s.courbe) return uniteCourbeVerrouillee(s.courbe, props.discovery)
+  const cellule = s.encodings[axe]
+  if (!cellule || !('resource' in cellule)) return null
+  return celluleUnit(props.discovery.find((r) => r.resource_id === cellule.resource), cellule)
+}
+
+function libelleCelluleRepereSection(axe: FigureRepereAxis): string | null {
+  const repere = repereSectionDe(axe)
+  if (!repere || !('cellule' in repere)) return null
+  const ressource = props.discovery.find((r) => r.resource_id === repere.cellule.resource)
+  return celluleTexte(ressource, repere.cellule)
+}
+
+const resumeRepereSection = computed<string>(() => figureRepereResumeLabel(
+  axesRepereSection.value.flatMap((axe) => {
+    const repere = repereSectionDe(axe)
+    if (!repere) return []
+    const titre = axe === 'x' ? FIGURE_REPERE_AXE_X_LABEL : FIGURE_REPERE_AXE_Y_LABEL
+    return ['value' in repere
+      ? `${titre} : ${formaterNombreFR(repere.value)}`
+      : `${titre} : ${libelleCelluleRepereSection(axe) ?? FIGURE_REPERE_SOURCE_VARIABLE_LABEL}`]
+  }),
+))
+
+function basculerRepereSection(axe: FigureRepereAxis): void {
+  const actuel = repereSectionDe(axe)
+  appliquerAuBrouillonActif((spec) => definirRepere(spec, axe,
+    actuel ? null : { value: valeurRepereParDefaut(etendueRepereSection(axe)), axis: axe }))
+}
+
+function changerRepereSection(axe: FigureRepereAxis, repere: FigureRepere | null): void {
+  appliquerAuBrouillonActif((spec) => definirRepere(spec, axe, repere))
+}
+
+const ICONES_ALIGNEMENT = { left: AlignLeft, center: AlignCenter, right: AlignRight } as const
+const ICONES_ORIENTATION = { colonnes: ChartColumn, lignes: ChartBar } as const
+
+const repereVariableEnChoix = ref<FigureRepereAxis | null>(null)
+const celluleRepereEnChoix = computed<FigureCell | null>(() => {
+  const axe = repereVariableEnChoix.value
+  if (!axe) return null
+  const repere = repereSectionDe(axe)
+  return repere && 'cellule' in repere ? repere.cellule : null
+})
+function appliquerVariableRepereSection(cellule: FigureCell): void {
+  const axe = repereVariableEnChoix.value
+  if (!axe) return
+  const actuel = repereSectionDe(axe)
+  appliquerAuBrouillonActif((spec) => definirRepere(spec, axe, {
+    cellule,
+    axis: axe,
+    ...(actuel?.label ? { label: actuel.label } : {}),
+  }))
+  repereVariableEnChoix.value = null
+}
+
+/* Mise en page */
+
+const resumeMiseEnPageSection = computed<string>(() => figurePresentationResumeMiseEnPage(
+  FIGURE_MISE_EN_PAGE_LARGEUR_LABELS[largeurBrouillon.value] ?? '',
+  FIGURE_MISE_EN_PAGE_HAUTEUR_LABELS[hauteurBrouillon.value] ?? '',
+  FIGURE_MISE_EN_PAGE_ALIGNEMENT_LABELS[alignementBrouillon.value] ?? '',
+  FIGURE_MISE_EN_PAGE_ESPACEMENT_LABELS[resoudreEspacementFigure(brouillonLecture.value)] ?? '',
+))
+
+function changerEspacementSection(espacement: FigureSpacing): void {
+  appliquerAuBrouillonActif((spec) => definirEspacement(spec, espacement))
+}
+
+/* Style */
+
+const clesStyleSection = computed<CleLigneStyle[]>(() =>
+  clesStylePourMarque(marqueActive.value, brouillonLecture.value, props.discovery))
+const etatStyleSection = computed(() => etatStyle(brouillonLecture.value))
+const nomSourceStyleCourant = computed<FigureBarNameSource>(() =>
+  brouillonLecture.value.courbe ? etatStyleSection.value.nomSourceCourbe : etatStyleSection.value.nomSourceBarres)
+
+const resumeStyleSection = computed<string>(() => {
+  const cles = clesStyleSection.value
+  if (!cles.length) return FIGURE_STYLE_AUCUN_REGLAGE_LABEL
+  const etat = etatStyleSection.value
+  // L'orientation n'existe que pour les Barres : sa ligne signe le résumé complet.
+  if (cles.includes('style-orientation')) {
+    return figurePresentationResumeStyle([
+      FIGURE_STYLE_ORIENTATION_LABELS[etat.orientation] ?? '',
+      FIGURE_STYLE_LARGEUR_LABELS[etat.largeurBarres] ?? '',
+      FIGURE_STYLE_SOURCE_LABELS[etat.nomSourceBarres] ?? '',
+      etat.percentScale ? FIGURE_STYLE_ECHELLE_RESUME_LABEL : null,
+    ])
+  }
+  return figurePresentationResumeStyle([
+    FIGURE_STYLE_SOURCE_LABELS[etat.nomSourceCourbe] ?? '',
+  ])
+})
+
+function choisirNomSourceStyle(source: FigureBarNameSource): void {
+  appliquerAuBrouillonActif((spec) =>
+    spec.courbe
+      ? changerPartieCourbe(spec, { nameSource: source })
+      : changerPartieBarres(spec, { nameSource: source }))
+}
+
+/* Couleurs : le « comment » de la section Couleur unique (le « quoi » reste le catalogue) */
+
+const contexteCouleursSection = computed<ContexteCouleursFigure>(() => ({
+  categories: categoriesFigure(brouillonLecture.value, modeleBrouillon.value),
+  colourType: typeCouleurFigure(brouillonLecture.value, modeleBrouillon.value),
+  markColor: couleurRepereFigure(brouillonLecture.value),
+}))
+const domaineCouleursSection = computed(() =>
+  domaineCouleurFigure(brouillonLecture.value, modeleBrouillon.value))
+const rangeesCouleursSection = computed<CleLigneCouleurs[]>(() =>
+  rangeesCouleursDisponibles(brouillonLecture.value, contexteCouleursSection.value))
+/** La catégorie à déplier dans la rangée des catégories (raccourci « Personnalisé… »). */
+const focusCategorieCouleurs = ref<string | null>(null)
+
+function libelleRangeeCouleurs(cle: CleLigneCouleurs): string {
+  if (cle === 'mark') return FIGURE_COULEUR_FIGURE_LABEL
+  if (cle === 'teintes') return libelleEchelleCouleursFigure(contexteCouleursSection.value)
+  return FIGURE_COULEURS_PAR_CATEGORIE_LABEL
+}
+
+function definirCouleurMarqueBrouillon(couleur: string | null): void {
+  appliquerAuBrouillonActif((spec) => definirCouleurMarque(spec, couleur))
+}
+function definirCouleurCategorieBrouillon(cle: string, couleur: string | null): void {
+  appliquerAuBrouillonActif((spec) => definirCouleurCategorie(spec, cle, couleur))
+}
+function definirCouleursBrouillon(changement: ChangementCouleurs): void {
+  appliquerAuBrouillonActif((spec) => definirCouleurs(spec, changement))
+}
+
+function resumeRangeeCouleurs(cle: CleLigneCouleurs): string {
+  const contexte = contexteCouleursSection.value
+  if (cle === 'mark') return resumeCouleurRepere(contexte.markColor)
+  if (cle === 'teintes') return resumeTeintesFigure(brouillonLecture.value, contexte)
+  return resumePaletteCategorielle(contexte.categories)
+}
+
+/* ---------------------------------------------- les sections déclarées par la marque (#1666)
+ * L'ordre vient du descripteur d'édition de la marque (`sections`) : l'hôte ne
+ * connaît aucune liste en dur. Les sections de données gardent leur onglet de
+ * panneau (résumé, actif, requis…) renommé pour le lecteur (Filtre → Population,
+ * toile → Données, Couleur → Couleurs) ; les sections de présentation portent
+ * leur libellé et leur résumé de la couche contenu. Le tiroir Type reste le
+ * premier tiroir, hors déclaration. */
+const sectionsDeclarees = computed<readonly CleSectionFigure[]>(() => descActif.value?.sections ?? [])
+
+const LIBELLE_SECTION_PRESENTATION: Readonly<Record<string, string>> = {
+  axes: FIGURE_DIMENSION_AXES_LABEL,
+  repere: FIGURE_BARRES_REPERE_LABEL,
+  elements: FIGURE_SECTION_ELEMENTS_LABEL,
+  'mise-en-page': FIGURE_DIMENSION_MISE_EN_PAGE_LABEL,
+  style: FIGURE_DIMENSION_STYLE_LABEL,
+}
+
+function resumeSectionPresentation(id: string): string {
+  switch (id) {
+    case 'axes': return resumeAxesSection.value
+    case 'repere': return resumeRepereSection.value
+    case 'elements': return resumeElementsSection.value
+    case 'mise-en-page': return resumeMiseEnPageSection.value
+    case 'style': return resumeStyleSection.value
+    default: return ''
+  }
+}
+
 const sectionsAffichees = computed<readonly OngletDonnee[]>(() =>
-  ongletsActifs.value
-    .map((entree, index) => ({
-      ...entree,
-      label: entree.id === 'filtre'
-        ? FIGURE_SECTION_POPULATION_LABEL
-        : entree.id === 'toile'
-          ? FIGURE_SECTION_DONNEES_LABEL
-          : entree.label,
-      actif: entree.actif || (isInsertStart.value && index === 0),
-      ouvert: sectionsOuvertes.value.has(entree.id),
-      icone: FIGURE_SECTION_ICONE[entree.id],
-    }))
-    .slice()
-    .sort((a, b) => (RANG_SECTION[a.id] ?? 0) - (RANG_SECTION[b.id] ?? 0)))
+  sectionsDeclarees.value.map((id) => {
+    const onglet = ongletsActifs.value.find((entree) => entree.id === id)
+    if (onglet) {
+      return {
+        ...onglet,
+        label: id === 'filtre'
+          ? FIGURE_SECTION_POPULATION_LABEL
+          : id === 'toile'
+            ? FIGURE_SECTION_DONNEES_LABEL
+            : id === 'colour'
+              ? FIGURE_DIMENSION_COULEURS_LABEL
+              : onglet.label,
+        actif: onglet.actif || (isInsertStart.value && id === sectionsDeclarees.value[0]),
+        ouvert: sectionsOuvertes.value.has(id),
+        icone: FIGURE_SECTION_ICONE[id],
+      }
+    }
+    return {
+      id,
+      label: LIBELLE_SECTION_PRESENTATION[id] ?? id,
+      choix: resumeSectionPresentation(id),
+      actif: false,
+      ouvert: sectionsOuvertes.value.has(id),
+      icone: FIGURE_SECTION_ICONE[id],
+    }
+  }))
 
 /** La dimension active parmi les sections (le tiroir Type n'est jamais actif). */
 const sectionActiveId = computed<string | null>(() =>
@@ -1447,6 +1918,8 @@ function surSelectSection(id: string): void {
   }
   ouvrirSection(id)
   if (id === 'type' || props.mode === 'variable') return
+  // Une section de présentation (#1666) n'a pas de dimension de panneau à activer.
+  if (!ongletsActifs.value.some((onglet) => onglet.id === id)) return
   if (sectionActiveId.value !== id) surOnglet(id)
 }
 
@@ -1561,6 +2034,14 @@ function initFromProps(): void {
   for (const c of controleurs.values()) c.reinitialiser?.()
   // Brouillons frais par marque (session de dialogue).
   brouillons.value = creerBrouillons(niveauInitial)
+  // Présentation fraîche (#1666) : éléments et Mise en page repartent de la
+  // figure commise (ou des défauts à l'insertion).
+  elementsParMarque.value = {}
+  largeurBrouillon.value = props.largeurFigure
+  hauteurBrouillon.value = props.hauteurFigure
+  alignementBrouillon.value = props.alignementFigure
+  focusCategorieCouleurs.value = null
+  repereVariableEnChoix.value = null
 
   // Mode variable (#1369 r18) : une seule Cellule, aucun type ni encodage montré.
   if (props.mode === 'variable') {
@@ -1600,7 +2081,19 @@ function initFromProps(): void {
     }
     activeEncoding.value = controleurActif.value.encodageInitial?.(null, first) ?? null
   }
-  sectionsOuvertes.value = new Set(sectionActiveId.value ? [sectionActiveId.value] : [])
+  const ouvertesInitiales = new Set<string>(sectionActiveId.value ? [sectionActiveId.value] : [])
+  // La section ciblée par l'ouverture (#1666) s'ouvre en plus, avec les mêmes
+  // exclusivités que le clic (un seul catalogue, Population ↔ Territoire(s)).
+  const cibleSection = props.sectionCible
+  if (cibleSection && (sectionsDeclarees.value as readonly string[]).includes(cibleSection)) {
+    if (SECTIONS_CATALOGUE.has(cibleSection)) {
+      for (const autre of SECTIONS_CATALOGUE) if (autre !== cibleSection) ouvertesInitiales.delete(autre)
+    }
+    if (cibleSection === 'filtre') ouvertesInitiales.delete('territoire')
+    if (cibleSection === 'territoire') ouvertesInitiales.delete('filtre')
+    ouvertesInitiales.add(cibleSection)
+  }
+  sectionsOuvertes.value = ouvertesInitiales
   resetDetail()
   // if editing, load the active encoding's current cell into detail
   if (s && activeEncoding.value) loadEncodingIntoDetail(activeEncoding.value)
@@ -1830,6 +2323,218 @@ watch(() => props.open, (open) => {
         <p class="choix-donnees__debut-texte">{{ prereglage.description }}</p>
         <button type="button" class="choix-donnees__btn choix-donnees__btn--principal" @click="startInsert">{{ FIGURE_CHOISIR_LABEL }}</button>
       </div>
+      <div v-else-if="id === 'axes'" class="choix-donnees__presentation">
+        <div v-for="ligne in lignesAxesSection" :key="ligne.axe" class="choix-donnees__presentation-bloc">
+          <p class="choix-donnees__label">{{ ligne.label }} — {{ ligne.summary }}</p>
+          <AxePresentationDetail
+            :axe="ligne.axe"
+            :kind="ligne.kind"
+            :presentation="ligne.presentation"
+            :categories="ligne.categories"
+            :domaine-naturel="ligne.domaineNaturel"
+            :hors-etendue="ligne.horsEtendue"
+            :etendue-ignoree="ligne.etendueIgnoree"
+            @set-presentation="changerPresentationAxe"
+            @rename-category="renommerCategorieAxe"
+          />
+        </div>
+        <p v-if="!lignesAxesSection.length" class="choix-donnees__vide">{{ FIGURE_PRESENTATION_INDISPONIBLE_LABEL }}</p>
+      </div>
+      <div v-else-if="id === 'repere'" class="choix-donnees__presentation">
+        <template v-for="axe in axesRepereSection" :key="axe">
+          <div class="choix-donnees__presentation-ligne">
+            <span class="choix-donnees__item-label">{{ axe === 'x' ? FIGURE_REPERE_AXE_X_LABEL : FIGURE_REPERE_AXE_Y_LABEL }}</span>
+            <button
+              type="button"
+              class="choix-donnees__bascule"
+              :data-repere-bascule="axe"
+              :aria-pressed="repereSectionDe(axe) !== null"
+              :aria-label="figurePresentationBasculeLabel(axe === 'x' ? FIGURE_REPERE_AXE_X_LABEL : FIGURE_REPERE_AXE_Y_LABEL, repereSectionDe(axe) !== null)"
+              @click="basculerRepereSection(axe)"
+            >
+              <Check v-if="repereSectionDe(axe)" :size="14" aria-hidden="true" />
+              <Plus v-else :size="14" aria-hidden="true" />
+            </button>
+          </div>
+          <BlocRepere
+            v-if="repereSectionDe(axe)"
+            :titre="axe === 'x' ? FIGURE_REPERE_AXE_X_LABEL : FIGURE_REPERE_AXE_Y_LABEL"
+            :repere="repereSectionDe(axe)!"
+            :unite="uniteRepereSection(axe)"
+            :axe="etendueRepereSection(axe)"
+            :axis="axe"
+            :libelle-cellule="libelleCelluleRepereSection(axe)"
+            @change="(repere: FigureRepere | null) => changerRepereSection(axe, repere)"
+            @choisir-variable="repereVariableEnChoix = axe"
+          />
+        </template>
+        <p v-if="!axesRepereSection.length" class="choix-donnees__vide">{{ FIGURE_PRESENTATION_INDISPONIBLE_LABEL }}</p>
+        <ChoixVariableRepere
+          v-if="repereVariableEnChoix"
+          :open="repereVariableEnChoix !== null"
+          :discovery="props.discovery"
+          :loading="props.loading"
+          :error="props.error"
+          :level="niveauActif"
+          :initiale="celluleRepereEnChoix"
+          :reference="props.reference"
+          :territoire="props.territoire"
+          @choisir="appliquerVariableRepereSection"
+          @cancel="repereVariableEnChoix = null"
+          @retry="emit('retry')"
+        />
+      </div>
+      <div v-else-if="id === 'elements'" class="choix-donnees__presentation">
+        <ul class="choix-donnees__items">
+          <li v-for="ligne in lignesElements" :key="ligne.id" class="choix-donnees__ligne">
+            <span class="choix-donnees__item choix-donnees__item--fixe">
+              <span class="choix-donnees__item-label">{{ ligne.label }}</span>
+              <span class="choix-donnees__item-detail">{{ ligne.summary }}</span>
+            </span>
+            <button
+              type="button"
+              class="choix-donnees__bascule"
+              :data-presentation-bascule="ligne.id"
+              :aria-pressed="ligne.actif"
+              :aria-label="figurePresentationBasculeLabel(ligne.label, ligne.actif)"
+              :title="figurePresentationBasculeLabel(ligne.label, ligne.actif)"
+              @click="basculerLigneElements(ligne)"
+            >
+              <Check v-if="ligne.actif" :size="14" aria-hidden="true" />
+              <Plus v-else :size="14" aria-hidden="true" />
+            </button>
+          </li>
+        </ul>
+      </div>
+      <div v-else-if="id === 'mise-en-page'" class="choix-donnees__presentation">
+        <div class="choix-donnees__presentation-bloc">
+          <p class="choix-donnees__label">{{ FIGURE_MISE_EN_PAGE_LARGEUR_LABEL }}</p>
+          <div class="choix-donnees__detail-actions" role="group" :aria-label="FIGURE_MISE_EN_PAGE_LARGEUR_LABEL" data-presentation-controle="mise-largeur">
+            <button
+              v-for="largeur in LARGEURS_FIGURE"
+              :key="largeur"
+              type="button"
+              class="choix-donnees__btn choix-donnees__btn--secondaire"
+              :data-presentation-option="largeur"
+              :title="FIGURE_MISE_EN_PAGE_LARGEUR_TITRES[largeur]"
+              :aria-label="FIGURE_MISE_EN_PAGE_LARGEUR_TITRES[largeur]"
+              :aria-pressed="largeurBrouillon === largeur"
+              @click="largeurBrouillon = largeur"
+            >{{ FIGURE_MISE_EN_PAGE_LARGEUR_LABELS[largeur] }}</button>
+          </div>
+        </div>
+        <div class="choix-donnees__presentation-bloc">
+          <p class="choix-donnees__label">{{ FIGURE_MISE_EN_PAGE_HAUTEUR_LABEL }}</p>
+          <div class="choix-donnees__detail-actions" role="group" :aria-label="FIGURE_MISE_EN_PAGE_HAUTEUR_LABEL" data-presentation-controle="mise-hauteur">
+            <button
+              v-for="hauteur in HAUTEURS_FIGURE"
+              :key="hauteur"
+              type="button"
+              class="choix-donnees__btn choix-donnees__btn--secondaire"
+              :data-presentation-option="hauteur"
+              :title="FIGURE_MISE_EN_PAGE_HAUTEUR_LABELS[hauteur]"
+              :aria-label="FIGURE_MISE_EN_PAGE_HAUTEUR_ACTIONS[hauteur]"
+              :aria-pressed="hauteurBrouillon === hauteur"
+              @click="hauteurBrouillon = hauteur"
+            >{{ FIGURE_MISE_EN_PAGE_HAUTEUR_LABELS[hauteur] }}</button>
+          </div>
+        </div>
+        <div class="choix-donnees__presentation-bloc">
+          <p class="choix-donnees__label">{{ FIGURE_MISE_EN_PAGE_ESPACEMENT_LABEL }}</p>
+          <div class="choix-donnees__detail-actions" role="group" :aria-label="FIGURE_MISE_EN_PAGE_ESPACEMENT_LABEL" data-presentation-controle="mise-espacement">
+            <button
+              v-for="espacement in FIGURE_SPACINGS"
+              :key="espacement"
+              type="button"
+              class="choix-donnees__btn choix-donnees__btn--secondaire"
+              :data-presentation-option="espacement"
+              :title="FIGURE_MISE_EN_PAGE_ESPACEMENT_ACTIONS[espacement]"
+              :aria-label="FIGURE_MISE_EN_PAGE_ESPACEMENT_ACTIONS[espacement]"
+              :aria-pressed="resoudreEspacementFigure(brouillonLecture) === espacement"
+              @click="changerEspacementSection(espacement)"
+            >{{ FIGURE_MISE_EN_PAGE_ESPACEMENT_LABELS[espacement] }}</button>
+          </div>
+        </div>
+        <div class="choix-donnees__presentation-bloc">
+          <p class="choix-donnees__label">{{ FIGURE_MISE_EN_PAGE_ALIGNEMENT_LABEL }}</p>
+          <div class="choix-donnees__detail-actions" role="group" :aria-label="FIGURE_MISE_EN_PAGE_ALIGNEMENT_LABEL" data-presentation-controle="mise-alignement">
+            <button
+              v-for="alignement in ALIGNEMENTS_FIGURE"
+              :key="alignement"
+              type="button"
+              class="choix-donnees__btn choix-donnees__btn--secondaire"
+              :data-presentation-option="alignement"
+              :title="FIGURE_MISE_EN_PAGE_ALIGNEMENT_ACTIONS[alignement]"
+              :aria-label="FIGURE_MISE_EN_PAGE_ALIGNEMENT_ACTIONS[alignement]"
+              :aria-pressed="alignementBrouillon === alignement"
+              @click="alignementBrouillon = alignement"
+            >
+              <component :is="ICONES_ALIGNEMENT[alignement]" :size="16" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </div>
+      <div v-else-if="id === 'style'" class="choix-donnees__presentation">
+        <div v-if="clesStyleSection.includes('style-orientation')" class="choix-donnees__presentation-bloc">
+          <p class="choix-donnees__label">{{ FIGURE_BARRES_ORIENTATION_LABEL }}</p>
+          <div class="choix-donnees__detail-actions" role="group" :aria-label="FIGURE_BARRES_ORIENTATION_LABEL" data-presentation-controle="style-orientation">
+            <button
+              v-for="orientation in FIGURE_BAR_ORIENTATIONS"
+              :key="orientation"
+              type="button"
+              class="choix-donnees__btn choix-donnees__btn--secondaire"
+              :data-presentation-option="orientation"
+              :title="FIGURE_STYLE_ORIENTATION_LABELS[orientation]"
+              :aria-label="FIGURE_STYLE_ORIENTATION_LABELS[orientation]"
+              :aria-pressed="etatStyleSection.orientation === orientation"
+              @click="appliquerAuBrouillonActif((spec) => changerPartieBarres(spec, { orientation }))"
+            >
+              <component :is="ICONES_ORIENTATION[orientation]" :size="16" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+        <div v-if="clesStyleSection.includes('style-largeur')" class="choix-donnees__presentation-bloc">
+          <p class="choix-donnees__label">{{ FIGURE_BARRES_LARGEUR_LABEL }}</p>
+          <div class="choix-donnees__detail-actions" role="group" :aria-label="FIGURE_BARRES_LARGEUR_LABEL" data-presentation-controle="style-largeur">
+            <button
+              v-for="largeur in FIGURE_BAR_WIDTHS"
+              :key="largeur"
+              type="button"
+              class="choix-donnees__btn choix-donnees__btn--secondaire"
+              :data-presentation-option="largeur"
+              :aria-pressed="etatStyleSection.largeurBarres === largeur"
+              @click="appliquerAuBrouillonActif((spec) => changerPartieBarres(spec, { barWidth: largeur }))"
+            >{{ FIGURE_STYLE_LARGEUR_LABELS[largeur] }}</button>
+          </div>
+        </div>
+        <div v-if="clesStyleSection.includes('style-nom-source')" class="choix-donnees__presentation-bloc">
+          <p class="choix-donnees__label">{{ FIGURE_STYLE_NOM_SOURCE_LABEL }}</p>
+          <div class="choix-donnees__detail-actions" role="group" :aria-label="FIGURE_STYLE_NOM_SOURCE_LABEL" data-presentation-controle="style-nom-source">
+            <button
+              v-for="source in FIGURE_BAR_NAME_SOURCES"
+              :key="source"
+              type="button"
+              class="choix-donnees__btn choix-donnees__btn--secondaire"
+              :data-presentation-option="source"
+              :aria-pressed="nomSourceStyleCourant === source"
+              @click="choisirNomSourceStyle(source)"
+            >{{ FIGURE_STYLE_SOURCE_LABELS[source] }}</button>
+          </div>
+        </div>
+        <div v-if="clesStyleSection.includes('style-echelle-pourcent')" class="choix-donnees__presentation-bloc">
+          <p class="choix-donnees__label">{{ FIGURE_BARRES_ECHELLE_POURCENT_LABEL }}</p>
+          <div class="choix-donnees__detail-actions" role="group" :aria-label="FIGURE_BARRES_ECHELLE_POURCENT_LABEL" data-presentation-controle="style-echelle-pourcent">
+            <button
+              type="button"
+              class="choix-donnees__btn choix-donnees__btn--secondaire"
+              data-presentation-option="echelle-pourcent"
+              :aria-pressed="etatStyleSection.percentScale"
+              @click="appliquerAuBrouillonActif((spec) => changerPartieBarres(spec, { percentScale: !etatStyleSection.percentScale }))"
+            >{{ FIGURE_BARRES_ECHELLE_POURCENT_LABEL }}</button>
+          </div>
+        </div>
+        <p v-if="!clesStyleSection.length" class="choix-donnees__vide">{{ FIGURE_STYLE_AUCUN_REGLAGE_LABEL }}</p>
+      </div>
       <div
         v-else-if="estSectionCatalogue(id)"
         class="choix-donnees__catalogue"
@@ -2048,6 +2753,27 @@ watch(() => props.open, (open) => {
         <button v-if="activeEncoding && !isRequired(activeEncoding) && encodagesActifs[activeEncoding] && !(activeEncoding === 'colour' && couleurEstDefautMarque)" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="retirerEncodage(activeEncoding!)">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
       </template>
         </div>
+        <!-- Le « comment » des Couleurs (#1666) : la section Couleur unique porte
+             le catalogue (« quoi ») ci-dessus et ces réglages (palette,
+             dégradé, couleurs par catégorie) en dessous, sur le même brouillon. -->
+        <div v-if="id === 'colour' && rangeesCouleursSection.length" class="choix-donnees__presentation">
+          <div v-for="rangee in rangeesCouleursSection" :key="rangee" class="choix-donnees__presentation-bloc">
+            <p class="choix-donnees__label">{{ libelleRangeeCouleurs(rangee) }} — {{ resumeRangeeCouleurs(rangee) }}</p>
+            <CouleursPresentationFigure
+              :row="rangee"
+              :spec="brouillonLecture"
+              :figure-mark-color="contexteCouleursSection.markColor ?? null"
+              :figure-categories="contexteCouleursSection.categories"
+              :figure-colour-type="contexteCouleursSection.colourType"
+              :figure-colour-domain="domaineCouleursSection"
+              :focus-categorie="focusCategorieCouleurs"
+              @set-figure-mark-color="definirCouleurMarqueBrouillon"
+              @set-figure-category-color="definirCouleurCategorieBrouillon"
+              @set-figure-colours="definirCouleursBrouillon"
+              @ouvrir-categorie="(cle: string) => { focusCategorieCouleurs = cle }"
+            />
+          </div>
+        </div>
       </div>
     </template>
 
@@ -2061,3 +2787,4 @@ watch(() => props.open, (open) => {
     </template>
   </SqueletteDialogueFigure>
 </template>
+

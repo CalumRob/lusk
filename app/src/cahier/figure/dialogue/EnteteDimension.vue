@@ -7,8 +7,8 @@
  */
 import type { Component } from 'vue'
 import {
-  ChartColumn, ChartLine, Database, Donut, Filter, MapPin,
-  MoveHorizontal, MoveVertical, Palette, Scaling, ScatterChart, Shapes,
+  Axis3d, ChartColumn, ChartLine, Database, Donut, Filter, LayoutTemplate, MapPin,
+  MoveHorizontal, MoveVertical, Palette, Ruler, Scaling, ScatterChart, Shapes, SlidersHorizontal, Type,
 } from 'lucide-vue-next'
 
 import type { CleIconeSection } from '@/cahier/content'
@@ -23,6 +23,11 @@ export const ICONES_SECTIONS: Readonly<Record<CleIconeSection, Component>> = {
   x: MoveHorizontal,
   y: MoveVertical,
   taille: Scaling,
+  axes: Axis3d,
+  repere: Ruler,
+  elements: Type,
+  'mise-en-page': LayoutTemplate,
+  style: SlidersHorizontal,
 }
 
 /** L'icône de chaque marque du tiroir Type ; repli générique pour les autres marques. */

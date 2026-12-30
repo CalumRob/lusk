@@ -309,6 +309,12 @@ export const FIGURE_REPERE_SOURCE_VARIABLE_LABEL = 'Variable'
 export const FIGURE_REPERE_CHOISIR_VARIABLE_LABEL = 'Choisir une variable…'
 export const FIGURE_COULEUR_COORDONNEES_INCOMPLETES_LABEL = 'Choisissez une valeur pour chaque coordonnée de la couleur.'
 export const FIGURE_REPERE_CHANGER_LABEL = 'Changer'
+/** Le résumé de la section Ligne de repère quand aucun repère n'est allumé (#1666). */
+export const FIGURE_REPERE_AUCUN_LABEL = 'Aucun repère'
+/** Le résumé d'une ligne de la section Ligne de repère (#1666) : les repères allumés, jamais « aucun ». */
+export function figureRepereResumeLabel(parties: readonly string[]): string {
+  return parties.length ? parties.join(' · ') : FIGURE_REPERE_AUCUN_LABEL
+}
 export const FIGURE_REFERENCES_LABEL = 'Références'
 export const FIGURE_REFERENCE_CLASSE_DENSITE_LABEL = 'Classe de densité'
 export const FIGURE_REFERENCE_LITTORAL_LABEL = 'Littoral'
@@ -678,12 +684,14 @@ export const FIGURE_TERRITOIRE_FILTRE_VIDE_TEXT = 'Sélectionnez un segment ou u
 export const FIGURE_SECTION_FILTRE_LABEL = 'Filtre'
 /** La section Population de l'Éditeur de figure (#1663) : l'ancien onglet Filtre, renommé pour le lecteur. */
 export const FIGURE_SECTION_POPULATION_LABEL = 'Population'
+/** La section Éléments de l'Éditeur de figure (#1666) : les nœuds de texte, « Nue » et les drapeaux de toile. */
+export const FIGURE_SECTION_ELEMENTS_LABEL = 'Éléments'
 /**
  * Clé d'icône d'une section de l'Éditeur de figure (#1663 revue) : l'unique composant
  * d'en-tête (`dialogue/EnteteDimension.vue`) traduit la clé en icône lucide. La
  * correspondance id de section → clé vit ici, à côté des libellés de sections.
  */
-export type CleIconeSection = 'type' | 'donnees' | 'population' | 'territoire' | 'couleur' | 'x' | 'y' | 'taille'
+export type CleIconeSection = 'type' | 'donnees' | 'population' | 'territoire' | 'couleur' | 'x' | 'y' | 'taille' | 'axes' | 'repere' | 'elements' | 'mise-en-page' | 'style'
 export const FIGURE_SECTION_ICONE: Readonly<Record<string, CleIconeSection>> = {
   type: 'type',
   toile: 'donnees',
@@ -694,6 +702,11 @@ export const FIGURE_SECTION_ICONE: Readonly<Record<string, CleIconeSection>> = {
   colour: 'couleur',
   filtre: 'population',
   territoire: 'territoire',
+  axes: 'axes',
+  repere: 'repere',
+  elements: 'elements',
+  'mise-en-page': 'mise-en-page',
+  style: 'style',
 }
 /** La portée éditée dans l'onglet Filtre des Barres : figure entière ou segments choisis (#1488). */
 export const FIGURE_FILTRE_PORTEE_LABEL = 'Portée du filtre'

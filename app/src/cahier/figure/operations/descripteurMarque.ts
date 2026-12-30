@@ -25,6 +25,19 @@ export interface OptionsCompletudeFigure {
 }
 
 /**
+ * Les sections que l'Éditeur de figure peut rendre pour une marque (#1666,
+ * ADR-0062 décision 4) : les sections de données de son panneau (`x`/`y`/
+ * `size`/`colour`/`toile`, `filtre`, `territoire`) puis les sections de
+ * présentation qu'elle porte (`axes`, `repere`, `elements`, `mise-en-page`,
+ * `style` ; `colour` est la section Couleurs unique, données et présentation
+ * confondues). Le tiroir Type n'est pas une section de marque : l'hôte le
+ * rend toujours en premier. Libellés et icônes restent dans `content.ts`.
+ */
+export type CleSectionFigure =
+  | 'x' | 'y' | 'size' | 'colour' | 'filtre' | 'toile' | 'territoire'
+  | 'axes' | 'repere' | 'elements' | 'mise-en-page' | 'style'
+
+/**
  * Descripteur d'une marque de figure (ADR-0058) : le point d'extension par
  * marque. Les opérations partagées et l'éditeur dispatchent par là, sans
  * branchement sur `spec.bars` / `spec.courbe`.
@@ -38,6 +51,13 @@ export interface DescripteurMarque {
   readonly panel: 'nuage' | 'barres' | 'courbe' | 'anneau'
   /** La figure porte un onglet Territoire(s). */
   readonly aTerritoire: boolean
+  /**
+   * Les sections ORDONNÉES de l'Éditeur de figure pour cette marque (#1666) :
+   * l'hôte rend exactement cette liste (après le tiroir Type), sans aucune
+   * liste de sections en dur. La marque ne déclare que ce qu'elle porte
+   * (Axes et Ligne de repère seulement pour les marques qui en ont).
+   */
+  readonly sections: readonly CleSectionFigure[]
   /** Raison de refuser une ressource à la sélection (null = sélectionnable). */
   raisonRessourceIneligible(resource: FigureDiscoveryResource | undefined): string | null
   /** Brouillon vide de cette marque (ADR-0058 : la logique de départ vit ici). */

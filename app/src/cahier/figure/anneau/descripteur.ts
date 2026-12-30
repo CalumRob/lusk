@@ -9,6 +9,8 @@ export const descripteurAnneau: DescripteurMarque = {
   mark: 'arc',
   panel: 'anneau',
   aTerritoire: true,
+  // Anneau (#1666) : ni Axes ni Ligne de repère ni Style (aucun axe, aucun réglage propre).
+  sections: ['toile', 'filtre', 'territoire', 'colour', 'elements', 'mise-en-page'],
   brouillonVide(prereglage, level) {
     return {
       prereglage: prereglage.id,

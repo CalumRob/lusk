@@ -10,6 +10,8 @@ export const descripteurNuage: DescripteurMarque = {
   mark: 'point',
   panel: 'nuage',
   aTerritoire: false,
+  // Nuage (#1666) : pas de Style (aucun réglage propre à la marque).
+  sections: ['x', 'y', 'size', 'filtre', 'colour', 'axes', 'repere', 'elements', 'mise-en-page'],
   brouillonVide(prereglage, level) {
     return {
       prereglage: prereglage.id,

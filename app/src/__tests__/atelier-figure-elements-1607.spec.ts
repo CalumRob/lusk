@@ -518,12 +518,20 @@ describe('« Nue » dans Ajouter une figure et chemins d’insertion (#1607)', (
     expect(boutonNormal.exists()).toBe(true)
     expect(boutonNormal.attributes('aria-pressed')).toBe('false')
     await normal.findAll('button').find((b) => b.text() === 'Valider')!.trigger('click')
-    // (spec, options?, liste) : pas d'options en insertion normale (#1654).
+    // (spec, options?, liste) : l'insertion normale porte la présentation du
+    // brouillon (#1666), sans « Nue ».
     const argsNormal = normal.emitted('save')!.at(-1)!
     expect(argsNormal[0]).toEqual(expect.objectContaining({ mark: 'point' }))
-    expect(argsNormal[1]).toBeUndefined()
+    expect(argsNormal[1]).toEqual({
+      presentation: expect.objectContaining({
+        elements: expect.arrayContaining(['figureTitle', 'figureLegend']),
+        largeur: 'full',
+        hauteur: 'normal',
+        alignement: 'left',
+      }),
+    })
 
-    // Insertion « Nue » : bascule pressée, save porte { nue: true }.
+    // Insertion « Nue » : bascule pressée, save porte { nue: true, presentation }.
     const nue = await inserer()
     const boutonNue = nue.find('[data-figure-nue]')
     await boutonNue.trigger('click')
@@ -531,7 +539,7 @@ describe('« Nue » dans Ajouter une figure et chemins d’insertion (#1607)', (
     await nue.findAll('button').find((b) => b.text() === 'Valider')!.trigger('click')
     const argsNue = nue.emitted('save')!.at(-1)!
     expect(argsNue[0]).toEqual(expect.objectContaining({ mark: 'point' }))
-    expect(argsNue[1]).toEqual({ nue: true })
+    expect(argsNue[1]).toEqual(expect.objectContaining({ nue: true, presentation: expect.anything() }))
 
     // L'insertion suivante repart normale : « Nue » n'appartient qu'à celle-là.
     const suivante = await inserer()

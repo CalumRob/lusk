@@ -1,7 +1,9 @@
 <script setup lang="ts">
 /**
- * Squelette partagé des dialogues de figure (#1606, #1663) : le dialogue Données
- * et le dialogue Présentation de la figure partagent cette disposition.
+ * Squelette partagé des dialogues de figure (#1606, #1663, #1666) : l'Éditeur
+ * de figure (`DataChooser`) en mode `sections`. Le dialogue Présentation
+ * (#1608) qui partageait la disposition colonnes est supprimé en #1666 — la
+ * présentation vit dans l'Éditeur, sur le même Brouillon.
  *
  * En-tête : ligne Type (intitulé + contrôles dans le slot `type`) et, hors mode
  * sections, la vraie bande `OngletsDonnees` (nom + choix courant, cellule active
