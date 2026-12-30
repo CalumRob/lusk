@@ -15,8 +15,10 @@
  * et `actif`) et décide seul de ce qui est ouvert — source unique de vérité
  * côté hôte (#1663 revue) ; le clic sur un en-tête émet simplement `select`.
  * Le corps d'une section ouverte (`ouvert`) est rendu par le slot scopé
- * `section` (`id` de la section). `sansToile` supprime la colonne de gauche
- * (marque sans toile d'édition ou toile masquée par l'état courant, mode variable).
+ * `section` (`id` de la section). La toile de gauche est toujours là en mode
+ * figure (les quatre marques y dessinent) ; `sansToile` la supprime au seul
+ * mode variable (choisir une Cellule sans figure), où les sections prennent
+ * toute la largeur.
  *
  * Mode `colonnes` (Présentation, inchangée dans cette tranche) : la `toile`
  * pleine largeur en tête, puis les colonnes `liste` et `detail` ; sur téléphone

@@ -154,11 +154,10 @@ export interface EnvironnementPanneau {
 export interface ControleurPanneau {
   /**
    * Les clés des cibles choisies DEPUIS LA TOILE (Barres : segments de la portée
-   * de filtre ; Anneau : parts sélectionnées sur la toile), synchronisées vers
-   * les lignes de l'onglet Territoire(s) (#1663 revue round 4) : la toile unique
-   * de gauche porte le choix de segment, la section Territoire(s) le reflète.
-   * Absent quand la toile ne porte pas ce choix (Courbe : les lignes restent
-   * le mécanisme, la toile garde sa propre sélection d'insertion).
+   * de filtre ; Anneau : parts sélectionnées sur la toile ; Courbe : séries
+   * cliquées sur le dessin, #1488 restauré en revue round 5), synchronisées
+   * vers les lignes de l'onglet Territoire(s) : la toile unique de gauche
+   * porte le choix, la section Territoire(s) le reflète.
    */
   readonly selectionCiblesDepuisToile?: readonly string[]
   readonly onglets: readonly OngletDonnee[]

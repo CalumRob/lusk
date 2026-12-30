@@ -47,7 +47,8 @@ import {
   type FigureAnneauSpec, type FigureAnneauTourComplet,
 } from './types'
 import type { FigureSort } from '../core/tri'
-import type { FigureCell } from '../types'
+import type { FigureCell, FigureSpacing } from '../types'
+import type { HauteurFigure } from '@/cahier/document'
 import { libelleTerritoireBinding } from '../core/generateur'
 import { verbaliserFiltre } from '../core/filtre'
 import { resoudreFiltreDepuisListe, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
@@ -70,6 +71,10 @@ const props = withDefaults(defineProps<{
   cible: CibleAnneau
   celluleCourante?: FigureCell | null
   loading?: boolean
+  /** Le palier de hauteur de la Figure éditée (#1663 revue round 5) : il règle le diamètre, comme en page (défaut Normal). */
+  hauteurFigure?: HauteurFigure
+  /** La densité résolue de la Figure éditée : son écart s'ajoute au palier, comme en page. */
+  espacement?: FigureSpacing
 }>(), {
   discovery: () => [],
   celluleCourante: null,
@@ -291,6 +296,8 @@ function nomGroupeAffiche(groupe: FigureAnneauSpec['groupes'][number], groupeId:
     <div v-if="props.modele" class="anneau-canvas__dessin" data-dessin contenteditable="false">
       <CahierAnneauChart
         :anneau="props.modele"
+        :height="props.hauteurFigure ?? 'normal'"
+        :espacement="props.espacement"
         :title="props.modele ? '' : FIGURE_ANNEAU_LABEL"
         selectable
         :selected-keys="selection.cles"

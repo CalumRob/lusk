@@ -162,36 +162,24 @@ export function creerPanneauNuage(env: EnvironnementPanneau): ControleurPanneau 
  * La toile du Nuage (#1663 revue round 4) : le brouillon vivant dessiné par le
  * MÊME composant que la figure en page (`CahierScatterCloud`, via la facette de
  * rendu `renduNuage.propsEditeur` — jamais un second dessin), points et infobulle
- * construits comme `FigureNodeView` (mêmes helpers partagés). Avant X/Y, le
+ * du constructeur partagé `construireNuage`. Avant X/Y, le
  * modèle ne porte aucun point : le cadre tient avec le texte vide du modèle.
  */
 import { computed } from 'vue'
 
 import { APERCU_LABEL, FIGURE_AUCUN_POINT_TEXT, figurePlotLabel } from '@/cahier/content'
 import { HAUTEUR_FIGURE_DEFAUT } from '@/cahier/document'
-import { NOMS_TYPES } from '@/fiche/onglets'
-import { lignesInfobulleNuage, type FigurePoint } from '../grammar'
 import { resoudreEspacementFigure } from '../espacement'
-import type { CahierScatterPoint, CahierScatterTooltipContent } from '../marks/cahierScatterGeometry'
 import type { PropsPanneau } from '../panneaux'
+import { construireNuage } from './points'
 import { renduNuage } from './rendu'
 
 const props = defineProps<PropsPanneau>()
 
-const markColor = computed(() => props.brouillon.colours?.mark ?? 'var(--cahier-theme-strong)')
-const scatterPoints = computed<CahierScatterPoint[]>(() => (props.modele?.points ?? []).map((point: FigurePoint) => ({
-  key: point.key, x: point.x, y: point.y, isFocal: Boolean(point.isFocal), fill: point.fill ?? markColor.value,
-  horsEtendue: point.horsEtendue,
-})))
-function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
-  return {
-    title: props.modele?.points.find((p) => p.key === point.key)?.territory.nom ?? point.key,
-    subtitle: props.modele ? NOMS_TYPES[props.modele.level] ?? '' : '',
-    rows: props.modele
-      ? lignesInfobulleNuage(props.modele, Boolean(props.brouillon.encodings.colour), point)
-      : [],
-  }
-}
+// Points et infobulle : le constructeur unique partagé avec la page
+// (#1663 revue round 5) — la carte des territoires y est construite une fois.
+const nuage = computed(() => construireNuage(props.modele, props.brouillon))
+const scatterPoints = computed(() => nuage.value.points)
 const propsNuage = computed<Record<string, unknown> | null>(() => {
   const modele = props.modele
   const spec = props.specResolue
@@ -209,7 +197,7 @@ const propsNuage = computed<Record<string, unknown> | null>(() => {
     editable: true,
     domainKey: JSON.stringify(props.brouillon.encodings ?? {}),
     scatterPoints: scatterPoints.value,
-    describe,
+    describe: nuage.value.describe,
     onGeometry: () => {},
     onEditBarLabel: () => {},
     onEditGroupLabel: () => {},

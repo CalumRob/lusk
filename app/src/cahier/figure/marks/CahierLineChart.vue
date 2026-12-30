@@ -464,8 +464,10 @@ function positionAjout(): { x: number; y: number } {
 
 /* ------------------------------------------------ états */
 const seriesPresentes = computed(() => props.courbe.series.length)
+// Interactif (la toile d'édition), le cadre se dessine toujours — même loi que
+// les Barres (#1663 revue round 5) : une Courbe vide montre ses axes.
 const dessinerSvg = computed(() =>
-  seriesPresentes.value > 0 && !props.courbe.toutesIndisponibles)
+  props.interactive || (seriesPresentes.value > 0 && !props.courbe.toutesIndisponibles))
 const montrerMessage = computed(() => !dessinerSvg.value && (props.mode === 'lecteur' || Boolean(props.errorText)))
 const absentAuModele = computed(() => seriesPresentes.value === 0 && props.mode === 'modele' && !props.interactive && !props.loading && !props.errorText)
 

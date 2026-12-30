@@ -33,14 +33,16 @@
    sections est l'unique zone de défilement du corps — celle que FiltreEditor
    attend (barre Expression collante) ; aucun conteneur intermédiaire ne défile.
    La colonne de toile défile pour elle-même quand la toile est plus haute que
-   la zone. Sans toile (Nuage, mode variable), les sections prennent la largeur. */
+   la zone. Sans toile (mode variable seul), les sections prennent la largeur. */
 .choix-donnees__corps--sections { grid-template-columns: minmax(0, 3fr) minmax(340px, 2fr); overflow: hidden; align-items: stretch; }
 .choix-donnees__corps--sans-toile { grid-template-columns: minmax(0, 1fr); }
 .choix-donnees__toile-gauche { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
-/* La toile unique (#1663 revue round 4) : même zone pour toutes les marques,
-   centrée verticalement quand la figure est plus courte que la zone (les
-   marges auto absorbent l'espace libre sans rogner quand elle déborde). */
-.choix-donnees__canvas { width: 100%; min-width: 0; margin: auto; }
+/* La toile unique (#1663 revue round 5) : même zone sans cadre pour toutes les
+   marques, figure alignée EN HAUT de la zone (pas de vide au-dessus) ; la boîte
+   extérieure porte la place exacte de la figure réduite à l'échelle si elle ne
+   tient pas, le contenu garde sa taille réelle. */
+.choix-donnees__canvas { width: 100%; min-width: 0; margin-inline: auto; }
+.choix-donnees__canvas-contenu { width: 100%; min-width: 0; }
 .choix-donnees__sections-colonne { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; display: grid; align-content: start; }
 /* Tiroirs compacts (#1663 revue, prototype « Pile de calques ») : ni boîte ni
    cadre — un filet fin sépare les sections ; l'en-tête lui-même (icône, libellé,

@@ -1,23 +1,26 @@
-import type { LargeurFigure } from '../../document'
+import { fractionLargeurFigure, type LargeurFigure } from '../../document'
 
 /**
- * La taille de la toile de l'Éditeur de figure (#1663 revue round 4, absorbe la
- * partie toile de #1667) : la figure se rend à sa largeur réelle dans le Format
- * courant — la catégorie de largeur de la Figure (`full`, `two-thirds`, `half`,
- * `third`) appliquée à la colonne disponible — réduite pour tenir dans la
- * colonne de gauche, jamais élargie au-delà ni déformée (la hauteur suit le
- * dessin de chaque marque). Le sélecteur de Format d'aperçu reste #1667 : il
- * fournira la colonne du Format choisi à ce même calcul.
+ * La taille de la toile de l'Éditeur de figure (#1663 revue round 5, absorbe la
+ * partie toile de #1667) : la figure se rend d'abord à sa largeur RÉELLE dans
+ * le Format courant — la fraction de sa catégorie (`full`, `two-thirds`,
+ * `half`, `third`, loi unique `fractionLargeurFigure`) appliquée à la colonne
+ * du Format — puis réduite pour tenir dans la colonne de gauche, jamais
+ * élargie au-delà ni déformée. Le sélecteur de Format d'aperçu reste #1667 :
+ * il fournira la colonne du Format choisi à ce même calcul.
+ *
+ * Le Format courant est Web (seul Format disponible aujourd'hui, `FORMATS`) :
+ * sa colonne est la colonne de contenu canonique (`--content-max-width`).
  */
-export const FRACTIONS_LARGEUR_FIGURE: Readonly<Record<LargeurFigure, number>> = {
-  full: 1,
-  'two-thirds': 2 / 3,
-  half: 1 / 2,
-  third: 1 / 3,
+export const LARGEUR_COLONNE_FORMAT_COURANT_PX = 1200
+
+/** La largeur en px de la Figure dans le Format courant, avant réduction pour la toile. */
+export function largeurReelleFigure(largeur: LargeurFigure): number {
+  return Math.round(LARGEUR_COLONNE_FORMAT_COURANT_PX * fractionLargeurFigure(largeur))
 }
 
-/** La largeur en px à laquelle la figure se rend dans la toile, pour une colonne de `colonnePx`. */
+/** La largeur en px à laquelle la figure se rend dans la toile : sa largeur réelle du Format, réduite à la colonne disponible. */
 export function largeurToileFigure(colonnePx: number, largeur: LargeurFigure): number {
   if (!Number.isFinite(colonnePx) || colonnePx <= 0) return 0
-  return Math.floor(colonnePx * FRACTIONS_LARGEUR_FIGURE[largeur])
+  return Math.floor(Math.min(colonnePx, largeurReelleFigure(largeur)))
 }

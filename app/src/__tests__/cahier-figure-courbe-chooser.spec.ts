@@ -119,7 +119,10 @@ describe('DataChooser — toile de Courbe (#1471)', () => {
     expect(w.find('[data-type-choix="courbe"]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-courbe-canvas]').exists()).toBe(true)
     expect(w.find('[data-courbe-canvas] [data-ajouter-serie-bouton]').exists()).toBe(true)
-    expect(w.find('[data-courbe-canvas]').text()).toContain('Aucune série')
+    // Vide, la toile montre son CADRE d'axes comme les Barres vides (#1663 revue
+    // round 5), plus l'aide courte sous le dessin — pas le seul texte vide.
+    expect(w.find('[data-courbe-canvas] svg').exists()).toBe(true)
+    expect(w.find('[data-courbe-canvas]').text()).toContain('Sélectionnez une série du dessin')
     expect(w.findAll('button').find((b) => b.text() === 'Valider')!.attributes('disabled')).toBeDefined()
   })
 

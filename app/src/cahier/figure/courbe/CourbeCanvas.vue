@@ -30,6 +30,10 @@ import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { FigureCourbeModel, FigureCourbeSerieModel, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
 import { idSerie } from '@/cahier/figure/courbe/types'
 import type { FigureTerritoryBinding } from '@/cahier/figure/barres/types'
+import { ecartHauteurDessinFigure } from '@/cahier/figure/espacement'
+import { CAHIER_SCATTER_HEIGHTS } from '@/cahier/figure/marks/cahierScatterGeometry'
+import type { HauteurFigure } from '@/cahier/document'
+import type { FigureSpacing } from '@/cahier/figure/types'
 import { idParentModele, libelleTerritoireBinding } from '@/cahier/figure/core/generateur'
 import { nomSerieEcrite } from '@/cahier/figure/core/noms'
 
@@ -44,12 +48,23 @@ const props = defineProps<{
   loading: boolean
   /** La série que le prochain choix de Cellule remplira. */
   cible: { kind: 'nouvelle' } | { kind: 'cellule'; serieId: string }
+  /** Le palier de hauteur de la Figure éditée (#1663 revue round 5) : la toile dessine à la hauteur de la page (défaut Normal, loi des facettes de rendu). */
+  hauteurFigure?: HauteurFigure
+  /** La densité résolue de la Figure éditée : son écart s'ajoute au palier, comme en page. */
+  espacement?: FigureSpacing
 }>()
 
 const emit = defineEmits<{
   'update:spec': [spec: FigureCourbeSpec]
   ajouter: []
   changerCellule: [serieId: string]
+  /**
+   * Un clic sur une série DU DESSIN (#1488 restauré, #1663 revue round 5) :
+   * la série écrite désignée (un membre généré désigne sa parente) bascule la
+   * sélection Territoire(s), portée par le contrôleur comme les segments des
+   * Barres et les parts de l'Anneau.
+   */
+  selection: [serieId: string]
 }>()
 
 const MODELE_VIDE: FigureCourbeModel = {
@@ -131,6 +146,13 @@ function surSelection(id: string): void {
   selection.value = idParentModele(props.modele?.series, id)
 }
 
+/** Clic sur le dessin : sélection d'édition ET bascule Territoire(s) (#1488). */
+function surSelectionDessin(id: string): void {
+  surSelection(id)
+  const parent = idParentModele(props.modele?.series, id)
+  if (parent) emit('selection', parent)
+}
+
 function surNom(id: string, libelle: string | null): void {
   emit('update:spec', definirLibelleSerie(props.spec, id, libelle))
 }
@@ -178,14 +200,14 @@ const noteCible = computed(() => {
     <div class="courbe-canvas__dessin" data-dessin contenteditable="false">
       <CahierLineChart
         :courbe="modeleAffiche"
-        height="normal"
-        :height-px="170"
+        :height="props.hauteurFigure ?? 'normal'"
+        :height-px="CAHIER_SCATTER_HEIGHTS[props.hauteurFigure ?? 'normal'] + ecartHauteurDessinFigure(props.espacement)"
         mode="lecteur"
         interactive
         toile
         :loading="loading"
         :selected-serie="selection"
-        @select-serie="surSelection"
+        @select-serie="surSelectionDessin"
         @add-serie="emit('ajouter')"
       />
     </div>
@@ -302,7 +324,8 @@ const noteCible = computed(() => {
 </template>
 
 <style scoped>
-.courbe-canvas { display: grid; gap: var(--space-2, 8px); min-width: 0; border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); padding: var(--space-2, 8px); }
+/* Sans cadre (#1663 revue round 5) : même zone que les autres marques. */
+.courbe-canvas { display: grid; gap: var(--space-2, 8px); min-width: 0; }
 .courbe-canvas__entete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .courbe-canvas__axe { font: 600 0.85rem/1.3 var(--font-body); }
 .courbe-canvas__unite { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }

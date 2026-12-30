@@ -550,9 +550,8 @@ function replierLigne(ligne: LigneTerritoireVue): void {
   adaptateur.value.replierLigne(ligne)
 }
 
-/** Les unités choisies (segments de Barres ou parts Anneau), clés écrites, dans l'ordre écrit. */
+/** Les unités choisies (segments de Barres, parts Anneau ou séries Courbe), clés écrites, dans l'ordre écrit. */
 const segmentsSelectionnes = computed<string[]>(() => {
-  if (props.mode === 'courbe') return []
   const choisies = new Set(selection.value)
   return cibles.value.map((cible) => cible.key).filter((cle) => choisies.has(cle))
 })

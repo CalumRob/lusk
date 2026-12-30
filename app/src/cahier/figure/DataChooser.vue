@@ -1277,26 +1277,72 @@ const sectionsPourSquelette = computed(() =>
  */
 const sansToile = computed(() => props.mode === 'variable')
 
-/* La largeur de la colonne de toile, mesurée pour la taille réelle de la figure
-   (`largeurToileFigure`) : la zone se réduit à la largeur du Format, jamais
-   élargie au-delà de la colonne. Sans ResizeObserver (tests), la toile prend
-   toute la largeur par CSS. */
+/* La taille de la toile (#1663 revue round 5) : la figure se rend à sa largeur
+   RÉELLE dans le Format courant (`largeurToileFigure` : fraction de la colonne
+   du Format), réduite pour tenir dans la colonne de gauche — jamais élargie
+   au-delà ni rognée. On observe et on mesure le PARENT (la colonne de gauche
+   du squelette), pas la toile plafonnée elle-même : sinon la croissance de la
+   colonne ne serait jamais vue. Si le contenu dépasse la hauteur de la zone
+   (téléphone épinglé, palier « grande »), la toile entière est réduite à
+   l'échelle pour tenir en hauteur comme en largeur. Sans ResizeObserver
+   (tests), la toile prend toute la largeur par CSS. */
 const zoneToile = ref<HTMLElement | null>(null)
-const largeurColonneToile = ref(0)
+const contenuToile = ref<HTMLElement | null>(null)
+const tailleZoneToile = ref<{ largeur: number; hauteur: number }>({ largeur: 0, hauteur: 0 })
+const hauteurContenuToile = ref(0)
 let observateurZone: ResizeObserver | null = null
+let observateurContenu: ResizeObserver | null = null
 function mesurerZoneToile(): void {
-  largeurColonneToile.value = zoneToile.value?.parentElement?.clientWidth ?? 0
+  const parent = zoneToile.value?.parentElement
+  tailleZoneToile.value = { largeur: parent?.clientWidth ?? 0, hauteur: parent?.clientHeight ?? 0 }
+}
+function mesurerContenuToile(): void {
+  // offsetHeight = la hauteur de disposition, insensible au transform d'échelle.
+  hauteurContenuToile.value = contenuToile.value?.offsetHeight ?? 0
 }
 onMounted(() => {
-  if (typeof ResizeObserver === 'undefined' || !zoneToile.value) return
+  if (typeof ResizeObserver === 'undefined') return
   mesurerZoneToile()
+  mesurerContenuToile()
   observateurZone = new ResizeObserver(mesurerZoneToile)
-  observateurZone.observe(zoneToile.value)
+  const parent = zoneToile.value?.parentElement
+  if (parent) observateurZone.observe(parent)
+  if (contenuToile.value) {
+    observateurContenu = new ResizeObserver(mesurerContenuToile)
+    observateurContenu.observe(contenuToile.value)
+  }
 })
-onBeforeUnmount(() => { observateurZone?.disconnect(); observateurZone = null })
+onBeforeUnmount(() => {
+  observateurZone?.disconnect(); observateurZone = null
+  observateurContenu?.disconnect(); observateurContenu = null
+})
+/** La largeur de rendu : la largeur réelle du Format, réduite à la colonne. */
+const largeurToilePx = computed(() => largeurToileFigure(tailleZoneToile.value.largeur, props.largeurFigure))
+/** L'échelle de tenue en hauteur (1 quand le contenu tient dans la zone). */
+const echelleToile = computed(() => {
+  const { hauteur } = tailleZoneToile.value
+  if (!(hauteur > 0) || !(hauteurContenuToile.value > 0)) return 1
+  return Math.min(1, hauteur / hauteurContenuToile.value)
+})
+/** La boîte extérieure : la place exacte de la toile réduite, alignée en haut. */
 const styleCanvas = computed<Record<string, string> | undefined>(() => {
-  const px = largeurToileFigure(largeurColonneToile.value, props.largeurFigure)
-  return px > 0 ? { maxWidth: `${px}px` } : undefined
+  const px = largeurToilePx.value
+  if (px <= 0) return undefined
+  const echelle = echelleToile.value
+  const style: Record<string, string> = { width: `${Math.floor(px * echelle)}px` }
+  if (hauteurContenuToile.value > 0 && echelle < 1) style.height = `${Math.floor(hauteurContenuToile.value * echelle)}px`
+  return style
+})
+/** Le contenu à taille réelle, réduit par transform seulement s'il déborde. */
+const styleContenuToile = computed<Record<string, string> | undefined>(() => {
+  const style: Record<string, string> = {}
+  if (largeurToilePx.value > 0) style.width = `${largeurToilePx.value}px`
+  const echelle = echelleToile.value
+  if (echelle < 1) {
+    style.transform = `scale(${echelle})`
+    style.transformOrigin = 'top left'
+  }
+  return Object.keys(style).length ? style : undefined
 })
 
 /** Le corps d'une section est-il le catalogue partagé ? */
@@ -1594,6 +1640,7 @@ watch(() => props.open, (open) => {
 
     <template #toile>
       <div ref="zoneToile" class="choix-donnees__canvas" :style="styleCanvas">
+        <div ref="contenuToile" class="choix-donnees__canvas-contenu" :style="styleContenuToile">
         <component
           :is="panneauComposantActif"
           :controleur="controleurActif"
@@ -1609,6 +1656,7 @@ watch(() => props.open, (open) => {
           :onglet="onglet"
           :cohorts="draftCohorts"
         />
+        </div>
       </div>
     </template>
 

@@ -690,10 +690,13 @@ import { computed } from 'vue'
 
 import BarresCanvas from './BarresCanvas.vue'
 import { renommagesAxe } from '../axesPresentation'
+import { resoudreEspacementFigure } from '../espacement'
 import type { PropsPanneau } from '../panneaux'
 
 const props = defineProps<PropsPanneau>()
 const ctl = computed(() => props.controleur as ControleurPanneauBarres)
+/** La densité résolue du brouillon, pour la hauteur de dessin de la toile (#1663 revue round 5). */
+const espacementFigure = computed(() => resoudreEspacementFigure(props.brouillon))
 /** Les renommages partagés de l'axe des catégories du brouillon : la toile les lit en priorité. */
 const libellesPartages = computed(() => {
   const axe = axeCategorie(props.brouillon)
@@ -732,6 +735,8 @@ const libellesPartages = computed(() => {
       :loading="props.loading"
       :label-overrides="libellesPartages"
       :cible="ctl.cibleBarre"
+      :hauteur-figure="props.hauteurFigure"
+      :espacement="espacementFigure"
       :segments-portee="(props.onglet === 'filtre' || props.onglet === 'territoire') ? ctl.segmentsFiltreChoisis : undefined"
       @segment-portee="(barId: string, index: number) => ctl.basculerSegmentModeleFiltre(barId, index, props.modele?.bars ?? null)"
       @update:spec="ctl.surPartieBars($event)"
@@ -751,6 +756,5 @@ const libellesPartages = computed(() => {
 .choix-donnees__portee-entete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .choix-donnees__portee-toggle { min-height: 2rem; padding: 0.25rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.85rem/1.3 var(--font-body); cursor: pointer; }
 .choix-donnees__portee-toggle[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.choix-donnees__portee-canvas { min-width: 0; }
 .choix-donnees__portee-aide { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
 </style>

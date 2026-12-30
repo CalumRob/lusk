@@ -48,7 +48,10 @@ import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import {
   nomBarreEcrite, nomGroupeAffiche as nomGroupeAfficheLoi, nomUniteAffiche,
 } from '@/cahier/figure/core/noms'
-import type { FigureBarsSpec } from '@/cahier/figure/types'
+import type { FigureBarsSpec, FigureSpacing } from '@/cahier/figure/types'
+import { ecartHauteurDessinFigure } from '@/cahier/figure/espacement'
+import { CAHIER_SCATTER_HEIGHTS } from '@/cahier/figure/marks/cahierScatterGeometry'
+import type { HauteurFigure } from '@/cahier/document'
 import { creerSelectionCles } from '@/cahier/figure/panneaux'
 import GroupeControles from '@/cahier/figure/toile/GroupeControles.vue'
 import BoutonToile from '@/cahier/figure/toile/BoutonToile.vue'
@@ -76,6 +79,10 @@ const props = defineProps<{
    * de la sélection de renommage interne — la toile unique porte l'interaction.
    */
   segmentsPortee?: readonly string[]
+  /** Le palier de hauteur de la Figure éditée (#1663 revue round 5) : la toile dessine à la hauteur de la page (défaut Normal, loi des facettes de rendu). */
+  hauteurFigure?: HauteurFigure
+  /** La densité résolue de la Figure éditée : son écart s'ajoute au palier, comme en page. */
+  espacement?: FigureSpacing
 }>()
 
 const emit = defineEmits<{
@@ -536,8 +543,8 @@ const noteCible = computed(() => {
     <div ref="dessin" class="barres-canvas__dessin" data-dessin contenteditable="false" @click="surClicDessin">
       <CahierBarChart
         :bars="modeleAffiche"
-        height="normal"
-        :height-px="170"
+        :height="props.hauteurFigure ?? 'normal'"
+        :height-px="CAHIER_SCATTER_HEIGHTS[props.hauteurFigure ?? 'normal'] + ecartHauteurDessinFigure(props.espacement)"
         mode="lecteur"
         interactive
         toile

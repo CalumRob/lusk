@@ -30,9 +30,9 @@ import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { FiltreSpecData } from '@/cahier/figure/core/filtre'
 import {
   assignerAlphaSegments, assignerAlphaSeries,
-  assignerTerritoireSegments, assignerTerritoireSeries, cibleModeleDepuisSegment, cibleSerieDepuisModele,
+  assignerTerritoireSegments, assignerTerritoireSeries, cibleModeleDepuisSegment,
   compterNiveauGenerateur, developperSegments, developperSeries, filtreEffectif, niveauxSousSource,
-  replierSegments, replierSeries, selectionModeleDepuisSegments, selectionModeleDepuisSeries,
+  replierSegments, replierSeries, selectionModeleDepuisSegments,
   sourceResolueAuDessusCommune,
 } from '@/cahier/figure/core/territoireOnglet'
 import { composeFigure } from '@/cahier/figure/grammar'
@@ -380,7 +380,7 @@ describe('Territoire(s) - logique pure (#1488)', () => {
     expect(erreur.motif).not.toBe(FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT)
   })
 
-  it('mapping toile -> cible écrite : segment ordinaire, segment générateur et série générée', () => {
+  it('mapping toile -> cible écrite : segment ordinaire et segment générateur', () => {
     const spec = barreSpec([
       groupe('g1', [
         barre('b1', [segment(CELL, FIXED_EPCI_X), segment(CELL2, CAHIER)]),
@@ -400,19 +400,6 @@ describe('Territoire(s) - logique pure (#1488)', () => {
     expect(cibleGeneree).toMatchObject({ barId: 'b2', segmentIndex: 0 })
     expect(selectionModeleDepuisSegments(specOps, modele.bars, [{ barId: 'b2', segmentIndex: 0, key: 'b2::0' }]))
       .toContain(`${membre.id}::0`)
-
-    const courbeSpec: FigureCourbeSpec = {
-      series: [serie('s1', { kind: 'generator', source: FIXED_EPCI_X, level: 'commune' })],
-      axe: 'horizon', nameSource: 'cellule',
-    }
-    const courbeDoc: CahierFigureSpecResolu = {
-      prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' },
-      encodings: {}, display: displayedByDefault(), texts: {}, courbe: courbeSpec,
-    }
-    const courbeModele = composeFigure({ spec: courbeDoc, reference, cohorts: [], discovery })
-    const serieGeneree = courbeModele.courbe!.series.find((s) => s.generatedBy === 's1')!
-    expect(cibleSerieDepuisModele(courbeModele.courbe, serieGeneree.id)).toBe('s1')
-    expect(selectionModeleDepuisSeries(courbeSpec, courbeModele.courbe, ['s1'])).toContain(serieGeneree.id)
   })
 })
 

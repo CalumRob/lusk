@@ -15,17 +15,16 @@ import { computed } from 'vue'
 import BlocActions from '@/atelier/BlocActions.vue'
 import EditableText from '@/atelier/EditableText.vue'
 import type { AdmittedCohort } from '@/atelier/types'
-import { NOMS_TYPES } from '@/fiche/onglets'
 import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
 import CahierColourScaleLegend from './CahierColourScaleLegend.vue'
 import CahierEvidenceSource from '@/fiche/prototype/CahierEvidenceSource.vue'
-import type { CahierScatterPoint, CahierScatterTooltipContent } from './marks/cahierScatterGeometry'
 import CahierScatterCloud from './marks/CahierScatterCloud.vue'
 import type { CahierFigureSpec, CahierFigureSpecResolu } from './types'
 import type { FigureDiscoveryResource } from './discovery'
 import {
-  composeFigure, lignesInfobulleNuage, type FigureAxis, type FigureModel,
+  composeFigure, type FigureAxis, type FigureModel,
 } from './grammar'
+import { construireNuage } from './nuage/points'
 import type { PositionDeplacement } from '@/cahier/content'
 import {
   FIGURE_COMMANDES_LABEL, FIGURE_LEGENDE_LABEL, FIGURE_LEGENDE_LIBELLE_LABEL, FIGURE_MARQUE_NON_RENDUE_TEXT,
@@ -83,8 +82,6 @@ const modele = computed<FigureModel>(() => composeFigure({
 
 const regionId = computed(() => `${props.uid}-nuage`)
 
-const territoires = computed(() => new Map(modele.value.points.map((point) => [point.key, point.territory])))
-
 const sourceTexteDerive = computed(() => {
   if (props.erreur) return ''
   if (modele.value.sources.entries.length) {
@@ -114,25 +111,10 @@ const legendMarkColors = computed(() => {
   }
   return colors
 })
-const scatterPoints = computed<CahierScatterPoint[]>(() => modele.value.points.map((point) => ({
-  key: point.key,
-  x: point.x,
-  y: point.y,
-  isFocal: point.isFocal,
-  fill: point.fill ?? markColor.value,
-  // Décidé par le modèle (#1612 retour) : propagé tel quel au tracé.
-  horsEtendue: point.horsEtendue,
-})))
-
-function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
-  const territoire = territoires.value.get(point.key)
-  return {
-    title: territoire?.nom ?? point.key,
-    subtitle: NOMS_TYPES[modele.value.level],
-    // Même constructeur qu'en Modifier (FigureNodeView) : les lectures ne divergent jamais.
-    rows: lignesInfobulleNuage(modele.value, Boolean(props.figure.encodings.colour), point),
-  }
-}
+// Points et infobulle du Nuage : le constructeur unique partagé avec Modifier
+// (FigureNodeView) et la toile de l'Éditeur (#1663 revue round 5).
+const nuage = computed(() => construireNuage(modele.value, props.figure))
+const scatterPoints = computed(() => nuage.value.points)
 
 const domainKey = computed(() => JSON.stringify(props.figure.encodings))
 const plotLabel = computed(() => figurePlotLabel(modele.value.points.length, modele.value.title))
@@ -215,7 +197,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
       title=""
       x-title=""
       :y-title="titreAxe('y')?.visible ? titreAxe('y')!.title : ''"
-      :describe="describe"
+      :describe="nuage.describe"
       :domain-values="[]"
       :x-minimum="titreAxe('x')?.minimum"
       :x-maximum="titreAxe('x')?.maximum"

@@ -44,6 +44,7 @@ import {
   type SelectionMultiplePanneau,
 } from '../panneaux'
 import type { CahierFigureSpec, FigureCell, FigureEncoding, FigureLevel } from '../types'
+import { idSerie } from './types'
 import type { FigureCourbeSpec } from './types'
 
 export type CibleCourbe = { kind: 'nouvelle' } | { kind: 'cellule'; serieId: string }
@@ -51,6 +52,8 @@ export type CibleCourbe = { kind: 'nouvelle' } | { kind: 'cellule'; serieId: str
 export interface ControleurPanneauCourbe extends ControleurPanneau {
   readonly cibleCourbe: CibleCourbe
   definirCibleCourbe(cible: CibleCourbe): void
+  /** Bascule la série désignée depuis le dessin de la toile (#1488, revue round 5). */
+  basculerSerieToile(serieId: string): void
   readonly uniteCourbe: string | null
   readonly axeLibelle: string | null
   readonly partieCourbe: FigureCourbeSpec
@@ -61,6 +64,8 @@ export interface ControleurPanneauCourbe extends ControleurPanneau {
 
 export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneauCourbe {
   const cibleCourbe = ref<CibleCourbe>({ kind: 'nouvelle' })
+  /** Les séries choisies depuis la toile (#1488 restauré, revue round 5) : synchronisées vers les lignes Territoire(s) via `selectionCiblesDepuisToile`. */
+  const seriesChoisiesToile = ref<string[]>([])
   const draftAxeCourbe = ref<string | null>(null)
   const refusAjout = ref<string | null>(null)
   /** Les valeurs retenues par coordonnée du détail (état partagé, #1574/#1578). */
@@ -381,8 +386,16 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
       || selectionPendanteComplete()
   }
 
+  function basculerSerieToile(serieId: string): void {
+    const present = seriesChoisiesToile.value.includes(serieId)
+    seriesChoisiesToile.value = present
+      ? seriesChoisiesToile.value.filter((id) => id !== serieId)
+      : [...seriesChoisiesToile.value, serieId]
+  }
+
   function reinitialiser(): void {
     cibleCourbe.value = { kind: 'nouvelle' }
+    seriesChoisiesToile.value = []
     refusAjout.value = null
     draftAxeCourbe.value = null
     valeursDetail.vider()
@@ -391,6 +404,7 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
 
   function entrerMarque(): void {
     cibleCourbe.value = { kind: 'nouvelle' }
+    seriesChoisiesToile.value = []
     refusAjout.value = null
     draftAxeCourbe.value = null
     valeursDetail.vider()
@@ -399,6 +413,15 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
   }
 
   const controleur: ControleurPanneauCourbe = {
+    // Les séries encore écrites dans le brouillon, dans l'ordre de la spec.
+    get selectionCiblesDepuisToile() {
+      const ids = courbeActive().series.map((serie, index) => idSerie(serie, index))
+      return ids.filter((id) => seriesChoisiesToile.value.includes(id))
+    },
+    basculerSerieToile,
+    surSelectionTerritoireFiltre(cles: readonly string[]): void {
+      seriesChoisiesToile.value = [...cles]
+    },
     get onglets() { return onglets() },
     niveauVisible: false,
     ariaLabelOnglets: undefined,
@@ -523,10 +546,13 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
 import { computed } from 'vue'
 
 import CourbeCanvas from './CourbeCanvas.vue'
+import { resoudreEspacementFigure } from '../espacement'
 import type { PropsPanneau } from '../panneaux'
 
 const props = defineProps<PropsPanneau>()
 const ctl = computed(() => props.controleur as ControleurPanneauCourbe)
+/** La densité résolue du brouillon, pour la hauteur de dessin de la toile (#1663 revue round 5). */
+const espacementFigure = computed(() => resoudreEspacementFigure(props.brouillon))
 </script>
 
 <template>
@@ -541,8 +567,11 @@ const ctl = computed(() => props.controleur as ControleurPanneauCourbe)
       :unite="ctl.uniteCourbe"
       :axe-libelle="ctl.axeLibelle"
       :loading="props.loading"
+      :hauteur-figure="props.hauteurFigure"
+      :espacement="espacementFigure"
       :cible="ctl.cibleCourbe"
       @update:spec="ctl.surPartieCourbe($event)"
+      @selection="(serieId: string) => ctl.basculerSerieToile(serieId)"
       @ajouter="ctl.definirCibleCourbe({ kind: 'nouvelle' })"
       @changer-cellule="(serieId: string) => ctl.definirCibleCourbe({ kind: 'cellule', serieId })"
     />
