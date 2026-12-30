@@ -461,6 +461,20 @@ describe('Éditeur de figure en sections (#1663)', () => {
     expect(w.find('[data-onglet="territoire"]').exists()).toBe(true)
   })
 
+  it('la toile reste visible quelle que soit la section ouverte, pour toutes les marques (#1663 revue round 4)', async () => {
+    const w = mountChooser()
+    expect(w.find('[data-nuage-canvas]').exists()).toBe(true)
+    await w.find('[data-onglet="type"]').trigger('click')
+    await w.find('[data-type-choix="barres"]').trigger('click')
+    expect(w.find('[data-barres-canvas]').exists()).toBe(true)
+    await w.find('[data-onglet="filtre"]').trigger('click')
+    expect(w.find('[data-barres-canvas]').exists()).toBe(true)
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    expect(w.find('[data-barres-canvas]').exists()).toBe(true)
+    await w.find('[data-onglet="colour"]').trigger('click')
+    expect(w.find('[data-barres-canvas]').exists()).toBe(true)
+  })
+
   it('le Type est le premier tiroir, pas une rangée d’en-tête (#1663 revue, demande propriétaire 2)', async () => {
     const w = mountChooser()
     expect(w.find('.choix-donnees__type').exists()).toBe(false)

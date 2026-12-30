@@ -272,6 +272,31 @@ describe('PanneauNuage monté seul (#1556)', () => {
     expect(controleur.estCompletPourValider(etat.spec)).toBe(true)
   })
 
+  it('toile du Nuage (#1663 revue round 4) : le brouillon vivant se dessine, un placeholder tient le cadre avant les points', async () => {
+    const { env, etat } = creerHote(figurePourPrereglage('nuage', 'commune')!, ['x', 'y'])
+    const controleur = creerPanneauNuage(env)
+    // Sans modèle (avant X/Y) : la zone de toile existe avec son placeholder.
+    const wVide = monterPanneau(PanneauNuage, controleur, etat)
+    expect(wVide.find('[data-nuage-canvas]').exists()).toBe(true)
+    wVide.unmount()
+
+    const modeleNuage = {
+      mark: 'point',
+      level: 'commune',
+      title: 'Nuage',
+      points: [
+        { key: '22001', territory: { id: '22001', type: 'commune', nom: 'Commune A' }, x: 1.2, y: 34, isFocal: false },
+        { key: '22002', territory: { id: '22002', type: 'commune', nom: 'Commune B' }, x: 2.4, y: 56, isFocal: true },
+      ],
+      axes: { x: { unit: null }, y: { unit: null } },
+      legend: { entries: [] },
+      emptyText: null,
+    } as unknown as import('@/cahier/figure/grammar').FigureModel
+    const w = monterPanneau(PanneauNuage, controleur, etat, { modele: modeleNuage })
+    expect(w.find('[data-nuage-canvas] svg').exists()).toBe(true)
+    expect(w.findAll('[data-nuage-canvas] circle').length).toBeGreaterThan(0)
+  })
+
   it('éligibilité : le Nuage n’a pas de règle d’éligibilité (défaut neutre de l’hôte : aucun grisage)', () => {
     const { env, etat } = creerHote(figurePourPrereglage('nuage', 'commune')!, ['x', 'y'])
     const controleur = creerPanneauNuage(env)
