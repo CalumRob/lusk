@@ -23,6 +23,7 @@ import type { Territoire } from '@/payload/types'
 import { cellKey } from '@/atelier/state'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
 
+import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
 const cellX = { resource: 'rx', coordinates: {} }
 const cellPct = { resource: 'pct', coordinates: {} }
 const cellDensite = { resource: 'densite', coordinates: {} }
@@ -169,6 +170,7 @@ afterEach(() => {
 function monterDialog(props: Record<string, unknown> = {}) {
   const wrapper = mount(DialoguePresentationFigure, {
     props: {
+      conditionsDuCahier: LISTE_CONDITIONS_VIDE,
       open: true,
       figureNode: figureNode(specBarres()),
       reference,

@@ -19,6 +19,7 @@ import type { Territoire } from '@/payload/types'
 import { cellKey } from '@/atelier/state'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
 
+import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
 const cellX = { resource: 'rx', coordinates: {} }
 const cellY = { resource: 'ry', coordinates: {} }
 
@@ -360,7 +361,7 @@ describe('Figure nue — rendu Modifier et Aperçu sans rangée ni rail (#1607)'
     const doc = docAvec([nodeFigure(spec, [])])
     const ScatterStub = { name: 'CahierScatterCloud', props: ['points', 'yTitle'], template: '<div class="scatter-stub" />' }
     const wrapper = mount(DocumentRenderer, {
-      props: { document: doc, reference, cohorts, discovery, loading: false, erreur: null },
+      props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document: doc, reference, cohorts, discovery, loading: false, erreur: null },
       global: { stubs: { CahierScatterCloud: ScatterStub } },
     })
     montages.push(wrapper)
@@ -387,7 +388,7 @@ describe('Figure nue — rendu Modifier et Aperçu sans rangée ni rail (#1607)'
     }])
     const ScatterStub = { name: 'CahierScatterCloud', props: ['points', 'yTitle'], template: '<div class="scatter-stub" />' }
     const wrapper = mount(DocumentRenderer, {
-      props: { document: doc, reference, cohorts, discovery, loading: false, erreur: null },
+      props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document: doc, reference, cohorts, discovery, loading: false, erreur: null },
       global: { stubs: { CahierScatterCloud: ScatterStub } },
     })
     montages.push(wrapper)
@@ -402,7 +403,7 @@ describe('Figure nue — rendu Modifier et Aperçu sans rangée ni rail (#1607)'
     const doc = docAvec([nodeFigure(specNuage(), [{ type: 'figureAxisY', attrs: { auto: true } }])])
     const ScatterStub = { name: 'CahierScatterCloud', props: ['points', 'yTitle'], template: '<div class="scatter-stub" />' }
     const wrapper = mount(DocumentRenderer, {
-      props: { document: doc, reference, cohorts, discovery, loading: false, erreur: null },
+      props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document: doc, reference, cohorts, discovery, loading: false, erreur: null },
       global: { stubs: { CahierScatterCloud: ScatterStub } },
     })
     montages.push(wrapper)
@@ -417,6 +418,7 @@ describe('Figure nue — rendu Modifier et Aperçu sans rangée ni rail (#1607)'
     })
     const avecLegende = mount(DocumentRenderer, {
       props: {
+        conditionsDuCahier: LISTE_CONDITIONS_VIDE,
         document: docAvec([nodeFigure(spec, [{ type: 'figureLegend', attrs: { auto: true } }])]),
         reference, cohorts, discovery, loading: false, erreur: null,
       },
@@ -428,6 +430,7 @@ describe('Figure nue — rendu Modifier et Aperçu sans rangée ni rail (#1607)'
 
     const sansLegende = mount(DocumentRenderer, {
       props: {
+        conditionsDuCahier: LISTE_CONDITIONS_VIDE,
         document: docAvec([nodeFigure(spec, [])]),
         reference, cohorts, discovery, loading: false, erreur: null,
       },

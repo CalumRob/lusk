@@ -7,7 +7,7 @@ import {
   testDepuisEntreeFiltre, utilisationsParLettre,
   type ListeConditionsCahier,
 } from '@/cahier/conditions/listeCahier'
-import { lettresReferenceesExpression, resoudreFiltre } from '@/cahier/figure/core/filtreNotions'
+import { genreRefusFiltre, lettresReferenceesExpression, resoudreFiltre } from '@/cahier/figure/core/filtreNotions'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 
 const specNuage = (filtre: string): CahierFigureSpec => ({
@@ -127,6 +127,26 @@ describe('liste des Conditions du Cahier (#1654)', () => {
     const resolution = resoudreFiltre(resolu.filtre)
     expect(resolution.arbre).toBeNull()
     expect(resolution.erreur).toBeTruthy()
+  })
+
+  it.each([
+    ['Z', 'valeur', 'lettre-absente'],
+    ['A ET Z', 'valeur', 'lettre-absente'],
+    ['A ET', 'valeur', 'illisible'],
+    ['(A', 'valeur', 'illisible'],
+    ['A', 'niveau', 'niveau'],
+  ] as const)('« %s » (liste %s) : la cause du refus est posée par la résolution seule — %s', (expression, nature, genre) => {
+    const { liste } = ajouterCondition(LISTE_CONDITIONS_VIDE, nature === 'niveau' ? { kind: 'niveau', niveaux: ['commune'] } : valeur)
+    const resolu = resoudreSpecFigure(specNuage(expression), liste)
+    expect(genreRefusFiltre(resolu.filtre)).toBe(genre)
+  })
+
+  it('un filtre qui se résout ne porte aucune cause de refus, et le moteur n’en devine jamais une', () => {
+    const { liste } = ajouterCondition(LISTE_CONDITIONS_VIDE, valeur)
+    expect(genreRefusFiltre(resoudreSpecFigure(specNuage('A'), liste).filtre)).toBeNull()
+    expect(genreRefusFiltre(resoudreSpecFigure(specNuage(''), liste).filtre)).toBeNull()
+    // Un filtre qui n'a pas traversé la résolution sur la liste ne reçoit pas de cause inventée.
+    expect(genreRefusFiltre({ conditions: {}, expression: 'Z', auto: false })).toBeNull()
   })
 
   it('extrait les lettres référencées et les utilisations', () => {

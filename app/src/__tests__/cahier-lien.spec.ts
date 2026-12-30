@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
 import { documentInvalidPath, type CahierDocument } from '@/cahier/document'
 
+import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
 const docAvecLien = (href: unknown, attrsSup?: Record<string, unknown>): CahierDocument => ({
   type: 'doc',
   content: [{
@@ -51,7 +52,7 @@ describe('lien ordinaire — schéma (#1279)', () => {
 
 describe('lien ordinaire — rendu (#1279)', () => {
   const monte = (document: CahierDocument, liensPublies?: boolean) => mount(DocumentRenderer, {
-    props: { document, reference: [], cohorts: [], discovery: [], liensPublies },
+    props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document, reference: [], cohorts: [], discovery: [], liensPublies },
   })
 
   it('un texte de lecteur ne rend aucun lien', () => {

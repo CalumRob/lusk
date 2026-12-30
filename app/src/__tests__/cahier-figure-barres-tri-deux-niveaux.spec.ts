@@ -343,6 +343,7 @@ describe('contrôles de tri dans l’onglet Barres (#1490)', () => {
   function monterCanvas(spec: FigureBarsSpec) {
     return mount(BarresCanvas, {
       props: {
+        conditionsDuCahier: LISTE_CONDITIONS_VIDE,
         spec, modele: null, reference: atelierReferenceFixture, cahier,
         unite: '%', loading: false, cible: { kind: 'nouvelle' } as const,
       },

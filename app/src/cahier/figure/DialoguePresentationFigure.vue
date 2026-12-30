@@ -159,7 +159,7 @@ import {
   type CahierFigureSpec, type CahierFigureSpecResolu, type ErreurFigure, type FigureAxisKey, type FigureAxisKind, type FigureAxisPresentationResolue,
   type FigureDisplay, type FigureMark, type FigureSpacing,
 } from './types'
-import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure, type ListeConditionsCahier } from '../conditions/listeCahier'
+import { resoudreSpecFigure, type ListeConditionsCahier } from '../conditions/listeCahier'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -174,8 +174,8 @@ const props = withDefaults(defineProps<{
    * vues — l'aperçu montre l'échec de CETTE figure avec « Réessayer ».
    */
   erreurFigure?: (spec: CahierFigureSpecResolu) => ErreurFigure | null
-  /** La liste des Conditions du Cahier (#1654). */
-  conditionsDuCahier?: ListeConditionsCahier
+  /** La liste des Conditions du Cahier (#1654) : obligatoire, l'aperçu y résout le filtre. */
+  conditionsDuCahier: ListeConditionsCahier
   territoire?: Territoire | null
   /** Couleurs résolues par l'hôte (Atelier) ; sans elles, le dialogue les résout depuis le nœud. */
   figureMarkColor?: string | null
@@ -328,7 +328,7 @@ const modeleCouleurs = computed(() => {
     ? props.territoire.territoire
     : null
   return composeFigure({
-    spec: resoudreSpecFigure(s, props.conditionsDuCahier ?? LISTE_CONDITIONS_VIDE),
+    spec: resoudreSpecFigure(s, props.conditionsDuCahier),
     reference,
     cohorts: props.cohorts,
     discovery,
@@ -736,6 +736,7 @@ const documentApercu = computed<CahierDocument>(() => ({ type: 'doc', content: [
           :discovery="props.discovery"
           :loading="props.loading"
           :erreur-figure="props.erreurFigure"
+          :conditions-du-cahier="props.conditionsDuCahier"
           :sur-reessayer="() => emit('reessayer')"
           :territoire="props.territoire"
         />

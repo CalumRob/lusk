@@ -12,7 +12,7 @@ import {
 import { migrerDisplayTexte } from '@/cahier/figure/elementsTexte'
 import { ecartHauteurDessinFigure, resoudreEspacementFigure } from '@/cahier/figure/espacement'
 import type { CahierFigureSpec, CahierFigureSpecResolu, ErreurFigure } from '@/cahier/figure/types'
-import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
+import { resoudreSpecFigure, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
 import { figureReadLevel } from '@/cahier/figure/read'
@@ -49,8 +49,13 @@ const props = defineProps<{
    * aucune figure ne montre d'échec de lecture à ce niveau.
    */
   erreurFigure?: (spec: CahierFigureSpecResolu) => ErreurFigure | null
-  /** La liste des Conditions du Cahier (#1654) : les expressions s'y résolvent. */
-  conditionsDuCahier?: ListeConditionsCahier
+  /**
+   * La liste des Conditions du Cahier (#1654) : les expressions s'y résolvent.
+   * Obligatoire, sans valeur par défaut : un hôte qui l'oublie résoudrait tout
+   * filtre contre une liste vide et montrerait une fausse « condition
+   * introuvable » (revue 3) ; le typage refuse ce montage.
+   */
+  conditionsDuCahier: ListeConditionsCahier
   /** Relance les lectures en échec (l'Évaluation, côté hôte). */
   surReessayer?: () => void
   territoire?: Territoire | null
@@ -85,7 +90,7 @@ const CahierDocNodes = defineComponent({
     discovery: { type: Array as PropType<readonly any[]>, default: () => [] },
     loading: { type: Boolean, default: false },
     erreurFigure: { type: Function as PropType<(spec: CahierFigureSpecResolu) => ErreurFigure | null>, default: undefined },
-    conditions: { type: Object as PropType<ListeConditionsCahier>, default: undefined },
+    conditions: { type: Object as PropType<ListeConditionsCahier>, required: true },
     surReessayer: { type: Function as PropType<() => void>, default: undefined },
     territoire: { type: Object as PropType<Territoire | null>, default: null },
     liensPublies: { type: Boolean, default: false },
@@ -167,7 +172,7 @@ const CahierDocNodes = defineComponent({
           }
           const specStockee = figureAttrs.spec
           if (!specStockee) return null
-          const spec = resoudreSpecFigure(specStockee, props.conditions ?? LISTE_CONDITIONS_VIDE)
+          const spec = resoudreSpecFigure(specStockee, props.conditions)
           const sizeStyle = figureSizeStyle(figureAttrs)
           // Aucun groupe de comparaison ne restreint les lignes (#1465) : le
           // territoire du Cahier n'est focal que pour la mise en évidence,

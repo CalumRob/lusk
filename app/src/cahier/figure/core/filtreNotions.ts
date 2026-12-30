@@ -115,13 +115,11 @@ export type GenreRefusFiltre = 'lettre-absente' | 'niveau' | 'illisible'
 
 /**
  * La cause pour laquelle un filtre ne se résout pas, ou null s'il se résout.
- * La résolution sur la liste du Cahier la pose (`refus`) ; un filtre venu
- * d'ailleurs (fixture déjà résolue) qui ne s'évalue pas est une lettre absente.
+ * Elle est décidée une seule fois, par `resoudreFiltreDepuisListe`, qui pose
+ * `refus` dans tous les cas d'échec : cette lecture ne devine rien.
  */
 export function genreRefusFiltre(filtre: FiltreSpecData | undefined): GenreRefusFiltre | null {
-  if (!filtre) return null
-  if (filtre.refus) return filtre.refus
-  return resoudreFiltre(filtre).erreur ? 'lettre-absente' : null
+  return filtre?.refus ?? null
 }
 
 interface ErreurExpressionFiltre {

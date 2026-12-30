@@ -150,6 +150,7 @@ function monterToile(spec: CahierFigureSpec, options: { withModel?: boolean; cel
   const w = mount(AnneauCanvas, {
     ...(options.attach ? { attachTo: document.body } : {}),
     props: {
+      conditionsDuCahier: LISTE_CONDITIONS_VIDE,
       spec: spec.anneau!,
       modele: options.withModel === false ? null : modele,
       reference: atelierReferenceFixture,
@@ -508,6 +509,7 @@ describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1
     for (const height of HAUTEURS) {
       const apercu = mount(DocumentRenderer, {
         props: {
+          conditionsDuCahier: LISTE_CONDITIONS_VIDE,
           document: documentPour(height) as never,
           reference: atelierReferenceFixture,
           cohorts,
@@ -691,6 +693,7 @@ describe('Anneau — Total d’un indicateur de bout en bout (#1581)', () => {
     }
     const apercu = mount(DocumentRenderer, {
       props: {
+        conditionsDuCahier: LISTE_CONDITIONS_VIDE,
         document: documentFigure as never,
         reference: atelierReferenceFixture,
         cohorts,

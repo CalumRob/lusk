@@ -8,6 +8,7 @@ import type { CahierDocument } from '@/cahier/document'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { Territoire } from '@/payload/types'
 
+import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
 const xCell: CellRef = { resource: 'x', coordinates: {} }
 const yCell: CellRef = { resource: 'y', coordinates: {} }
 const colourCell: CellRef = { resource: 'couleur', coordinates: {} }
@@ -82,7 +83,7 @@ describe('DocumentRenderer — échelles de couleur numériques (#1336)', () => 
       cohort(colourCell, { a: 0, b: 100 }),
     ]
     const wrapper = mount(DocumentRenderer, {
-      props: { document: document(), reference, cohorts, discovery: [], loading: false, erreur: null },
+      props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document: document(), reference, cohorts, discovery: [], loading: false, erreur: null },
       global: { stubs: { CahierScatterCloud: ScatterStub } },
     })
     await wrapper.vm.$nextTick()

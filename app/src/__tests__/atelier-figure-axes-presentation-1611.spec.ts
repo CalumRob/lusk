@@ -173,7 +173,7 @@ function composer(spec: CahierFigureSpec) {
 
 function monterApercu(spec: CahierFigureSpec) {
   const wrapper = mount(DocumentRenderer, {
-    props: { document: documentPour(spec), reference, cohorts, discovery, loading: false, erreur: null, territoire },
+    props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document: documentPour(spec), reference, cohorts, discovery, loading: false, erreur: null, territoire },
   })
   montages.push(wrapper)
   return wrapper
@@ -193,6 +193,7 @@ beforeEach(() => {
 async function monterDialog(spec: CahierFigureSpec) {
   const wrapper = mount(DialoguePresentationFigure, {
     props: {
+      conditionsDuCahier: LISTE_CONDITIONS_VIDE,
       open: true,
       figureNode: figureNode(spec),
       reference,

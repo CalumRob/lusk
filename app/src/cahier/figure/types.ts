@@ -279,12 +279,6 @@ export interface CahierFigureSpec {
 }
 
 /**
- * La spec résolue pour le moteur (#1654) : même forme, mais chaque
- * expression de filtre remplacée par son arbre résolu sur la liste du
- * Cahier. Produite par `resoudreSpecFigure` aux frontières du document —
- * jamais stockée, jamais écrite dans un nœud.
- */
-/**
  * L'échec propre à UNE figure (#1654 revue 2) : le message à montrer et si
  * relire peut le réparer. Une erreur de lecture se répare en relisant
  * (« Réessayer ») ; une erreur de définition du filtre — lettre absente,
@@ -296,6 +290,12 @@ export interface ErreurFigure {
   reessayable: boolean
 }
 
+/**
+ * La spec résolue pour le moteur (#1654) : même forme, mais chaque
+ * expression de filtre remplacée par son arbre résolu sur la liste du
+ * Cahier. Produite par `resoudreSpecFigure` aux frontières du document —
+ * jamais stockée, jamais écrite dans un nœud.
+ */
 export type CahierFigureSpecResolu = Omit<CahierFigureSpec, 'filtre' | 'bars' | 'anneau'> & {
   filtre?: FiltreSpecData
   bars?: FigureBarsSpecResolu

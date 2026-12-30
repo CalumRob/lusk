@@ -17,6 +17,7 @@ import { cellKey } from '@/atelier/state'
 import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
 import { domRect } from './helpers/domRect'
 
+import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
 /** Rend une largeur mesurée réelle à un composant dont la toile lit `clientWidth`. */
 async function avecLargeur<T>(largeur: number, fn: () => Promise<T> | T): Promise<T> {
   const proto = HTMLElement.prototype as unknown as { clientWidth?: number }
@@ -673,7 +674,7 @@ describe('CahierBarChart', () => {
       type: 'doc',
       content: [{ type: 'figure', attrs: { id: 'f1', spec, width: 'full', height: 'normal' }, content: [] }],
     } as any
-    const wrapper = mount(DocumentRenderer, { props: { document: doc, reference, cohorts: cohorts as any, discovery: discovery as any } })
+    const wrapper = mount(DocumentRenderer, { props: { conditionsDuCahier: LISTE_CONDITIONS_VIDE, document: doc, reference, cohorts: cohorts as any, discovery: discovery as any } })
     for (const [barId, long] of [['b1', long1], ['b2', long2]] as const) {
       const etiquette = wrapper.find(`[data-nom-barre="${barId}"]`)
       const texte = etiquette.findAll('tspan').map((tspan) => tspan.text()).join(' ')

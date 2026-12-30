@@ -1042,6 +1042,7 @@ function specToile(): FigureBarsSpec {
 function monterToile() {
   const wrapper = mount(BarresCanvas, {
     props: {
+      conditionsDuCahier: LISTE_CONDITIONS_VIDE,
       spec: specToile(), modele: modeleToile(), reference: [], cahier: null, unite: '%',
       loading: false, cible: { kind: 'nouvelle' } as const,
     },

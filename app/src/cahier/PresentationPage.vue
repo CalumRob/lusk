@@ -37,8 +37,8 @@ withDefaults(defineProps<{
   enAttente?: boolean
   /** L'hôte sait relancer les lectures en échec (« Réessayer », #1653). */
   peutReessayer?: boolean
-  /** La liste des Conditions du Cahier (#1654). */
-  conditionsDuCahier?: ListeConditionsCahier
+  /** La liste des Conditions du Cahier (#1654) : obligatoire, le corps y résout les filtres. */
+  conditionsDuCahier: ListeConditionsCahier
   /** L'échec propre à chaque figure (#1653 revue), relayé au rendu. */
   erreurFigure?: (spec: CahierFigureSpecResolu) => ErreurFigure | null
   territoire?: Territoire | null
