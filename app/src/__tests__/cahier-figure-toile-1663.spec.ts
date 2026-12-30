@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { pourcentageLargeurFigure } from '@/cahier/document'
-import { echellePourTenir, formatApercuParDefaut, formatsApercuDisponibles, largeurColonneToileFigure, largeurDispositionFigure, largeurFigurePourFormat, largeurReelleFigure, plafondEpinglePx, stylesFigureReduite } from '@/cahier/figure/dialogue/toile'
+import { colonneEtEchelleToileFigure, echellePourTenir, formatApercuParDefaut, formatsApercuDisponibles, largeurColonneToileFigure, largeurDispositionFigure, largeurFigurePourFormat, largeurReelleFigure, plafondEpinglePx, stylesFigureReduite } from '@/cahier/figure/dialogue/toile'
 
 describe('largeurReelleFigure (#1667 absorbé dans #1663, revue round 6)', () => {
   it('la fraction de la colonne du Format courant (Web), sans réduction', () => {
@@ -95,6 +95,35 @@ describe('largeurColonneToileFigure (#1663 revue round 9)', () => {
     expect(largeurColonneToileFigure(0, 505)).toBe(0)
     expect(largeurColonneToileFigure(1400, 0)).toBe(0)
     expect(largeurColonneToileFigure(Number.NaN, 505)).toBe(0)
+  })
+})
+
+describe('colonneEtEchelleToileFigure (#1667 revue : le piège de la colonne rétrécie)', () => {
+  it('bureau : l’échelle de largeur se juge au plafond du corps, jamais à la colonne courante — Téléphone (358) revenu en Web retrouve 638, pas 358', () => {
+    const base = { telephone: false, largeurCorpsPx: 1276, hauteurCorpsPx: 685, hauteurZonePx: 685, hauteurOutilsPx: 115, hauteurContenuPx: 340 }
+    // Barres Web au premier montage (relevé main 48245096) : plafond 638, échelle 638/1010, colonne 638.
+    const web = colonneEtEchelleToileFigure({ ...base, largeurDispositionPx: 1010 })
+    expect(web.echelle).toBeCloseTo(0.6316831683168317, 10)
+    expect(web.largeurColonnePx).toBe(638)
+    // Aperçu Téléphone : la colonne est celle du téléphone, échelle 1.
+    const telephone = colonneEtEchelleToileFigure({ ...base, largeurDispositionPx: 358 })
+    expect(telephone.echelle).toBe(1)
+    expect(telephone.largeurColonnePx).toBe(358)
+    // Retour Web : même entrée qu'au premier montage — la colonne téléphone traversée ne piège rien.
+    const retourWeb = colonneEtEchelleToileFigure({ ...base, largeurDispositionPx: 1010 })
+    expect(retourWeb.echelle).toBeCloseTo(0.6316831683168317, 10)
+    expect(retourWeb.largeurColonnePx).toBe(638)
+    // Hauteur contraignante : seule elle réduit, la colonne suit la figure réduite.
+    const hauteur = colonneEtEchelleToileFigure({ ...base, hauteurZonePx: 300, largeurDispositionPx: 1010 })
+    expect(hauteur.echelle).toBeCloseTo(185 / 340, 10)
+    expect(hauteur.largeurColonnePx).toBe(550)
+    // Corps non mesuré : repli CSS (colonne 0), l’échelle ne se réduit que par la hauteur.
+    const nonMesure = colonneEtEchelleToileFigure({ ...base, largeurCorpsPx: 0, largeurDispositionPx: 1010 })
+    expect(nonMesure.echelle).toBe(1)
+    expect(nonMesure.largeurColonnePx).toBe(0)
+    // Téléphone réel : budget épinglable du corps moins les outils, largeur déjà épousée.
+    const reel = colonneEtEchelleToileFigure({ telephone: true, largeurCorpsPx: 390, hauteurCorpsPx: 1000, hauteurZonePx: 685, hauteurOutilsPx: 77, largeurDispositionPx: 358, hauteurContenuPx: 340 })
+    expect(reel.echelle).toBeCloseTo(313 / 340, 10)
   })
 })
 

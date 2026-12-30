@@ -66,7 +66,7 @@ import FiltreEditor from './filtre/FiltreEditor.vue'
 import { iconeMarque } from './dialogue/EnteteDimension.vue'
 import { type OngletDonnee } from './OngletsDonnees.vue'
 import SqueletteDialogueFigure from './dialogue/SqueletteDialogueFigure.vue'
-import { echellePourTenir, formatApercuParDefaut, formatsApercuDisponibles, largeurColonneToileFigure, largeurDispositionFigure, largeurFigurePourFormat, plafondEpinglePx } from './dialogue/toile'
+import { colonneEtEchelleToileFigure, formatApercuParDefaut, formatsApercuDisponibles, largeurDispositionFigure, largeurFigurePourFormat } from './dialogue/toile'
 import { estTelephone, REQUETE_TELEPHONE } from './dialogue/telephone'
 import { useMediaQuery } from '@/composables/useMediaQuery'
 import OngletTerritoire from './territoire/OngletTerritoire.vue'
@@ -1282,7 +1282,7 @@ const sansToile = computed(() => props.mode === 'variable')
 /* La taille de la figure dans la toile (#1663 revue round 10, ADR-0062 §5 ;
    addendum téléphone round 12) : SEULE la figure (le dessin de la marque,
    `data-figure-contenu`) est disposée puis réduite uniformément
-   (`echellePourTenir`) pour tenir dans la hauteur restant après la barre
+   (`colonneEtEchelleToileFigure`) pour tenir dans la hauteur restant après la barre
    d'outils (`data-figure-outils`, à 1:1) — jamais reflowée, jamais rognée.
    La disposition (`largeurDispositionFigure`, loi unique de `dialogue/toile.ts`) :
    taille réelle du Format sur bureau ; sur téléphone, la colonne disponible
@@ -1427,18 +1427,29 @@ const largeurDispositionPx = computed(() => telephone.value
   ? largeurDispositionFigure(true, tailleZoneToile.value.largeur, props.largeurFigure)
   : largeurFigurePourFormat(formatApercu.value, props.largeurFigure))
 /**
- * L'échelle uniforme de tenue de la FIGURE dans la zone restante (après la
- * barre d'outils) : sur bureau la hauteur de la colonne de toile ; sur
- * téléphone la hauteur du corps défilant (la zone épinglée tient dans le
- * viewport). Sur téléphone la disposition épouse déjà la largeur : seule la
- * hauteur peut encore réduire.
+ * La disposition conjointe de la toile (#1667 revue, loi unique
+ * `colonneEtEchelleToileFigure` de `dialogue/toile.ts`) : échelle uniforme et
+ * largeur de colonne calculées ensemble depuis le corps et les hauteurs
+ * mesurées — jamais depuis la colonne courante, qui dépend de la figure
+ * réduite et piégeait la toile à la colonne téléphone après un aller-retour
+ * d'aperçu. Hauteur disponible : sur bureau, la hauteur de la colonne de
+ * gauche moins barre d'outils et sélecteur ; sur téléphone, le budget
+ * épinglable du corps moins les outils (la disposition y épouse déjà la
+ * largeur : seule la hauteur peut encore réduire). La hauteur du contenu ne
+ * mesure que le dessin : les éditeurs sous la figure défilent dans la
+ * colonne, hors budget.
  */
-const echelleToile = computed(() => echellePourTenir(
-  telephone.value ? largeurDispositionPx.value : tailleZoneToile.value.largeur,
-  Math.max(0, (telephone.value ? plafondEpinglePx(tailleZoneToile.value.hauteurCorps) : tailleZoneToile.value.hauteur) - hauteurOutilsToile.value),
-  largeurDispositionPx.value,
-  hauteurFigureToile.value,
-))
+const dispositionToile = computed(() => colonneEtEchelleToileFigure({
+  telephone: telephone.value,
+  largeurCorpsPx: tailleZoneToile.value.largeurCorps,
+  hauteurCorpsPx: tailleZoneToile.value.hauteurCorps,
+  hauteurZonePx: tailleZoneToile.value.hauteur,
+  hauteurOutilsPx: hauteurOutilsToile.value,
+  largeurDispositionPx: largeurDispositionPx.value,
+  hauteurContenuPx: hauteurFigureToile.value,
+}))
+/** L'échelle uniforme de tenue de la FIGURE dans la zone restante. */
+const echelleToile = computed(() => dispositionToile.value.echelle)
 /** La place exacte de la figure réduite dans la colonne (largeur × échelle). */
 const largeurFigureReduitePx = computed(() => Math.floor(largeurDispositionPx.value * echelleToile.value))
 /** La place exacte de la figure réduite dans la colonne (hauteur × échelle) :
@@ -1446,15 +1457,13 @@ const largeurFigureReduitePx = computed(() => Math.floor(largeurDispositionPx.va
  *  réduit, libellés d'axe compris, jamais rognée d'un pixel d'arrondi. */
 const hauteurFigureReduitePx = computed(() => Math.ceil(hauteurFigureToile.value * echelleToile.value))
 /**
- * La largeur de la colonne de toile (#1663 revue round 9) : la loi unique
- * `largeurColonneToileFigure`, appliquée à la largeur RÉDUITE de la figure
- * (réelle × échelle) — le CSS ne fait que consommer la variable. Le téléphone
- * ignore la variable (règle d'empilement dédiée). Sans mesure (tests), repli
- * CSS du squelette.
+ * La largeur de la colonne de toile (#1663 revue round 9, #1667 revue) : la
+ * colonne de la disposition conjointe ci-dessus — le CSS ne fait que
+ * consommer la variable. Le téléphone ignore la variable (règle d'empilement
+ * dédiée). Sans mesure (tests), repli CSS du squelette.
  */
 const styleCorpsToile = computed<Record<string, string> | undefined>(() => {
-  const reduite = Math.round(largeurDispositionPx.value * echelleToile.value)
-  const px = largeurColonneToileFigure(tailleZoneToile.value.largeurCorps, reduite)
+  const px = dispositionToile.value.largeurColonnePx
   return px > 0 ? { '--choix-toile-largeur': `${px}px` } : undefined
 })
 /** Le corps d'une section est-il le catalogue partagé ? */

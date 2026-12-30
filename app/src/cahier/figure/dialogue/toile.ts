@@ -93,6 +93,59 @@ export function largeurColonneToileFigure(corpsPx: number, largeurReduitePx: num
   return Math.max(LARGEUR_MIN_COLONNE_TOILE_PX, Math.min(largeurReduitePx, Math.floor(corpsPx / 2)))
 }
 
+/**
+ * Le plafond de la colonne de toile sur bureau (#1667 revue) : la moitié du
+ * corps, minimum sensible compris — la plus large place que la colonne peut
+ * prendre, indépendamment de sa largeur COURANTE. C'est lui, et non la
+ * colonne mesurée du moment, qui borne l'échelle de largeur ci-dessous :
+ * juger l'échelle à la colonne courante piège la toile — la colonne dérivant
+ * de la figure réduite, toute largeur est alors un point fixe, et la colonne
+ * téléphone (358 px) traversée en aperçu ne laisserait jamais la figure Web
+ * regagner sa place (mesuré : échelle 0,354 collée, colonne effondrée).
+ */
+export function plafondColonneToileFigure(corpsPx: number): number {
+  if (!Number.isFinite(corpsPx) || corpsPx <= 0) return 0
+  return Math.max(LARGEUR_MIN_COLONNE_TOILE_PX, Math.floor(corpsPx / 2))
+}
+
+export interface ColonneEtEchelleToileFigure {
+  echelle: number
+  largeurColonnePx: number
+}
+
+/**
+ * La disposition conjointe de la toile (#1667 revue) : UNE loi pour l'échelle
+ * et la colonne, calculées ensemble depuis des entrées indépendantes de la
+ * colonne courante — corps, hauteur de zone (bureau : la colonne de gauche
+ * entre en-tête et pied, moins barre d'outils et sélecteur d'aperçu ; les
+ * éditeurs sous la figure défilent dans la colonne et n'entrent ni dans la
+ * hauteur disponible ni dans la hauteur du contenu, qui ne mesure que le
+ * dessin) et hauteur du dessin. Sur bureau, l'échelle de largeur se juge au
+ * plafond du corps (`plafondColonneToileFigure`) ; sur téléphone, la
+ * disposition épouse déjà la largeur et seule la hauteur épinglable réduit.
+ * Corps non mesuré : colonne 0 (repli CSS du squelette), échelle par la
+ * hauteur seule.
+ */
+export function colonneEtEchelleToileFigure(entree: {
+  telephone: boolean
+  largeurCorpsPx: number
+  hauteurCorpsPx: number
+  hauteurZonePx: number
+  hauteurOutilsPx: number
+  largeurDispositionPx: number
+  hauteurContenuPx: number
+}): ColonneEtEchelleToileFigure {
+  const { telephone, largeurCorpsPx, hauteurCorpsPx, hauteurZonePx, hauteurOutilsPx, largeurDispositionPx, hauteurContenuPx } = entree
+  const hauteurDisponiblePx = Math.max(0, (telephone ? plafondEpinglePx(hauteurCorpsPx) : hauteurZonePx) - hauteurOutilsPx)
+  const echelle = telephone
+    ? echellePourTenir(largeurDispositionPx, hauteurDisponiblePx, largeurDispositionPx, hauteurContenuPx)
+    : echellePourTenir(plafondColonneToileFigure(largeurCorpsPx), hauteurDisponiblePx, largeurDispositionPx, hauteurContenuPx)
+  return {
+    echelle,
+    largeurColonnePx: largeurColonneToileFigure(largeurCorpsPx, Math.round(largeurDispositionPx * echelle)),
+  }
+}
+
 export interface StylesFigureReduite {
   /** La boîte extérieure : la place exacte de la figure réduite dans la colonne. */
   boite: Record<string, string> | undefined
