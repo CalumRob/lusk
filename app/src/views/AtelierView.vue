@@ -186,6 +186,13 @@ const totalPagesAffichees = computed(() => (mode.value === 'apercu' ? pagesPourA
 const regleTextePageAffichee = computed(() => (mode.value === 'modifier' ? reglesPages.regleTexte(pageAffichee.value) : null))
 
 function appliquerReglePage(application: ApplicationReglePage): void {
+  // Une transaction de l'éditeur (#1654 revue) : liste et Règle changent dans
+  // le même pas d'annulation que le document ; la synchronisation ci-dessous
+  // reporte ensuite dans le Cahier, une seule source au repos.
+  if (editorRef.value?.appliquerConditionsEtRegle) {
+    editorRef.value.appliquerConditionsEtRegle(application.liste, application.expression ?? null)
+    return
+  }
   const pageId = pageCourante.value.id
   modifierCahier((c) => ({
     ...c,
@@ -199,6 +206,31 @@ function appliquerReglePage(application: ApplicationReglePage): void {
     }),
   }))
   // L'Évaluation dérive le nouveau plan du Cahier modifié — rien à relancer ici.
+}
+
+/**
+ * La synchronisation liste/Règle depuis l'éditeur (#1654 revue) : appelée par
+ * `DocumentEditor` à chaque transaction qui change les attributs de session
+ * (Valider, panneau, collage, annuler/rétablir) — le Cahier au repos suit, un
+ * seul commit, aucun second état.
+ */
+function synchroniserConditionsDepuisEditeur(liste: ListeConditionsCahier, regle: string | null): void {
+  const pageId = pageCourante.value.id
+  const actuel = cahier.value
+  const regleActuelle = actuel.pages.find((p) => p.id === pageId)?.regle ?? null
+  const listeActuelle = actuel.conditions ?? LISTE_CONDITIONS_VIDE
+  if (JSON.stringify(listeActuelle) === JSON.stringify(liste) && regleActuelle === regle) return
+  modifierCahier((c) => ({
+    ...c,
+    conditions: liste,
+    pages: c.pages.map((p) => {
+      if (p.id !== pageId) return p
+      if (regle) return { ...p, regle }
+      const copie = { ...p }
+      delete copie.regle
+      return copie
+    }),
+  }))
 }
 /** La liste des Conditions du Cahier et ses utilisations (#1654) : le panneau dev et les éditeurs de filtre la lisent ici, une seule source. */
 const conditionsCahier = computed(() => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE)
@@ -401,14 +433,15 @@ const figureEditable = computed(() => mode.value === 'modifier')
 
 provide('cahierTerritoire', territoire)
 
-provide('cahierFigureContext', { reference, cohorts, discovery, loading: enAttente, editable: figureEditable, demanderLectures: evaluation.demanderLectures, conditionsDuCahier: computed(() => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE), erreurFigure: (spec: CahierFigureSpecResolu) => evaluation.erreurFigure(spec), reessayer: () => evaluation.reessayer(), loadingBrouillon: evaluation.brouillonEnChargement, erreurBrouillon: evaluation.brouillonErreur })
+provide('cahierFigureContext', { reference, cohorts, discovery, loading: enAttente, editable: figureEditable, demanderLectures: evaluation.demanderLectures, conditionsDuCahier: computed(() => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE), synchroniserConditions: synchroniserConditionsDepuisEditeur, cahierId: computed(() => cahierAffiche.value.id), erreurFigure: (spec: CahierFigureSpecResolu) => evaluation.erreurFigure(spec), reessayer: () => evaluation.reessayer(), loadingBrouillon: evaluation.brouillonEnChargement, erreurBrouillon: evaluation.brouillonErreur })
 
 const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.flatMap((page) => pageFigures(page, cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE)), cohorts.value, discovery.value ?? []))
 
 /* -------------------------------------------------------- figure builder */
 
 type EditorHandle = {
-  insertFigure: (spec: CahierFigureSpec, options?: { nue?: boolean }) => void
+  insertFigure: (spec: CahierFigureSpec, options?: { nue?: boolean }, liste?: ListeConditionsCahier) => void
+  appliquerConditionsEtRegle?: (liste: ListeConditionsCahier, regle: string | null) => void
   editor: Editor | undefined
   isPhone: boolean
   toolbarState: any
@@ -423,18 +456,24 @@ function ouvrirEditeurFigure(encoding?: string) {
   void evaluation.assurerReference()
 }
 function enregistrerFigure(spec: CahierFigureSpec, options?: { nue?: boolean }, liste?: ListeConditionsCahier) {
-  if (liste) modifierCahier((c) => ({ ...c, conditions: liste }))
   const page = pageCourante.value
   if (editorRef.value && mode.value === 'modifier') {
-    editorRef.value.insertFigure(spec, options)
+    // La liste voyage dans la transaction de l'éditeur (#1654 revue) : un seul
+    // pas d'annulation couvre la Figure insérée et la liste.
+    editorRef.value.insertFigure(spec, options, liste)
   } else {
+    if (liste) modifierCahier((c) => ({ ...c, conditions: liste }))
     surDocumentChange(insererFigureDansDocument(page.document, spec, options))
   }
   constructeurOuvert.value = false
 }
 function appliquerFigure(spec: CahierFigureSpec, _options?: unknown, liste?: ListeConditionsCahier) {
-  if (liste) modifierCahier((c) => ({ ...c, conditions: liste }))
-  editorRef.value?.toolbarActions.applyFigureSpec(spec)
+  if (editorRef.value) {
+    // Même transaction que la Figure (#1654 revue) : la liste suit dans le même pas.
+    editorRef.value.toolbarActions.applyFigureSpec(spec, liste)
+  } else if (liste) {
+    modifierCahier((c) => ({ ...c, conditions: liste }))
+  }
   figureEditOuvert.value = false
   figureEditEncoding.value = null
 }

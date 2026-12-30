@@ -8,6 +8,7 @@ import type { Extensions } from '@tiptap/core'
 import { VueNodeViewRenderer } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import Underline from '@tiptap/extension-underline'
+import { Document as TiptapDocument } from '@tiptap/extension-document'
 import { Table } from '@tiptap/extension-table'
 import { TableRow } from '@tiptap/extension-table-row'
 import { TableCell } from '@tiptap/extension-table-cell'
@@ -748,9 +749,27 @@ const FigureTextAutoExt = Extension.create({
   },
 })
 
+/**
+ * Le nœud racine : il porte, le temps de la session d'édition, la liste des
+ * Conditions du Cahier et la Règle de la Page (#1654 revue) — là où l'historique
+ * Tiptap les couvre, pour qu'un Valider (figure + liste) soit UN pas d'annulation.
+ * Ces attributs ne sont jamais émis dans le document stocké (retirés à la sortie
+ * de l'éditeur) : la source au repos reste `Cahier.conditions` / `CahierPage.regle`.
+ */
+const CahierDocumentNode = TiptapDocument.extend({
+  addAttributes() {
+    return {
+      conditions: { default: null },
+      regle: { default: null },
+    }
+  },
+})
+
 export function extensionsCahier(): Extensions {
   return [
+    CahierDocumentNode,
     StarterKit.configure({
+      document: false,
       blockquote: false, code: false, codeBlock: false, strike: false, horizontalRule: false, dropcursor: false,
       link: false,
       underline: false,

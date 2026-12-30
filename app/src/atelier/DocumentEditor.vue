@@ -15,7 +15,7 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 
 import EditorToolbar from './EditorToolbar.vue'
 import { extensionsCahier, dansTableau, META_FIGURE_AUTO_SUPPRESS } from './editorSchema'
-import { setFigureAttrs } from './figureAttrs'
+import { remplacerAttributsDoc, setFigureAttrs } from './figureAttrs'
 import { insetClavierMobile, type ViewportVisuel } from './clavierMobile'
 import { dupliquerFigureJson } from './figureDuplication'
 import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
@@ -45,7 +45,8 @@ import {
 } from '@/cahier/figure/anneau/noms'
 import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
 import type { CahierFigureSpec, FigureDisplay, FigureEncoding, FigureSpacing, OptionsInsertionFigure } from '@/cahier/figure/types'
-import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
+import type { CahierPage } from '@/cahier/cahier'
 import {
   ajouterElementsTexteFigure, offsetInsertionElementFigure,
   retirerElementsTexteFigure, type ElementTexteFigure,
@@ -57,7 +58,8 @@ import '@/cahier/figure/marks/grilleGroupes.css'
 import './cahierDoc.css'
 
 export interface DocumentEditorExpose {
-  insertFigure: (spec: CahierFigureSpec, options?: OptionsInsertionFigure) => void
+  insertFigure: (spec: CahierFigureSpec, options?: OptionsInsertionFigure, liste?: ListeConditionsCahier) => void
+  appliquerConditionsEtRegle: (liste: ListeConditionsCahier, regle: string | null) => void
   editor: import('vue').ShallowRef<Editor | undefined>
   isPhone: import('vue').Ref<boolean>
   toolbarState: import('vue').ComputedRef<any>
@@ -209,8 +211,55 @@ function avecSuiteApresFigure(doc: CahierDocument): CahierDocument {
  */
 const selTick = ref(0)
 
+const figureCtx = inject<FigureContext | null>('cahierFigureContext', null)
+const reglePageCourante = inject<Ref<CahierPage> | null>('reglePageCourante', null)
+
+/**
+ * Le contenu de session (#1654 revue) : le nœud racine porte la liste des
+ * Conditions et la Règle de la Page courante, là où l'historique Tiptap les
+ * couvre — un Valider (figure + liste) est alors UN pas d'annulation. Ces
+ * attributs ne sont jamais émis vers le parent (voir `docEmis`).
+ */
+function contenuAvecConditions(doc: CahierDocument): CahierDocument {
+  const liste = figureCtx?.conditionsDuCahier?.value
+  const regle = reglePageCourante?.value?.regle
+  if (!liste && regle === undefined) return doc
+  const attrs = { ...((doc as { attrs?: Record<string, unknown> }).attrs ?? {}) }
+  if (liste) attrs.conditions = liste
+  if (regle !== undefined) attrs.regle = regle ?? null
+  return { ...doc, attrs } as CahierDocument
+}
+
+/** La dernière liste/règle synchronisée vers le Cahier (garde anti-écho). */
+let derniereSynchroConditions = JSON.stringify({
+  conditions: figureCtx?.conditionsDuCahier?.value ?? null,
+  regle: reglePageCourante?.value?.regle ?? null,
+})
+
+/**
+ * Le document émis au parent : sans les attributs de session du nœud racine
+ * (la source au repos reste le Cahier), avec synchronisation de la liste et
+ * de la règle vers le Cahier quand une transaction les a changées — Valider,
+ * panneau, collage, annuler/rétablir parlent tous par cette seule sortie.
+ */
+function docEmis(ed: Editor): CahierDocument {
+  const json = ed.getJSON() as CahierDocument & { attrs?: { conditions?: ListeConditionsCahier | null; regle?: string | null } }
+  const { conditions, regle, ...autresAttrs } = json.attrs ?? {}
+  const doc: Record<string, unknown> = { ...(json as unknown as Record<string, unknown>) }
+  if (Object.keys(autresAttrs).length) doc.attrs = autresAttrs
+  else delete doc.attrs
+  if (conditions) {
+    const cle = JSON.stringify({ conditions, regle: regle ?? null })
+    if (cle !== derniereSynchroConditions) {
+      derniereSynchroConditions = cle
+      figureCtx?.synchroniserConditions?.(conditions, regle ?? null)
+    }
+  }
+  return doc as CahierDocument
+}
+
 const editor = useEditor({
-  content: avecSuiteApresFigure(props.modelValue) as JSONContent,
+  content: contenuAvecConditions(avecSuiteApresFigure(props.modelValue)) as JSONContent,
   extensions: extensionsCahier(),
   editable: props.editable,
   autofocus: props.editable ? 'end' : false,
@@ -227,7 +276,7 @@ const editor = useEditor({
   onCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = false; syncFigureDefaults(ed) },
   onTransaction: () => { selTick.value++ },
   onUpdate: ({ editor: ed }) => {
-    const json = ed.getJSON()
+    const json = docEmis(ed)
     emisRecemment.push(JSON.stringify(json))
     if (emisRecemment.length > 12) emisRecemment.shift()
     emit('update:modelValue', json as CahierDocument)
@@ -246,7 +295,7 @@ watch(() => props.modelValue, (v) => {
   if (current !== next && !emisRecemment.includes(next)) {
     ;(ed.storage as any).figureTextAuto.suppress = true
     try {
-      ed.commands.setContent(avecSuiteApresFigure(v) as JSONContent, { emitUpdate: false })
+      ed.commands.setContent(contenuAvecConditions(avecSuiteApresFigure(v)) as JSONContent, { emitUpdate: false })
     } finally {
       ;(ed.storage as any).figureTextAuto.suppress = false
     }
@@ -417,7 +466,6 @@ const textAlign = computed(() => {
     .find((v) => v)
   return String(attrs || 'left')
 })
-const figureCtx = inject<FigureContext | null>('cahierFigureContext', null)
 const cahierTerritoire = inject<Ref<Territoire | null> | null>('cahierTerritoire', null)
 function territoireDuCahier() { return cahierTerritoire?.value ?? null }
 
@@ -662,7 +710,7 @@ if (figureCtx) {
   watch(
     // The end of loading counts too: cohorts may land while `loading` is still true, and the
     // sync is a no-op then. A sync with nothing to change dispatches nothing.
-    () => [figureCtx.reference.value, figureCtx.cohorts.value, figureCtx.discovery.value, figureCtx.loading.value] as const,
+    () => [figureCtx.reference.value, figureCtx.cohorts.value, figureCtx.discovery.value, figureCtx.loading.value, figureCtx.conditionsDuCahier?.value] as const,
     () => { if (!figureCtx.loading.value) syncFigureDefaults() },
   )
 }
@@ -789,11 +837,20 @@ const figureXAxis = computed<{ minimum: number; maximum: number } | null>(() => 
 })
 
 function insertTable(rows: number, cols: number) { if (editor.value?.isActive('table')) return; chain()?.insertTable({ rows, cols, withHeaderRow: false }).run() }
-function insertFigure(spec: CahierFigureSpec, options?: OptionsInsertionFigure) {
+function insertFigure(spec: CahierFigureSpec, options?: OptionsInsertionFigure, liste?: ListeConditionsCahier) {
   const ed = editor.value
   if (!ed) return
-  // Même commit que l'édition (#1089 revue) : insertion via l'écrivain (avant = null).
-  ecrireFigure(ed, 'insertion', spec, { nue: options?.nue === true })
+  // Même commit que l'édition (#1089 revue) : insertion via l'écrivain (avant = null) ;
+  // la liste voyage dans la même transaction (#1654 revue : un seul annuler).
+  ecrireFigure(ed, 'insertion', spec, { nue: options?.nue === true }, false, liste ?? null)
+}
+
+/** Applique liste + Règle de Page en une transaction (#1654 revue) : le pas d'annulation les couvre ensemble. */
+function appliquerConditionsEtRegle(liste: ListeConditionsCahier, regle: string | null): void {
+  const ed = editor.value
+  if (!ed) return
+  const tr = remplacerAttributsDoc(ed.state.tr, { conditions: liste, regle })
+  ed.view.dispatch(tr)
 }
 function insertImage() { chain()?.insertContent({ type: 'image', attrs: { src: null, alt: '', width: 'full' } }).run() }
 
@@ -862,24 +919,25 @@ function ecrireFigureEtNoms(
   pos: number,
   attrs: Record<string, unknown>,
   specFinale: CahierFigureSpec,
+  docAttrs?: { conditions: ListeConditionsCahier },
 ): void {
   const node = ed.state.doc.nodeAt(pos)
   // La spec stockée ne porte jamais de libellé de groupe Anneau : le nom vit
   // dans le nœud `figureGroupName` (#1600).
   const specStockee = sansLibellesGroupesAnneau(specFinale)
   if (!node) {
-    setFigureAttrs(ed, pos, { ...attrs, spec: specStockee })
+    setFigureAttrs(ed, pos, { ...attrs, spec: specStockee }, docAttrs)
     return
   }
   const plan = planNomsGroupesDialogue(specFinale, nomsGroupesDeFigurePm(node))
   if (!plan.some((entree) => entree.sorte !== 'conserver')) {
-    setFigureAttrs(ed, pos, { ...attrs, spec: specStockee })
+    setFigureAttrs(ed, pos, { ...attrs, spec: specStockee }, docAttrs)
     return
   }
   const typeConteneur = ed.state.schema.nodes[NOM_NOEUD_GROUPES_NOM_FIGURE]
   const typeNom = ed.state.schema.nodes[NOM_NOEUD_NOM_GROUPE_FIGURE]
   if (!typeConteneur || !typeNom) {
-    setFigureAttrs(ed, pos, { ...attrs, spec: specStockee })
+    setFigureAttrs(ed, pos, { ...attrs, spec: specStockee }, docAttrs)
     return
   }
   let offset = 0
@@ -918,6 +976,8 @@ function ecrireFigureEtNoms(
   }
   const frag = Fragment.fromArray(planEnfants)
   let tr = ed.state.tr.setNodeMarkup(pos, undefined, { ...attrs, spec: specStockee })
+  // La liste voyage dans cette même transaction (#1654 revue).
+  if (docAttrs) tr = remplacerAttributsDoc(tr, docAttrs)
   if (conteneur) {
     if (!conteneur.content.eq(frag)) {
       const from = conteneurPos + 1
@@ -943,6 +1003,7 @@ function ecrireFigure(
   apres: CahierFigureSpec,
   options: OptionsInsertionFigure = {},
   reconcilierNomsGroupes = false,
+  liste: ListeConditionsCahier | null = null,
 ): void {
   if (cible === 'insertion') {
     const specCommiseFinale = specCommise(null, apres)
@@ -965,6 +1026,8 @@ function ecrireFigure(
             elements: elementsTextePourMarque(specFinale.mark),
           }),
       }).command(({ tr }) => {
+        // La liste des Conditions voyage dans cette transaction (#1654 revue).
+        if (liste) remplacerAttributsDoc(tr, { conditions: liste })
         // Le curseur va dans le paragraphe juste APRÈS la Figure insérée
         // (#1582) : s'il n'y en a pas, il est créé dans la même transaction
         // (un seul annuler retire la Figure et son paragraphe).
@@ -992,8 +1055,9 @@ function ecrireFigure(
   }
   const avant = (cible.attrs.spec as CahierFigureSpec | undefined) ?? null
   const specFinale = specCommise(avant, apres)
-  if (reconcilierNomsGroupes) ecrireFigureEtNoms(ed, cible.pos, cible.attrs, specFinale)
-  else setFigureAttrs(ed, cible.pos, { ...cible.attrs, spec: sansLibellesGroupesAnneau(specFinale) })
+  const docAttrs = liste ? { conditions: liste } : undefined
+  if (reconcilierNomsGroupes) ecrireFigureEtNoms(ed, cible.pos, cible.attrs, specFinale, docAttrs)
+  else setFigureAttrs(ed, cible.pos, { ...cible.attrs, spec: sansLibellesGroupesAnneau(specFinale) }, docAttrs)
   syncFigureDefaults(ed)
 }
 
@@ -1229,13 +1293,13 @@ const toolbarActions = {
     const spec = found.node.attrs.spec as CahierFigureSpec
     ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, definirRepere(spec, axe, repere))
   },
-  applyFigureSpec: (spec: CahierFigureSpec) => {
+  applyFigureSpec: (spec: CahierFigureSpec, liste?: ListeConditionsCahier) => {
     const ed = editor.value
     if (!ed) return
     const found = (figureEnEdition ? figureParId(ed, figureEnEdition) : null) ?? findFigureSelection(ed)
     figureEnEdition = null
     if (!found) return
-    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, spec, {}, true)
+    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, spec, {}, true, liste ?? null)
     figureEditEncoding.value = null
   },
   removeFigure: () => {
@@ -1293,7 +1357,7 @@ const toolbarActions = {
   },
 }
 
-defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
+defineExpose({ insertFigure, appliquerConditionsEtRegle, editor, isPhone, toolbarState, toolbarActions })
 </script>
 
 <template>

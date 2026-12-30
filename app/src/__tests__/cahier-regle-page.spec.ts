@@ -40,6 +40,7 @@ import { construireSommaire } from '../cahier/sommaire'
 import { identiteContenu } from '../cahier/publication'
 import { routes } from '@/router'
 import AtelierView from '@/views/AtelierView.vue'
+import DocumentEditor from '@/atelier/DocumentEditor.vue'
 import CahierPublieView from '@/views/CahierPublieView.vue'
 import PresentationPage from '@/cahier/PresentationPage.vue'
 import { atelierDiscoveryFixture, atelierReferenceFixture } from './helpers/atelierFixtures'
@@ -1075,6 +1076,132 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
     expect(wrapper.find('[data-page="p2"]').exists()).toBe(true)
     expect(wrapper.find('[data-page="p2"]').classes()).not.toContain('atelier-page--estompee-regle')
     expect(wrapper.find('[data-sommaire-id="p2"]').text()).not.toContain(REGLE_PAGE_MARQUE_SOMMAIRE_LABEL)
+  })
+})
+
+/* ------------------------------------- Valider atomique : un seul annuler */
+
+describe('Valider atomique — liste et figure dans le même pas d’annulation (#1654 revue)', () => {
+  const seuilStocke = (id: string): number | undefined => {
+    const cond = createDeviceCahierStore(window.localStorage).load(id)?.conditions?.entrees.A?.condition
+    return cond?.kind === 'valeur' && cond.condition.kind !== 'entre' ? cond.condition.valeur : undefined
+  }
+
+  it('dialogue de figure : Valider change la liste ET le document ; un annuler les restaure ensemble, un rétablir les rejoue', { timeout: 30_000 }, async () => {
+    const base = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{
+        id: 'population', unit: 'hab.', composable: true,
+        parNiveau: { commune: [['22001', 25_000], ['22002', 30_000], ['29001', 5_000]] },
+      }],
+    })
+    vi.stubGlobal('fetch', base)
+    const pageFigure: CahierPage = {
+      id: 'p1', title: 'Page figure',
+      document: {
+        type: 'doc',
+        content: [{
+          type: 'figure',
+          attrs: {
+            spec: {
+              prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+              encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'population', coordinates: {} } },
+              display: {}, texts: {}, filtre: 'A',
+            },
+          },
+        }],
+      },
+    }
+    const cahier: Cahier = {
+      ...cahierIntegre(),
+      id: 'cahier-valider-atomique',
+      conditions: listePopSeuil(20_000),
+      pages: [pageFigure],
+    }
+    const wrapper = await monterAtelier(cahier)
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-cahier-figure]').text()).toMatch(/20\s000/)
+    }, { timeout: 10_000, interval: 50 })
+
+    // Ouvrir le dialogue Filtre par la rangée des Données, changer le seuil A.
+    await wrapper.find('[data-cahier-figure]').trigger('click')
+    await stabiliser(wrapper)
+    const sectionDonnees = wrapper.findAll('button.ed-btn--section').find((b) => b.text().includes('Données'))!
+    await sectionDonnees.trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.find('[data-filtre-ligne]').trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-filtre-expression]').exists()).toBe(true)
+    await wrapper.find('[data-filtre-condition-lettre="A"]').trigger('click')
+    const borne = wrapper.find('[data-filtre-borne-min]')
+    ;(borne.element as HTMLInputElement).value = '10000'
+    await borne.trigger('change')
+    await stabiliser(wrapper)
+    await wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!.trigger('click')
+    await stabiliser(wrapper)
+
+    await vi.waitFor(() => { expect(seuilStocke('cahier-valider-atomique')).toBe(10_000) }, { timeout: 10_000, interval: 50 })
+    expect(wrapper.find('[data-cahier-figure]').text()).toMatch(/10\s000/)
+
+    const actions = (wrapper.findComponent(DocumentEditor).vm as any).toolbarActions
+    actions.undo()
+    await stabiliser(wrapper)
+    await vi.waitFor(() => { expect(seuilStocke('cahier-valider-atomique')).toBe(20_000) }, { timeout: 10_000, interval: 50 })
+    expect(wrapper.find('[data-cahier-figure]').text()).toMatch(/20\s000/)
+
+    actions.redo()
+    await stabiliser(wrapper)
+    await vi.waitFor(() => { expect(seuilStocke('cahier-valider-atomique')).toBe(10_000) }, { timeout: 10_000, interval: 50 })
+  })
+
+  it('panneau des Conditions : Appliquer = un seul annuler pour la liste ET la règle (#1654 revue)', { timeout: 30_000 }, async () => {
+    const base = creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] })
+    vi.stubGlobal('fetch', base)
+    const cahier: Cahier = {
+      ...cahierIntegre(),
+      id: 'cahier-panneau-atomique',
+      conditions: listePopSeuil(1_000),
+      pages: [figurePage('p1', 'Page visible'), figurePage('p2', 'Page à régler')],
+    }
+    const wrapper = await monterAtelier(cahier)
+    const versP2 = wrapper.findAll('[data-sommaire-id="p2"] a')
+    await versP2[versP2.length - 1]!.trigger('click')
+    await stabiliser(wrapper)
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-conditions-page-ouvrir]').exists()).toBe(true)
+    }, { timeout: 15_000, interval: 50 })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    await wrapper.get('[data-condition-kind="niveau"]').trigger('click')
+    await stabiliser(wrapper)
+    const champ = wrapper.find('[data-filtre-expression]')
+    ;(champ.element as HTMLInputElement).value = 'B'
+    await champ.trigger('input')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-conditions-page-appliquer]').trigger('click')
+    await stabiliser(wrapper)
+
+    const etatStocke = () => {
+      const stocke = createDeviceCahierStore(window.localStorage).load('cahier-panneau-atomique')
+      return {
+        regle: stocke?.pages.find((p) => p.id === 'p2')?.regle,
+        lettres: Object.keys(stocke?.conditions?.entrees ?? {}).sort(),
+      }
+    }
+    await vi.waitFor(() => { expect(etatStocke().regle).toBe('B') }, { timeout: 10_000, interval: 50 })
+    expect(etatStocke().lettres).toEqual(['A', 'B'])
+
+    const actions = (wrapper.findComponent(DocumentEditor).vm as any).toolbarActions
+    actions.undo()
+    await stabiliser(wrapper)
+    await vi.waitFor(() => { expect(etatStocke().regle).toBeUndefined() }, { timeout: 10_000, interval: 50 })
+    expect(etatStocke().lettres).toEqual(['A'])
+
+    actions.redo()
+    await stabiliser(wrapper)
+    await vi.waitFor(() => { expect(etatStocke().regle).toBe('B') }, { timeout: 10_000, interval: 50 })
+    expect(etatStocke().lettres).toEqual(['A', 'B'])
   })
 })
 
