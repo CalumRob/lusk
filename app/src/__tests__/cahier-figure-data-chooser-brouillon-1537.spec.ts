@@ -138,7 +138,7 @@ describe('DataChooser brouillon nuage (#1537)', () => {
   it('equivalence : filtre ajouté (chemin filtre existant) == operation toolbox puis commit', async () => {
     const start = specBase()
     const w = mountChooser({ spec: start, level: 'commune' })
-    const ongletFiltre = w.findAll('button').find((b) => b.text().includes('Filtre'))
+    const ongletFiltre = w.find('[data-onglet="filtre"]')
     expect(ongletFiltre).toBeTruthy()
     await ongletFiltre!.trigger('click')
     const editor = w.findComponent({ name: 'FiltreEditor' })
@@ -193,7 +193,7 @@ describe('DataChooser brouillon nuage (#1537)', () => {
     const w = mountChooser({ spec: start, level: 'epci' })
 
     // Ajoute un filtre via le dialogue (B3)
-    const ongletFiltre = w.findAll('button').find((b) => b.text().includes('Filtre'))
+    const ongletFiltre = w.find('[data-onglet="filtre"]')
     expect(ongletFiltre).toBeTruthy()
     await ongletFiltre!.trigger('click')
     const editor = w.findComponent({ name: 'FiltreEditor' })
@@ -208,7 +208,7 @@ describe('DataChooser brouillon nuage (#1537)', () => {
     await w.vm.$nextTick()
 
     // Revenir sur l'onglet Barres (données) pour ajouter une barre.
-    const ongletBarres = w.findAll('button').find((b) => b.text().includes('Barres') && b.text().includes('barre'))
+    const ongletBarres = w.find('[data-onglet="toile"]')
     if (ongletBarres) {
       await ongletBarres.trigger('click')
       await w.vm.$nextTick()
@@ -260,7 +260,7 @@ describe('DataChooser brouillon nuage (#1537)', () => {
   it('B3 (porteur unique UI) : filtre ajoute en dialogue survit Nuage -> Barres -> Nuage puis Valider', async () => {
     const start = specBase()
     const w = mountChooser({ spec: start, level: 'commune' })
-    const ongletFiltre = w.findAll('button').find((b) => b.text().includes('Filtre'))
+    const ongletFiltre = w.find('[data-onglet="filtre"]')
     expect(ongletFiltre).toBeTruthy()
     await ongletFiltre!.trigger('click')
     const editor = w.findComponent({ name: 'FiltreEditor' })
