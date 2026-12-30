@@ -156,6 +156,9 @@ function surComparaisonKind(kind: string): void {
   if (kind !== 'top-pourcent' && kind !== 'bottom-pourcent' && kind !== 'rang-max' && kind !== 'rang-bas-max') return
   const actuelle = valeurComparaison.value
   const valeur = Number.isFinite(actuelle) && actuelle > 0 ? actuelle : 1
+  // Le tampon se vide : l'affichage repart de la valeur émise, jamais d'un
+  // texte divergent de la valeur stockée (revue nit).
+  tamponValeur.value = null
   emit('update:condition', { ...props.condition, comparaison: comparaisonAvec(kind, valeur) })
 }
 /**

@@ -171,11 +171,15 @@ export type ResultatChoix =
  * gagnante, « Sinon » (la dernière Branche, son expression n'est jamais
  * évaluée) sinon. Sans territoire : rien n'est évalué, « Sinon » est
  * désignée pour l'Aperçu — résultat distinct, jamais Inconnu.
+ * `liste` est la liste RÉELLE du Cahier (requise, revue 2) : un Rang de
+ * Branche résout son « Parmi » contre elle, et les Branches se parsient sur
+ * ses lettres — jamais une liste synthétique du seul record du Choix.
  */
 export function evaluerChoix(
   choix: ChoixSpecData,
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
+  liste: ListeConditionsCahier,
   registre?: RegistreConditions,
 ): ResultatChoix {
   const branches = choix.branches ?? []
@@ -183,16 +187,23 @@ export function evaluerChoix(
   if (!territoire) {
     return { kind: 'sans-territoire', brancheIndex: indexSinon, indexSinon, conditions: {} }
   }
-  const conditions = evaluerConditions(
-    choix.conditions, territoire, ctx,
-    { entrees: choix.conditions, allouees: 0 }, registre,
-  )
+  // Les Conditions évaluées : celles du Choix, plus celles de la liste que
+  // ses Branches nomment (un Rang parmi elles lit le « Parmi » du Cahier).
+  const referenceesChoix: Record<string, ConditionRegleEntree> = { ...choix.conditions }
+  for (const branche of branches) {
+    for (const lettre of lettresReferenceesExpression(branche.expression ?? '')) {
+      if (!referenceesChoix[lettre] && liste.entrees[lettre]) referenceesChoix[lettre] = liste.entrees[lettre]!
+    }
+  }
+  const conditions = evaluerConditions(referenceesChoix, territoire, ctx, liste, registre)
   const valeurs: ValeurTriFiltre[] = []
   const erreursExpressions: Record<number, string> = {}
   for (let index = 0; index < branches.length - 1; index += 1) {
     const resolu = parserExpressionLettres<ConditionRegleEntree, FeuilleExpressionRegle>(
       branches[index]!.expression ?? '',
-      choix.conditions,
+      // Les lettres des Branches se parsient sur l'union : celles du Choix
+      // d'abord (son format propre), puis celles de la liste du Cahier.
+      { ...liste.entrees, ...choix.conditions },
       (lettre) => ({ kind: 'predicat', lettre }),
       { exigerToutesLesLettres: false },
     )

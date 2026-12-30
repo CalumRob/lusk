@@ -36,6 +36,7 @@ import {
 
 import { isRecord } from '@/payload/semanticRows'
 import { entreeListeInvalidePath } from '@/cahier/regles/validation'
+import { indiceLettre, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
 import FigureNodeView from './FigureNodeView.vue'
 import FigureLegendEntryNodeView from './FigureLegendEntryNodeView.vue'
 import { figureSelectionTactilePlugin } from './figureSelection'
@@ -554,12 +555,12 @@ function refConditionsDepuisHtml(el: HTMLElement): unknown {
   // Forme fermée (même loi que le fichier du Cahier) : une seule entrée
   // invalide refuse toute la charge, jamais une liste partielle. Le contexte
   // est la référence copiée entière : un « Parmi » y nomme ses lettres (#1656).
-  const listeRef = {
-    entrees: entrees as import('@/cahier/conditions/listeCahier').ListeConditionsCahier['entrees'],
-    allouees: 0,
+  // Le compteur couvre les lettres présentes (jamais réattribuée en dessous).
+  const listeRef: ListeConditionsCahier = {
+    entrees: entrees as ListeConditionsCahier['entrees'],
+    allouees: Math.max(-1, ...Object.keys(entrees).filter((l) => /^[A-Z]+$/.test(l)).map(indiceLettre)) + 1,
   }
   for (const [lettre, entree] of Object.entries(entrees)) {
-    if (!/^[A-Z]+$/.test(lettre)) return null
     if (entreeListeInvalidePath(lettre, entree, 'conditionsRef', listeRef) !== null) return null
   }
   return { cahierId, entrees }

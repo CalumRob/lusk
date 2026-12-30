@@ -43,7 +43,8 @@ export function contexteEvaluationRegles(entree: {
     reference: entree.reference,
     cohorts: indexCohorts(entree.cohorts),
     discovery: entree.discovery,
-    territoireFocal: entree.territoire ?? undefined,
+    // Null explicite préservé (revue 3) : sans territoire, un relatif est Inconnu.
+    territoireFocal: entree.territoire ?? null,
     conditionsCahier: entree.conditions,
   }
 }

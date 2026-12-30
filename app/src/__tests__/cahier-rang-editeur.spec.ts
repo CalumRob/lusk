@@ -18,9 +18,12 @@ import FiltreEditor from '@/cahier/figure/filtre/FiltreEditor.vue'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import PanneauConditionsPage from '@/cahier/regles/PanneauConditionsPage.vue'
 import {
-  conditionsIncompletes,
+  conditionsIncompletes, resoudreSpecFigure,
   type ListeConditionsCahier,
 } from '@/cahier/conditions/listeCahier'
+import { analyserFiltrePourCible } from '@/cahier/figure/core/filtre'
+import { resoudreFiltre } from '@/cahier/figure/core/filtreNotions'
+import { indexCohorts } from '@/cahier/figure/core/cohortes'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { displayedByDefault } from '@/cahier/figure/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
@@ -379,5 +382,19 @@ describe('Condition Rang — dialogue de données : Valider désactivé avec rai
     expect(listeComise.entrees.B!.condition).toMatchObject({
       kind: 'rang', parmi: 'A', comparaison: { kind: 'top-pourcent', pourcentage: 25 },
     })
+    // QUELLES communes la figure trace : la spec commise, résolue sur sa liste
+    // et analysée par le moteur (même chemin que l'aperçu du dialogue), retient
+    // exactement les deux ex æquo à 100 de l'EPCI du « Parmi ».
+    const resolue = resoudreSpecFigure(specComise, listeComise)
+    const { arbre } = resoudreFiltre(resolue.filtre)
+    const ctxTrace = {
+      reference, cohorts: indexCohorts([cohortePopulation()]), discovery, territoireFocal,
+    }
+    const tracees = reference
+      .filter((t) => t.type === 'commune')
+      .filter((ligne) => analyserFiltrePourCible(arbre, ligne, 'nuage', ctxTrace)
+        .passants.some((t) => t.territoire === ligne.territoire))
+      .map((t) => t.territoire)
+    expect(tracees).toEqual(['22001', '22002'])
   })
 })

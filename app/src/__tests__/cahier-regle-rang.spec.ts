@@ -19,7 +19,8 @@ import {
   cellulesLuesCondition, descripteurCondition, evaluerCondition, rangDuTerritoire,
   resoudreGroupeRang, valeurLueCondition, validerCondition, verbaliserCondition,
 } from '../cahier/regles/registreConditions'
-import { evaluerRegle } from '../cahier/regles/evaluer'
+import { evaluerChoix, evaluerRegle } from '../cahier/regles/evaluer'
+import { cleIndexCohorte } from '../cahier/figure/core/cohortes'
 import { CONDITION_KINDS, type ConditionComparaisonRang, type ConditionRang } from '../cahier/regles/types'
 
 const population = { resource: 'population', coordinates: {} }
@@ -441,4 +442,110 @@ describe('Condition Rang — Rang imbriqué : le focal gouverne chaque « Parmi 
     expect(evaluerCondition(cond, ref[39]!, c, liste)).toBe('oui') // valeur 4, rangBas 4
     expect(evaluerCondition(cond, ref[38]!, c, liste)).toBe('non') // valeur 5, rangBas 5
   })
+})
+
+describe('Condition Rang — focal null explicite vs absent (revue 3)', () => {
+  const listeRelatif: ListeConditionsCahier = {
+    entrees: {
+      A: {
+        condition: {
+          kind: 'attribut', attribut: 'epci', niveauMesure: 'commune', valeurs: ['@territoire'],
+        },
+      },
+      B: { condition: rangBase({ kind: 'rang-max', rang: 1 }, 'A') },
+    },
+    allouees: 2,
+  }
+  const condB = listeRelatif.entrees.B!.condition as ConditionRang
+
+  it('focal absent du contexte : le territoire évalué sert de focal (comportement historique)', () => {
+    const sansChamp = { reference, cohorts: baseCohorts, discovery, conditionsCahier: listeRelatif }
+    expect(evaluerCondition(condB, sur('22001'), sansChamp, listeRelatif)).toBe('oui')
+    expect(evaluerCondition(condB, sur('29001'), sansChamp, listeRelatif)).toBe('oui')
+  })
+
+  it('focal null explicite (Cahier sans territoire) : le relatif du « Parmi » est Inconnu, jamais son propre focal', () => {
+    const focalNull = { ...ctx, territoireFocal: null, conditionsCahier: listeRelatif }
+    // Sans territoire du Cahier, « même EPCI que le territoire » ne se résout
+    // pour personne (comme un prédicat relatif ordinaire) : groupe vide, Inconnu.
+    expect(evaluerCondition(condB, sur('22001'), focalNull, listeRelatif)).toBe('inconnu')
+    expect(rangDuTerritoire(condB, sur('22001'), focalNull, listeRelatif)).toBeNull()
+    const groupe = resoudreGroupeRang(condB, listeRelatif, focalNull, { lettrePropre: 'B', territoireFocal: null })
+    expect(groupe.passants).toEqual([])
+  })
+})
+
+describe('Condition Rang — Choix sur la vraie liste du Cahier (revue 2)', () => {
+  it('un Rang de Branche résout son « Parmi » contre la liste du Cahier, pas les Conditions du Choix', () => {
+    // Le Choix ne définit que C (le Rang) ; A (le groupe) vit dans la liste du Cahier.
+    const choix = {
+      conditions: { C: { condition: rangBase({ kind: 'top-pourcent', pourcentage: 25 }, 'A') } },
+      branches: [{ expression: 'C' }, {}],
+    }
+    const res = evaluerChoix(choix, sur('22001'), ctxListe, listeParmi, undefined)
+    expect(res).toMatchObject({ kind: 'evaluee', brancheIndex: 0 })
+  })
+})
+
+describe('Condition Rang — mémoïsation du groupe (revue bloquant O(n²))', () => {
+  it('le groupe et le classement sont calculés UNE fois par passe, quel que soit le nombre de candidats', () => {
+    const clePopulation = cleIndexCohorte(population, 'commune')
+    let lecturesCohorte = 0
+    class CohortesComptees extends Map {
+      get(cle: string) {
+        if (cle === clePopulation) lecturesCohorte += 1
+        return super.get(cle)
+      }
+    }
+    const cohortsComptees = new CohortesComptees(indexCohorts([
+      cohorte(population, 'commune', [['22001', 100], ['22002', 100], ['22003', 50], ['22004', 10], ['29001', 5], ['29002', 1]]),
+    ]).entries())
+    const c = { reference, cohorts: cohortsComptees, discovery, conditionsCahier: listeParmi }
+    const cond = rangBase({ kind: 'top-pourcent', pourcentage: 25 }, 'A')
+    for (const t of reference.filter((x) => x.type === 'commune')) {
+      evaluerCondition(cond, t, { ...c, territoireFocal: sur('22001') }, listeParmi)
+    }
+    // Sans mémo : une lecture de cohorte par candidat (6) + un re-filtrage du
+    // groupe à chaque fois. Avec mémo : exactement une résolution du groupe.
+    expect(lecturesCohorte).toBe(1)
+  })
+
+  it('35 000 communes : évaluer le Rang pour chacune reste très loin d’un coût quadratique', () => {
+    const NB = 35_000
+    const ref35k: Territoire[] = [
+      ...Array.from({ length: NB }, (_, i) => ({
+        territoire: String(100000 + i), type: 'commune', nom: `c${i}`, epci: 'E1', departement: '22',
+      } as Territoire)),
+      { territoire: 'E1', type: 'epci', nom: 'EPCI E1', epci: null, departement: '22' } as Territoire,
+    ]
+    const rows35k = ref35k.map((t, i) => [t.territoire, NB - i] as [string, number])
+    const liste35k: ListeConditionsCahier = {
+      entrees: {
+        A: {
+          condition: {
+            kind: 'attribut', attribut: 'epci', niveauMesure: 'commune', valeurs: ['E1'],
+          },
+        },
+      },
+      allouees: 1,
+    }
+    const c35k = {
+      reference: ref35k,
+      cohorts: indexCohorts([cohorte(population, 'commune', rows35k)]),
+      discovery,
+      territoireFocal: ref35k[0]!,
+      conditionsCahier: liste35k,
+    }
+    const cond = rangBase({ kind: 'top-pourcent', pourcentage: 10 }, 'A')
+    const debut = performance.now()
+    let oui = 0
+    for (const t of ref35k) {
+      if (evaluerCondition(cond, t, c35k, liste35k) === 'oui') oui += 1
+    }
+    const dureeMs = performance.now() - debut
+    // Top 10 % de 35 000 classés ⇒ seuil rang ≤ 3 500 ⇒ exactement 3 500 Oui.
+    expect(oui).toBe(3_500)
+    // Quadratique (ancien chemin) : ~1,2×10⁹ visites, très au-delà de 4 s.
+    expect(dureeMs).toBeLessThan(4_000)
+  }, 30_000)
 })

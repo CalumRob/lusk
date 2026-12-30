@@ -486,9 +486,12 @@ function onChoisirCellule(ressource: FigureDiscoveryResource, coordinates: Recor
  * Valider attend qu'il soit complet (loi unique des incomplets).
  */
 const kindsSupplementaires = computed(() =>
-  CONDITION_KINDS
-    .filter((kind) => descripteurCondition(kind)?.editeur.offrirDansFiltre)
-    .map((kind) => ({ id: kind, label: descripteurCondition(kind)!.libelleKind })))
+  CONDITION_KINDS.flatMap((kind) => {
+    const descripteur = descripteurCondition(kind)
+    return descripteur?.editeur.offrirDansFiltre
+      ? [{ id: kind, label: descripteur.libelleKind }]
+      : []
+  }))
 function choisirKind(id: string): void {
   const descripteur = descripteurCondition(id)
   const cible = selecteurOuvert.value

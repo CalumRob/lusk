@@ -1,6 +1,6 @@
 import { celluleTexte, celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
 import {
-  evaluerFiltre as evaluerKleene, rangMembre, rangMembreDepuisBas,
+  evaluerFiltre as evaluerKleene, rangs,
   type ExpressionKleene, type FiltreCondition, type ValeurTriFiltre, type ValeursAlignees,
 } from '@/comparaison/loi'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
@@ -434,11 +434,11 @@ export interface OptionsGroupeRang {
  * (`parmiRenvoieALaCondition`), partagée par validation, évaluation et
  * verbalisation (revue 3).
  */
-export function resoudreGroupeRang(
+function resoudreGroupeRangBrut(
   condition: ConditionRang,
   liste: ListeConditionsCahier,
   ctx: ContexteFiltre,
-  options: OptionsGroupeRang = {},
+  options: OptionsGroupeRang,
 ): GroupeRangResolu {
   const candidats = ctx.reference.filter((t) => t.type === condition.niveauMesure)
   const texte = typeof condition.parmi === 'string' ? condition.parmi : ''
@@ -467,7 +467,8 @@ export function resoudreGroupeRang(
   const registre = options.registre ?? REGISTRE_CONDITIONS
   const ctxCandidat: ContexteFiltre = {
     ...ctx,
-    territoireFocal: options.territoireFocal ?? ctx.territoireFocal,
+    // Focal explicite (y compris null, revue 3) prime sur celui du contexte.
+    territoireFocal: options.territoireFocal !== undefined ? options.territoireFocal : ctx.territoireFocal,
     conditionsCahier: liste,
   }
   const passants = candidats.filter((candidat) => evaluerKleene<FeuilleParmiRang>(
@@ -480,6 +481,106 @@ export function resoudreGroupeRang(
     },
   ) === 'oui')
   return { candidats, passants, erreur: null }
+}
+
+/**
+ * Le mémo d'un groupe de Rang classé (revue bloquant O(n²)) : groupe résolu
+ * et classement ENTIER calculés une fois par passe d'évaluation — les
+ * candidats suivants répondent par lookup. La portée fait l'invalidation :
+ * WeakMaps sur l'identité des cohortes, de la référence, de la liste, du
+ * registre et de l'objet Condition — une Condition éditée (nouvel objet),
+ * une liste remplacée ou des données rechargées (nouvelle cohorte indexée)
+ * changent de clé, jamais de valeur périmée. Aucune entrée ne survit à ses
+ * clés.
+ */
+interface MemoRang {
+  groupe: GroupeRangResolu
+  /** Les passants avec une valeur classée (loi ADR-0053). */
+  eligibles: number
+  /** Rang haut/bas par territoire classé (absent = hors groupe ou sans valeur). */
+  parTerritoire: ReadonlyMap<string, {
+    haut: { position: number; exAequo: number }
+    bas: { position: number; exAequo: number }
+  }>
+}
+
+type MemoRangNiveau = WeakMap<object, Map<string, MemoRang>>
+const MEMOS_RANG: WeakMap<object, WeakMap<object, WeakMap<object, WeakMap<object, MemoRangNiveau>>>> = new WeakMap()
+
+function memoRang(
+  condition: ConditionRang,
+  liste: ListeConditionsCahier,
+  ctx: ContexteFiltre,
+  registre: RegistreConditions,
+  focal: Territoire | null,
+  lettrePropre?: string,
+): MemoRang {
+  const cle = `${lettrePropre ?? ''}|${focal ? `${focal.type}:${focal.territoire}` : 'sans-focal'}`
+  let parCohortes = MEMOS_RANG.get(ctx.cohorts as object)
+  if (!parCohortes) { parCohortes = new WeakMap(); MEMOS_RANG.set(ctx.cohorts as object, parCohortes) }
+  let parReference = parCohortes.get(ctx.reference as object)
+  if (!parReference) { parReference = new WeakMap(); parCohortes.set(ctx.reference as object, parReference) }
+  let parListe = parReference.get(liste as object)
+  if (!parListe) { parListe = new WeakMap(); parReference.set(liste as object, parListe) }
+  let parRegistre = parListe.get(registre as object)
+  if (!parRegistre) { parRegistre = new WeakMap(); parListe.set(registre as object, parRegistre) }
+  let parCondition = parRegistre.get(condition as object)
+  if (!parCondition) { parCondition = new Map(); parRegistre.set(condition as object, parCondition) }
+  const existant = parCondition.get(cle)
+  if (existant) return existant
+
+  const groupe = resoudreGroupeRangBrut(condition, liste, ctx, { territoireFocal: focal, registre, lettrePropre })
+  const parTerritoire = new Map<string, MemoRang['parTerritoire'] extends ReadonlyMap<string, infer V> ? V : never>()
+  let eligibles = 0
+  if (!groupe.erreur && groupe.passants.length) {
+    const cohort = ctx.cohorts.get(cleIndexCohorte(condition.cellule, condition.niveauMesure))
+    const valeurs: (number | null)[] = []
+    const statuts: ValeursAlignees['statuts'][number][] = []
+    for (const t of groupe.passants) {
+      const row = cohort?.rows.get(t.territoire)
+      valeurs.push(row?.value ?? null)
+      statuts.push(row?.status ?? 'not_available')
+    }
+    // Le classement du groupe entier, une fois (loi ADR-0053 : `rangs`) — le
+    // bas est le même classement sur les valeurs négées (ordre inversé,
+    // ex æquo préservés), jamais un second calcul par membre.
+    const groupeIndex = groupe.passants.map((_, i) => i)
+    const alignees = { valeurs, statuts }
+    const haut = rangs(alignees, groupeIndex)
+    const bas = rangs(
+      { valeurs: valeurs.map((v) => (v === null ? null : -v)), statuts },
+      groupeIndex,
+    )
+    eligibles = haut.eligibles
+    groupe.passants.forEach((t, i) => {
+      const h = haut.rangs[i]!
+      const b = bas.rangs[i]!
+      if (h.position !== null && b.position !== null) {
+        parTerritoire.set(t.territoire, {
+          haut: { position: h.position, exAequo: h.exAequo ?? 1 },
+          bas: { position: b.position, exAequo: b.exAequo ?? 1 },
+        })
+      }
+    })
+  }
+  const memo: MemoRang = { groupe, eligibles, parTerritoire }
+  parCondition.set(cle, memo)
+  return memo
+}
+
+/**
+ * La résolution publique du groupe d'un Rang : même loi que l'évaluateur,
+ * servie par le mémo de la passe (éditeur, résumé de groupe).
+ */
+export function resoudreGroupeRang(
+  condition: ConditionRang,
+  liste: ListeConditionsCahier,
+  ctx: ContexteFiltre,
+  options: OptionsGroupeRang = {},
+): GroupeRangResolu {
+  const registre = options.registre ?? REGISTRE_CONDITIONS
+  const focal = options.territoireFocal !== undefined ? options.territoireFocal : (ctx.territoireFocal ?? null)
+  return memoRang(condition, liste, ctx, registre, focal, options.lettrePropre).groupe
 }
 
 interface InfoRang {
@@ -501,31 +602,19 @@ function infoRang(
 ): InfoRang | null {
   const mesure = territoireMesure(territoire, condition.niveauMesure, ctx)
   if (!mesure) return null
-  // Le focal du « Parmi » est celui du contexte (territoire du Cahier/Modèle) ;
-  // absent, celui du territoire évalué (revue bloquant 1 : un Rang imbriqué se
-  // résout sur le focal, jamais sur le candidat).
-  const resolu = resoudreGroupeRang(condition, liste, ctx, {
-    territoireFocal: ctx.territoireFocal ?? territoire, registre, lettrePropre,
-  })
-  if (resolu.erreur) return null
-  const passants = resolu.passants
-  const indexMesure = passants.findIndex((t) => t.territoire === mesure.territoire)
-  if (indexMesure < 0) return { mesure, passants, rangHaut: null, rangBas: null }
-  const cohort = ctx.cohorts.get(cleIndexCohorte(condition.cellule, condition.niveauMesure))
-  const valeurs: (number | null)[] = []
-  const statuts: ValeursAlignees['statuts'][number][] = []
-  for (const t of passants) {
-    const row = cohort?.rows.get(t.territoire)
-    valeurs.push(row?.value ?? null)
-    statuts.push(row?.status ?? 'not_available')
-  }
-  const groupe = passants.map((_, i) => i)
-  const alignees = { valeurs, statuts }
+  // Le focal du « Parmi » (revue 3) : celui du contexte quand il est donné —
+  // territoire explicite, ou null explicite (Cahier sans territoire : le
+  // relatif est Inconnu, jamais « chaque candidat son propre focal ») ;
+  // absent du contexte seulement, le territoire évalué sert de focal.
+  const focal: Territoire | null = ctx.territoireFocal === undefined ? territoire : ctx.territoireFocal
+  const memo = memoRang(condition, liste, ctx, registre, focal, lettrePropre)
+  if (memo.groupe.erreur) return null
+  const classe = memo.parTerritoire.get(mesure.territoire)
   return {
     mesure,
-    passants,
-    rangHaut: rangMembre(alignees, groupe, indexMesure),
-    rangBas: rangMembreDepuisBas(alignees, groupe, indexMesure),
+    passants: memo.groupe.passants,
+    rangHaut: classe ? { ...classe.haut, eligibles: memo.eligibles } : null,
+    rangBas: classe ? { ...classe.bas, eligibles: memo.eligibles } : null,
   }
 }
 
