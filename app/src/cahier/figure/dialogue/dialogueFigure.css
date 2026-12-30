@@ -163,3 +163,8 @@
 .choix-donnees__presentation-ligne { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; }
 .choix-donnees__item--fixe { cursor: default; }
 .choix-donnees__item--fixe:hover { background: transparent; }
+/* L'alignement du Brouillon en direct (#1666 revue) : mêmes marges que la page
+   (`FigureNodeView.figureStyle`) — la boîte de la figure réduite est plus
+   étroite que la colonne sur téléphone quand la largeur n'est pas pleine. */
+.choix-donnees__canvas[data-alignement-brouillon="center"] .canvas-figure { margin-left: auto; margin-right: auto; }
+.choix-donnees__canvas[data-alignement-brouillon="right"] .canvas-figure { margin-left: auto; margin-right: 0; }

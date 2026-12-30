@@ -174,6 +174,8 @@ import type { PropsPanneau } from '../panneaux'
 import { stylesFigureReduite } from '../dialogue/toile'
 import { construireNuage } from './points'
 import { renduNuage } from './rendu'
+import CahierColourScaleLegend from '../CahierColourScaleLegend.vue'
+import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
 
 const props = defineProps<PropsPanneau>()
 
@@ -189,6 +191,14 @@ const stylesFigure = computed(() => stylesFigureReduite({
 }))
 const nuage = computed(() => construireNuage(props.modele, props.brouillon))
 const scatterPoints = computed(() => nuage.value.points)
+/** La légende du Brouillon (#1666) : même présence que la page (`figureLegend`). */
+const legendePresente = computed(() =>
+  props.elementsPresents === undefined || props.elementsPresents.includes('figureLegend'))
+const entreesLegende = computed(() =>
+  (props.modele?.legend.entries ?? []).filter((entree) => entree.key !== 'series'))
+const marquesLegende = computed<Record<string, string>>(() =>
+  Object.fromEntries(entreesLegende.value.flatMap((entree) => (entree.color ? [[entree.key, entree.color]] : []))))
+
 const propsNuage = computed<Record<string, unknown> | null>(() => {
   const modele = props.modele
   const spec = props.specResolue
@@ -197,7 +207,11 @@ const propsNuage = computed<Record<string, unknown> | null>(() => {
     uid: 'editeur-nuage',
     spec,
     modele,
-    axisYText: modele.axes.y?.title ?? '',
+    // Sans élément `figureAxisY` dans le Brouillon, aucun titre n'est réservé
+    // au rail (#1607, même résolution que la page) ; absent du prop = présent.
+    axisYText: props.elementsPresents && !props.elementsPresents.includes('figureAxisY')
+      ? ''
+      : (modele.axes.y?.title ?? ''),
     height: props.hauteurFigure ?? HAUTEUR_FIGURE_DEFAUT,
     espacement: resoudreEspacementFigure(props.brouillon),
     plotLabel: figurePlotLabel(modele.points.length, modele.title),
@@ -225,6 +239,8 @@ const propsNuage = computed<Record<string, unknown> | null>(() => {
           <div class="canvas-figure__contenu" data-figure-contenu :style="stylesFigure.contenu">
             <component :is="renduNuage.composant" v-if="propsNuage" v-bind="propsNuage" />
             <p v-else class="nuage-toile__vide">{{ FIGURE_AUCUN_POINT_TEXT }}</p>
+            <CahierColourScaleLegend v-if="legendePresente && props.modele?.colourLegend" :legend="props.modele.colourLegend" />
+            <CahierFigureLegend v-else-if="legendePresente && entreesLegende.length" :entries="entreesLegende" :mark-colors="marquesLegende" />
           </div>
         </div>
       </div>

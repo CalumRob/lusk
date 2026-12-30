@@ -25,6 +25,9 @@ import {
 import type { Territoire } from '@/payload/types'
 import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
 import CahierLineChart from '@/cahier/figure/marks/CahierLineChart.vue'
+import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
+import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
+import type { FigureColourLegend, FigureLegendEntry } from '@/cahier/figure/core/types'
 import {
   definirLibelleSerie, definirTerritoireSerie, deplacerSerie, retirerSerie,
 } from '@/cahier/figure/courbe/brouillon'
@@ -63,6 +66,11 @@ const props = defineProps<{
   echelleFigure?: number
   largeurFigureReduitePx?: number
   hauteurFigureReduitePx?: number
+  /** La légende du Brouillon (#1666) : seulement si l'élément `figureLegend` est présent (même présence que la page). */
+  legendPresent?: boolean
+  legendEntries?: readonly FigureLegendEntry[]
+  legendMarkColors?: Readonly<Record<string, string>>
+  colourLegend?: FigureColourLegend | null
 }>()
 
 const emit = defineEmits<{
@@ -234,6 +242,10 @@ const noteCible = computed(() => {
         @add-serie="emit('ajouter')"
       />
         </div>
+        <!-- La légende du Brouillon (#1666) : échelle ou entrées du modèle, seulement si l'élément est présent. -->
+        <CahierColourScaleLegend v-if="legendPresent && colourLegend" :legend="colourLegend" />
+        <CahierFigureLegend v-else-if="legendPresent && legendEntries?.length" :entries="legendEntries" :mark-colors="legendMarkColors" />
+
       </div>
     </div>
     </div>

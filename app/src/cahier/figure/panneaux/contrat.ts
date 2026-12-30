@@ -294,6 +294,13 @@ export interface PropsPanneau {
   activeEncoding: FigureEncoding | null
   onglet: OngletPanneau
   cohorts: readonly AdmittedCohort[]
+  /**
+   * Les éléments de texte présents dans le Brouillon (#1666) : la toile lit la
+   * même présence que la page (sans `figureAxisY`, aucun titre d'axe Y n'est
+   * réservé ; sans `figureLegend`, aucune légende n'est dessinée) ; absent =
+   * tous présents (montages isolés des panneaux).
+   */
+  elementsPresents?: readonly string[]
 }
 
 /** Entrée du registre des panneaux, clé = nom de panneau du descripteur de marque. */

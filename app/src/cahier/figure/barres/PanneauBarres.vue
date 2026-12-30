@@ -689,6 +689,7 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
 import { computed } from 'vue'
 
 import BarresCanvas from './BarresCanvas.vue'
+import { entreesLegendeBarres } from './modele'
 import { renommagesAxe } from '../axesPresentation'
 import { resoudreEspacementFigure } from '../espacement'
 import type { PropsPanneau } from '../panneaux'
@@ -697,6 +698,13 @@ const props = defineProps<PropsPanneau>()
 const ctl = computed(() => props.controleur as ControleurPanneauBarres)
 /** La densité résolue du brouillon, pour la hauteur de dessin de la toile (#1663 revue round 5). */
 const espacementFigure = computed(() => resoudreEspacementFigure(props.brouillon))
+/** La légende du Brouillon (#1666) : même présence que la page (`figureLegend`), entrées du modèle. */
+const legendePresente = computed(() =>
+  props.elementsPresents === undefined || props.elementsPresents.includes('figureLegend'))
+const entreesLegende = computed(() => entreesLegendeBarres(props.modele?.bars?.legend ?? []))
+const marquesLegende = computed<Record<string, string>>(() =>
+  Object.fromEntries((props.modele?.bars?.legend ?? []).flatMap((entree) => (entree.color ? [[entree.key, entree.color]] : []))))
+
 /** Les renommages partagés de l'axe des catégories du brouillon : la toile les lit en priorité. */
 const libellesPartages = computed(() => {
   const axe = axeCategorie(props.brouillon)
@@ -720,6 +728,10 @@ const libellesPartages = computed(() => {
       :unite="ctl.uniteBarres"
       :loading="props.loading"
       :label-overrides="libellesPartages"
+      :legend-present="legendePresente"
+      :legend-entries="entreesLegende"
+      :legend-mark-colors="marquesLegende"
+      :colour-legend="props.modele?.colourLegend ?? null"
       :cible="ctl.cibleBarre"
       :hauteur-figure="props.hauteurFigure"
       :espacement="espacementFigure"

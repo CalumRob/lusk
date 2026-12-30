@@ -61,6 +61,9 @@ import GroupeControles from '../toile/GroupeControles.vue'
 import BoutonToile from '../toile/BoutonToile.vue'
 import LigneSegmentToile from '../toile/LigneSegmentToile.vue'
 import NoteCibleToile from '../toile/NoteCibleToile.vue'
+import CahierColourScaleLegend from '../CahierColourScaleLegend.vue'
+import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
+import type { FigureColourLegend, FigureLegendEntry } from '../core/types'
 
 const props = withDefaults(defineProps<{
   spec: FigureAnneauSpec
@@ -86,6 +89,11 @@ const props = withDefaults(defineProps<{
   echelleFigure?: number
   largeurFigureReduitePx?: number
   hauteurFigureReduitePx?: number
+  /** La légende du Brouillon (#1666) : seulement si l'élément `figureLegend` est présent (même présence que la page). */
+  legendPresent?: boolean
+  legendEntries?: readonly FigureLegendEntry[]
+  legendMarkColors?: Readonly<Record<string, string>>
+  colourLegend?: FigureColourLegend | null
 }>(), {
   discovery: () => [],
   celluleCourante: null,
@@ -330,6 +338,10 @@ function nomGroupeAffiche(groupe: FigureAnneauSpec['groupes'][number], groupeId:
         @clic-ailleurs="surClicAilleurs"
       />
         </div>
+        <!-- La légende du Brouillon (#1666) : échelle ou entrées du modèle, seulement si l'élément est présent. -->
+        <CahierColourScaleLegend v-if="legendPresent && colourLegend" :legend="colourLegend" />
+        <CahierFigureLegend v-else-if="legendPresent && legendEntries?.length" :entries="legendEntries" :mark-colors="legendMarkColors" />
+
       </div>
     </div>
     </div>

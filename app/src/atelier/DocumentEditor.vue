@@ -11,7 +11,6 @@ import type { Editor, JSONContent } from '@tiptap/core'
 import { Fragment, Slice } from '@tiptap/pm/model'
 import type { Mark, Node as PMNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
-import { closeHistory } from '@tiptap/pm/history'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 
 import EditorToolbar from './EditorToolbar.vue'
@@ -25,7 +24,7 @@ import {
   changerPartieBarres, changerPartieCourbe, commettreFigure,
   definirAffichage, definirCouleurCategorie, definirCouleurMarque, definirCouleurs,
   definirEspacement, definirLibelleCategorie, definirPresentationAxe,
-  definirRepere, reinitialiserPresentationFigure, retirerEncodage, retirerFiltre,
+  definirRepere, retirerEncodage, retirerFiltre,
   type ChangementBarres, type ChangementCourbe, type ChangementCouleurs, type ChangementPresentationAxe,
 } from '@/cahier/figure/operations'
 import { elementsTextePourMarque } from '@/cahier/figure/elementsTexte'
@@ -34,7 +33,7 @@ import { descripteurMarqueOptionnel } from '@/cahier/figure/operations/registreM
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
 import {
-  ALIGNEMENT_FIGURE_DEFAUT, contenuTexteFigureInitialJson, figureSpecInvalidPath, HAUTEUR_FIGURE_DEFAUT, LARGEUR_FIGURE_DEFAUT,
+  contenuTexteFigureInitialJson, figureSpecInvalidPath,
   NOMS_MARQUES, NOMS_NOEUDS, NOMS_NOEUDS_TEXTE_FIGURE, nextFigureId, NOM_NOEUD_GROUPES_NOM_FIGURE,
   NOM_NOEUD_NOM_GROUPE_FIGURE, ORDRE_NOEUDS_CONTENU_FIGURE, type CahierDocument, type CahierNode,
 } from '@/cahier/document'
@@ -1287,40 +1286,6 @@ const figureNodeJson = computed<CahierNode | null>(() => {
   return json
 })
 
-/**
- * Le contenu texte après « Réinitialiser la présentation » (#1608) : la
- * présence par défaut = celle de l'insertion pour la marque (six textes +
- * conteneur de noms de groupe pour Anneau), sans jamais réécrire un nœud déjà
- * présent (texte, formatage et `auto` écrits restent tels quels). Les nœuds
- * manquants viennent du même JSON initial que l'insertion (`auto: true`).
- */
-function contenuTexteReinitialiseFigure(ed: Editor, figure: PMNode, spec: CahierFigureSpec): PMNode[] {
-  const applicables = elementsTextePourMarque(spec.mark)
-  const autorises = new Set<string>(applicables)
-  const existants = new Map<string, PMNode>()
-  figure.forEach((child) => {
-    if (autorises.has(child.type.name)) existants.set(child.type.name, child)
-  })
-  const defauts = contenuTexteFigureInitialJson({
-    avecNomsGroupes: noeudGroupesNomPourSpec(spec),
-    elements: applicables,
-  })
-  const defautParType = new Map(defauts.map((json) => [json.type, json]))
-  const noeuds: PMNode[] = []
-  for (const type of ORDRE_NOEUDS_CONTENU_FIGURE) {
-    if (!autorises.has(type)) continue
-    const existant = existants.get(type)
-    if (existant) {
-      noeuds.push(existant)
-      continue
-    }
-    const json = defautParType.get(type)
-    const typeNoeud = ed.schema.nodes[type]
-    if (json && typeNoeud) noeuds.push(ed.schema.nodeFromJSON(json))
-  }
-  return noeuds
-}
-
 /** Ajoute ou retire les nœuds de texte demandés sur la Figure sélectionnée (#1607). */
 function modifierElementsTexteFigure(elements: readonly ElementTexteFigure[], presents: boolean): void {
   const ed = editor.value
@@ -1541,31 +1506,6 @@ const toolbarActions = {
     tr.setMeta(META_FIGURE_AUTO_SUPPRESS, true)
     tr.setSelection(NodeSelection.create(tr.doc, apres))
     ed.view.dispatch(tr)
-  },
-  /** « Réinitialiser la présentation » (#1608) : textes auto présents, réglages par défaut, un seul pas d'annulation. */
-  reinitialiserPresentation: () => {
-    const ed = editor.value
-    if (!ed) return
-    const found = findFigureSelection(ed)
-    if (!found) return
-    const spec = found.node.attrs.spec as CahierFigureSpec | undefined
-    if (!spec) return
-    const specReinitialisee = reinitialiserPresentationFigure(spec)
-    const noeuds = contenuTexteReinitialiseFigure(ed, found.node, specReinitialisee)
-    let tr = ed.state.tr.setNodeMarkup(found.pos, undefined, {
-      ...found.node.attrs,
-      spec: specReinitialisee,
-      width: LARGEUR_FIGURE_DEFAUT,
-      align: ALIGNEMENT_FIGURE_DEFAUT,
-      height: HAUTEUR_FIGURE_DEFAUT,
-    })
-    tr = tr.replaceWith(found.pos + 1, found.pos + 1 + found.node.content.size, Fragment.fromArray(noeuds))
-    if (!tr.docChanged) return
-    tr.setMeta(META_FIGURE_AUTO_SUPPRESS, true)
-    closeHistory(tr)
-    tr.setSelection(NodeSelection.create(tr.doc, found.pos))
-    ed.view.dispatch(tr)
-    syncFigureDefaults(ed)
   },
 }
 

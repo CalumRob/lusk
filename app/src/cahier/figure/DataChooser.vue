@@ -46,7 +46,7 @@ import {
   FIGURE_ELEMENT_NOMS_BARRES_LABEL, FIGURE_ELEMENT_NOMS_GROUPE_LABEL, FIGURE_ELEMENT_SOUS_TITRE_LABEL,
   FIGURE_ELEMENT_TITRE_AXE_X_LABEL, FIGURE_ELEMENT_TITRE_AXE_Y_LABEL, FIGURE_ELEMENT_TITRE_LABEL,
   FIGURE_LEGENDE_LABEL, FIGURE_POINTS_LABEL, FIGURE_PRESENTATION_AFFICHE_LABEL, FIGURE_PRESENTATION_FIGURE_NUE_LABEL,
-  FIGURE_PRESENTATION_INDISPONIBLE_LABEL, FIGURE_PRESENTATION_MASQUE_LABEL, FIGURE_PRESENTATION_TEXTES_AFFICHES_LABEL,
+  FIGURE_PRESENTATION_INDISPONIBLE_LABEL, FIGURE_PRESENTATION_MASQUE_LABEL, FIGURE_PRESENTATION_REINITIALISER_LABEL, FIGURE_PRESENTATION_TEXTES_AFFICHES_LABEL,
   FIGURE_MISE_EN_PAGE_ALIGNEMENT_ACTIONS, FIGURE_MISE_EN_PAGE_ALIGNEMENT_LABEL, FIGURE_MISE_EN_PAGE_ALIGNEMENT_LABELS,
   FIGURE_MISE_EN_PAGE_ESPACEMENT_ACTIONS, FIGURE_MISE_EN_PAGE_ESPACEMENT_LABEL, FIGURE_MISE_EN_PAGE_ESPACEMENT_LABELS,
   FIGURE_MISE_EN_PAGE_HAUTEUR_ACTIONS, FIGURE_MISE_EN_PAGE_HAUTEUR_LABEL, FIGURE_MISE_EN_PAGE_HAUTEUR_LABELS,
@@ -115,7 +115,7 @@ import {
   brouillonEnRepereCourant, changerPartieBarres, changerPartieCourbe,
   definirAffichage, definirCouleurCategorie, definirCouleurMarque, definirCouleurs, definirEncodage,
   definirEspacement, definirFiltreFigure, definirLibelleCategorie, definirNiveau, definirPresentationAxe,
-  definirRepere, orientationAxesBrouillon, repereDe, reporterVersMarque,
+  definirRepere, orientationAxesBrouillon, reinitialiserPresentationFigure, repereDe, reporterVersMarque,
   retirerEncodage as retirerEncodageSpec,
   type ChangementCouleurs,
 } from './operations'
@@ -1591,6 +1591,32 @@ function changerEspacementSection(espacement: FigureSpacing): void {
   appliquerAuBrouillonActif((spec) => definirEspacement(spec, espacement))
 }
 
+/**
+ * « Réinitialiser la présentation » (#1608, revenue dans l'Éditeur en #1666 revue) :
+ * la présentation du Brouillon revient aux défauts par l'opération existante
+ * (`reinitialiserPresentationFigure`, lue sur le repère courant puis remise
+ * dans le repère d'origine du brouillon), les éléments présents redeviennent
+ * ceux de l'insertion et la Mise en page ses défauts — commise seulement au
+ * « Valider », jetée par « Annuler ». Les données ne bougent pas.
+ */
+function reinitialiserPresentationBrouillon(): void {
+  const brouillon = brouillonActif.value
+  const remise = reinitialiserPresentationFigure(brouillonEnRepereCourant(brouillon, props.spec))
+  const orientationOrigine = orientationAxesBrouillon(brouillon, props.spec)
+  let remiseFinale = remise
+  if (remise.bars && orientationOrigine && remise.bars.orientation !== orientationOrigine) {
+    remiseFinale = brouillonEnRepereCourant(remise, {
+      ...remise,
+      bars: { ...remise.bars, orientation: orientationOrigine },
+    })
+  }
+  brouillons.value = { ...brouillons.value, [marqueActive.value]: remiseFinale }
+  remplacerElementsMarque(marqueActive.value, new Set(elementsTextePourMarque(marqueActive.value)))
+  largeurBrouillon.value = LARGEUR_FIGURE_DEFAUT
+  hauteurBrouillon.value = HAUTEUR_FIGURE_DEFAUT
+  alignementBrouillon.value = ALIGNEMENT_FIGURE_DEFAUT
+}
+
 /* Style */
 
 const clesStyleSection = computed<CleLigneStyle[]>(() =>
@@ -1867,7 +1893,9 @@ onBeforeUnmount(() => {
 const largeurDispositionPx = computed(() => largeurDispositionFigure(
   telephone.value,
   tailleZoneToile.value.largeur,
-  props.largeurFigure,
+  // La largeur du Brouillon (#1666 revue) : la toile suit la Mise en page en
+  // direct, jamais la largeur commise — même loi, valeur du brouillon.
+  largeurBrouillon.value,
 ))
 /**
  * L'échelle uniforme de tenue de la FIGURE dans la zone restante (après la
@@ -2218,14 +2246,14 @@ watch(() => props.open, (open) => {
     </template>
 
     <template #toile>
-      <div ref="zoneToile" class="choix-donnees__canvas">
+      <div ref="zoneToile" class="choix-donnees__canvas" :data-alignement-brouillon="alignementBrouillon">
         <div ref="contenuToile" class="choix-donnees__canvas-contenu">
         <component
           :is="panneauComposantActif"
           :controleur="controleurActif"
           :brouillon="brouillonLecture"
           :spec-resolue="specResolueBrouillon"
-          :hauteur-figure="hauteurFigure"
+          :hauteur-figure="hauteurBrouillon"
           :largeur-figure-px="largeurDispositionPx"
           :echelle-figure="echelleToile"
           :largeur-figure-reduite-px="largeurFigureReduitePx"
@@ -2238,6 +2266,7 @@ watch(() => props.open, (open) => {
           :active-encoding="activeEncoding"
           :onglet="onglet"
           :cohorts="draftCohorts"
+          :elements-presents="[...elementsPresents]"
         />
         </div>
       </div>
@@ -2472,6 +2501,14 @@ watch(() => props.open, (open) => {
               <component :is="ICONES_ALIGNEMENT[alignement]" :size="16" aria-hidden="true" />
             </button>
           </div>
+        </div>
+        <div class="choix-donnees__detail-actions">
+          <button
+            type="button"
+            class="choix-donnees__btn choix-donnees__btn--secondaire"
+            data-presentation-reinitialiser
+            @click="reinitialiserPresentationBrouillon"
+          >{{ FIGURE_PRESENTATION_REINITIALISER_LABEL }}</button>
         </div>
       </div>
       <div v-else-if="id === 'style'" class="choix-donnees__presentation">
