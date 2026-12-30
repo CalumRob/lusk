@@ -188,15 +188,17 @@ export function evaluerChoix(
     return { kind: 'sans-territoire', brancheIndex: indexSinon, indexSinon, conditions: {} }
   }
   // Une seule liste (ADR-0060 décisions 1–2) : les Conditions évaluées sont
-  // celles de la liste du Cahier que les Branches nomment — jamais un record
-  // local au Choix (revue round 3).
-  const referenceesChoix: Record<string, ConditionRegleEntree> = {}
+  // le sous-ensemble des lettres DU CAHIER que les Branches citent — jamais
+  // un record local au Choix (revue round 3).
+  const conditionsCiteesParLesBranches: Record<string, ConditionRegleEntree> = {}
   for (const branche of branches) {
     for (const lettre of lettresReferenceesExpression(branche.expression ?? '')) {
-      if (!referenceesChoix[lettre] && liste.entrees[lettre]) referenceesChoix[lettre] = liste.entrees[lettre]
+      if (!conditionsCiteesParLesBranches[lettre] && liste.entrees[lettre]) {
+        conditionsCiteesParLesBranches[lettre] = liste.entrees[lettre]
+      }
     }
   }
-  const conditions = evaluerConditions(referenceesChoix, territoire, ctx, liste, registre)
+  const conditions = evaluerConditions(conditionsCiteesParLesBranches, territoire, ctx, liste, registre)
   const valeurs: ValeurTriFiltre[] = []
   const erreursExpressions: Record<number, string> = {}
   for (let index = 0; index < branches.length - 1; index += 1) {
