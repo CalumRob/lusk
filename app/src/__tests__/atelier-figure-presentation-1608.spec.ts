@@ -11,6 +11,7 @@ import { NodeSelection } from '@tiptap/pm/state'
 import DialoguePresentationFigure from '@/cahier/figure/DialoguePresentationFigure.vue'
 import DocumentEditor from '@/atelier/DocumentEditor.vue'
 import { documentInvalidPath, type CahierDocument, type CahierNode } from '@/cahier/document'
+import { sansConditionsRef } from '@/atelier/figureAttrs'
 import { courbeVide } from '@/cahier/figure/courbe/brouillon'
 import { reinitialiserPresentationFigure } from '@/cahier/figure/operations'
 import { displayedByDefault, type CahierFigureSpec } from '@/cahier/figure/types'
@@ -575,7 +576,8 @@ async function monterEditeurAvecDialogue(nodeFigure: CahierNode, contexte: Conte
   const texteEnfant = (type: string): string => contenuEnfant(type)?.textContent ?? ''
   const autoEnfant = (type: string): boolean | undefined => contenuEnfant(type)?.attrs?.auto
   const apercu = () => wrapper.find('[data-presentation-apercu]')
-  const docCourant = (): CahierDocument => ({ type: 'doc', content: [figureNodeCourant().toJSON()] })
+  // La forme STOCKÉE de la Figure : `conditionsRef` (presse-papiers) n'est jamais un fait du document.
+  const docCourant = () => ({ type: 'doc', content: [sansConditionsRef(figureNodeCourant().toJSON())] })
   return {
     wrapper, doc, ed, vm, apercu, figureNodeCourant, typesEnfants, contenuEnfant,
     texteEnfant, autoEnfant, docCourant, selectionner,

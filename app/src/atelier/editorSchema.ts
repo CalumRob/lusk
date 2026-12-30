@@ -34,6 +34,8 @@ import {
   styleDeCellule,
 } from '@/cahier/document'
 
+import { isRecord } from '@/payload/semanticRows'
+import { entreeListeInvalidePath } from '@/cahier/regles/validation'
 import FigureNodeView from './FigureNodeView.vue'
 import FigureLegendEntryNodeView from './FigureLegendEntryNodeView.vue'
 import { figureSelectionTactilePlugin } from './figureSelection'
@@ -546,13 +548,15 @@ function refConditionsDepuisHtml(el: HTMLElement): unknown {
   } catch {
     return null
   }
-  if (typeof valeur !== 'object' || valeur === null) return null
-  const { cahierId, entrees } = valeur as { cahierId?: unknown; entrees?: unknown }
-  if (typeof cahierId !== 'string' || !cahierId || typeof entrees !== 'object' || entrees === null || Array.isArray(entrees)) return null
-  for (const entree of Object.values(entrees as Record<string, unknown>)) {
-    if (typeof entree !== 'object' || entree === null || !('condition' in entree)) return null
+  if (!isRecord(valeur)) return null
+  const { cahierId, entrees } = valeur
+  if (typeof cahierId !== 'string' || !cahierId || !isRecord(entrees)) return null
+  // Forme fermée (même loi que le fichier du Cahier) : une seule entrée
+  // invalide refuse toute la charge, jamais une liste partielle.
+  for (const [lettre, entree] of Object.entries(entrees)) {
+    if (entreeListeInvalidePath(lettre, entree, 'conditionsRef') !== null) return null
   }
-  return valeur
+  return { cahierId, entrees }
 }
 
 function attrsFigureDepuisHtml(el: HTMLElement): Record<string, unknown> | false {

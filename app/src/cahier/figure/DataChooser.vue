@@ -63,14 +63,14 @@ import OngletTerritoire from './territoire/OngletTerritoire.vue'
 import {
   texteAppercuFiltre, verbaliserFiltre, type FiltreSpecData,
 } from './core/filtre'
-import { lettresReferenceesExpression } from './core/filtreNotions'
 import { estChoixSourceCouleur, estReferenceCouleur } from './core/source'
 import {
   copieFiltre, partieAnneauVide, partieBarsVide, partieCourbeVide,
 } from './panneaux'
 import {
-  clonerListeConditions, expressionDepuisFiltreResolu, LISTE_CONDITIONS_VIDE, type UtilisationCondition,
-  resoudreFiltreDepuisListe, resoudreSpecFigure, type ListeConditionsCahier,
+  clonerListeConditions, expressionDepuisFiltreResolu, LISTE_CONDITIONS_VIDE, utilisationsHorsPortee,
+  resoudreFiltreDepuisListe, resoudreSpecFigure,
+  type ListeConditionsCahier, type SourceUtilisationCondition, type UtilisationCondition,
 } from '../conditions/listeCahier'
 import { MODES_TERRITOIRE, type ModeTerritoire } from './core/territoireOnglet'
 import { PANNEAUX, type IdPanneau } from './panneaux/registre'
@@ -269,30 +269,15 @@ const filtresSegmentsTerritoire = computed<Record<string, FiltreSpecData>>(() =>
  * segments/parts de cette session, qui comptent comme des usages à part entière.
  */
 const utilisationsEditeur = computed<Record<string, UtilisationCondition[]>>(() => {
-  const out: Record<string, UtilisationCondition[]> = {}
-  const ajoute = (lettre: string, clef: string, libelle: string): void => {
-    const entrees = out[lettre] ?? []
-    if (!entrees.some((u) => u.clef === clef && u.libelle === libelle)) entrees.push({ clef, libelle })
-    out[lettre] = entrees
-  }
-  const clefFigure = props.clefFigure
-  for (const [lettre, entrees] of Object.entries(props.utilisationsConditions)) {
-    for (const entree of entrees) {
-      if (clefFigure && (entree.clef === clefFigure || entree.clef.startsWith(`${clefFigure}:`))) continue
-      ajoute(lettre, entree.clef, entree.libelle)
-    }
-  }
   const libelleBrouillon = panelActif.value === 'anneau'
     ? FIGURE_FILTRE_PARTIE_BROUILLON_LABEL
     : FIGURE_FILTRE_SEGMENT_BROUILLON_LABEL
+  const brouillons: SourceUtilisationCondition[] = []
   for (const [cle, filtre] of Object.entries(filtresSegmentsTerritoire.value)) {
     const expression = expressionDepuisFiltreResolu(filtre)
-    if (!expression) continue
-    for (const lettre of lettresReferenceesExpression(expression)) {
-      ajoute(lettre, `${clefFigure ?? 'figure'}:brouillon:${cle}`, libelleBrouillon)
-    }
+    if (expression) brouillons.push({ clef: `${props.clefFigure ?? 'figure'}:brouillon:${cle}`, libelle: libelleBrouillon, expression })
   }
-  return out
+  return utilisationsHorsPortee(props.utilisationsConditions, props.clefFigure, brouillons)
 })
 /** Les territoires résolus des segments (Barres) ou séries (Courbe), jamais le niveau de lignes. */
 const territoiresSegments = computed<Territoire[]>(() => controleurActif.value.territoiresSegments?.() ?? [])

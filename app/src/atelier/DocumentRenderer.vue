@@ -11,7 +11,7 @@ import {
 } from '@/cahier/document'
 import { migrerDisplayTexte } from '@/cahier/figure/elementsTexte'
 import { ecartHauteurDessinFigure, resoudreEspacementFigure } from '@/cahier/figure/espacement'
-import type { CahierFigureSpec, CahierFigureSpecResolu } from '@/cahier/figure/types'
+import type { CahierFigureSpec, CahierFigureSpecResolu, ErreurFigure } from '@/cahier/figure/types'
 import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
@@ -48,7 +48,7 @@ const props = defineProps<{
    * « Réessayer ») ; les autres figures ne reçoivent rien. Sans résolveur,
    * aucune figure ne montre d'échec de lecture à ce niveau.
    */
-  erreurFigure?: (spec: CahierFigureSpecResolu) => string | null
+  erreurFigure?: (spec: CahierFigureSpecResolu) => ErreurFigure | null
   /** La liste des Conditions du Cahier (#1654) : les expressions s'y résolvent. */
   conditionsDuCahier?: ListeConditionsCahier
   /** Relance les lectures en échec (l'Évaluation, côté hôte). */
@@ -84,7 +84,7 @@ const CahierDocNodes = defineComponent({
     cohorts: { type: Array as PropType<readonly any[]>, default: () => [] },
     discovery: { type: Array as PropType<readonly any[]>, default: () => [] },
     loading: { type: Boolean, default: false },
-    erreurFigure: { type: Function as PropType<(spec: CahierFigureSpecResolu) => string | null>, default: undefined },
+    erreurFigure: { type: Function as PropType<(spec: CahierFigureSpecResolu) => ErreurFigure | null>, default: undefined },
     conditions: { type: Object as PropType<ListeConditionsCahier>, default: undefined },
     surReessayer: { type: Function as PropType<() => void>, default: undefined },
     territoire: { type: Object as PropType<Territoire | null>, default: null },
@@ -235,6 +235,8 @@ const CahierDocNodes = defineComponent({
           // L'échec propre à CETTE figure, et lui seul (#1653 revue round 3) :
           // une figure saine ne reçoit jamais l'erreur globale de la page.
           const erreurFigureSpec = props.erreurFigure?.(spec) ?? null
+          // Une erreur de définition du filtre n'offre jamais « Réessayer ».
+          const reessayerFigure = erreurFigureSpec?.reessayable ? props.surReessayer : undefined
           const legendeDoc = rendu?.legendeDocumentaire(spec, model) ?? null
           // Noms de groupe Anneau (#1600) : même loi partagée que l'éditeur et
           // la conversion ; hors Anneau ou sans groupe, rien n'est rendu même si
@@ -378,8 +380,8 @@ const CahierDocNodes = defineComponent({
                         espacement: resoudreEspacementFigure(spec),
                         plotLabel: figurePlotLabel(model.points.length, model.title),
                         loading: Boolean(props.loading),
-                        erreur: erreurFigureSpec,
-                        surReessayer: props.surReessayer,
+                        erreur: erreurFigureSpec?.message ?? null,
+                        surReessayer: reessayerFigure,
                         domainKey: JSON.stringify(spec.encodings ?? {}),
                         scatterPoints: points,
                         describe,

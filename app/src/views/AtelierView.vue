@@ -815,7 +815,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 :loading="enAttente"
                 :erreur="erreurLectures"
                 :conditions-du-cahier="cahierAffiche.conditions ?? LISTE_CONDITIONS_VIDE"
-        :erreur-figure="(spec) => evaluation.erreurFigure(spec)"
+                :erreur-figure="(spec) => evaluation.erreurFigure(spec)"
                 :en-attente="reglesPages.estEnAttente(pageAffichee.id)"
                 :peut-reessayer="true"
                 :territoire="territoire"

@@ -20,10 +20,12 @@ import type { CahierFigureSpec } from '../cahier/figure/types'
 import { encodeCahierFragment } from '../cahier/fragment'
 import { createDeviceCahierStore } from '../cahier/deviceStore'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
+import { anneauVide } from '../cahier/figure/anneau/brouillon'
 import { documentFigures } from '../cahier/document'
 import {
   EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_CHARGEMENT_LABEL, EVALUATION_REGLE_ECHEC_TEXT,
-  FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_RETENTER_LABEL, FIGURE_VALEURS_INDISPONIBLES_TEXT,
+  FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT, FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT,
+  FIGURE_RETENTER_LABEL, FIGURE_VALEURS_INDISPONIBLES_TEXT,
   REGLE_AUCUNE_PAGE_TEXT, REGLE_CONDITIONS_PAGE_LABEL, REGLE_PAGE_MARQUE_SOMMAIRE_LABEL, REGLE_PAGE_PREFIXE_LABEL,
   regleConditionInutiliseeLabel,
 } from '../cahier/content'
@@ -1606,6 +1608,91 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
     expect(wrapper.findAll('.cahier-scatter-points circle')).toHaveLength(0)
   })
 
+  describe('erreur de définition du filtre : un message qui renvoie au filtre, jamais « Réessayer » (revue 2)', () => {
+    const refus = { actif: false }
+    const figurePage = (spec: CahierFigureSpec): CahierPage => ({
+      id: 'p1', title: 'Page filtre',
+      document: { type: 'doc', content: [{ type: 'figure', attrs: { spec } }] },
+    })
+    const base = {
+      encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'population', coordinates: {} } },
+      display: {}, texts: {},
+    }
+    const densite = { resource: 'densite', coordinates: {} }
+    const specsParMarque: Array<[string, (filtre: string) => CahierFigureSpec]> = [
+      ['Nuage', (filtre) => ({ ...base, prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' }, filtre })],
+      ['Barres', (filtre) => ({
+        prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
+        encodings: { colour: { kind: 'source', par: 'territoire' } }, display: {}, texts: {},
+        bars: {
+          bars: [{ barres: [{ segments: [{ cell: densite, territory: { kind: 'cahier' }, filtre }] }] }],
+          orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
+        },
+      })],
+      ['Courbe', (filtre) => ({
+        prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' },
+        encodings: { colour: { kind: 'source', par: 'cellule' } }, display: {}, texts: {}, filtre,
+        courbe: { axe: 'horizon', series: [{ cell: densite, territory: { kind: 'cahier' } }], nameSource: 'cellule' },
+      })],
+      ['Anneau', (filtre) => ({
+        prereglage: 'anneau', mark: 'arc', rows: { kind: 'level', level: 'commune' },
+        encodings: { colour: { kind: 'source', par: 'cellule' } }, display: {}, texts: {},
+        anneau: {
+          ...anneauVide(),
+          groupes: [{ id: 'g1', rings: [{ id: 'r1', parts: [{ cell: densite, territory: { kind: 'cahier' }, filtre }], tourComplet: { kind: 'somme' } }] }],
+        },
+      })],
+    ]
+
+    async function verifierSansReessayer(wrapper: Awaited<ReturnType<typeof monterAtelier>>, texte: string) {
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-cahier-figure]').exists()).toBe(true)
+        expect(wrapper.find('[data-cahier-figure]').text()).toContain(texte)
+      }, { timeout: 10_000, interval: 50 })
+      await stabiliser(wrapper)
+      expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+      expect(wrapper.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(0)
+    }
+
+    it.each(specsParMarque)('%s : lettre absente — Modifier et Aperçu montrent le message sans « Réessayer »', { timeout: 30_000 }, async (_marque, specDe) => {
+      vi.stubGlobal('fetch', apiFigureBloquee(refus))
+      const cahier: Cahier = { ...cahierIntegre(), id: 'cahier-filtre-definition', pages: [figurePage(specDe('Z'))] }
+      const wrapper = await monterAtelier(cahier)
+      await verifierSansReessayer(wrapper, FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT)
+
+      const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+      await apercu!.trigger('click')
+      await verifierSansReessayer(wrapper, FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT)
+    })
+
+    it('condition de niveau dans le filtre : message propre, sans « Réessayer »', { timeout: 30_000 }, async () => {
+      vi.stubGlobal('fetch', apiFigureBloquee(refus))
+      const cahier: Cahier = {
+        ...cahierIntegre(), id: 'cahier-filtre-niveau', conditions: LISTE_NIVEAU_REGION,
+        pages: [figurePage(specsParMarque[0]![1]('A'))],
+      }
+      const wrapper = await monterAtelier(cahier)
+      await verifierSansReessayer(wrapper, FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT)
+      expect(FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT).not.toBe(FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT)
+    })
+
+    it('expression illisible : message propre, sans « Réessayer »', { timeout: 30_000 }, async () => {
+      vi.stubGlobal('fetch', apiFigureBloquee(refus))
+      const cahier: Cahier = {
+        ...cahierIntegre(), id: 'cahier-filtre-illisible-expression', conditions: listePopSeuil(20_000),
+        pages: [figurePage(specsParMarque[0]![1]('A ET'))],
+      }
+      const wrapper = await monterAtelier(cahier)
+      await verifierSansReessayer(wrapper, FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT)
+    })
+
+    it('les trois messages se distinguent et renvoient chacun au filtre', () => {
+      const messages = [FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT, FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT]
+      expect(new Set(messages).size).toBe(3)
+      for (const message of messages) expect(message).toMatch(/ouvrez le filtre/i)
+    })
+  })
+
   it('figure Barres seule en échec : l’échec s’affiche dans la figure, pas « Données non disponibles pour ce territoire » (#1653 revue figure)', { timeout: 30_000 }, async () => {
     const refuser: { actif: boolean; appels?: number } = { actif: true }
     vi.stubGlobal('fetch', apiFigureBloquee(refuser))
@@ -2043,7 +2130,7 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
         cohorts: [],
         discovery: atelierDiscoveryFixture,
         loading: false,
-        erreurFigure: () => FIGURE_VALEURS_INDISPONIBLES_TEXT,
+        erreurFigure: () => ({ message: FIGURE_VALEURS_INDISPONIBLES_TEXT, reessayable: true }),
       },
     })
     wrappers.push(wrapper)
@@ -2058,6 +2145,39 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
     expect(bouton).toBeTruthy()
     await bouton!.trigger('click')
     expect(wrapper.emitted('reessayer')).toHaveLength(1)
+  })
+
+  it('Dialogue Présentation : une erreur de définition du filtre se montre dans l’aperçu sans « Réessayer » (revue 2)', { timeout: 30_000 }, async () => {
+    const { default: DialoguePresentationFigure } = await import('../cahier/figure/DialoguePresentationFigure.vue')
+    const spec: CahierFigureSpec = {
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'densite', coordinates: {} } },
+      display: {}, texts: {},
+    }
+    const hote = document.createElement('div')
+    document.body.appendChild(hote)
+    wrappers.push({ unmount: () => hote.remove() })
+    const wrapper = mount(DialoguePresentationFigure, {
+      attachTo: hote,
+      global: { stubs: { teleport: true } },
+      props: {
+        open: true,
+        figureNode: { type: 'figure', attrs: { spec, id: 'fig-dialogue', width: 'full', align: 'left', height: 'normal' }, content: [] },
+        reference: atelierReferenceFixture,
+        cohorts: [],
+        discovery: atelierDiscoveryFixture,
+        loading: false,
+        erreurFigure: () => ({ message: FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, reessayable: false }),
+      },
+    })
+    wrappers.push(wrapper)
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-presentation-apercu]').text()).toContain(FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    const apercuEl = wrapper.find('[data-presentation-apercu]')
+    expect(apercuEl.findAll('[role="alert"]')).toHaveLength(1)
+    expect(apercuEl.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(0)
   })
 
   it('figure Courbe seule en échec : en Modifier comme en Aperçu, une alerte + un « Réessayer » dans la figure (#1653 revue round 5)', { timeout: 30_000 }, async () => {

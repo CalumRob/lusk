@@ -87,15 +87,24 @@ export function listeConditionsInvalidePath(value: unknown, path: string): strin
     return `${path}.allouees`
   }
   for (const lettre of Object.keys(value.entrees).sort()) {
-    const lettrePath = `${path}.entrees.${lettre}`
-    if (!/^[A-Z]+$/.test(lettre)) return lettrePath
-    if (value.allouees <= indiceLettre(lettre)) return `${path}.allouees`
-    const entree = value.entrees[lettre]
-    if (!isRecord(entree)) return lettrePath
-    const entreeErr = entreeConditionInvalidePath(entree, lettrePath)
+    const entreeErr = entreeListeInvalidePath(lettre, value.entrees[lettre], path)
     if (entreeErr) return entreeErr
+    if (value.allouees <= indiceLettre(lettre)) return `${path}.allouees`
   }
   return null
+}
+
+/**
+ * Le chemin du champ fautif d'une entrée de la liste sous sa lettre (clef en
+ * lettres majuscules + forme fermée de l'entrée), ou null. Partagé par le
+ * fichier du Cahier et par le presse-papiers d'une figure copiée : une seule
+ * loi de ce qu'est une Condition de la liste (#1654 revue 2).
+ */
+export function entreeListeInvalidePath(lettre: string, entree: unknown, path: string): string | null {
+  const lettrePath = `${path}.entrees.${lettre}`
+  if (!/^[A-Z]+$/.test(lettre)) return lettrePath
+  if (!isRecord(entree)) return lettrePath
+  return entreeConditionInvalidePath(entree, lettrePath)
 }
 
 /**

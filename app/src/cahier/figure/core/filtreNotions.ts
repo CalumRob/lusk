@@ -102,6 +102,26 @@ export interface FiltreSpecData {
   conditions: Record<string, FiltreConditionEntree>
   expression: string
   auto: boolean
+  /**
+   * Pourquoi ce filtre ne se résout pas, posé par la seule résolution sur la
+   * liste du Cahier (`resoudreFiltreDepuisListe`) : la cause décide du
+   * message de la figure (#1654 revue 2). Absent = le filtre est résoluble.
+   */
+  refus?: GenreRefusFiltre
+}
+
+/** Les trois causes d'un filtre irrésoluble : lettre absente de la liste, Condition de niveau, expression illisible. */
+export type GenreRefusFiltre = 'lettre-absente' | 'niveau' | 'illisible'
+
+/**
+ * La cause pour laquelle un filtre ne se résout pas, ou null s'il se résout.
+ * La résolution sur la liste du Cahier la pose (`refus`) ; un filtre venu
+ * d'ailleurs (fixture déjà résolue) qui ne s'évalue pas est une lettre absente.
+ */
+export function genreRefusFiltre(filtre: FiltreSpecData | undefined): GenreRefusFiltre | null {
+  if (!filtre) return null
+  if (filtre.refus) return filtre.refus
+  return resoudreFiltre(filtre).erreur ? 'lettre-absente' : null
 }
 
 interface ErreurExpressionFiltre {
@@ -173,7 +193,7 @@ export function lettresReferenceesExpression(texte: string): string[] {
   const out: string[] = []
   for (const jeton of jetons) {
     if (jeton.type !== 'lettre') continue
-    const lettre = jeton.lettre!
+    const lettre = jeton.lettre ?? jeton.mot.toUpperCase()
     if (vues.has(lettre)) continue
     vues.add(lettre)
     out.push(lettre)
@@ -199,9 +219,8 @@ export function retirerLettreExpression(texte: string, lettre: string): string {
   let change = true
   while (change && mots.length) {
     change = false
-    if (OPERATEURS_EXPRESSION.has(mots[0]!.toUpperCase())) { mots.shift(); change = true; continue }
-    const dernier = mots[mots.length - 1]!
-    if (OPERATEURS_EXPRESSION.has(dernier.toUpperCase())) { mots.pop(); change = true; continue }
+    if (OPERATEURS_EXPRESSION.has(mots[0]?.toUpperCase() ?? '')) { mots.shift(); change = true; continue }
+    if (OPERATEURS_EXPRESSION.has(mots[mots.length - 1]?.toUpperCase() ?? '')) { mots.pop(); change = true; continue }
     const vide = mots.findIndex((mot, index) => mot === '(' && mots[index + 1] === ')')
     if (vide >= 0) { mots.splice(vide, 2); change = true; continue }
     const contreOuvrante = mots.findIndex((mot, index) =>
@@ -212,7 +231,7 @@ export function retirerLettreExpression(texte: string, lettre: string): string {
     if (contreFermante > 0) { mots.splice(contreFermante - 1, 1); change = true; continue }
     const doubleOperateur = mots.findIndex((mot, index) =>
       index > 0 && OPERATEURS_EXPRESSION.has(mot.toUpperCase())
-      && OPERATEURS_EXPRESSION.has(mots[index - 1]!.toUpperCase()))
+      && OPERATEURS_EXPRESSION.has(mots[index - 1]?.toUpperCase() ?? ''))
     if (doubleOperateur > 0) { mots.splice(doubleOperateur, 1); change = true; continue }
   }
   return joindreJetonsExpression(mots)
@@ -221,14 +240,16 @@ export function retirerLettreExpression(texte: string, lettre: string): string {
 /**
  * Renomme des lettres dans l'expression en une seule passe sur les jetons
  * (jamais de réécriture en chaîne qui renommerait deux fois) ; les opérateurs
- * gardent leur casse tapée. Tolérant : un texte illisible est rendu tel quel
- * seulement si le découpage strict échoue avant la première lettre renommée —
- * en pratique les appelants passent des expressions valides ou des brouillons.
+ * gardent leur casse tapée. Tolérant (brouillon en cours de saisie) : les
+ * caractères et mots inconnus sont sautés, donc absents du texte renvoyé.
  */
 export function renommerLettresExpression(texte: string, correspondance: ReadonlyMap<string, string>): string {
   const { jetons } = decouperJetonsExpression(texte, { tolerant: true })
-  return joindreJetonsExpression(jetons.map((jeton) =>
-    jeton.type === 'lettre' ? (correspondance.get(jeton.lettre!) ?? jeton.lettre!) : jeton.mot))
+  return joindreJetonsExpression(jetons.map((jeton) => {
+    if (jeton.type !== 'lettre') return jeton.mot
+    const lettre = jeton.lettre ?? jeton.mot.toUpperCase()
+    return correspondance.get(lettre) ?? lettre
+  }))
 }
 
 /** Ajoute une lettre à la fin de l'expression (« X ET L », ou la lettre seule si vide). */

@@ -1,3 +1,4 @@
+import { sansConditionsRef } from '@/atelier/figureAttrs'
 import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 /**
  * #1611 — dimension « Axes » du dialogue Présentation : modèle résolu par
@@ -828,7 +829,7 @@ describe('Atelier — les réglages d’axes s’appliquent en direct au documen
     expect(specApres.axes?.x?.labelOverrides).toEqual({ b1: 'Commune renommée' })
     expect(wrapper.find('[data-presentation-apercu] .cahier-barres__nom').text()).toContain('Commune renommée')
     expect(wrapper.find('.cahier-doc-root .cahier-barres__nom').text()).toContain('Commune renommée')
-    expect(documentInvalidPath({ type: 'doc', content: [figureCourant().toJSON()] })).toBeNull()
+    expect(documentInvalidPath({ type: 'doc', content: [sansConditionsRef(figureCourant().toJSON())] })).toBeNull()
 
     ed.commands.undo()
     await settle()

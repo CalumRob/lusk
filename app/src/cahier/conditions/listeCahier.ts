@@ -15,7 +15,7 @@ import { FIGURE_FILTRE_CONDITION_NIVEAU_TEXT } from '../content'
 import {
   expressionAutomatique, lettresReferenceesExpression, parserExpressionFiltre, renommerLettresExpression,
   type FiltreConditionEntree,
-  type FiltreSpecData,
+  type FiltreSpecData, type GenreRefusFiltre,
 } from '../figure/core/filtreNotions'
 import { groupesDesBarres } from '../figure/barres/types'
 import type { CahierFigureSpec, CahierFigureSpecResolu } from '../figure/types'
@@ -217,7 +217,7 @@ export function resoudreFiltreDepuisListe(
   for (const lettre of referencees) {
     if (liste.entrees[lettre]?.condition.kind === 'niveau') {
       return {
-        filtre: { conditions: {}, expression: texte, auto: false },
+        filtre: { conditions: {}, expression: texte, auto: false, refus: 'niveau' },
         erreur: {
           message: FIGURE_FILTRE_CONDITION_NIVEAU_TEXT,
           position: Math.max(0, texte.toUpperCase().indexOf(lettre)),
@@ -232,8 +232,14 @@ export function resoudreFiltreDepuisListe(
     const converted = entreeFiltreDepuisTest(entree.condition)
     if (converted) conditions[lettre] = converted
   }
-  const filtre: FiltreSpecData = { conditions, expression: texte, auto: false }
   const resolu = parserExpressionFiltre(texte, conditions, { exigerToutesLesLettres: false })
+  // La cause se décide ICI, une seule fois : une lettre que la liste ne
+  // définit pas prime sur une expression illisible (dans les deux cas l'auteur
+  // ouvre le filtre, mais le premier message nomme le vrai manque).
+  const refus: GenreRefusFiltre | undefined = referencees.some((lettre) => !conditions[lettre])
+    ? 'lettre-absente'
+    : resolu.ok ? undefined : 'illisible'
+  const filtre: FiltreSpecData = { conditions, expression: texte, auto: false, ...(refus ? { refus } : {}) }
   return { filtre, erreur: resolu.ok ? null : resolu.erreur }
 }
 
@@ -464,18 +470,20 @@ export interface RefConditionsCopiees {
   entrees: Record<string, ConditionRegleEntree>
 }
 
-/** Égalité structurelle de deux entrées (clés triées, jamais l'ordre d'écriture). */
-function entreeEgale(a: ConditionRegleEntree, b: ConditionRegleEntree): boolean {
-  const canonique = (valeur: unknown): string => {
-    if (Array.isArray(valeur)) return `[${valeur.map(canonique).join(',')}]`
-    if (valeur && typeof valeur === 'object') {
-      return `{${Object.entries(valeur as Record<string, unknown>)
-        .sort(([x], [y]) => (x < y ? -1 : 1))
-        .map(([cle, v]) => `${JSON.stringify(cle)}:${canonique(v)}`)
-        .join(',')}}`
-    }
-    return JSON.stringify(valeur) ?? 'null'
+/** La forme canonique d'une valeur JSON (clés triées, jamais l'ordre d'écriture). */
+function canonique(valeur: unknown): string {
+  if (Array.isArray(valeur)) return `[${valeur.map(canonique).join(',')}]`
+  if (valeur && typeof valeur === 'object') {
+    return `{${Object.entries(valeur)
+      .sort(([x], [y]) => (x < y ? -1 : 1))
+      .map(([cle, v]) => `${JSON.stringify(cle)}:${canonique(v)}`)
+      .join(',')}}`
   }
+  return JSON.stringify(valeur) ?? 'null'
+}
+
+/** Égalité structurelle de deux entrées. */
+function entreeEgale(a: ConditionRegleEntree, b: ConditionRegleEntree): boolean {
   return canonique(a) === canonique(b)
 }
 
@@ -487,11 +495,16 @@ function entreeEgale(a: ConditionRegleEntree, b: ConditionRegleEntree): boolean 
  * correspondance dit comment réécrire — jamais de réattribution silencieuse à
  * une autre Condition de même lettre, jamais d'élargissement (une lettre sans
  * entrée source reste lettre morte, l'erreur de résolution la nommera).
+ *
+ * Un collage de plusieurs figures est UNE passe : `dejaImportees` (lettre
+ * source + contenu → lettre cible) est partagée entre les appels, si bien que
+ * deux figures qui nomment la même Condition source partagent UNE lettre cible.
  */
 export function importerConditionsReferences(
   cible: ListeConditionsCahier,
   source: RefConditionsCopiees,
   expressions: readonly string[],
+  dejaImportees: Map<string, string> = new Map(),
 ): { liste: ListeConditionsCahier; correspondance: Map<string, string>; importe: boolean } {
   let liste = cible
   const correspondance = new Map<string, string>()
@@ -504,8 +517,15 @@ export function importerConditionsReferences(
       if (!entreeSource) continue
       const entreeCible = liste.entrees[lettre]
       if (entreeCible && entreeEgale(entreeCible, entreeSource)) continue
+      const cle = `${lettre}|${canonique(entreeSource)}`
+      const importee = dejaImportees.get(cle)
+      if (importee) {
+        correspondance.set(lettre, importee)
+        continue
+      }
       const ajout = ajouterCondition(liste, entreeSource.condition, entreeSource.nom)
       liste = ajout.liste
+      dejaImportees.set(cle, ajout.lettre)
       correspondance.set(lettre, ajout.lettre)
     }
   }
@@ -544,12 +564,41 @@ export function utilisationsParLettre(
   const out: Record<string, UtilisationCondition[]> = {}
   for (const source of sources) {
     for (const lettre of lettresReferenceesExpression(source.expression)) {
-      const usages = out[lettre] ?? []
-      if (!usages.some((u) => u.clef === source.clef && u.libelle === source.libelle)) {
-        usages.push({ clef: source.clef, libelle: source.libelle })
-      }
-      out[lettre] = usages
+      ajouterUsage(out, lettre, { clef: source.clef, libelle: source.libelle })
     }
+  }
+  return out
+}
+
+/** Pose un usage sous sa lettre, sans doublon de portée ni de libellé. */
+function ajouterUsage(out: Record<string, UtilisationCondition[]>, lettre: string, usage: UtilisationCondition): void {
+  const usages = out[lettre] ?? []
+  if (!usages.some((u) => u.clef === usage.clef && u.libelle === usage.libelle)) usages.push(usage)
+  out[lettre] = usages
+}
+
+/**
+ * Les usages que voit l'éditeur d'UNE portée en cours d'édition (#1654
+ * revue 2) : les usages enregistrés de toutes les portées SAUF la sienne
+ * (`clefPortee` et ses sous-portées — son brouillon la remplace, l'éditeur
+ * compte son expression courante), PLUS les brouillons de sous-portées de la
+ * session (`brouillons`, mêmes sources que le Cahier), qui comptent comme des
+ * usages à part entière — groupés par la même loi, `utilisationsParLettre`.
+ */
+export function utilisationsHorsPortee(
+  enregistrees: Readonly<Record<string, readonly UtilisationCondition[]>>,
+  clefPortee: string | undefined,
+  brouillons: readonly SourceUtilisationCondition[],
+): Record<string, UtilisationCondition[]> {
+  const out: Record<string, UtilisationCondition[]> = {}
+  for (const [lettre, usages] of Object.entries(enregistrees)) {
+    for (const usage of usages) {
+      if (clefPortee && (usage.clef === clefPortee || usage.clef.startsWith(`${clefPortee}:`))) continue
+      ajouterUsage(out, lettre, usage)
+    }
+  }
+  for (const [lettre, usages] of Object.entries(utilisationsParLettre(brouillons))) {
+    for (const usage of usages) ajouterUsage(out, lettre, usage)
   }
   return out
 }

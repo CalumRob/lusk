@@ -15,7 +15,8 @@ import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import {
   EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_REFERENCE_ECHEC_TEXT, EVALUATION_REGLE_ECHEC_TEXT,
-  FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
+  FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT,
+  FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
 } from '@/cahier/content'
 import { cleIndexCohorte } from '@/cahier/figure/core/cohortes'
 import type { CollectionMasque } from '@/geo/types'
@@ -538,7 +539,9 @@ describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel
     expect(session.pageEnAttente(pageFigure)).toBe(false)
     // Seule la figure est en échec, nommé côté figure — pas au niveau page.
     expect(session.etatCellule({ resource: 'autre', coordinates: {} }, 'commune')).toBe('echec')
-    expect(session.erreurFigure(resoudreSpecFigure(figureSpec, LISTE_CONDITIONS_VIDE))).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    // Une lecture en échec se répare en relisant : « Réessayer » est offert.
+    expect(session.erreurFigure(resoudreSpecFigure(figureSpec, LISTE_CONDITIONS_VIDE)))
+      .toEqual({ message: FIGURE_VALEURS_INDISPONIBLES_TEXT, reessayable: true })
     expect(session.erreurLectures.value).toBeNull()
 
     const appelsAvant = faux.lectures.length
@@ -576,7 +579,8 @@ describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel
     faux.lectures[0]!.deferred.rejeter(new Error('boom figure'))
     await tick()
     // L'échec de figure ne remonte pas au message de page : il est porté par la figure.
-    expect(session.erreurFigure(resoudreSpecFigure(figureSpec, LISTE_CONDITIONS_VIDE))).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
+    expect(session.erreurFigure(resoudreSpecFigure(figureSpec, LISTE_CONDITIONS_VIDE)))
+      .toEqual({ message: FIGURE_VALEURS_INDISPONIBLES_TEXT, reessayable: true })
     expect(session.erreurLectures.value).toBeNull()
   })
 
@@ -613,14 +617,32 @@ describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel
       encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'population', coordinates: {} } },
       display: {}, texts: {}, filtre,
     })
+    // Une erreur de DÉFINITION ne se répare pas en relisant : jamais « Réessayer »,
+    // un message distinct par cause, chacun renvoyant à l'ouverture du filtre.
     // Lettre absente de la liste.
-    expect(session.erreurFigure(resoudreSpecFigure(specDe('Z'), listeValeur(20_000)))).toBe(FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT)
+    expect(session.erreurFigure(resoudreSpecFigure(specDe('Z'), listeValeur(20_000))))
+      .toEqual({ message: FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, reessayable: false })
     // Condition de niveau utilisée dans un filtre de population.
     const listeNiveau: ListeConditionsCahier = {
       entrees: { A: { condition: { kind: 'niveau', niveaux: ['commune'] } } },
       allouees: 1,
     }
-    expect(session.erreurFigure(resoudreSpecFigure(specDe('A'), listeNiveau))).toBe(FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT)
+    expect(session.erreurFigure(resoudreSpecFigure(specDe('A'), listeNiveau)))
+      .toEqual({ message: FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT, reessayable: false })
+    // Expression illisible (opérateur pendant) sur une liste qui définit A.
+    expect(session.erreurFigure(resoudreSpecFigure(specDe('A ET'), listeValeur(20_000))))
+      .toEqual({ message: FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT, reessayable: false })
+    // Segment de Barres au filtre irrésoluble : même loi que le filtre de figure.
+    const specBarres: CahierFigureSpec = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
+      encodings: { colour: { kind: 'source', par: 'territoire' } }, display: {}, texts: {},
+      bars: {
+        bars: [{ barres: [{ segments: [{ cell: { resource: 'population', coordinates: {} }, territory: { kind: 'cahier' }, filtre: 'Z' }] }] }],
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
+      },
+    }
+    expect(session.erreurFigure(resoudreSpecFigure(specBarres, listeValeur(20_000))))
+      .toEqual({ message: FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, reessayable: false })
     // Filtre résoluble : aucune erreur de filtre, lecture saine.
     expect(session.erreurFigure(resoudreSpecFigure(specDe('A'), listeValeur(20_000)))).toBeNull()
   })

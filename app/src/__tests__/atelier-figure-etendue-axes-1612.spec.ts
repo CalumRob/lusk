@@ -1,3 +1,4 @@
+import { sansConditionsRef } from '@/atelier/figureAttrs'
 import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 /**
  * #1612 — Étendue (d'axe) : bornes auteur des axes numériques, valeurs hors
@@ -714,7 +715,7 @@ describe('Atelier — l’étendue posée dans le dialogue s’applique en direc
     await settle()
 
     expect((figureCourant().attrs.spec as CahierFigureSpec).axes?.y?.maximum).toBe(500)
-    expect(documentInvalidPath({ type: 'doc', content: [figureCourant().toJSON()] })).toBeNull()
+    expect(documentInvalidPath({ type: 'doc', content: [sansConditionsRef(figureCourant().toJSON())] })).toBeNull()
     expect(wrapper.find('[data-presentation-apercu] [data-etendue-fleche="max"]').exists()).toBe(true)
     expect(wrapper.find('.cahier-doc-root [data-etendue-fleche="max"]').exists()).toBe(true)
     expect(wrapper.find('[data-presentation-axe-hors-etendue]').text()).toContain('1 valeur hors de l’étendue')

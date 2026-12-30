@@ -284,6 +284,18 @@ export interface CahierFigureSpec {
  * Cahier. Produite par `resoudreSpecFigure` aux frontières du document —
  * jamais stockée, jamais écrite dans un nœud.
  */
+/**
+ * L'échec propre à UNE figure (#1654 revue 2) : le message à montrer et si
+ * relire peut le réparer. Une erreur de lecture se répare en relisant
+ * (« Réessayer ») ; une erreur de définition du filtre — lettre absente,
+ * Condition de niveau, expression illisible — est déterministe : l'auteur
+ * ouvre le filtre, aucun « Réessayer » n'est offert.
+ */
+export interface ErreurFigure {
+  message: string
+  reessayable: boolean
+}
+
 export type CahierFigureSpecResolu = Omit<CahierFigureSpec, 'filtre' | 'bars' | 'anneau'> & {
   filtre?: FiltreSpecData
   bars?: FigureBarsSpecResolu

@@ -11,7 +11,7 @@ import { setFigureAttrs } from './figureAttrs'
 import { META_SELECTION_FIGURE_TACTILE } from './figureSelection'
 import { NodeSelection } from '@tiptap/pm/state'
 import { renommerCategorieFigure } from '@/cahier/figure/axesPresentation'
-import type { CahierFigureSpec, CahierFigureSpecResolu } from '@/cahier/figure/types'
+import type { CahierFigureSpec, CahierFigureSpecResolu, ErreurFigure } from '@/cahier/figure/types'
 import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure, lignesInfobulleNuage, recolourFigure } from '@/cahier/figure/grammar'
@@ -61,7 +61,7 @@ export interface FigureContext {
   synchroniserConditions?: (liste: ListeConditionsCahier, regle: string | null) => void
   /** L'identité du Cahier courant (presse-papiers de figures, #1654 revue). */
   cahierId?: { value: string }
-  erreurFigure?: (spec: CahierFigureSpecResolu) => string | null
+  erreurFigure?: (spec: CahierFigureSpecResolu) => ErreurFigure | null
   /** Chargement propre aux lectures de brouillon du panneau — jamais celui de la Page (round 10). */
   loadingBrouillon?: { value: boolean }
   /** Erreur propre aux lectures de brouillon, montrée dans le panneau seulement. */
@@ -354,8 +354,9 @@ const propsRendu = computed<Record<string, unknown> | null>(() => {
     espacement: espacement.value,
     plotLabel: plotLabel.value,
     loading: Boolean(ctx?.loading.value),
-    erreur: erreurFigureSpec.value,
-    surReessayer: ctx?.reessayer,
+    erreur: erreurFigureSpec.value?.message ?? null,
+    // « Réessayer » seulement quand relire peut réparer (jamais pour une erreur de définition du filtre).
+    surReessayer: erreurFigureSpec.value?.reessayable ? ctx?.reessayer : undefined,
     editable: Boolean(ctx?.editable.value),
     domainKey: domainKey.value,
     scatterPoints: scatterPoints.value,

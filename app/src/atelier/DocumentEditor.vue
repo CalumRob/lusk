@@ -8,7 +8,7 @@ import type { Ref } from 'vue'
 import type { Territoire } from '@/payload/types'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import type { Editor, JSONContent } from '@tiptap/core'
-import { DOMSerializer, Fragment, Slice } from '@tiptap/pm/model'
+import { Fragment, Slice } from '@tiptap/pm/model'
 import type { Mark, Node as PMNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 import { closeHistory } from '@tiptap/pm/history'
@@ -16,7 +16,7 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 
 import EditorToolbar from './EditorToolbar.vue'
 import { extensionsCahier, dansTableau, META_FIGURE_AUTO_SUPPRESS } from './editorSchema'
-import { remplacerAttributsDoc, setFigureAttrs } from './figureAttrs'
+import { remplacerAttributsDoc, sansConditionsRef, setFigureAttrs } from './figureAttrs'
 import { insetClavierMobile, type ViewportVisuel } from './clavierMobile'
 import { dupliquerFigureJson } from './figureDuplication'
 import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
@@ -235,121 +235,154 @@ function contenuAvecConditions(doc: CahierDocument): CahierDocument {
   return { ...doc, attrs } as CahierDocument
 }
 
-/** La dernière liste/règle synchronisée vers le Cahier (garde anti-écho). */
-let derniereSynchroConditions = JSON.stringify({
-  conditions: figureCtx?.conditionsDuCahier?.value ?? null,
-  regle: reglePageCourante?.value?.regle ?? null,
-})
-
-/**
- * Le document émis au parent : sans les attributs de session du nœud racine
- * (la source au repos reste le Cahier), avec synchronisation de la liste et
- * de la règle vers le Cahier quand une transaction les a changées — Valider,
- * panneau, collage, annuler/rétablir parlent tous par cette seule sortie.
- */
-function docEmis(ed: Editor): CahierDocument {
-  const json = ed.getJSON() as CahierDocument & { attrs?: { conditions?: ListeConditionsCahier | null; regle?: string | null } }
-  const { conditions, regle, ...autresAttrs } = json.attrs ?? {}
-  const doc: Record<string, unknown> = { ...(json as unknown as Record<string, unknown>) }
-  if (Object.keys(autresAttrs).length) doc.attrs = autresAttrs
-  else delete doc.attrs
-  if (conditions) {
-    const cle = JSON.stringify({ conditions, regle: regle ?? null })
-    if (cle !== derniereSynchroConditions) {
-      derniereSynchroConditions = cle
-      figureCtx?.synchroniserConditions?.(conditions, regle ?? null)
-    }
-  }
-  retirerConditionsRefDuJson(doc)
-  return doc as CahierDocument
-}
-
-/** Retire l'attribut de presse-papiers `conditionsRef` du JSON émis (jamais stocké). */
-function retirerConditionsRefDuJson(noeud: unknown): void {
-  if (Array.isArray(noeud)) {
-    for (const enfant of noeud) retirerConditionsRefDuJson(enfant)
-    return
-  }
-  if (!noeud || typeof noeud !== 'object') return
-  const rec = noeud as Record<string, unknown>
-  const attrs = rec.attrs as Record<string, unknown> | undefined
-  if (attrs && 'conditionsRef' in attrs) delete attrs.conditionsRef
-  if (Array.isArray(rec.content)) {
-    for (const enfant of rec.content) retirerConditionsRefDuJson(enfant)
-  }
-}
-
-function listeDeSessionPourCollage(view: EditorView): ListeConditionsCahier {
-  const attrs = view.state.doc.attrs as { conditions?: ListeConditionsCahier | null }
-  return attrs.conditions ?? figureCtx?.conditionsDuCahier?.value ?? LISTE_CONDITIONS_VIDE
-}
-
-/** Reconstruit un fragment en enrichissant chaque Figure de ses Conditions référencées (copie). */
-/** Reconstruit un fragment nœud par nœud (ProseMirror n'a pas de `Fragment.map`). */
-function mapperFragment(frag: Fragment, transformer: (node: PMNode) => PMNode): Fragment {
-  const out: PMNode[] = []
-  frag.forEach((node) => { out.push(transformer(node)) })
-  return Fragment.fromArray(out)
-}
-
-function enrichirFragmentCopie(frag: Fragment, liste: ListeConditionsCahier, cahierId: string, etat: { touche: boolean }): Fragment {
-  return mapperFragment(frag, (node) => {
-    const content = enrichirFragmentCopie(node.content, liste, cahierId, etat)
-    if (node.type.name !== 'figure') return content === node.content ? node : node.copy(content)
-    const spec = node.attrs.spec as CahierFigureSpec | undefined
-    if (!spec) return content === node.content ? node : node.copy(content)
-    const entrees: RefConditionsCopiees['entrees'] = {}
-    for (const expression of expressionsDuneSpec(spec)) {
-      for (const lettre of lettresReferenceesExpression(expression)) {
-        const entree = liste.entrees[lettre]
-        if (entree) entrees[lettre] = entree
-      }
-    }
-    if (!Object.keys(entrees).length) return content === node.content ? node : node.copy(content)
-    etat.touche = true
-    return node.type.create({ ...node.attrs, conditionsRef: { cahierId, entrees } }, content, node.marks)
+/** La clef d'état de session (liste effective + Règle) : sert de garde anti-écho de la synchronisation. */
+function cleSession(conditions: ListeConditionsCahier | null | undefined, regle: string | null | undefined): string {
+  return JSON.stringify({
+    conditions: conditions ?? figureCtx?.conditionsDuCahier?.value ?? LISTE_CONDITIONS_VIDE,
+    regle: regle ?? null,
   })
 }
 
-function copierSelection(view: EditorView, event: ClipboardEvent, couper: boolean): boolean {
-  const { from, to } = view.state.selection
-  if (from === to || !event.clipboardData) return false
-  const liste = listeDeSessionPourCollage(view)
-  const cahierId = figureCtx?.cahierId?.value ?? ''
-  const slice = view.state.doc.slice(from, to)
-  const etat = { touche: false }
-  const enrichi = enrichirFragmentCopie(slice.content, liste, cahierId, etat)
-  if (!etat.touche) return false
-  const conteneur = document.createElement('div')
-  conteneur.appendChild(DOMSerializer.fromSchema(view.state.schema).serializeFragment(enrichi))
-  event.clipboardData.setData('text/html', conteneur.innerHTML)
-  event.clipboardData.setData('text/plain', view.state.doc.textBetween(from, to, '\n\n'))
-  event.preventDefault()
-  if (couper) view.dispatch(view.state.tr.delete(from, to))
-  return true
+/** La dernière liste/règle synchronisée vers le Cahier (garde anti-écho). */
+let derniereSynchroConditions = cleSession(null, reglePageCourante?.value?.regle)
+
+interface ProjectionEmise {
+  /** Le document tel que le parent le stocke : sans attributs de session ni références de presse-papiers. */
+  doc: CahierDocument
+  conditions: ListeConditionsCahier | null
+  regle: string | null
 }
 
-/** Reconstruit un fragment collé : chaque Figure importée (ou gardée) perd sa référence de copie. */
-function transformerFragmentCollage(frag: Fragment, etat: { liste: ListeConditionsCahier; touche: boolean }): Fragment {
-  return mapperFragment(frag, (node) => {
-    const content = transformerFragmentCollage(node.content, etat)
+/**
+ * Le document émis au parent, sans effet de bord : le JSON de l'éditeur privé
+ * des attributs de session du nœud racine (la source au repos reste le
+ * Cahier) et des références de presse-papiers (jamais stockées). Sert à la
+ * fois à l'émission et à la comparaison d'écho de `modelValue` — une seule
+ * projection, jamais le JSON brut de l'éditeur.
+ */
+function projectionEmise(ed: Editor): ProjectionEmise {
+  const json = ed.getJSON()
+  const { conditions, regle, ...autresAttrs } = json.attrs ?? {}
+  const { attrs: _attrsSession, ...sansAttrs } = json
+  void _attrsSession
+  const racine: JSONContent = Object.keys(autresAttrs).length ? { ...sansAttrs, attrs: autresAttrs } : sansAttrs
+  return {
+    doc: sansConditionsRef(racine) as CahierDocument,
+    conditions: conditions ?? null,
+    regle: regle ?? null,
+  }
+}
+
+/**
+ * Le document émis au parent, avec synchronisation de la liste et de la Règle
+ * vers le Cahier quand une transaction les a changées — Valider, panneau,
+ * collage, annuler/rétablir parlent tous par cette seule sortie. Une Règle
+ * changée seule se synchronise comme une liste changée.
+ */
+function docEmis(ed: Editor): CahierDocument {
+  const { doc, conditions, regle } = projectionEmise(ed)
+  if (figureCtx || reglePageCourante) {
+    const cle = cleSession(conditions, regle)
+    if (cle !== derniereSynchroConditions) {
+      derniereSynchroConditions = cle
+      figureCtx?.synchroniserConditions?.(conditions ?? figureCtx.conditionsDuCahier?.value ?? LISTE_CONDITIONS_VIDE, regle)
+    }
+  }
+  return doc
+}
+
+function listeDeSessionPourCollage(view: EditorView): ListeConditionsCahier {
+  const attrs: { conditions?: ListeConditionsCahier | null } = view.state.doc.attrs
+  return attrs.conditions ?? figureCtx?.conditionsDuCahier?.value ?? LISTE_CONDITIONS_VIDE
+}
+
+/** Reconstruit un fragment nœud par nœud (ProseMirror n'a pas de `Fragment.map`) ; un nœud peut en rendre plusieurs ou aucun. */
+function mapperFragment(frag: Fragment, transformer: (node: PMNode) => PMNode | PMNode[]): Fragment {
+  const out: PMNode[] = []
+  frag.forEach((node) => {
+    const rendu = transformer(node)
+    if (Array.isArray(rendu)) out.push(...rendu)
+    else out.push(rendu)
+  })
+  return Fragment.fromArray(out)
+}
+
+/** Les lettres que nomment les expressions d'une spec, sans doublon. */
+function lettresDesExpressions(expressions: readonly string[]): string[] {
+  return [...new Set(expressions.flatMap((expression) => lettresReferenceesExpression(expression)))]
+}
+
+/**
+ * La copie (#1654 revue) : chaque Figure copiée porte ses Conditions
+ * référencées dans `conditionsRef`, sérialisé par le `renderHTML` de
+ * l'attribut — le chemin presse-papiers de ProseMirror (`transformCopied`
+ * puis `serializeForClipboard`), pas un second sérialiseur. Une Figure sans
+ * Condition référencée a `conditionsRef: null` : jamais une référence
+ * périmée.
+ */
+function transformerCopie(slice: Slice, view: EditorView): Slice {
+  const liste = listeDeSessionPourCollage(view)
+  const cahierId = figureCtx?.cahierId?.value ?? ''
+  const enrichir = (frag: Fragment): Fragment => mapperFragment(frag, (node) => {
+    const content = enrichir(node.content)
     if (node.type.name !== 'figure') return content === node.content ? node : node.copy(content)
-    const ref = node.attrs.conditionsRef as RefConditionsCopiees | null
-    const specOrigine = node.attrs.spec as CahierFigureSpec | undefined
-    if (!ref || !specOrigine) {
-      return !ref && content === node.content ? node : node.type.create({ ...node.attrs, conditionsRef: null }, content, node.marks)
+    const spec: CahierFigureSpec | undefined = node.attrs.spec
+    const entrees: RefConditionsCopiees['entrees'] = {}
+    for (const lettre of lettresDesExpressions(spec ? expressionsDuneSpec(spec) : [])) {
+      const entree = liste.entrees[lettre]
+      if (entree) entrees[lettre] = entree
+    }
+    const conditionsRef: RefConditionsCopiees | null = Object.keys(entrees).length ? { cahierId, entrees } : null
+    return node.type.create({ ...node.attrs, conditionsRef }, content, node.marks)
+  })
+  return new Slice(enrichir(slice.content), slice.openStart, slice.openEnd)
+}
+
+/** L'état d'UNE passe de collage : la liste qui grossit, les Conditions déjà importées, et s'il y a quelque chose à appliquer. */
+interface EtatCollage {
+  liste: ListeConditionsCahier
+  importees: Map<string, string>
+  touche: boolean
+}
+
+/**
+ * Reconstruit un fragment collé, une Figure à la fois, en UNE passe d'import
+ * (#1654 revue 2) : deux Figures qui nomment la même Condition source
+ * partagent UNE lettre cible. Une Figure filtrée sans charge de Conditions
+ * valide — presse-papiers externe, charge refusée, lettre absente de la
+ * charge — ne se lie JAMAIS à la lettre de même nom de la cible : elle tombe
+ * en texte exactement comme une Figure corrompue (#1646, `filterFragment`).
+ * Une Figure au filtre vide se colle telle quelle.
+ */
+function transformerFragmentCollage(frag: Fragment, etat: EtatCollage): Fragment {
+  return mapperFragment(frag, (node) => {
+    if (node.type.name !== 'figure') {
+      const content = transformerFragmentCollage(node.content, etat)
+      return content === node.content ? node : node.copy(content)
+    }
+    const content = transformerFragmentCollage(node.content, etat)
+    const ref: RefConditionsCopiees | null = node.attrs.conditionsRef
+    const specOrigine: CahierFigureSpec | undefined = node.attrs.spec
+    const expressions = specOrigine ? expressionsDuneSpec(specOrigine) : []
+    if (!specOrigine || !expressions.length) {
+      if (!ref) return content === node.content ? node : node.copy(content)
+      etat.touche = true
+      return node.type.create({ ...node.attrs, conditionsRef: null }, content, node.marks)
     }
     etat.touche = true
-    const res = importerConditionsReferences(etat.liste, ref, expressionsDuneSpec(specOrigine))
+    if (!ref || lettresDesExpressions(expressions).some((lettre) => !ref.entrees[lettre])) {
+      return fragmentToArray(filterFragment(node.content, false))
+    }
+    const res = importerConditionsReferences(etat.liste, ref, expressions, etat.importees)
     etat.liste = res.liste
     const spec = renommerSpecFigure(specOrigine, res.correspondance)
     return node.type.create({ ...node.attrs, spec, conditionsRef: null }, content, node.marks)
   })
 }
 
-function collerSlice(view: EditorView, _event: ClipboardEvent, slice: Slice): boolean {
+function collerSlice(view: EditorView, slice: Slice): boolean {
   const listeActuelle = listeDeSessionPourCollage(view)
-  const etat = { liste: listeActuelle, touche: false }
+  const etat: EtatCollage = { liste: listeActuelle, importees: new Map(), touche: false }
   const contenu = transformerFragmentCollage(slice.content, etat)
   if (!etat.touche) return false
   const sel = view.state.selection
@@ -373,11 +406,8 @@ const editor = useEditor({
     transformPasted(slice: Slice) {
       return filterSlice(slice)
     },
-    handleDOMEvents: {
-      copy: (view, event) => copierSelection(view, event as ClipboardEvent, false),
-      cut: (view, event) => copierSelection(view, event as ClipboardEvent, true),
-    },
-    handlePaste: (view, event, slice) => collerSlice(view, event, slice),
+    transformCopied: transformerCopie,
+    handlePaste: (view, _event, slice) => collerSlice(view, slice),
   },
   onBeforeCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = true },
   onCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = false; syncFigureDefaults(ed) },
@@ -394,12 +424,15 @@ watch(() => props.editable, (v) => { editor.value?.setEditable(v) })
 watch(() => props.modelValue, (v) => {
   const ed = editor.value
   if (!ed) return
-  const current = JSON.stringify(ed.getJSON())
+  // La projection ÉMISE, jamais le JSON brut de l'éditeur (attributs de
+  // session de la racine compris) : un document égal à ce que l'éditeur
+  // émettrait est un écho, quelle que soit l'ancienneté de son émission.
+  const current = JSON.stringify(projectionEmise(ed).doc)
   const next = JSON.stringify(v)
   // The parent hands back what the editor itself emitted, possibly after the
   // editor moved on (an automatic text synced in between). Replaying that echo
   // with `setContent` would rewind the document and drop the Figure selection.
-  if (current !== next && !emisRecemment.includes(next)) {
+  if (current !== next && current !== JSON.stringify(avecSuiteApresFigure(v)) && !emisRecemment.includes(next)) {
     ;(ed.storage as any).figureTextAuto.suppress = true
     try {
       ed.commands.setContent(contenuAvecConditions(avecSuiteApresFigure(v)) as JSONContent, { emitUpdate: false })
@@ -1175,7 +1208,7 @@ const figureNodeJson = computed<CahierNode | null>(() => {
   if (!ed) return null
   const found = findFigureSelection(ed)
   if (!found) return null
-  const json = found.node.toJSON() as CahierNode
+  const json = sansConditionsRef(found.node.toJSON()) as CahierNode
   // Un nœud vide s'exporte sans `content` : l'aperçu le lirait comme un
   // ancien document sans contenu et synthétiserait les textes par défaut.
   if (!Array.isArray(json.content)) json.content = []

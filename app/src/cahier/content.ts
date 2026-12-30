@@ -705,6 +705,10 @@ export const FIGURE_FILTRE_SEGMENT_BROUILLON_LABEL = 'un segment de cette figure
 export const FIGURE_FILTRE_PARTIE_BROUILLON_LABEL = 'une partie de cette figure'
 /** Un filtre qui nomme une Condition absente de la liste : la figure montre ce texte au lieu de données élargies (#1654 revue). */
 export const FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT = 'Une condition du filtre de cette figure est introuvable : ouvrez le filtre pour la vérifier.'
+/** Un filtre de figure qui nomme une Condition de niveau (réservée aux Règles de Page) : message propre, qui renvoie à l'ouverture du filtre (#1654 revue 2). */
+export const FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT = 'Le filtre de cette figure utilise une condition sur le niveau du territoire, réservée aux Règles de Page : ouvrez le filtre pour la retirer.'
+/** Un filtre de figure dont l'expression ne se lit pas (opérateur pendant, parenthèse manquante…) : ce texte renvoie à l'ouverture du filtre (#1654 revue 2). */
+export const FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT = 'Le filtre de cette figure est illisible : ouvrez le filtre pour le corriger.'
 /** Le libellé « utilisée par… » d'une Figure (#1654 revue), titre de sa Page. */
 export function figureDeLaPageLabel(titrePage: string): string {
   return `Figure de la page « ${titrePage} »`

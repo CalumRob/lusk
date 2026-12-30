@@ -156,7 +156,7 @@ import {
 } from './barres/types'
 import {
   FIGURE_SPACINGS,
-  type CahierFigureSpec, type CahierFigureSpecResolu, type FigureAxisKey, type FigureAxisKind, type FigureAxisPresentationResolue,
+  type CahierFigureSpec, type CahierFigureSpecResolu, type ErreurFigure, type FigureAxisKey, type FigureAxisKind, type FigureAxisPresentationResolue,
   type FigureDisplay, type FigureMark, type FigureSpacing,
 } from './types'
 import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure, type ListeConditionsCahier } from '../conditions/listeCahier'
@@ -173,7 +173,7 @@ const props = withDefaults(defineProps<{
    * L'échec propre à la figure (#1653 revue round 4) : même canal que les
    * vues — l'aperçu montre l'échec de CETTE figure avec « Réessayer ».
    */
-  erreurFigure?: (spec: CahierFigureSpecResolu) => string | null
+  erreurFigure?: (spec: CahierFigureSpecResolu) => ErreurFigure | null
   /** La liste des Conditions du Cahier (#1654). */
   conditionsDuCahier?: ListeConditionsCahier
   territoire?: Territoire | null

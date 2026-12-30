@@ -249,8 +249,8 @@ function fixerNom(lettre: string, nom: string): void {
 }
 function surNomCondition(event: Event): void {
   const sel = selectionnee.value
-  if (!sel) return
-  fixerNom(sel.lettre, (event.target as HTMLInputElement).value)
+  if (!sel || !(event.target instanceof HTMLInputElement)) return
+  fixerNom(sel.lettre, event.target.value)
 }
 
 function copierPourCetteFigure(): void {
@@ -689,7 +689,7 @@ function basculerCategorie(cle: string, coche: boolean): void {
                   type="text"
                   class="filtre-editeur__nom-input"
                   :value="selectionnee.entree.nom ?? ''"
-                  @input="surNomCondition($event)"
+                  @input="surNomCondition"
                 />
               </label>
               <button
