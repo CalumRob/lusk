@@ -90,7 +90,7 @@ export interface EvaluationCahier {
   pageEnAttente: (page: CahierPage) => boolean
   /** La même définition pour la Règle de Modèle (#1655) : ses faits réglés font foi. */
   regleModeleEnAttente: () => boolean
-  /** Vrai quand une Cellule nécessaire à la Règle de Modèle est en échec de lecture (#1655 revue) : l’échec prime sur Non. */
+  /** Vrai quand une lecture nécessaire à la Règle de Modèle est en échec — ses Cellules, ou la référence territoriale quand la Règle la lit (#1655 revue round 2) : l’échec prime sur Non. */
   regleModeleEnEchec: ComputedRef<boolean>
   etatCellule: (cell: FigureCell, level: FigureLevel) => EtatFait | undefined
   /**

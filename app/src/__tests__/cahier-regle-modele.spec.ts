@@ -29,6 +29,7 @@ import { copieReferencePublie, identiteContenu, materialiserCopie } from '../cah
 import { createDeviceCahierStore } from '../cahier/deviceStore'
 import { encodeCahierFragment } from '../cahier/fragment'
 import DocumentEditor from '../atelier/DocumentEditor.vue'
+import DetailCondition from '../cahier/conditions/DetailCondition.vue'
 import { routes } from '@/router'
 import AtelierView from '@/views/AtelierView.vue'
 import CahierPublieView from '@/views/CahierPublieView.vue'
@@ -715,7 +716,7 @@ describe('règle de Modèle — échec de la référence territoriale : l’éch
       if (bloque.valeur && url.startsWith('/api/v2/targets/')) {
         return new Response(JSON.stringify({ detail: 'boom' }), { status: 503, headers: { 'content-type': 'application/json' } })
       }
-      return (base as (u: string) => Promise<Response>)(url)
+      return base(url)
     }
   }
 
@@ -730,7 +731,8 @@ describe('règle de Modèle — échec de la référence territoriale : l’éch
     expect(wrapper.text()).not.toContain(REGLE_MODELE_PUBLIE_TEXT)
     expect(wrapper.findAll('button').some((b) => b.text().includes(FIGURE_RETENTER_LABEL))).toBe(true)
     bloque.valeur = false
-    const bouton = wrapper.findAll('button').find((b) => b.text().includes(FIGURE_RETENTER_LABEL))!
+    const bouton = wrapper.findAll('button').find((b) => b.text().includes(FIGURE_RETENTER_LABEL))
+    if (!bouton) throw new Error('Bouton Réessayer introuvable (Cahier publié)')
     await bouton.trigger('click')
     await attendreQue(() => wrapper.text().includes(REGLE_MODELE_PUBLIE_TEXT))
   })
@@ -747,9 +749,75 @@ describe('règle de Modèle — échec de la référence territoriale : l’éch
     expect(zone.text()).toContain(EVALUATION_REFERENCE_ECHEC_TEXT)
     expect(wrapper.text()).not.toContain(REGLE_MODELE_BANDEAU_ATELIER_TEXT)
     bloque.valeur = false
-    const bouton = zone.findAll('button').find((b) => b.text().includes(FIGURE_RETENTER_LABEL))!
+    const bouton = zone.findAll('button').find((b) => b.text().includes(FIGURE_RETENTER_LABEL))
+    if (!bouton) throw new Error('Bouton Réessayer introuvable (encadré Atelier)')
     await bouton.trigger('click')
     await attendreQue(() => wrapper.text().includes(REGLE_MODELE_BANDEAU_ATELIER_TEXT))
+  })
+})
+
+/* ----------------------- échec de Règle de Modèle affiché une seule fois (revue round 3) */
+
+describe('règle de Modèle — échec affiché une fois même quand l’Aperçu est vide', () => {
+  it('Aperçu sans Page applicable + échec de la Règle de Modèle : le message d’échec n’apparaît qu’une fois', { timeout: 60_000 }, async () => {
+    const base = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{
+        id: 'population', unit: 'hab.', composable: true,
+        parNiveau: { commune: [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]] },
+      }],
+    })
+    vi.stubGlobal('fetch', async (url: unknown) => {
+      if (String(url).startsWith('/api/v2/values/population')) {
+        return new Response(JSON.stringify({ detail: 'boom' }), { status: 503, headers: { 'content-type': 'application/json' } })
+      }
+      return base(String(url))
+    })
+    const liste: ListeConditionsCahier = {
+      entrees: {
+        A: { condition: { kind: 'niveau', niveaux: ['region'] } },
+        B: { condition: { kind: 'valeur', cellule: { resource: 'population', coordinates: {} }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
+      },
+      allouees: 2,
+    }
+    const pageReglee = { ...pageP1(), regle: 'A' }
+    const wrapper = await monterAtelier(cahierAtelier({ regle: 'B', conditions: liste, pages: [pageReglee] }))
+    await attendreQue(() => wrapper.get('.atelier-regle-modele').text().includes(EVALUATION_REGLE_MODELE_ECHEC_TEXT))
+    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    if (!apercu) throw new Error('Bouton Aperçu introuvable')
+    await apercu.trigger('click')
+    await stabiliser(wrapper)
+    await attendreQue(() => wrapper.text().includes('Aucune page ne s’applique'))
+    await stabiliser(wrapper)
+    const occurrences = wrapper.text().split(EVALUATION_REGLE_MODELE_ECHEC_TEXT).length - 1
+    expect(occurrences).toBe(1)
+  })
+})
+
+/* --------------------- DetailCondition : une seule façon de proposer le relatif (revue round 3) */
+
+describe('DetailCondition — l’offre relative se dit d’une seule façon', () => {
+  const propsBase = {
+    lettre: 'A',
+    titreLigne: 'EPCI',
+    modeDetail: 'categories' as const,
+    attributKey: 'epci',
+    reference: atelierReferenceFixture,
+    niveau: 'commune' as const,
+    niveauxOptions: ['commune' as const],
+    valeurs: ['@territoire'],
+    territoireFocal: territoireCommune,
+  }
+
+  it('Filtre (défaut) : l’entrée relative est proposée et cochée pour une Condition relative', () => {
+    const wrapper = mount(DetailCondition, { props: propsBase })
+    const caseRelative = wrapper.get('[data-filtre-categorie="@territoire"]')
+    expect((caseRelative.element as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('Règle (proposerRelatif=false) : l’entrée relative n’est jamais proposée', () => {
+    const wrapper = mount(DetailCondition, { props: { ...propsBase, proposerRelatif: false } })
+    expect(wrapper.find('[data-filtre-categorie="@territoire"]').exists()).toBe(false)
   })
 })
 
@@ -776,8 +844,12 @@ describe('panneau de Règle — la puce d’une Condition Niveau ne s’invente 
       },
     })
     await wrapper.get('[data-regle-modele-ouvrir]').trigger('click')
-    const carteDe = (lettre: string) => wrapper.findAll('li')
-      .find((li) => li.find(`[data-filtre-condition-lettre="${lettre}"]`).exists())!
+    const carteDe = (lettre: string) => {
+      const carte = wrapper.findAll('li')
+        .find((li) => li.find(`[data-filtre-condition-lettre="${lettre}"]`).exists())
+      if (!carte) throw new Error(`Carte de Condition introuvable : ${lettre}`)
+      return carte
+    }
     expect(carteDe('A').text()).toContain('Région · Non')
     expect(carteDe('A').text()).not.toContain('sur le territoire')
     expect(carteDe('B').text()).toContain('sur son EPCI')

@@ -67,7 +67,7 @@ import ConditionsPage from '@/atelier/ConditionsPage.vue'
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
 import { useReglesPages } from '@/cahier/regles/useReglesPages'
 import { useRegleModele } from '@/cahier/regles/useRegleModele'
-import { EVALUATION_REGLE_MODELE_ECHEC_TEXT, REGLE_MODELE_BANDEAU_ATELIER_TEXT } from '@/cahier/content'
+import { REGLE_MODELE_BANDEAU_ATELIER_TEXT } from '@/cahier/content'
 import type { ApplicationReglePage } from '@/cahier/regles/types'
 import { cahierMontreSources, LISTE_CONDITIONS_VIDE, pageFigures, utilisationsConditionsDuCahier, type ListeConditionsCahier } from '@/cahier/cahier'
 import LigneSource from '@/components/LigneSource.vue'
@@ -484,8 +484,9 @@ const cohorts = evaluation.cohorts
 const enAttente = evaluation.enAttente
 const erreurLectures = evaluation.erreurLectures
 /**
- * L’erreur au niveau Page : quand l’échec est celui de la Règle de Modèle,
- * l’encadré d’en-tête le porte déjà (revue #1677) — jamais deux fois.
+ * L’erreur hors encadré d’en-tête : tant que la Règle de Modèle est en
+ * échec, l’encadré porte déjà le message (Cellules ou référence) — ni la
+ * Page, ni l’Aperçu vide, ni les Sources ne le répètent (revue #1677, round 3).
  */
 const erreurPageAffichee = computed(() =>
   regleModele.enEchec.value ? null : erreurLectures.value,
@@ -748,7 +749,7 @@ onBeforeRouteLeave(async () => { await flush() })
           <!-- Échec de lecture d'abord (#1655 revue, ADR-0060 §8) : jamais le
                bandeau Non sur une donnée en échec. -->
           <p v-if="regleModele.enEchec.value" class="atelier-regle-modele__bandeau atelier-rangee--encadree" role="alert">
-            <span>{{ erreurLectures ?? EVALUATION_REGLE_MODELE_ECHEC_TEXT }}</span>
+            <span>{{ erreurLectures }}</span>
             <button type="button" class="bouton-reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
           </p>
           <p v-else-if="regleModele.nonAppliquee.value" class="atelier-regle-modele__bandeau atelier-rangee--encadree" role="status">{{ REGLE_MODELE_BANDEAU_ATELIER_TEXT }}</p>
@@ -941,8 +942,8 @@ onBeforeRouteLeave(async () => { await flush() })
               </PresentationPage>
 
               <section v-else-if="mode === 'apercu' && pagesPourApercu.length === 0" class="atelier-page editorial-sheet">
-                <div v-if="erreurLectures" class="atelier-page__regle-vide" role="alert">
-                  <p>{{ erreurLectures }}</p>
+                <div v-if="erreurPageAffichee" class="atelier-page__regle-vide" role="alert">
+                  <p>{{ erreurPageAffichee }}</p>
                   <button type="button" class="bouton-reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
                 </div>
                 <p v-else class="atelier-page__regle-vide">{{ REGLE_AUCUNE_PAGE_TEXT }}</p>
@@ -953,9 +954,9 @@ onBeforeRouteLeave(async () => { await flush() })
                 <header class="page-heading editorial-rule">
                   <h2 id="atelier-sources-titre" class="atelier-page-titre editorial-page-title" tabindex="-1">{{ SOURCES_LABEL }}</h2>
                 </header>
-                <p v-if="sourcesCahier.length === 0" class="atelier-sources__vide" :role="erreurLectures ? 'alert' : undefined">
-                  {{ erreurLectures ?? (enAttente ? FIGURE_SOURCES_CHARGEMENT_TEXT : SOURCES_VIDE_TEXT) }}
-                  <button v-if="erreurLectures" type="button" class="bouton-reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
+                <p v-if="sourcesCahier.length === 0" class="atelier-sources__vide" :role="erreurPageAffichee ? 'alert' : undefined">
+                  {{ erreurPageAffichee ?? (enAttente ? FIGURE_SOURCES_CHARGEMENT_TEXT : SOURCES_VIDE_TEXT) }}
+                  <button v-if="erreurPageAffichee" type="button" class="bouton-reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
                 </p>
                 <ul v-else class="atelier-sources__liste">
                   <li v-for="(source, index) in sourcesCahier" :key="`${source.sourceId}-${source.vintageId ?? ''}-${source.version ?? ''}-${index}`">

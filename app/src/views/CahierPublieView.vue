@@ -33,7 +33,7 @@ import { useReglesPages } from '@/cahier/regles/useReglesPages'
 import { useRegleModele } from '@/cahier/regles/useRegleModele'
 import {
   CAHIER_PUBLIE_CHARGEMENT_TEXT, EVALUATION_CHARGEMENT_LABEL, FIGURE_RETENTER_LABEL, OUVRIR_DANS_ATELIER_LABEL,
-  EVALUATION_REGLE_MODELE_ECHEC_TEXT, PUBLIE_ILLISIBLE_TEXT, REGLE_AUCUNE_PAGE_TEXT, REGLE_MODELE_PUBLIE_TEXT, SOURCES_LABEL,
+  PUBLIE_ILLISIBLE_TEXT, REGLE_AUCUNE_PAGE_TEXT, REGLE_MODELE_PUBLIE_TEXT, SOURCES_LABEL,
 } from '@/cahier/content'
 import { cahierSources as sourcesDesFigures } from '@/cahier/figure/grammar'
 import type { Territoire } from '@/payload/types'
@@ -189,7 +189,7 @@ onUnmounted(() => { detruit = true; jetonFichier = null })
                manquante) ; réglée et non Oui, le message dit l’inapplicabilité
                au lieu des Pages. En attente, rien n’est décidé. -->
           <div v-if="regleModele.enEchec.value" class="cahier-publie-etat" role="alert">
-            <p>{{ erreurLectures ?? EVALUATION_REGLE_MODELE_ECHEC_TEXT }}</p>
+            <p>{{ erreurLectures }}</p>
             <button type="button" class="bouton-reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
           </div>
           <p v-else-if="regleModele.nonAppliquee.value" class="cahier-publie-etat" role="status">{{ REGLE_MODELE_PUBLIE_TEXT }}</p>

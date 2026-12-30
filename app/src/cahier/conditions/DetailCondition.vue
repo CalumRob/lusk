@@ -25,7 +25,6 @@ import type { Territoire } from '@/payload/types'
 import { pasGlissiere } from './bornes'
 import { VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference, indexReference } from '../figure/referencesCouleur'
 import { conditionRelativeAuTerritoire } from '../regles/registreConditions'
-import type { ConditionRegleStockee } from '../regles/types'
 import type { FigureLevel } from '../figure/types'
 
 export type ModeDetailCondition = 'categories' | 'numerique' | 'personnalise'
@@ -59,15 +58,13 @@ const props = withDefaults(defineProps<{
   territoireFocal?: Territoire | null
   /**
    * Proposer l’entrée relative « même … que le territoire » (#1655, ADR-0060
-   * décision 3) : oui dans un Filtre (défaut), non dans une Règle — là, le
-   * territoire se comparerait à lui-même. Quand le parent passe aussi la
-   * `condition` éditée, l’offre se dérive de l’unique prédicat
-   * `conditionRelativeAuTerritoire` (registre) : une Condition relative
-   * n’est jamais proposée dans une Règle, jamais masquée dans un Filtre.
+   * décision 3) — l’unique façon de le dire (revue round 3) : oui dans un
+   * Filtre (défaut), non dans une Règle (le panneau passe `false`), là où le
+   * territoire se comparerait à lui-même. L’interprétation d’une Condition
+   * déjà relative (case cochée) passe par le prédicat partagé
+   * `conditionRelativeAuTerritoire`, jamais par un second balayage.
    */
   proposerRelatif?: boolean
-  /** La Condition en cours d’édition, quand le parent la connaît (panneau de Règle) : l’offre relative s’en dérive par le prédicat partagé. */
-  condition?: ConditionRegleStockee | null
   /** Mode numérique : chargement en cours sans cohorte, aucune valeur lue, lecture en échec, ou Cellule incomplète. */
   etatNumerique?: 'pret' | 'chargement' | 'aucune-valeur' | 'erreur' | 'incomplet'
   /** Le texte de l'incomplétude (coordonnées manquantes nommées), fourni par l'éditeur parent. */
@@ -91,7 +88,6 @@ const props = withDefaults(defineProps<{
   valeurs: () => [],
   territoireFocal: null,
   proposerRelatif: true,
-  condition: null,
   etatNumerique: 'pret',
   texteIncomplet: null,
   texteErreur: null,
@@ -124,19 +120,7 @@ const categoriesSelection = computed(() => {
     .map((categorie) => ({ ...categorie, compte: comptes.get(categorie.key) ?? 0 }))
 })
 
-/**
- * L’offre relative dérivée de la loi unique (revue round 2) : le parent
- * Règle (qui passe `condition`) ne la propose jamais quand la Condition
- * éditée est relative — même prédicat que le validateur fermé et le panneau,
- * jamais un second balayage du sentinelle. Sans `condition` (Filtre), la
- * portée décide seule (`proposerRelatif`, défaut vrai).
- */
-const offreRelatif = computed(() => {
-  if (props.condition && conditionRelativeAuTerritoire(props.condition)) return false
-  return props.proposerRelatif
-})
-
-/** L’entrée relative est-elle cochée ? Même prédicat, jamais le sentinelle lu à la main. */
+/** L’entrée relative est-elle cochée ? Par le prédicat partagé, jamais le sentinelle lu à la main. */
 const relatifCoche = computed(() =>
   props.attributKey && props.niveau !== undefined
     ? conditionRelativeAuTerritoire({
@@ -154,7 +138,7 @@ const relatifCoche = computed(() =>
  * l'évaluation). Son compte est celui de la catégorie du focal.
  */
 const relatifSelection = computed(() => {
-  if (!offreRelatif.value) return null
+  if (!props.proposerRelatif) return null
   if (props.modeDetail !== 'categories' || !props.attributKey || !props.territoireFocal) return null
   const attribut = attributReference(props.attributKey)
   if (!attribut) return null
