@@ -111,7 +111,9 @@ async function monter(content: unknown[], selectionnerFigure = true) {
   let pos = -1
   ed.state.doc.descendants((n: any, p: number) => { if (n.type.name === 'figure' && pos < 0) pos = p })
   if (selectionnerFigure && pos >= 0) ed.view.dispatch(ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, pos)))
-  return { wrapper, vm, ed }
+  // Le document émis au parent (attributs de session racine retirés, #1654) : c'est lui, le contrat stocké.
+  const docEmis = () => (wrapper.vm as unknown as { doc: unknown }).doc
+  return { wrapper, vm, ed, docEmis }
 }
 
 describe('la Figure de Barres montée se recompose quand ses options changent (#1369)', () => {
@@ -791,11 +793,11 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
       return n
     }
     for (const [nom, fig] of cas) {
-      const { wrapper, vm } = await monter([paragraphe('Avant'), fig, paragraphe('Apres')])
+      const { wrapper, vm, docEmis } = await monter([paragraphe('Avant'), fig, paragraphe('Apres')])
       try {
         const figuresAvant = (vm.editor.getJSON().content ?? []).filter((n: { type: string }) => n.type === 'figure')
         expect(figuresAvant, nom).toHaveLength(1)
-        expect(documentInvalidPath(vm.editor.getJSON()), nom).toBeNull()
+        expect(documentInvalidPath(docEmis()), nom).toBeNull()
         // Copie réelle : le handler copy de PM sérialise la sélection (Figure).
         const donnees = new Map<string, string>()
         const pressePapierCopie = {
@@ -830,7 +832,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
         // Identité de la Figure (spec, attributs, textes, formatage) ; les
         // drapeaux auto sont l'état de l'éditeur, basculés par l'insertion.
         expect(sansAuto(figuresApres[1]), nom).toEqual(sansAuto(figuresAvant[0]))
-        expect(documentInvalidPath(vm.editor.getJSON()), nom).toBeNull()
+        expect(documentInvalidPath(docEmis()), nom).toBeNull()
       } finally {
         wrapper.unmount()
       }
@@ -864,7 +866,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
 
   it('coller un corpus HTML hostile/étranger laisse un document que documentInvalidPath accepte (#1646 revue 6)', async () => {
     const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
-    const { wrapper, vm } = await monter([paragraphe('Avant')], false)
+    const { wrapper, vm, docEmis } = await monter([paragraphe('Avant')], false)
     try {
       vm.editor.commands.setTextSelection(vm.editor.state.doc.content.size)
       const corpus = [
@@ -889,7 +891,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
       Object.defineProperty(evColle, 'clipboardData', { value: pressePapier })
       vm.editor.view.dom.dispatchEvent(evColle)
       await settle()
-      expect(documentInvalidPath(vm.editor.getJSON())).toBeNull()
+      expect(documentInvalidPath(docEmis())).toBeNull()
       expect(JSON.stringify(vm.editor.getJSON())).not.toContain('alert(1)')
     } finally {
       wrapper.unmount()
@@ -899,7 +901,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
   it('la largeur d’image se relit depuis data-largeur au round-trip et retombe au défaut hors vocabulaire (#1646 revue 7)', async () => {
     const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
     const image = { type: 'image', attrs: { src: 'x.png', alt: 'a', width: 'half' } }
-    const { wrapper, vm } = await monter([paragraphe('Avant'), image, paragraphe('Apres')], false)
+    const { wrapper, vm, docEmis } = await monter([paragraphe('Avant'), image, paragraphe('Apres')], false)
     try {
       const coller = async (html: string) => {
         vm.editor.commands.setTextSelection(vm.editor.state.doc.content.size)
@@ -943,7 +945,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
       const apres = images()
       expect(apres).toHaveLength(3)
       expect((apres[2].attrs as { width: string }).width).toBe('full')
-      expect(documentInvalidPath(vm.editor.getJSON())).toBeNull()
+      expect(documentInvalidPath(docEmis())).toBeNull()
     } finally {
       wrapper.unmount()
     }
@@ -957,7 +959,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     titre.attrs = { auto: false, textAlign: 'left' }
     titre.content = [{ type: 'text', text: titrePiegee }]
     const paragraphe = (texte: string) => ({ type: 'paragraph', content: [{ type: 'text', text: texte }] })
-    const { wrapper, vm } = await monter([paragraphe('Avant'), figPiege, paragraphe('Apres')])
+    const { wrapper, vm, docEmis } = await monter([paragraphe('Avant'), figPiege, paragraphe('Apres')])
     try {
       const donnees = new Map<string, string>()
       const pressePapierCopie = {
@@ -988,7 +990,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
       expect(figures).toHaveLength(2)
       expect((figures[1].attrs as { spec: { texts: Record<string, string> } }).spec.texts.title).toBe(titrePiegee)
       expect(JSON.stringify(vm.editor.getJSON())).toContain('café')
-      expect(documentInvalidPath(vm.editor.getJSON())).toBeNull()
+      expect(documentInvalidPath(docEmis())).toBeNull()
     } finally {
       wrapper.unmount()
     }
