@@ -665,8 +665,8 @@ describe('règles — le registre est le seul endroit qui regarde les kinds', ()
 })
 
 describe('règles — registre des Conditions (structure)', () => {
-  it('trois entrées, chacune avec validateur, évaluateur, Cellules lues, verbalisation et éditeur', () => {
-    expect(Object.keys(REGISTRE_CONDITIONS).sort()).toEqual(['attribut', 'niveau', 'valeur'])
+  it('quatre entrées, chacune avec validateur, évaluateur, Cellules lues, verbalisation et éditeur', () => {
+    expect(Object.keys(REGISTRE_CONDITIONS).sort()).toEqual(['attribut', 'niveau', 'rang', 'valeur'])
     for (const entree of Object.values(REGISTRE_CONDITIONS)) {
       expect(typeof entree.valider).toBe('function')
       expect(typeof entree.evaluer).toBe('function')

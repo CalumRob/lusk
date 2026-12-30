@@ -826,6 +826,54 @@ export const NIVEAU_SINGULIER_LABELS: Record<FigureLevel, string> = {
 export const REGLE_CONDITION_NIVEAU_LABEL = 'Niveau'
 export const REGLE_CONDITION_ATTRIBUT_LABEL = 'Attribut'
 export const REGLE_CONDITION_VALEUR_LABEL = 'Valeur'
+export const REGLE_CONDITION_RANG_LABEL = 'Rang'
+
+/* --------------------------------------- Condition Rang (#1656, ADR-0060 décision 5) */
+
+/** Les trois étapes de l'éditeur du Rang, dans l'ordre où l'auteur les remplit. */
+export const REGLE_RANG_INDICATEUR_LABEL = 'Indicateur'
+export const REGLE_RANG_PARMI_LABEL = 'Parmi'
+export const REGLE_RANG_COMPARAISON_LABEL = 'Comparaison'
+export const REGLE_RANG_CHOISIR_INDICATEUR_LABEL = 'Choisir l’indicateur'
+export const REGLE_RANG_CHANGER_INDICATEUR_LABEL = 'Choisir un autre indicateur'
+export const REGLE_RANG_TOP_POURCENT_LABEL = 'N % premiers'
+export const REGLE_RANG_BOTTOM_POURCENT_LABEL = 'N % derniers'
+export const REGLE_RANG_MAX_LABEL = 'N premiers'
+export const REGLE_RANG_BAS_MAX_LABEL = 'N derniers'
+export const REGLE_RANG_POURCENTAGE_LABEL = 'Pourcentage'
+export const REGLE_RANG_VALEUR_LABEL = 'Nombre'
+/** La carte d'un Rang incomplet dans le panneau : rien à juger tant qu'il n'est pas réglé. */
+export const REGLE_RANG_INCOMPLET_LABEL = 'Rang incomplet'
+/** L'effet d'un Rang dans le Filtre de population d'une figure : il sert aux Règles, jamais au filtre d'une figure (#1656). */
+export const REGLE_RANG_EFFET_FIGURE_TEXT = 'Cette condition compare le rang du territoire dans un groupe : elle sert aux Règles de Page et de Modèle, pas au filtre de cette figure.'
+/** Un filtre de figure qui nomme une Condition Rang : message propre, qui renvoie à l'ouverture du filtre (#1656). */
+export const FIGURE_FILTRE_CONDITION_RANG_TEXT = 'Le filtre de cette figure utilise une condition de rang, réservée aux Règles de Page et de Modèle : ouvrez le filtre pour la retirer.'
+/** La lecture du rang pour l'auteur (« rang 3 sur 4 »), même loi que l'évaluation (#1656). */
+export function regleRangSurLabel(rang: number, total: number): string {
+  return `rang ${formaterNombreFR(rang)} sur ${formaterNombreFR(total)}`
+}
+/** La comparaison d'un Rang verbalisée pour l'auteur (« dans les 10 premiers % », « rang ≤ 3 »). */
+export function regleRangComparaisonLabel(comparaison: import('./regles/types').ConditionComparaisonRang): string {
+  if (comparaison.kind === 'top-pourcent') return `dans les ${formaterNombreFR(comparaison.pourcentage, 2)} premiers %`
+  if (comparaison.kind === 'bottom-pourcent') return `dans les ${formaterNombreFR(comparaison.pourcentage, 2)} derniers %`
+  if (comparaison.kind === 'rang-max') return `rang ≤ ${formaterNombreFR(comparaison.rang)}`
+  if (comparaison.kind === 'rang-bas-max') return `dernier rang ≤ ${formaterNombreFR(comparaison.rang)}`
+  if (comparaison.kind === 'rang-min') return `rang ≥ ${formaterNombreFR(comparaison.rang)}`
+  return ''
+}
+/**
+ * Les raisons pour lesquelles une Condition Rang ne peut pas être stockée
+ * (#1656, même loi que la borne manquante d'une Valeur) : un motif par champ
+ * manquant, le message nomme la lettre.
+ */
+export type MotifIncompletRang = 'indicateur' | 'parmi-vide' | 'parmi-illisible' | 'parmi-cycle' | 'comparaison'
+export function rangIncompletLabel(lettre: string, motif: MotifIncompletRang, message?: string): string {
+  if (motif === 'indicateur') return `Choisissez un indicateur pour le rang ${lettre}, ou retirez-le.`
+  if (motif === 'parmi-vide') return `Écrivez « Parmi » pour le rang ${lettre}, ou retirez-le.`
+  if (motif === 'parmi-cycle') return `Le « Parmi » du rang ${lettre} renvoie au rang ${lettre} lui-même : choisissez un autre groupe.`
+  if (motif === 'comparaison') return `Complétez la comparaison du rang ${lettre}, ou retirez-le.`
+  return `Le « Parmi » du rang ${lettre} ne se lit pas${message ? ` : ${message}` : ''}.`
+}
 
 /* --------------------------------------- Règle de Page (#1631, ADR-0059 §6–8) */
 

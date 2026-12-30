@@ -72,16 +72,23 @@ export function resoudreRegle(
   return resolu.ok ? { arbre: resolu.arbre, erreur: null } : { arbre: null, erreur: resolu.erreur }
 }
 
-/** La valeur (Oui / Non / Inconnu) de chaque Condition lettrée sur ce territoire. */
+/**
+ * La valeur (Oui / Non / Inconnu) de chaque Condition lettrée sur ce territoire.
+ * `liste` (défaut : celle du contexte, sinon le record reconverti) résout le
+ * « Parmi » des Rang (#1656) — une seule liste threadée, jamais une copie.
+ */
 export function evaluerConditions(
   conditions: Record<string, ConditionRegleEntree>,
   territoire: Territoire,
   ctx: ContexteFiltre,
   registre?: RegistreConditions,
+  liste?: ListeConditionsCahier,
 ): Record<string, ValeurTriFiltre> {
+  const listeEffective = liste ?? ctx.conditionsCahier ?? { entrees: conditions, allouees: 0 }
+  const ctxEffectif = ctx.conditionsCahier ? ctx : { ...ctx, conditionsCahier: listeEffective }
   const valeurs: Record<string, ValeurTriFiltre> = {}
   for (const lettre of Object.keys(conditions).sort()) {
-    valeurs[lettre] = evaluerCondition(conditions[lettre]!.condition, territoire, ctx, registre)
+    valeurs[lettre] = evaluerCondition(conditions[lettre]!.condition, territoire, ctxEffectif, registre, listeEffective)
   }
   return valeurs
 }
@@ -112,7 +119,7 @@ export function evaluerRegle(
   registre?: RegistreConditions,
 ): ResultatRegle {
   if (!territoire) return { kind: 'sans-territoire' }
-  const conditions = evaluerConditions(entreesReferenceesRegle(expression ?? '', liste), territoire, ctx, registre)
+  const conditions = evaluerConditions(entreesReferenceesRegle(expression ?? '', liste), territoire, ctx, registre, liste)
   const { arbre, erreur } = resoudreRegle(expression, liste)
   if (!arbre) {
     return {
@@ -177,7 +184,10 @@ export function evaluerChoix(
   if (!territoire) {
     return { kind: 'sans-territoire', brancheIndex: indexSinon, indexSinon, conditions: {} }
   }
-  const conditions = evaluerConditions(choix.conditions, territoire, ctx, registre)
+  const conditions = evaluerConditions(
+    choix.conditions, territoire, ctx, registre,
+    { entrees: choix.conditions, allouees: 0 },
+  )
   const valeurs: ValeurTriFiltre[] = []
   const erreursExpressions: Record<number, string> = {}
   for (let index = 0; index < branches.length - 1; index += 1) {
