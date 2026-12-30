@@ -27,7 +27,7 @@
  * Les styles de la coquille et du vocabulaire `choix-donnees__*` vivent dans
  * `dialogueFigure.css`, importé ici et jamais recopié par un dialogue.
  */
-import { ref, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { ChevronDown } from 'lucide-vue-next'
 
 import OngletsDonnees, { type OngletDonnee } from '../OngletsDonnees.vue'
@@ -81,13 +81,26 @@ defineSlots<{
 /* ------------------------------------------ sections ouvertes (mode `sections`) */
 
 const sectionsOuvertes = ref<ReadonlySet<string>>(new Set())
+const colonneSections = ref<HTMLElement | null>(null)
 function estOuverte(id: string): boolean { return sectionsOuvertes.value.has(id) }
 function ajouterOuverte(id: string): void {
   if (!sectionsOuvertes.value.has(id)) sectionsOuvertes.value = new Set([...sectionsOuvertes.value, id])
 }
 watch(
   () => props.sections?.find((section) => section.actif)?.id,
-  (id) => { if (id) ajouterOuverte(id) },
+  (id, ancien) => {
+    if (!id) return
+    ajouterOuverte(id)
+    // La dimension active change toute seule (l'hôte avance à l'encodage suivant,
+    // change de marque…) : sa section défile jusqu'à être visible dans la colonne,
+    // sans jamais masquer le contexte (« nearest » ne bouge rien si elle l'est déjà).
+    if (!ancien || ancien === id) return
+    void nextTick(() => {
+      const entete = [...(colonneSections.value?.querySelectorAll<HTMLElement>('[data-onglet]') ?? [])]
+        .find((element) => element.dataset.onglet === id)
+      entete?.scrollIntoView?.({ block: 'nearest' })
+    })
+  },
   { immediate: true },
 )
 function surEnteteSection(section: OngletDonnee): void {
@@ -134,6 +147,7 @@ function surEnteteSection(section: OngletDonnee): void {
         <slot name="toile" />
       </div>
       <div
+        ref="colonneSections"
         class="choix-donnees__sections-colonne"
         @click.self="emit('clic-ailleurs')"
       >
