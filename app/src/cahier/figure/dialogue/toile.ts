@@ -1,4 +1,4 @@
-import { FORMATS } from '../../content'
+import { FORMATS, type ChoixFormat, type IdFormat } from '../../content'
 import { fractionLargeurFigure, type LargeurFigure } from '../../document'
 
 /**
@@ -9,18 +9,54 @@ import { fractionLargeurFigure, type LargeurFigure } from '../../document'
  * à la colonne du Format (`FORMATS`, entrée Web) — puis réduite UNIFORMÉMENT
  * (`echellePourTenir`) pour tenir dans la zone de gauche. Jamais reflowée à la
  * colonne : les largeurs relatives et les retours d'étiquettes restent ceux de
- * la page, seule l'échelle change. Le sélecteur de Format d'aperçu reste #1667 :
- * il fournira la colonne du Format choisi à ce même calcul.
+ * la page, seule l'échelle change. Le sélecteur de Format d'aperçu (#1667,
+ * décision propriétaire 2026-12-30) liste les seuls Formats disponibles de
+ * `FORMATS` — Web et Téléphone aujourd'hui ; A4 et Diapositives y entreront
+ * d'eux-mêmes quand `FORMATS` les marquera disponibles avec leur colonne —
+ * et fournit la colonne du Format choisi à ce même calcul, sans jamais
+ * être stocké ni changer le Format du Cahier.
  */
 
-/** La largeur en px de la colonne du Format courant (Web, seul Format disponible aujourd'hui). */
+/**
+ * Les Formats d'aperçu proposés sur la toile (#1667) : dérivés de `FORMATS`,
+ * jamais d'une liste recopiée — disponibles et porteurs de leur colonne.
+ */
+export function formatsApercuDisponibles(): readonly ChoixFormat[] {
+  return FORMATS.filter((format) => format.disponible && (format.largeurColonnePx ?? 0) > 0)
+}
+
+/** Le Format d'aperçu par défaut : le Format courant du Cahier (premier Format du Cahier disponible). */
+export function formatApercuParDefaut(): IdFormat {
+  const formats = formatsApercuDisponibles()
+  return formats.find((format) => !format.apercuSeul)?.id ?? formats[0]?.id ?? 'web'
+}
+
+/** La largeur en px de la colonne du Format, 0 tant qu'il n'est pas disponible avec sa colonne. */
+export function largeurColonneFormatPx(idFormat: IdFormat): number {
+  const format = FORMATS.find((entree) => entree.id === idFormat)
+  return format?.disponible ? (format.largeurColonnePx ?? 0) : 0
+}
+
+/** La largeur en px de la colonne du Format courant (Web, seul Format du Cahier disponible aujourd'hui). */
 export function largeurColonneFormatCourantPx(): number {
-  return FORMATS.find((format) => format.id === 'web')?.largeurColonnePx ?? 0
+  return largeurColonneFormatPx('web')
+}
+
+/**
+ * La largeur en px de la Figure dans le Format donné, avant réduction pour la
+ * toile : la fraction de sa catégorie appliquée à la colonne du Format —
+ * la même loi pour le Web (taille réelle) et pour le Téléphone en aperçu
+ * (la colonne téléphone, comme la page et la toile sur téléphone).
+ */
+export function largeurFigurePourFormat(idFormat: IdFormat, largeur: LargeurFigure): number {
+  const colonnePx = largeurColonneFormatPx(idFormat)
+  if (!(colonnePx > 0)) return 0
+  return Math.round(colonnePx * fractionLargeurFigure(largeur))
 }
 
 /** La largeur en px de la Figure dans le Format courant, avant réduction pour la toile. */
 export function largeurReelleFigure(largeur: LargeurFigure): number {
-  return Math.round(largeurColonneFormatCourantPx() * fractionLargeurFigure(largeur))
+  return largeurFigurePourFormat('web', largeur)
 }
 
 /**

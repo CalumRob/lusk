@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { pourcentageLargeurFigure } from '@/cahier/document'
-import { echellePourTenir, largeurColonneToileFigure, largeurDispositionFigure, largeurReelleFigure, plafondEpinglePx, stylesFigureReduite } from '@/cahier/figure/dialogue/toile'
+import { echellePourTenir, formatApercuParDefaut, formatsApercuDisponibles, largeurColonneToileFigure, largeurDispositionFigure, largeurFigurePourFormat, largeurReelleFigure, plafondEpinglePx, stylesFigureReduite } from '@/cahier/figure/dialogue/toile'
 
 describe('largeurReelleFigure (#1667 absorbé dans #1663, revue round 6)', () => {
   it('la fraction de la colonne du Format courant (Web), sans réduction', () => {
@@ -16,6 +16,28 @@ describe('largeurReelleFigure (#1667 absorbé dans #1663, revue round 6)', () =>
     expect(largeurReelleFigure('two-thirds')).toBe(674)
     expect(largeurReelleFigure('half')).toBe(505)
     expect(largeurReelleFigure('third')).toBe(337)
+  })
+})
+
+describe('largeurFigurePourFormat (#1667 : Formats en aperçu, seuls les disponibles)', () => {
+  it('liste dérivée de FORMATS (Web, Téléphone — jamais A4 tant qu’il est indisponible) et largeur = fraction de la colonne du Format', () => {
+    expect(formatsApercuDisponibles().map((f) => f.id)).toEqual(['web', 'telephone'])
+    expect(formatsApercuDisponibles().map((f) => f.label)).toEqual(['Web', 'Téléphone'])
+    // À l'ouverture, l'aperçu est le Format courant du Cahier (Web), jamais Téléphone.
+    expect(formatApercuParDefaut()).toBe('web')
+    // Web : la colonne de référence bureau (1010,4 px, `FORMATS`).
+    expect(largeurFigurePourFormat('web', 'full')).toBe(1010)
+    expect(largeurFigurePourFormat('web', 'two-thirds')).toBe(674)
+    expect(largeurFigurePourFormat('web', 'half')).toBe(505)
+    expect(largeurFigurePourFormat('web', 'third')).toBe(337)
+    // Téléphone : la colonne téléphone du Format (358 px, `FORMATS`) — même fraction.
+    expect(largeurFigurePourFormat('telephone', 'full')).toBe(358)
+    expect(largeurFigurePourFormat('telephone', 'two-thirds')).toBe(239)
+    expect(largeurFigurePourFormat('telephone', 'half')).toBe(179)
+    expect(largeurFigurePourFormat('telephone', 'third')).toBe(119)
+    // Un Format indisponible ou sans largeur portée par `FORMATS` n’a aucune largeur d’aperçu.
+    expect(largeurFigurePourFormat('a4', 'full')).toBe(0)
+    expect(largeurFigurePourFormat('diapositives', 'full')).toBe(0)
   })
 })
 

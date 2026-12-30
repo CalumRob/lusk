@@ -1439,17 +1439,28 @@ export function figureTitreAxeLabel(axe: 'x' | 'y'): string {
 /** Le Format de rendu : Web aujourd'hui, A4 et Diapositives à venir. */
 export const FORMAT_LABEL = 'Format'
 export const FORMAT_BIENTOT_LABEL = 'bientôt'
+/** Le sélecteur de Format d'aperçu de la toile de l'Éditeur de figure (#1667) : aperçu seul, jamais stocké. */
+export const FORMAT_APERCU_LABEL = 'Format d’aperçu'
 
-interface ChoixFormat {
-  id: 'web' | 'a4' | 'diapositives'
+export type IdFormat = 'web' | 'a4' | 'diapositives' | 'telephone'
+
+export interface ChoixFormat {
+  id: IdFormat
   label: string
   disponible: boolean
   /**
    * La largeur de la colonne du Format en px CSS — la colonne où le Cahier
    * pose réellement ses Figures dans ce Format. Absente tant que le Format
-   * n'est pas disponible : #1667 (sélecteur d'aperçu) la fournira alors.
+   * n'est pas disponible : elle arrivera avec lui (A4, Diapositives), et le
+   * sélecteur d'aperçu (#1667) listera alors le Format automatiquement.
    */
   largeurColonnePx?: number
+  /**
+   * Aperçu seul (#1667) : le Format n'existe que comme largeur de toile dans
+   * l'Éditeur de figure — ce n'est pas un Format du Cahier. Le sélecteur de
+   * Format du Cahier (Atelier) ne liste que les Formats du Cahier.
+   */
+  apercuSeul?: boolean
 }
 
 /**
@@ -1462,8 +1473,21 @@ interface ChoixFormat {
  */
 export const LARGEUR_COLONNE_WEB_PX = 1010.4
 
+/**
+ * La colonne de contenu CSS du Cahier à la référence téléphone 390 px
+ * (la largeur téléphone de référence de `DESIGN.md` et des scripts de
+ * vérification) : sur téléphone, la grille du lecteur annule la marge
+ * `--grid-margin-mobile` du conteneur de route (`cahierShell.css`), et la
+ * Page pose 2×16 px de marges intérieures sans bordure (`atelierPage.css`,
+ * `--space-4`) — soit 390 − 2×16 = 358 px, la colonne où la page pose ses
+ * Figures sur téléphone. Propriétaire unique de la valeur : le contrat
+ * `FORMATS` ci-dessous la reprend, comme pour le Web.
+ */
+export const LARGEUR_COLONNE_TELEPHONE_PX = 358
+
 export const FORMATS: readonly ChoixFormat[] = [
   { id: 'web', label: 'Web', disponible: true, largeurColonnePx: LARGEUR_COLONNE_WEB_PX },
+  { id: 'telephone', label: 'Téléphone', disponible: true, largeurColonnePx: LARGEUR_COLONNE_TELEPHONE_PX, apercuSeul: true },
   { id: 'a4', label: 'A4', disponible: false },
   { id: 'diapositives', label: 'Diapositives', disponible: false },
 ]
