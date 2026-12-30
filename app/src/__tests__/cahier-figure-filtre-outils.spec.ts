@@ -17,6 +17,11 @@ import FiltreEditor from '@/cahier/figure/filtre/FiltreEditor.vue'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import type { Territoire } from '@/payload/types'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
+import {
+  LISTE_CONDITIONS_VIDE, resoudreSpecFigure, specStockeeAvecListeDepuisResolue,
+  type ListeConditionsCahier,
+} from '@/cahier/conditions/listeCahier'
+import type { FiltreSpecData } from '@/cahier/figure/core/filtreNotions'
 import { displayedByDefault } from '@/cahier/figure/types'
 import { cellKey } from '@/atelier/state'
 import { apiV2DepuisDecouverte, type FakeFetchV2 } from './helpers/v2ApiFixture'
@@ -58,7 +63,7 @@ const filtreAB = {
   auto: true,
 }
 
-function specNuage(filtre?: CahierFigureSpec['filtre']): CahierFigureSpec {
+function specNuage(filtre?: string): CahierFigureSpec {
   return {
     prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
     encodings: { x: { resource: 'ind_x', coordinates: {} }, y: { resource: 'ind_y', coordinates: {} } },
@@ -66,7 +71,7 @@ function specNuage(filtre?: CahierFigureSpec['filtre']): CahierFigureSpec {
     ...(filtre ? { filtre } : {}),
   }
 }
-function specBarres(filtre?: CahierFigureSpec['filtre']): CahierFigureSpec {
+function specBarres(filtre?: string): CahierFigureSpec {
   return {
     prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
     encodings: {}, display: displayedByDefault(), texts: {},
@@ -78,6 +83,16 @@ function specBarres(filtre?: CahierFigureSpec['filtre']): CahierFigureSpec {
     ...(filtre ? { filtre } : {}),
   }
 }
+
+/** Le monde résolu (conditions par lettre du moteur) → forme stockée + liste du Cahier (#1654). */
+const stockerFiltre = (filtre: FiltreSpecData) => specStockeeAvecListeDepuisResolue({
+  prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+  encodings: {}, display: displayedByDefault(), texts: {}, filtre,
+})
+const LISTE_AB = stockerFiltre(filtreAB).liste
+const LISTE_A_POP = stockerFiltre({ conditions: { A: filtreAB.conditions.A }, expression: 'A', auto: true }).liste
+const derniereListe = (w: any): ListeConditionsCahier => w.emitted('update:conditions')?.at(-1)?.[0] as ListeConditionsCahier
+const derniereExpression = (w: any): string => (w.emitted('update:modelValue')?.at(-1)?.[0] as string | undefined) ?? ''
 
 const editor = { state: { selection: {} }, isActive: () => false, getAttributes: () => ({}) } as any
 const hotes: HTMLElement[] = []
@@ -92,6 +107,7 @@ function monterBarre(spec: CahierFigureSpec) {
       editor, inTable: false, canUndo: false, canRedo: false, isBold: false, isItalic: false,
       isUnderline: false, isBullet: false, isOrdered: false, isFigure: true,
       figureAttrs: { spec }, figureDiscovery: discovery, figureReference: reference,
+      conditionsDuCahier: spec.filtre ? LISTE_AB : LISTE_CONDITIONS_VIDE,
     },
   })
   montages.push(wrapper)
@@ -137,11 +153,12 @@ async function attendreAcquisitions(): Promise<void> {
   for (let i = 0; i < 5; i++) { await flushPromises(); await nextTick() }
 }
 
-function monterChoix(spec: CahierFigureSpec, targetEncoding: 'filtre' | 'x' | 'y' | 'size' | 'colour' | null = 'filtre') {
+function monterChoix(spec: CahierFigureSpec, targetEncoding: 'filtre' | 'x' | 'y' | 'size' | 'colour' | null = 'filtre', conditionsDuCahier?: ListeConditionsCahier) {
   const wrapper = mount(DataChooser, {
     props: {
       open: true, discovery, loading: false, error: null,
       level: 'commune', spec, targetEncoding,
+      conditionsDuCahier: conditionsDuCahier ?? (spec.filtre ? LISTE_AB : LISTE_CONDITIONS_VIDE),
       prereglages: FIGURE_PREREGLAGES, reference, territoire: reference[4]!,
     },
   })
@@ -166,7 +183,7 @@ describe('rangée Filtre des Données (#1089 revue)', () => {
   })
 
   it('avec filtre : le résumé est la verbalisation des conditions', async () => {
-    const w = monterBarre(specNuage(filtreAB))
+    const w = monterBarre(specNuage('A ET B'))
     await ouvrirDonnees(w)
     const ligne = w.find('[data-filtre-ligne]')
     expect(ligne.text()).toContain('Rural dispersé')
@@ -174,7 +191,7 @@ describe('rangée Filtre des Données (#1089 revue)', () => {
   })
 
   it('Barres : la même rangée existe dans les Données', async () => {
-    const w = monterBarre(specBarres(filtreAB))
+    const w = monterBarre(specBarres('A ET B'))
     await ouvrirDonnees(w)
     expect(w.find('[data-filtre-ligne]').exists()).toBe(true)
     expect(w.find('[data-filtre-ligne]').text()).toContain('Rural dispersé')
@@ -186,7 +203,7 @@ describe('rangée Filtre des Données (#1089 revue)', () => {
     expect(sans.find('[aria-label="× Retirer Filtre"]').exists()).toBe(false)
     expect(sans.find('[data-filtre-ligne]').text()).toContain('aucun')
 
-    const avec = monterBarre(specNuage(filtreAB))
+    const avec = monterBarre(specNuage('A ET B'))
     await ouvrirDonnees(avec)
     const retirer = avec.find('[aria-label="× Retirer Filtre"]')
     expect(retirer.exists()).toBe(true)
@@ -194,7 +211,7 @@ describe('rangée Filtre des Données (#1089 revue)', () => {
     await retirer.trigger('click')
     expect(avec.emitted('removeFigureFilter')).toBeTruthy()
 
-    const barres = monterBarre(specBarres(filtreAB))
+    const barres = monterBarre(specBarres('A ET B'))
     await ouvrirDonnees(barres)
     expect(barres.find('[aria-label="× Retirer Filtre"]').exists()).toBe(true)
   })
@@ -205,7 +222,7 @@ describe('retrait du filtre par la rangée (#1089)', () => {
     for (let i = 0; i < 4; i++) { await nextTick(); await new Promise((r) => setTimeout(r, 0)) }
   }
   async function monterDocumentFiltre(sousTitrePresent: boolean) {
-    const spec: CahierFigureSpec = { ...specNuage(filtreAB), display: displayedByDefault() }
+    const spec: CahierFigureSpec = { ...specNuage('A ET B'), display: displayedByDefault() }
     const doc = {
       type: 'doc',
       content: [{
@@ -224,6 +241,7 @@ describe('retrait du filtre par la rangée (#1089)', () => {
     const ctx = {
       reference: ref<any>(reference), cohorts: ref<any[]>([]), discovery: ref<any>(discovery),
       loading: ref(false), erreur: ref<string | null>(null), editable: ref(true),
+      conditionsDuCahier: ref(LISTE_AB),
     }
     const docRef = ref(doc as any)
     const Harness = defineComponent({
@@ -284,13 +302,13 @@ describe('retrait du filtre par la rangée (#1089)', () => {
     expect(specFigure().display).toEqual({ points: false })
     expect(enfantsFigure()).toContain('figureSubtitle')
     expect(texteSousTitre()).toBe('')
-    const modele = composeFigure({ spec: specFigure(), reference, cohorts: [], discovery })
+    const modele = composeFigure({ spec: resoudreSpecFigure(specFigure(), LISTE_AB), reference, cohorts: [], discovery })
     expect(modele.filterInfo?.verbalisation ?? null).toBeNull()
     expect(modele.subtitle).toBeNull()
     expect(ed.can().undo()).toBe(true)
     ed.chain().focus().undo().run()
     await attendreTicks()
-    expect(Object.keys(specFigure().filtre!.conditions).sort()).toEqual(['A', 'B'])
+    expect(specFigure().filtre).toBe('A ET B')
     expect(specFigure().display).toEqual({ points: false })
   })
 
@@ -306,7 +324,7 @@ describe('retrait du filtre par la rangée (#1089)', () => {
 
 describe('dialogue — onglet Filtre (#1089 revue)', () => {
   it('s’ouvre sur les conditions letterées avec leur niveau en texte, expression automatique', async () => {
-    const w = monterChoix(specNuage(filtreAB))
+    const w = monterChoix(specNuage('A ET B'))
     await attendreAcquisitions()
     expect(w.find('[data-filtre-condition-lettre="A"]').exists()).toBe(true)
     expect(w.find('[data-filtre-condition-lettre="B"]').exists()).toBe(true)
@@ -317,7 +335,7 @@ describe('dialogue — onglet Filtre (#1089 revue)', () => {
   })
 
   it('« + Condition » ajoute C via le navigateur de variables ; l’expression auto suit', async () => {
-    const w = monterChoix(specNuage(filtreAB))
+    const w = monterChoix(specNuage('A ET B'))
     await attendreAcquisitions()
     await w.find('[data-filtre-ajouter-condition]').trigger('click')
     await w.find('[data-filtre-choix-reference="littoral"]').trigger('click')
@@ -328,7 +346,7 @@ describe('dialogue — onglet Filtre (#1089 revue)', () => {
   })
 
   it('expression tapée verbatim : Valider stocke le texte tel quel, auto:false', async () => {
-    const w = monterChoix(specNuage(filtreAB))
+    const w = monterChoix(specNuage('A ET B'))
     await attendreAcquisitions()
     await w.find('[data-filtre-ajouter-condition]').trigger('click')
     await w.find('[data-filtre-choix-reference="littoral"]').trigger('click')
@@ -338,13 +356,13 @@ describe('dialogue — onglet Filtre (#1089 revue)', () => {
     await boutonParTexte(w, 'Valider').trigger('click')
     const sauvegarde = w.emitted('save')?.at(-1)?.[0] as CahierFigureSpec
     expect(sauvegarde).toBeTruthy()
-    expect(sauvegarde.filtre?.expression).toBe('(A et B) OR not C')
-    expect(sauvegarde.filtre?.auto).toBe(false)
-    expect(Object.keys(sauvegarde.filtre!.conditions).sort()).toEqual(['A', 'B', 'C'])
+    expect(sauvegarde.filtre).toBe('(A et B) OR not C')
+    const listeSauvegardee = w.emitted('save')?.at(-1)?.[2] as ListeConditionsCahier
+    expect(Object.keys(listeSauvegardee.entrees).sort()).toEqual(['A', 'B', 'C'])
   })
 
   it('expression invalide : erreur positionnée en ligne, Valider refusé', async () => {
-    const w = monterChoix(specNuage(filtreAB))
+    const w = monterChoix(specNuage('A ET B'))
     await attendreAcquisitions()
     const champ = w.find('[data-filtre-expression]')
     ;(champ.element as HTMLInputElement).value = 'A ET Z'
@@ -358,7 +376,7 @@ describe('dialogue — onglet Filtre (#1089 revue)', () => {
   })
 
   it('frappe expression et bornes : le plan de lecture ne bouge pas (aucune relecture)', async () => {
-    const w = monterChoix(specNuage(filtreAB))
+    const w = monterChoix(specNuage('A ET B'))
     await attendreAcquisitions()
     const fetchMock = (globalThis as any).fetch as any
     const appelsAvant = fetchMock.mock.calls.length
@@ -377,7 +395,7 @@ describe('dialogue — onglet Filtre (#1089 revue)', () => {
   })
 
   it('rafale de glissière : aucun fetch pendant le geste, plan inchangé après le commit', async () => {
-    const w = monterChoix(specNuage(filtreAB))
+    const w = monterChoix(specNuage('A ET B'))
     await attendreAcquisitions()
     const fetchMock = (globalThis as any).fetch as any
     const appelsAvant = fetchMock.mock.calls.length
@@ -396,7 +414,7 @@ describe('dialogue — onglet Filtre (#1089 revue)', () => {
   })
 
   it('Annuler ne change rien : aucun save émis', async () => {
-    const w = monterChoix(specNuage(filtreAB))
+    const w = monterChoix(specNuage('A ET B'))
     await attendreAcquisitions()
     await w.find('[data-filtre-ajouter-condition]').trigger('click')
     await w.find('[data-filtre-choix-reference="littoral"]').trigger('click')
@@ -406,7 +424,7 @@ describe('dialogue — onglet Filtre (#1089 revue)', () => {
   })
 
   it('Barres : onglets toile | Filtre, le Filtre s’ouvre sur la rangée des Données', async () => {
-    const w = monterChoix(specBarres(filtreAB))
+    const w = monterChoix(specBarres('A ET B'))
     await attendreAcquisitions()
     expect(w.find('[data-onglet="toile"]').exists()).toBe(true)
     expect(w.find('[data-onglet="toile"]').text()).toContain('barre')
@@ -416,7 +434,7 @@ describe('dialogue — onglet Filtre (#1089 revue)', () => {
   })
 
   it('Barres neuves (lignes aux communes) sur segment région : l’effet vise les membres de la barre', async () => {
-    const spec = { ...specBarres(filtreAB), rows: { kind: 'level', level: 'commune' } as const }
+    const spec = { ...specBarres('A ET B'), rows: { kind: 'level', level: 'commune' } as const }
     const w = monterChoix(spec)
     await attendreAcquisitions()
     expect(w.find('[data-filtre-effet]').text()).toContain('dans chaque barre')
@@ -424,12 +442,7 @@ describe('dialogue — onglet Filtre (#1089 revue)', () => {
   })
 
   it('compte sous l’onglet = communes réellement dessinées par le modèle du brouillon', async () => {
-    const filtrePop = {
-      conditions: { A: filtreAB.conditions.A },
-      expression: 'A',
-      auto: true,
-    }
-    const w = monterChoix(specNuage(filtrePop))
+    const w = monterChoix(specNuage('A'), 'filtre', LISTE_A_POP)
     await attendreAcquisitions()
     const apercu = w.find('[data-filtre-apercu]')
     expect(apercu.exists()).toBe(true)
@@ -506,10 +519,12 @@ describe('niveau par défaut des figures neuves (#1089 revue J)', () => {
 })
 
 describe('éditeur de condition — histogramme et « mesurée sur »', () => {
-  function monterEditeur(modelValue: any, cohorts: any[] = []) {
+  function monterEditeur(filtre: FiltreSpecData, cohorts: any[] = []) {
+    const convertie = stockerFiltre(filtre)
     const wrapper = mount(FiltreEditor, {
       props: {
-        modelValue, niveauLignes: 'commune', mode: 'nuage',
+        modelValue: convertie.spec.filtre ?? '', conditions: convertie.liste,
+        niveauLignes: 'commune', mode: 'nuage',
         discovery, reference, cohorts,
       },
     })
@@ -533,8 +548,7 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     const min = w.find('[data-filtre-borne-min]')
     ;(min.element as HTMLInputElement).value = '10000'
     await min.trigger('change')
-    const emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
-    expect(emis.conditions.A.condition).toEqual({ kind: 'au-moins', valeur: 10_000 })
+    expect(derniereListe(w).entrees.A!.condition).toEqual({ kind: 'valeur', cellule: cellPop, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 10000 } })
   })
 
   it('demi-pas de glissière : une borne tapée à moins d’un demi-pas de l’extrémité vaut « au bout » (round 9)', async () => {
@@ -550,14 +564,13 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     }
     // Maximum tapé à 29 900 (à l’intérieur du demi-pas de 30 000) : pas de borne haute.
     await taper('[data-filtre-borne-max]', '29900')
-    let emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
-    expect(emis.conditions.A.condition).toEqual({ kind: 'au-moins', valeur: 20_000 })
-    expect(emis.conditions.A.libre).toBeUndefined()
+    let listeEmise = derniereListe(w)
+    expect(listeEmise.entrees.A!.condition).toEqual({ kind: 'valeur', cellule: cellPop, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20000 } })
     // Parent réel répercute le brouillon, puis minimum tapé à 5 100 (à l’intérieur du demi-pas de 5 000) : libre.
-    await w.setProps({ modelValue: emis })
+    await w.setProps({ conditions: listeEmise })
     await taper('[data-filtre-borne-min]', '5100')
-    emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
-    expect(emis.conditions.A.libre).toBe(true)
+    listeEmise = derniereListe(w)
+    expect(listeEmise.entrees.A!.condition).toMatchObject({ kind: 'valeur', libre: true })
   })
 
   it('glissière : rafale d’input sans émission, un seul commit après la pause', async () => {
@@ -573,11 +586,11 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     // Le pouce suit la position locale pendant le geste, sans rien committer.
     expect((glissiere.element as HTMLInputElement).value).toBe('23000')
     await new Promise((r) => setTimeout(r, 350))
-    const emis = w.emitted('update:modelValue') ?? []
+    const emis = w.emitted('update:conditions') ?? []
     expect(emis).toHaveLength(1)
     // Maximum inchangé au bout de l'étendue (30 000) : seuil « au moins » seul.
-    expect((emis.at(-1)?.[0] as any).conditions.A.condition)
-      .toEqual({ kind: 'au-moins', valeur: 23_000 })
+    expect(derniereListe(w).entrees.A!.condition)
+      .toEqual({ kind: 'valeur', cellule: cellPop, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 23000 } })
   })
 
   it('glissière : le change (relâchement) commit immédiatement, sans attendre la pause', async () => {
@@ -589,10 +602,10 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     await glissiere.trigger('input')
     expect(w.emitted('update:modelValue')).toBeUndefined()
     await glissiere.trigger('change')
-    const emis = w.emitted('update:modelValue') ?? []
+    const emis = w.emitted('update:conditions') ?? []
     expect(emis).toHaveLength(1)
-    expect((emis.at(-1)?.[0] as any).conditions.A.condition)
-      .toEqual({ kind: 'entre', minimum: 20_000, maximum: 25_000 })
+    expect(derniereListe(w).entrees.A!.condition)
+      .toEqual({ kind: 'valeur', cellule: cellPop, niveauMesure: 'commune', condition: { kind: 'entre', minimum: 20_000, maximum: 25_000 } })
   })
 
   it('expression : maxlength 500 dans l’éditeur, Valider bloqué au-delà dans le dialogue (S3)', async () => {
@@ -603,16 +616,12 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
 
     const expression501 = `A${' ET A'.repeat(100)}`
     expect(expression501).toHaveLength(501)
-    const bloque = monterChoix(specNuage({
-      conditions: { A: filtreAB.conditions.A }, expression: expression501, auto: false,
-    }))
+    const bloque = monterChoix(specNuage(expression501), 'filtre', LISTE_A_POP)
     await attendreAcquisitions()
     expect(boutonParTexte(bloque, 'Valider').attributes('disabled')).toBeDefined()
 
     const expression497 = `A${' ET A'.repeat(99)}`
-    const libre = monterChoix(specNuage({
-      conditions: { A: filtreAB.conditions.A }, expression: expression497, auto: false,
-    }))
+    const libre = monterChoix(specNuage(expression497), 'filtre', LISTE_A_POP)
     await attendreAcquisitions()
     expect(boutonParTexte(libre, 'Valider').attributes('disabled')).toBeUndefined()
   })
@@ -630,17 +639,18 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     await min.trigger('input')
     await w.find('[data-filtre-condition-lettre="B"]').trigger('click')
     await new Promise((r) => setTimeout(r, 350))
+    expect(w.emitted('update:conditions')).toBeUndefined()
     expect(w.emitted('update:modelValue')).toBeUndefined()
     // Sans changement de sélection, la même frappe committe normalement — sur B.
     const minB = w.find('[data-filtre-borne-min]')
     ;(minB.element as HTMLInputElement).value = '11000'
     await minB.trigger('input')
     await new Promise((r) => setTimeout(r, 350))
-    const emis = w.emitted('update:modelValue') ?? []
+    const emis = w.emitted('update:conditions') ?? []
     expect(emis).toHaveLength(1)
-    const specEmise = emis.at(-1)?.[0] as any
-    expect(specEmise.conditions.B.condition).toEqual({ kind: 'au-moins', valeur: 11_000 })
-    expect(specEmise.conditions.A.condition).toEqual({ kind: 'au-moins', valeur: 20_000 })
+    const listeEmise = derniereListe(w)
+    expect(listeEmise.entrees.B!.condition).toEqual({ kind: 'valeur', cellule: cellPop, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 11000 } })
+    expect(listeEmise.entrees.A!.condition).toEqual({ kind: 'valeur', cellule: cellPop, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20000 } })
   })
 
   it('carte de condition : lettre et nom de variable sont de vrais boutons (S4)', async () => {
@@ -663,14 +673,13 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     const min = w.find('[data-filtre-borne-min]')
     ;(min.element as HTMLInputElement).value = '26000'
     await min.trigger('change')
-    const emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
-    await w.setProps({ modelValue: emis })
+    await w.setProps({ conditions: derniereListe(w) })
     expect(w.find('[data-filtre-retenus]').text()).toBe('Retient 1 commune sur 3')
   })
 
   it('compte retenu : condition libre, aucun compte', async () => {
     const w = monterEditeur({
-      conditions: { A: { ...filtreAB.conditions.A, libre: true } }, expression: '', auto: true,
+      conditions: { A: { ...filtreAB.conditions.A, libre: true } }, expression: 'A', auto: false,
     }, cohortesPop)
     expect(w.find('[data-filtre-retenus]').exists()).toBe(false)
   })
@@ -708,10 +717,7 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     const departement29: any = { territoire: '29', type: 'departement', nom: 'Finistère', epci: null, departement: null }
     const w = mount(FiltreEditor, {
       props: {
-        modelValue: {
-          conditions: { A: { source: { kind: 'cellule', cellule: cellPop, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 20_000 } } },
-          expression: 'A', auto: true,
-        },
+        modelValue: 'A', conditions: LISTE_A_POP,
         niveauLignes: 'commune', niveauSegment: 'departement', territoiresSegments: [departement29],
         mode: 'barres', discovery, reference, cohorts: cohortesPop,
       },
@@ -728,10 +734,7 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     const region53 = reference.find((t) => t.territoire === '53')!
     const w = mount(FiltreEditor, {
       props: {
-        modelValue: {
-          conditions: { A: { source: { kind: 'cellule', cellule: cellPop, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 20_000 } } },
-          expression: 'A', auto: true,
-        },
+        modelValue: 'A', conditions: LISTE_A_POP,
         niveauLignes: 'commune', niveauSegment: null, territoiresSegments: [departement29, region53],
         mode: 'barres', discovery, reference, cohorts: cohortesPop,
       },
@@ -751,26 +754,24 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     const options = select.findAll('option').map((o) => o.text())
     expect(options).toEqual(['les communes', 'les EPCI', 'les régions'])
     await select.setValue('epci')
-    const emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
-    expect(emis.conditions.A.source.niveau).toBe('epci')
+    expect(derniereListe(w).entrees.A!.condition).toMatchObject({ kind: 'valeur', niveauMesure: 'epci' })
   })
 
   it('condition numérique fraîche : libre (inert), une borne posée l’active en « au moins » (maximum au bout de l’étendue)', async () => {
     const w = monterEditeur({ conditions: {}, expression: '', auto: true }, cohortesPop)
     await w.find('[data-filtre-ajouter-condition]').trigger('click')
     await w.find('[data-filtre-choix-cellule="population"]').trigger('click')
-    let emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
-    expect(emis.conditions.A.libre).toBe(true)
-    expect(emis.expression).toBe('')
+    let listeEmise = derniereListe(w)
+    expect(listeEmise.entrees.A!.condition).toMatchObject({ kind: 'valeur', libre: true })
+    expect(derniereExpression(w)).toBe('')
     // Le parent réel répercute le brouillon émis.
-    await w.setProps({ modelValue: emis })
+    await w.setProps({ modelValue: '', conditions: listeEmise })
     const min = w.find('[data-filtre-borne-min]')
     ;(min.element as HTMLInputElement).value = '10000'
     await min.trigger('change')
-    emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
-    expect(emis.conditions.A.libre).toBeUndefined()
-    expect(emis.conditions.A.condition).toEqual({ kind: 'au-moins', valeur: 10_000 })
-    expect(emis.expression).toBe('A')
+    listeEmise = derniereListe(w)
+    expect(listeEmise.entrees.A!.condition).toEqual({ kind: 'valeur', cellule: cellPop, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 10000 } })
+    expect(derniereExpression(w)).toBe('A')
   })
 
   it('clic sur le nom de la variable : le sélecteur s’ouvre dans le panneau de droite, sans lien séparé', async () => {
@@ -785,8 +786,9 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     expect(croix.text()).toBe('×')
     expect(croix.attributes('aria-label')).toContain('B')
     await croix.trigger('click')
-    const emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
-    expect(Object.keys(emis.conditions)).toEqual(['A'])
+    // La croix retire la lettre de l'expression de cette figure ; la Condition
+    // reste dans la liste du Cahier (#1654).
+    expect(derniereExpression(w)).toBe('A')
   })
 
   it('recherche du sélecteur : elle filtre aussi les attributs de référence', async () => {
@@ -827,10 +829,8 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     }]
     const w = mount(FiltreEditor, {
       props: {
-        modelValue: {
-          conditions: { A: { source: { kind: 'cellule', cellule: celluleEco, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 0 }, libre: true } },
-          expression: '', auto: true,
-        },
+        modelValue: 'A',
+        conditions: { entrees: { A: { condition: { kind: 'valeur', cellule: celluleEco, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 0 }, libre: true } } }, allouees: 1 },
         niveauLignes: 'commune', mode: 'nuage', discovery: discoveryEco, reference, cohorts: [],
       },
     })
@@ -843,7 +843,7 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
   it('cohorte qui arrive après coup : les valeurs apparaissent (cache jamais empoisonné par l’absence)', async () => {
     const w = monterEditeur({
       conditions: { A: { ...filtreAB.conditions.A, libre: true } },
-      expression: '', auto: true,
+      expression: 'A', auto: false,
     }, [])
     expect(w.text()).toContain('Aucune valeur lue pour cette variable')
     await w.setProps({ cohorts: cohortesPop })
@@ -854,7 +854,7 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
   it('lecture en cours : « Lecture en cours… » plutôt qu’aucune valeur pendant le chargement', async () => {
     const w = mount(FiltreEditor, {
       props: {
-        modelValue: { conditions: { A: { ...filtreAB.conditions.A, libre: true } }, expression: '', auto: true },
+        modelValue: 'A', conditions: stockerFiltre({ conditions: { A: { ...filtreAB.conditions.A, libre: true } }, expression: 'A', auto: true }).liste,
         niveauLignes: 'commune', mode: 'nuage', discovery, reference, cohorts: [], chargement: true,
       },
     })
@@ -877,7 +877,7 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     }] as any
     const w = mount(FiltreEditor, {
       props: {
-        modelValue: { conditions: {}, expression: '', auto: true },
+        modelValue: '', conditions: LISTE_CONDITIONS_VIDE,
         niveauLignes: 'commune', mode: 'nuage', discovery: discoveryCoords, reference, cohorts: [],
       },
     })
@@ -887,13 +887,15 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     expect(w.find('.filtre-editeur__selecteur').text()).toContain('Choisir une variable')
     expect(w.find('[data-filtre-niveau]').exists()).toBe(false)
     await w.find('[data-filtre-choix-cellule="avec_coords"]').trigger('click')
+    expect(w.emitted('update:conditions')).toBeUndefined()
     expect(w.emitted('update:modelValue')).toBeUndefined()
     await w.find('[data-filtre-coordonnee="a"]').setValue('1')
+    expect(w.emitted('update:conditions')).toBeUndefined()
     expect(w.emitted('update:modelValue')).toBeUndefined()
     await w.find('[data-filtre-coordonnee="b"]').setValue('2')
-    const emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
-    expect(emis.conditions.A.source.cellule).toEqual({ resource: 'avec_coords', coordinates: { a: '1', b: '2' } })
-    expect(emis.conditions.A.libre).toBe(true)
+    expect(derniereListe(w).entrees.A!.condition).toMatchObject({
+      kind: 'valeur', cellule: { resource: 'avec_coords', coordinates: { a: '1', b: '2' } }, libre: true,
+    })
     expect(w.find('.filtre-editeur__selecteur').exists()).toBe(false)
   })
 
@@ -915,14 +917,14 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
 
 describe('prédicat relatif au territoire dans l’éditeur (#1463)', () => {
   const communeA = reference.find((t) => t.territoire === '22001')!
-  const conditionEpci = (valeurs: string[]) => ({
-    source: { kind: 'reference' as const, attribut: 'epci', niveau: 'commune' as const },
-    condition: { kind: 'dans' as const, valeurs },
+  const listeRelatif = (valeurs: string[]): ListeConditionsCahier => ({
+    entrees: { A: { condition: { kind: 'attribut', attribut: 'epci', niveauMesure: 'commune', valeurs } } },
+    allouees: 1,
   })
   function monterRelatif(territoire: Territoire | null, valeurs: string[]) {
     const wrapper = mount(FiltreEditor, {
       props: {
-        modelValue: { conditions: { A: conditionEpci(valeurs) }, expression: 'A', auto: true },
+        modelValue: 'A', conditions: listeRelatif(valeurs),
         niveauLignes: 'commune', mode: 'nuage',
         discovery, reference, cohorts: [], territoire,
       },
@@ -937,8 +939,7 @@ describe('prédicat relatif au territoire dans l’éditeur (#1463)', () => {
     expect(caseRelatif.exists()).toBe(true)
     expect(caseRelatif.element.closest('label')!.textContent).toContain('Même EPCI que le territoire')
     await caseRelatif.setValue(true)
-    const emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
-    expect(emis.conditions.A.condition.valeurs).toEqual(['@territoire'])
+    expect(derniereListe(w).entrees.A!.condition).toEqual({ kind: 'attribut', attribut: 'epci', niveauMesure: 'commune', valeurs: ['@territoire'] })
   })
 
   it('commune focale sans EPCI : pas d’entrée EPCI relative', () => {
@@ -965,7 +966,7 @@ describe('prédicat relatif au territoire dans l’éditeur (#1463)', () => {
   it('condition de référence fraîche : aucune catégorie pré-cochée, inerte tant qu’on ne coche rien (#1463 retour propriétaire)', async () => {
     const w = mount(FiltreEditor, {
       props: {
-        modelValue: { conditions: {}, expression: '', auto: true },
+        modelValue: '', conditions: LISTE_CONDITIONS_VIDE,
         niveauLignes: 'commune', mode: 'nuage',
         discovery, reference, cohorts: [], territoire: communeA,
       },
@@ -973,10 +974,10 @@ describe('prédicat relatif au territoire dans l’éditeur (#1463)', () => {
     montages.push(w)
     await w.find('[data-filtre-ajouter-condition]').trigger('click')
     await w.find('[data-filtre-choix-reference="epci"]').trigger('click')
-    const frais = w.emitted('update:modelValue')?.at(-1)?.[0] as any
-    expect(frais.conditions.A.condition).toEqual({ kind: 'dans', valeurs: [] })
+    const listeFrais = derniereListe(w)
+    expect(listeFrais.entrees.A!.condition).toMatchObject({ kind: 'attribut', valeurs: [] })
     // Rien de coché — ni fixe, ni relatif — et la condition dit son inertie, sans compte.
-    await w.setProps({ modelValue: frais })
+    await w.setProps({ modelValue: derniereExpression(w), conditions: listeFrais })
     const cases = w.findAll('[data-filtre-categorie]')
     expect(cases.length).toBeGreaterThan(1)
     for (const c of cases) expect((c.element as HTMLInputElement).checked).toBe(false)
@@ -984,22 +985,18 @@ describe('prédicat relatif au territoire dans l’éditeur (#1463)', () => {
     expect(w.find('[data-filtre-retenus]').exists()).toBe(false)
     // Cocher le relatif puis un fixe : l’union se construit par les coches, jamais avant.
     await w.find('[data-filtre-categorie="@territoire"]').setValue(true)
-    const relatifSeul = w.emitted('update:modelValue')?.at(-1)?.[0] as any
-    expect(relatifSeul.conditions.A.condition.valeurs).toEqual(['@territoire'])
-    await w.setProps({ modelValue: relatifSeul })
+    expect(derniereListe(w).entrees.A!.condition).toMatchObject({ kind: 'attribut', valeurs: ['@territoire'] })
+    await w.setProps({ conditions: derniereListe(w) })
     await w.find('[data-filtre-categorie="200000001"]').setValue(true)
-    const union = w.emitted('update:modelValue')?.at(-1)?.[0] as any
-    expect(union.conditions.A.condition.valeurs).toEqual(['@territoire', '200000001'])
+    expect(derniereListe(w).entrees.A!.condition).toMatchObject({ kind: 'attribut', valeurs: ['@territoire', '200000001'] })
   })
 
   it('dialogue complet : DataChooser transmet le territoire du Cahier à l’éditeur', async () => {
-    const spec = specNuage({
-      conditions: { A: conditionEpci([]) }, expression: 'A', auto: true,
-    })
+    const spec = specNuage('A')
     const w = mount(DataChooser, {
       props: {
         open: true, discovery, loading: false, error: null,
-        level: 'commune', spec, targetEncoding: 'filtre',
+        level: 'commune', spec, targetEncoding: 'filtre', conditionsDuCahier: listeRelatif([]),
         prereglages: FIGURE_PREREGLAGES, reference, territoire: communeA,
       },
     })

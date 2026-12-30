@@ -187,7 +187,7 @@ export function nomGroupeAffiche(
   return defaut
 }
 
-export function nomBarreEcrite<S>(
+export function nomBarreEcrite<S extends { cell: { resource: string; coordinates: Record<string, string> } }>(
   spec: { bars: readonly (FigureBarLike<S> | FigureBarGroupLike<S>)[]; labels?: Record<string, string> },
   modele: FigureBarsModel | null | undefined,
   barId: string,

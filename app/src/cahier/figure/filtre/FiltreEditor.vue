@@ -368,7 +368,12 @@ function commettreVariable(entree: FiltreConditionEntree): void {
     const ajout = ajouterCondition(props.conditions, test)
     lettre = ajout.lettre
     emit('update:conditions', ajout.liste)
-    emit('update:modelValue', ajouterLettreExpression(props.modelValue, lettre))
+    // Une Valeur libre (aucun seuil posé) n'entre pas encore dans
+    // l'expression — l'ancienne expression automatique l'excluait ; elle y
+    // entre quand la borne se pose (`appliquerBornes`).
+    if (!(test.kind === 'valeur' && test.libre)) {
+      emit('update:modelValue', ajouterLettreExpression(props.modelValue, lettre))
+    }
   }
   lettreSelectionnee.value = lettre
   selecteurOuvert.value = null
@@ -540,6 +545,11 @@ function appliquerBornes(minimum: number, maximum: number): void {
     condition: seuil.condition,
     ...(seuil.libre ? { libre: true as const } : {}),
   })
+  // Le seuil posé fait entrer la lettre dans l'expression si elle n'y est
+  // pas encore (Valeur fraîche ajoutée libre, exclue à l'ajout).
+  if (!seuil.libre && !lettresReferencees(props.modelValue).includes(sel.lettre)) {
+    emit('update:modelValue', ajouterLettreExpression(props.modelValue, sel.lettre))
+  }
 }
 function replaceTest(lettre: string, condition: ConditionRegleEntree['condition']): void {
   emit('update:conditions', modifierConditionDuCahier(props.conditions, lettre, { condition }))
