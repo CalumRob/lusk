@@ -13,7 +13,7 @@ import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 import { rangMembre, rangMembreDepuisBas, rangs, type ValeursAlignees } from '../comparaison/loi'
-import { indexCohorts } from '../cahier/figure/core/cohortes'
+import { indexCohorts, type CohortIndex } from '../cahier/figure/core/cohortes'
 import type { ListeConditionsCahier } from '../cahier/conditions/listeCahier'
 import {
   cellulesLuesCondition, descripteurCondition, evaluerCondition, rangDuTerritoire,
@@ -491,7 +491,7 @@ describe('Condition Rang — mémoïsation du groupe (revue bloquant O(n²))', (
   it('le groupe et le classement sont calculés UNE fois par passe, quel que soit le nombre de candidats', () => {
     const clePopulation = cleIndexCohorte(population, 'commune')
     let lecturesCohorte = 0
-    class CohortesComptees extends Map {
+    class CohortesComptees extends Map<string, CohortIndex> {
       get(cle: string) {
         if (cle === clePopulation) lecturesCohorte += 1
         return super.get(cle)
