@@ -136,11 +136,6 @@ export type FigureBarLike<S> = Omit<FigureBar, 'segments'> & { segments: S[] }
 /** Un groupe de barres quelconque, au segment près (voir `FigureBarLike`). */
 export type FigureBarGroupLike<S> = Omit<FigureBarGroup, 'barres'> & { barres: Array<FigureBarLike<S>> }
 
-function estGroupeBarre<S>(valeur: unknown): valeur is FigureBarGroupLike<S> {
-  return typeof valeur === 'object' && valeur !== null
-    && 'barres' in valeur && Array.isArray((valeur as { barres?: unknown }).barres)
-}
-
 /**
  * Les groupes d'une part Barres, quelle que soit sa forme stockée : une barre
  * plate devient un groupe singleton (sans id écrit — `idGroupe` le dérive de
@@ -149,9 +144,9 @@ function estGroupeBarre<S>(valeur: unknown): valeur is FigureBarGroupLike<S> {
 export function groupesDesBarres<S>(
   spec: { bars: readonly (FigureBarLike<S> | FigureBarGroupLike<S>)[] },
 ): FigureBarGroupLike<S>[] {
-  return spec.bars.map((entree) => (estGroupeBarre<S>(entree)
+  return spec.bars.map((entree) => ('barres' in entree
     ? entree
-    : { barres: [entree as FigureBarLike<S>] }))
+    : { barres: [entree] }))
 }
 
 /** Une sous-barre aplatie : son groupe, sa place dans le groupe, sa place écrite globale. */
