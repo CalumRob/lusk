@@ -65,8 +65,9 @@ import FiltreEditor from './filtre/FiltreEditor.vue'
 import { iconeMarque } from './dialogue/EnteteDimension.vue'
 import { type OngletDonnee } from './OngletsDonnees.vue'
 import SqueletteDialogueFigure from './dialogue/SqueletteDialogueFigure.vue'
-import { echellePourTenir, largeurColonneToileFigure, largeurReelleFigure } from './dialogue/toile'
-import { estTelephone } from './dialogue/telephone'
+import { echellePourTenir, largeurColonneToileFigure, largeurDispositionFigure } from './dialogue/toile'
+import { estTelephone, REQUETE_TELEPHONE } from './dialogue/telephone'
+import { useMediaQuery } from '@/composables/useMediaQuery'
 import OngletTerritoire from './territoire/OngletTerritoire.vue'
 import {
   texteAppercuFiltre, verbaliserFiltre, type FiltreSpecData,
@@ -1277,18 +1278,21 @@ const sectionsPourSquelette = computed(() =>
  */
 const sansToile = computed(() => props.mode === 'variable')
 
-/* La taille de la figure dans la toile (#1663 revue round 10, ADR-0062 §5) :
-   SEULE la figure (le dessin de la marque, `data-figure-contenu`) est disposée
-   à sa taille réelle dans le Format courant puis réduite uniformément
+/* La taille de la figure dans la toile (#1663 revue round 10, ADR-0062 §5 ;
+   addendum téléphone round 12) : SEULE la figure (le dessin de la marque,
+   `data-figure-contenu`) est disposée puis réduite uniformément
    (`echellePourTenir`) pour tenir dans la hauteur restant après la barre
    d'outils (`data-figure-outils`, à 1:1) — jamais reflowée, jamais rognée.
+   La disposition (`largeurDispositionFigure`, loi unique de `dialogue/toile.ts`) :
+   taille réelle du Format sur bureau ; sur téléphone, la colonne disponible
+   × fraction, comme la page — seule la hauteur peut encore réduire.
    Les éditeurs par ligne sous la figure restent à 1:1 et défilent avec la
    colonne. On observe et on mesure le PARENT (la colonne de gauche) et le
    CORPS, pas la toile elle-même. Sans ResizeObserver (tests), l'échelle vaut
-   1 et la figure prend sa largeur réelle. */
+   1 et la figure prend sa largeur de disposition. */
 const zoneToile = ref<HTMLElement | null>(null)
 const contenuToile = ref<HTMLElement | null>(null)
-const tailleZoneToile = ref<{ largeur: number; hauteur: number; largeurCorps: number }>({ largeur: 0, hauteur: 0, largeurCorps: 0 })
+const tailleZoneToile = ref<{ largeur: number; hauteur: number; largeurCorps: number; hauteurCorps: number }>({ largeur: 0, hauteur: 0, largeurCorps: 0, hauteurCorps: 0 })
 const hauteurFigureToile = ref(0)
 const hauteurOutilsToile = ref(0)
 let observateurZone: ResizeObserver | null = null
@@ -1300,6 +1304,7 @@ function mesurerZoneToile(): void {
     largeur: parent?.clientWidth ?? 0,
     hauteur: parent?.clientHeight ?? 0,
     largeurCorps: parent?.parentElement?.clientWidth ?? 0,
+    hauteurCorps: parent?.parentElement?.clientHeight ?? 0,
   }
 }
 function mesurerContenuToile(): void {
@@ -1342,17 +1347,32 @@ onBeforeUnmount(() => {
   observateurCorps?.disconnect(); observateurCorps = null
   observateurContenu?.disconnect(); observateurContenu = null
 })
-/** La largeur de disposition : la taille réelle de la Figure dans le Format courant. */
-const largeurReellePx = computed(() => largeurReelleFigure(props.largeurFigure))
-/** L'échelle uniforme de tenue de la FIGURE dans la zone restante (après la barre d'outils). */
-const echelleToile = computed(() => echellePourTenir(
+/** Le palier téléphone réactif (#1663 revue round 12, addendum propriétaire) : breakpoint partagé, disposition à la largeur de colonne. */
+const telephone = useMediaQuery(REQUETE_TELEPHONE)
+/**
+ * La largeur de disposition du dessin : taille réelle du Format sur bureau ;
+ * sur téléphone, la colonne disponible × fraction (décision propriétaire).
+ */
+const largeurDispositionPx = computed(() => largeurDispositionFigure(
+  telephone.value,
   tailleZoneToile.value.largeur,
-  Math.max(0, tailleZoneToile.value.hauteur - hauteurOutilsToile.value),
-  largeurReellePx.value,
+  props.largeurFigure,
+))
+/**
+ * L'échelle uniforme de tenue de la FIGURE dans la zone restante (après la
+ * barre d'outils) : sur bureau la hauteur de la colonne de toile ; sur
+ * téléphone la hauteur du corps défilant (la zone épinglée tient dans le
+ * viewport). Sur téléphone la disposition épouse déjà la largeur : seule la
+ * hauteur peut encore réduire.
+ */
+const echelleToile = computed(() => echellePourTenir(
+  telephone.value ? largeurDispositionPx.value : tailleZoneToile.value.largeur,
+  Math.max(0, (telephone.value ? tailleZoneToile.value.hauteurCorps : tailleZoneToile.value.hauteur) - hauteurOutilsToile.value),
+  largeurDispositionPx.value,
   hauteurFigureToile.value,
 ))
 /** La place exacte de la figure réduite dans la colonne (largeur × échelle). */
-const largeurFigureReduitePx = computed(() => Math.floor(largeurReellePx.value * echelleToile.value))
+const largeurFigureReduitePx = computed(() => Math.floor(largeurDispositionPx.value * echelleToile.value))
 /** La place exacte de la figure réduite dans la colonne (hauteur × échelle). */
 const hauteurFigureReduitePx = computed(() => Math.floor(hauteurFigureToile.value * echelleToile.value))
 /**
@@ -1363,7 +1383,7 @@ const hauteurFigureReduitePx = computed(() => Math.floor(hauteurFigureToile.valu
  * CSS du squelette.
  */
 const styleCorpsToile = computed<Record<string, string> | undefined>(() => {
-  const reduite = Math.round(largeurReellePx.value * echelleToile.value)
+  const reduite = Math.round(largeurDispositionPx.value * echelleToile.value)
   const px = largeurColonneToileFigure(tailleZoneToile.value.largeurCorps, reduite)
   return px > 0 ? { '--choix-toile-largeur': `${px}px` } : undefined
 })
@@ -1670,7 +1690,7 @@ watch(() => props.open, (open) => {
           :brouillon="brouillonLecture"
           :spec-resolue="specResolueBrouillon"
           :hauteur-figure="hauteurFigure"
-          :largeur-figure-px="largeurReellePx"
+          :largeur-figure-px="largeurDispositionPx"
           :echelle-figure="echelleToile"
           :largeur-figure-reduite-px="largeurFigureReduitePx"
           :hauteur-figure-reduite-px="hauteurFigureReduitePx"

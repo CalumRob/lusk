@@ -24,6 +24,19 @@ export function largeurReelleFigure(largeur: LargeurFigure): number {
 }
 
 /**
+ * La largeur de DISPOSITION de la figure (#1663 revue round 12, décision
+ * propriétaire téléphone) : sur bureau, la taille réelle du Format ; sur
+ * téléphone, la colonne disponible appliquée à la fraction de la catégorie —
+ * comme la page sur téléphone, jamais la taille réelle réduite au tiers.
+ * La hauteur reste plafonnée par `echellePourTenir` des deux côtés.
+ */
+export function largeurDispositionFigure(telephone: boolean, colonnePx: number, largeur: LargeurFigure): number {
+  if (!telephone) return largeurReelleFigure(largeur)
+  if (!Number.isFinite(colonnePx) || colonnePx <= 0) return 0
+  return Math.floor(colonnePx * fractionLargeurFigure(largeur))
+}
+
+/**
  * Le facteur de réduction uniforme pour tenir dans la zone : le plus
  * contraignant de la largeur (colonne disponible / largeur réelle) et de la
  * hauteur (hauteur disponible / hauteur du contenu), borné à 1 (jamais

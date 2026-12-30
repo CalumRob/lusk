@@ -220,7 +220,7 @@ describe('Squelette partagé des dialogues de figure (#1606)', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/cahier/figure/dialogue/dialogueFigure.css'), 'utf8').replace(/\r\n/g, '\n')
     expect(css).toMatch(/\.choix-donnees__corps--sections \{[^}]*grid-template-columns:/)
     expect(css).toMatch(/\.choix-donnees__sections-colonne \{[^}]*overflow-y: auto;/)
-    expect(css).toContain('.choix-donnees__corps--sections { grid-template-columns: 1fr; grid-template-rows: minmax(0, 38%) minmax(0, 1fr); }')
+    expect(css).toContain('.choix-donnees__corps--sections { display: block; grid-template-columns: none; grid-template-rows: none; overflow-y: auto; overflow-x: hidden; }')
   })
 
   it('mode sections sans toile (#1663) : pas de colonne de gauche, sections pleine largeur', () => {
