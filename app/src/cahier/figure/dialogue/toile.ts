@@ -1,5 +1,5 @@
 import { FORMATS } from '../../content'
-import { fractionLargeurFigure, type LargeurFigure } from '../../document'
+import { fractionLargeurFigure, margesAlignementFigure, type AlignementFigure, type LargeurFigure } from '../../document'
 
 /**
  * La taille de la toile de l'Éditeur de figure (#1663 revue round 6, absorbe la
@@ -76,10 +76,13 @@ export function stylesFigureReduite(entree: {
   largeurReduitePx: number
   hauteurReduitePx: number
   echelle: number
+  /** L'alignement du Brouillon (#1666) : les marges de la page sur la boîte, loi unique (`margesAlignementFigure`). */
+  alignement?: AlignementFigure
 }): StylesFigureReduite {
-  const { largeurReellePx, largeurReduitePx, hauteurReduitePx, echelle } = entree
-  if (!(largeurReellePx > 0) || !(largeurReduitePx > 0)) return { boite: undefined, contenu: undefined }
-  const boite: Record<string, string> = { width: `${largeurReduitePx}px` }
+  const { largeurReellePx, largeurReduitePx, hauteurReduitePx, echelle, alignement } = entree
+  const marges = alignement ? margesAlignementFigure(alignement) : undefined
+  if (!(largeurReellePx > 0) || !(largeurReduitePx > 0)) return { boite: marges, contenu: undefined }
+  const boite: Record<string, string> = { width: `${largeurReduitePx}px`, ...(marges ?? {}) }
   if (hauteurReduitePx > 0) boite.height = `${hauteurReduitePx}px`
   const contenu: Record<string, string> = { width: `${largeurReellePx}px` }
   if (echelle < 1) {

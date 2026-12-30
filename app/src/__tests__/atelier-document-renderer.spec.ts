@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { cellKey, type CellRef } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
-import type { CahierDocument } from '@/cahier/document'
+import { margesAlignementFigure, type CahierDocument } from '@/cahier/document'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { Territoire } from '@/payload/types'
 
@@ -122,5 +122,48 @@ describe('DocumentRenderer — cohorte entière, aucun groupe de comparaison (#1
     const points = scatter.props('points') as Array<{ key: string; isFocal?: boolean }>
     expect(points.map((point) => point.key).sort()).toEqual(['a', 'b', 'c', 'd'])
     expect(points.filter((point) => point.isFocal).map((point) => point.key)).toEqual(['a'])
+  })
+})
+
+describe('margesAlignementFigure — loi unique page/lecteur/toile (#1666 revue)', () => {
+  it('la table des marges par alignement', () => {
+    expect(margesAlignementFigure('left')).toEqual({ marginLeft: '0', marginRight: 'auto' })
+    expect(margesAlignementFigure('center')).toEqual({ marginLeft: 'auto', marginRight: 'auto' })
+    expect(margesAlignementFigure('right')).toEqual({ marginLeft: 'auto', marginRight: '0' })
+  })
+
+  it('le style rendu du lecteur reste octet pour octet celui d’avant la factorisation', async () => {
+    const specStyle: CahierFigureSpec = {
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: { resource: 'x', coordinates: {} }, y: { resource: 'y', coordinates: {} } },
+      display: {}, texts: {},
+    }
+    const referenceStyle: Territoire[] = [
+      { territoire: 'a', type: 'commune', nom: 'A', departement: null, epci: null },
+    ]
+    const attendus: Record<string, string> = {
+      left: 'max-width: 50%; margin-left: 0px; margin-right: auto; min-height: 520px; width: 100%; --cahier-figure-mark-color: var(--cahier-theme-strong); --figure-plot-height: 415px; --figure-axis-y-bottom: 27px;',
+      center: 'max-width: 50%; margin-left: auto; margin-right: auto; min-height: 520px; width: 100%; --cahier-figure-mark-color: var(--cahier-theme-strong); --figure-plot-height: 415px; --figure-axis-y-bottom: 27px;',
+      right: 'max-width: 50%; margin-left: auto; margin-right: 0px; min-height: 520px; width: 100%; --cahier-figure-mark-color: var(--cahier-theme-strong); --figure-plot-height: 415px; --figure-axis-y-bottom: 27px;',
+    }
+    for (const [align, styleAttendu] of Object.entries(attendus)) {
+      const wrapper = mount(DocumentRenderer, {
+        props: {
+          conditionsDuCahier: LISTE_CONDITIONS_VIDE,
+          document: {
+            type: 'doc',
+            content: [{
+              type: 'figure',
+              attrs: { id: 'f1', spec: specStyle, width: 'half', align, height: 'tall' },
+              content: [{ type: 'figureTitle', attrs: { auto: true } }],
+            }],
+          } as any,
+          reference: referenceStyle, cohorts: [], discovery: [], loading: false, erreur: null,
+        },
+      })
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('[data-cahier-figure]').attributes('style'), align).toBe(styleAttendu)
+      wrapper.unmount()
+    }
   })
 })

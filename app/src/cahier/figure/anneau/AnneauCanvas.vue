@@ -50,7 +50,7 @@ import {
 import type { FigureSort } from '../core/tri'
 import type { FigureCell, FigureSpacing } from '../types'
 import { stylesFigureReduite } from '../dialogue/toile'
-import type { HauteurFigure } from '@/cahier/document'
+import type { AlignementFigure, HauteurFigure } from '@/cahier/document'
 import { libelleTerritoireBinding } from '../core/generateur'
 import { verbaliserFiltre } from '../core/filtre'
 import { resoudreFiltreDepuisListe, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
@@ -78,6 +78,8 @@ const props = withDefaults(defineProps<{
   loading?: boolean
   /** Le palier de hauteur de la Figure éditée (#1663 revue round 5) : il règle le diamètre, comme en page (défaut Normal). */
   hauteurFigure?: HauteurFigure
+  /** L'alignement du Brouillon (#1666) : marges de la page sur la boîte de la toile. */
+  alignementFigure?: AlignementFigure
   /** La densité résolue de la Figure éditée : son écart s'ajoute au palier, comme en page. */
   espacement?: FigureSpacing
   /**
@@ -114,6 +116,7 @@ const stylesFigure = computed(() => stylesFigureReduite({
   largeurReduitePx: props.largeurFigureReduitePx ?? 0,
   hauteurReduitePx: props.hauteurFigureReduitePx ?? 0,
   echelle: props.echelleFigure ?? 1,
+  alignement: props.alignementFigure,
 }))
 
 const optionsTri: ReadonlyArray<{ valeur: FigureSort; label: string; icone: Component }> = [

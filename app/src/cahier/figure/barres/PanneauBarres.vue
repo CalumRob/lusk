@@ -692,6 +692,7 @@ import BarresCanvas from './BarresCanvas.vue'
 import { entreesLegendeBarres } from './modele'
 import { renommagesAxe } from '../axesPresentation'
 import { resoudreEspacementFigure } from '../espacement'
+import { legendeFigurePresente } from '../elementsTexte'
 import type { PropsPanneau } from '../panneaux'
 
 const props = defineProps<PropsPanneau>()
@@ -699,8 +700,7 @@ const ctl = computed(() => props.controleur as ControleurPanneauBarres)
 /** La densité résolue du brouillon, pour la hauteur de dessin de la toile (#1663 revue round 5). */
 const espacementFigure = computed(() => resoudreEspacementFigure(props.brouillon))
 /** La légende du Brouillon (#1666) : même présence que la page (`figureLegend`), entrées du modèle. */
-const legendePresente = computed(() =>
-  props.elementsPresents === undefined || props.elementsPresents.includes('figureLegend'))
+const legendePresente = computed(() => legendeFigurePresente(props.elementsPresents))
 const entreesLegende = computed(() => entreesLegendeBarres(props.modele?.bars?.legend ?? []))
 const marquesLegende = computed<Record<string, string>>(() =>
   Object.fromEntries((props.modele?.bars?.legend ?? []).flatMap((entree) => (entree.color ? [[entree.key, entree.color]] : []))))
@@ -734,6 +734,7 @@ const libellesPartages = computed(() => {
       :colour-legend="props.modele?.colourLegend ?? null"
       :cible="ctl.cibleBarre"
       :hauteur-figure="props.hauteurFigure"
+      :alignement-figure="props.alignementFigure"
       :espacement="espacementFigure"
       :largeur-figure-px="props.largeurFigurePx"
       :echelle-figure="props.echelleFigure"

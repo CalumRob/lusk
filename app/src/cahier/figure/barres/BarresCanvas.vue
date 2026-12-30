@@ -52,7 +52,7 @@ import {
 import type { FigureBarsSpec, FigureSpacing } from '@/cahier/figure/types'
 import { hauteurDessinFigurePx } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { stylesFigureReduite } from '@/cahier/figure/dialogue/toile'
-import { HAUTEUR_FIGURE_DEFAUT, type HauteurFigure } from '@/cahier/document'
+import { HAUTEUR_FIGURE_DEFAUT, type AlignementFigure, type HauteurFigure } from '@/cahier/document'
 import { creerSelectionCles } from '@/cahier/figure/panneaux'
 import GroupeControles from '@/cahier/figure/toile/GroupeControles.vue'
 import BoutonToile from '@/cahier/figure/toile/BoutonToile.vue'
@@ -85,6 +85,8 @@ const props = defineProps<{
   segmentsPortee?: readonly string[]
   /** Le palier de hauteur de la Figure éditée (#1663 revue round 5) : la toile dessine à la hauteur de la page (défaut Normal, loi des facettes de rendu). */
   hauteurFigure?: HauteurFigure
+  /** L'alignement du Brouillon (#1666) : marges de la page sur la boîte de la toile. */
+  alignementFigure?: AlignementFigure
   /** La densité résolue de la Figure éditée : son écart s'ajoute au palier, comme en page. */
   espacement?: FigureSpacing
   /**
@@ -122,6 +124,7 @@ const stylesFigure = computed(() => stylesFigureReduite({
   largeurReduitePx: props.largeurFigureReduitePx ?? 0,
   hauteurReduitePx: props.hauteurFigureReduitePx ?? 0,
   echelle: props.echelleFigure ?? 1,
+  alignement: props.alignementFigure,
 }))
 
 /** Les trois options de chaque tri segmenté (#1490), dans l'ordre du plus grand au plus manuel. */

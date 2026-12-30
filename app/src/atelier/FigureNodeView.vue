@@ -6,7 +6,7 @@ import type { CelluleRefRead } from '@/cellules'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
-import { nextFigureId, pourcentageLargeurFigure, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
+import { margesAlignementFigure, nextFigureId, pourcentageLargeurFigure, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
 import { construireNuage } from '@/cahier/figure/nuage/points'
 import { setFigureAttrs } from './figureAttrs'
 import { META_SELECTION_FIGURE_TACTILE } from './figureSelection'
@@ -23,6 +23,7 @@ import { hauteurDessinFigurePx, scatterAxisTitleGeometry, type ScatterTitleBox }
 import { FIGURE_VALEURS_CHARGEMENT_TEXT, figurePlotLabel } from '@/cahier/content'
 import { descripteurRenduOptionnel, styleVariablesGlyphesLegende } from '@/cahier/figure/renduMarque'
 import { resoudreEspacementFigure } from '@/cahier/figure/espacement'
+import { legendeFigurePresente } from '@/cahier/figure/elementsTexte'
 
 interface AttrsFigure {
   spec: CahierFigureSpec | null
@@ -198,8 +199,7 @@ const figureStyle = computed(() => {
   const a = align.value
   const h = height.value
   const maxWidth = pourcentageLargeurFigure(w)
-  const marginLeft = a === 'center' ? 'auto' : a === 'right' ? 'auto' : '0'
-  const marginRight = a === 'center' ? 'auto' : a === 'right' ? '0' : 'auto'
+  const { marginLeft, marginRight } = margesAlignementFigure(a)
   const minHeight = h === 'compact' ? '180px' : h === 'tall' ? '520px' : '320px'
   return { maxWidth, marginLeft, marginRight, minHeight, width: '100%' } as Record<string, string>
 })
@@ -215,7 +215,9 @@ function aEnfant(type: string): boolean {
   }
   return false
 }
-const legendPresent = computed(() => aEnfant('figureLegend'))
+const legendPresent = computed(() => legendeFigurePresente(
+  Array.from({ length: props.node.childCount }, (_, i) => props.node.child(i).type.name),
+))
 const chartFirst = computed(() => !aEnfant('figureTitle') && !aEnfant('figureSubtitle'))
 const axisYPresent = computed(() => aEnfant('figureAxisY'))
 

@@ -142,6 +142,18 @@ export type HauteurFigure = (typeof HAUTEURS_FIGURE)[number]
 export const LARGEUR_FIGURE_DEFAUT: LargeurFigure = 'full'
 export const ALIGNEMENT_FIGURE_DEFAUT: AlignementFigure = 'left'
 export const HAUTEUR_FIGURE_DEFAUT: HauteurFigure = 'normal'
+/**
+ * Les marges horizontales d'une Figure selon son alignement — UNE loi, à côté
+ * de la fraction de largeur : la page (`FigureNodeView`), le lecteur
+ * (`DocumentRenderer`) et la toile de l'Éditeur la lisent, jamais une copie
+ * locale (la toile la lie en style inline sur sa boîte).
+ */
+export function margesAlignementFigure(alignement: AlignementFigure): { marginLeft: string; marginRight: string } {
+  return {
+    marginLeft: alignement === 'left' ? '0' : 'auto',
+    marginRight: alignement === 'right' ? '0' : 'auto',
+  }
+}
 type AlignementImage = (typeof ALIGNEMENTS_IMAGE)[number]
 
 export const ATTRS_CELLULE = ['colspan', 'rowspan', 'colwidth', 'background', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'borderColor', 'borderWidth', 'padding', 'verticalAlign'] as const

@@ -37,7 +37,7 @@ import { idSerie } from '@/cahier/figure/courbe/types'
 import type { FigureTerritoryBinding } from '@/cahier/figure/barres/types'
 import { hauteurDessinFigurePx } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { stylesFigureReduite } from '@/cahier/figure/dialogue/toile'
-import { HAUTEUR_FIGURE_DEFAUT, type HauteurFigure } from '@/cahier/document'
+import { HAUTEUR_FIGURE_DEFAUT, type AlignementFigure, type HauteurFigure } from '@/cahier/document'
 import type { FigureSpacing } from '@/cahier/figure/types'
 import { idParentModele, libelleTerritoireBinding } from '@/cahier/figure/core/generateur'
 import { nomSerieEcrite } from '@/cahier/figure/core/noms'
@@ -55,6 +55,8 @@ const props = defineProps<{
   cible: { kind: 'nouvelle' } | { kind: 'cellule'; serieId: string }
   /** Le palier de hauteur de la Figure éditée (#1663 revue round 5) : la toile dessine à la hauteur de la page (défaut Normal, loi des facettes de rendu). */
   hauteurFigure?: HauteurFigure
+  /** L'alignement du Brouillon (#1666) : marges de la page sur la boîte de la toile. */
+  alignementFigure?: AlignementFigure
   /** La densité résolue de la Figure éditée : son écart s'ajoute au palier, comme en page. */
   espacement?: FigureSpacing
   /**
@@ -91,6 +93,7 @@ const stylesFigure = computed(() => stylesFigureReduite({
   largeurReduitePx: props.largeurFigureReduitePx ?? 0,
   hauteurReduitePx: props.hauteurFigureReduitePx ?? 0,
   echelle: props.echelleFigure ?? 1,
+  alignement: props.alignementFigure,
 }))
 
 const MODELE_VIDE: FigureCourbeModel = {

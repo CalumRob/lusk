@@ -547,6 +547,7 @@ import { computed } from 'vue'
 
 import CourbeCanvas from './CourbeCanvas.vue'
 import { resoudreEspacementFigure } from '../espacement'
+import { legendeFigurePresente } from '../elementsTexte'
 import type { PropsPanneau } from '../panneaux'
 
 const props = defineProps<PropsPanneau>()
@@ -554,8 +555,7 @@ const ctl = computed(() => props.controleur as ControleurPanneauCourbe)
 /** La densité résolue du brouillon, pour la hauteur de dessin de la toile (#1663 revue round 5). */
 const espacementFigure = computed(() => resoudreEspacementFigure(props.brouillon))
 /** La légende du Brouillon (#1666) : même présence que la page (`figureLegend`), entrées du modèle. */
-const legendePresente = computed(() =>
-  props.elementsPresents === undefined || props.elementsPresents.includes('figureLegend'))
+const legendePresente = computed(() => legendeFigurePresente(props.elementsPresents))
 const entreesLegende = computed(() => props.modele?.legend.entries ?? [])
 const marquesLegende = computed<Record<string, string>>(() =>
   Object.fromEntries(entreesLegende.value.flatMap((entree) => (entree.color ? [[entree.key, entree.color]] : []))))
@@ -574,6 +574,7 @@ const marquesLegende = computed<Record<string, string>>(() =>
       :axe-libelle="ctl.axeLibelle"
       :loading="props.loading"
       :hauteur-figure="props.hauteurFigure"
+      :alignement-figure="props.alignementFigure"
       :espacement="espacementFigure"
       :largeur-figure-px="props.largeurFigurePx"
       :echelle-figure="props.echelleFigure"

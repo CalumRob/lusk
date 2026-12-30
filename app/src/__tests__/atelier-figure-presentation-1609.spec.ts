@@ -282,8 +282,12 @@ describe('Éditeur — section Mise en page (#1609, #1666)', () => {
     await cliquerOption(w, 'mise-hauteur', 'compact')
     await cliquerOption(w, 'mise-alignement', 'center')
     expect(w.find('[data-onglet="mise-en-page"]').text()).toContain('1/3 · Compacte · Centrée · Normal')
-    // La disposition de la toile est calculée depuis la largeur du brouillon.
-    expect(w.find('[data-alignement-brouillon]').attributes('data-alignement-brouillon')).toBe('center')
+    // La disposition de la toile est calculée depuis la largeur du brouillon ;
+    // l'alignement du brouillon porte les marges de la page en style inline
+    // sur la boîte (`margesAlignementFigure`, loi unique).
+    const styleBoite = w.find('.canvas-figure').attributes('style') ?? ''
+    expect(styleBoite).toContain('margin-left: auto')
+    expect(styleBoite).toContain('margin-right: auto')
     expect(largeurAvant).not.toBe('')
     const [, options] = await validerEditeur(w)
     expect(options.presentation).toMatchObject({ largeur: 'third', hauteur: 'compact', alignement: 'center' })

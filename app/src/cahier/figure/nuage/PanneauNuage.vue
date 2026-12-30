@@ -170,10 +170,11 @@ import { computed } from 'vue'
 import { APERCU_LABEL, FIGURE_AUCUN_POINT_TEXT, figurePlotLabel } from '@/cahier/content'
 import { HAUTEUR_FIGURE_DEFAUT } from '@/cahier/document'
 import { resoudreEspacementFigure } from '../espacement'
+import { legendeFigurePresente } from '../elementsTexte'
 import type { PropsPanneau } from '../panneaux'
 import { stylesFigureReduite } from '../dialogue/toile'
 import { construireNuage } from './points'
-import { renduNuage } from './rendu'
+import { entreesLegendeNuage, renduNuage } from './rendu'
 import CahierColourScaleLegend from '../CahierColourScaleLegend.vue'
 import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
 
@@ -188,14 +189,13 @@ const stylesFigure = computed(() => stylesFigureReduite({
   largeurReduitePx: props.largeurFigureReduitePx ?? 0,
   hauteurReduitePx: props.hauteurFigureReduitePx ?? 0,
   echelle: props.echelleFigure ?? 1,
+  alignement: props.alignementFigure,
 }))
 const nuage = computed(() => construireNuage(props.modele, props.brouillon))
 const scatterPoints = computed(() => nuage.value.points)
 /** La légende du Brouillon (#1666) : même présence que la page (`figureLegend`). */
-const legendePresente = computed(() =>
-  props.elementsPresents === undefined || props.elementsPresents.includes('figureLegend'))
-const entreesLegende = computed(() =>
-  (props.modele?.legend.entries ?? []).filter((entree) => entree.key !== 'series'))
+const legendePresente = computed(() => legendeFigurePresente(props.elementsPresents))
+const entreesLegende = computed(() => entreesLegendeNuage(props.modele))
 const marquesLegende = computed<Record<string, string>>(() =>
   Object.fromEntries(entreesLegende.value.flatMap((entree) => (entree.color ? [[entree.key, entree.color]] : []))))
 

@@ -6,11 +6,11 @@
 import { computed, defineComponent, h, ref, type PropType } from 'vue'
 import {
   ALIGNEMENT_FIGURE_DEFAUT, contenuTexteFigureInitialJson, HAUTEUR_FIGURE_DEFAUT, INTERLIGNES,
-  LARGEUR_FIGURE_DEFAUT, pourcentageLargeurFigure, styleDeCellule, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE,
-  type CahierDocument, type CahierNode, type HauteurFigure, type LargeurFigure,
+  LARGEUR_FIGURE_DEFAUT, margesAlignementFigure, pourcentageLargeurFigure, styleDeCellule, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE,
+  type AlignementFigure, type CahierDocument, type CahierNode, type HauteurFigure, type LargeurFigure,
 } from '@/cahier/document'
 import { construireNuage } from '@/cahier/figure/nuage/points'
-import { migrerDisplayTexte } from '@/cahier/figure/elementsTexte'
+import { legendeFigurePresente, migrerDisplayTexte } from '@/cahier/figure/elementsTexte'
 import { resoudreEspacementFigure } from '@/cahier/figure/espacement'
 import type { CahierFigureSpec, CahierFigureSpecResolu, ErreurFigure } from '@/cahier/figure/types'
 import { resoudreSpecFigure, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
@@ -101,8 +101,7 @@ const CahierDocNodes = defineComponent({
       const a = String(attrs?.align ?? ALIGNEMENT_FIGURE_DEFAUT)
       const h = String(attrs?.height ?? HAUTEUR_FIGURE_DEFAUT)
       const maxWidth = pourcentageLargeurFigure(w as LargeurFigure)
-      const marginLeft = a === 'center' ? 'auto' : a === 'right' ? 'auto' : '0'
-      const marginRight = a === 'center' ? 'auto' : a === 'right' ? '0' : 'auto'
+      const { marginLeft, marginRight } = margesAlignementFigure(a as AlignementFigure)
       const minHeight = h === 'compact' ? '180px' : h === 'tall' ? '520px' : '320px'
       return { maxWidth, marginLeft, marginRight, minHeight, width: '100%' } as Record<string, string>
     }
@@ -206,7 +205,7 @@ const CahierDocNodes = defineComponent({
           const children = contenuPresent
             ? rawChildren
             : contenuTexteFigureInitialJson().filter((child) => !legacy.retires.has(child.type))
-          const hasLegend = children.some((child) => child.type === 'figureLegend')
+          const hasLegend = legendeFigurePresente(children.map((child) => child.type))
           const chartFirst = !children.some((child) => child.type === 'figureTitle' || child.type === 'figureSubtitle')
           function authoredText(child: CahierNode): string {
             const walk = (nodes: CahierNode[] = []): string => nodes

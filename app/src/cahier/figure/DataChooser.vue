@@ -2270,7 +2270,7 @@ watch(() => props.open, (open) => {
     </template>
 
     <template #toile>
-      <div ref="zoneToile" class="choix-donnees__canvas" :data-alignement-brouillon="alignementBrouillon">
+      <div ref="zoneToile" class="choix-donnees__canvas">
         <div ref="contenuToile" class="choix-donnees__canvas-contenu">
         <component
           :is="panneauComposantActif"
@@ -2278,6 +2278,7 @@ watch(() => props.open, (open) => {
           :brouillon="brouillonLecture"
           :spec-resolue="specResolueBrouillon"
           :hauteur-figure="hauteurBrouillon"
+          :alignement-figure="alignementBrouillon"
           :largeur-figure-px="largeurDispositionPx"
           :echelle-figure="echelleToile"
           :largeur-figure-reduite-px="largeurFigureReduitePx"
