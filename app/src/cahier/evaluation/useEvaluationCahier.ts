@@ -25,8 +25,9 @@ import type { AdmittedCohort } from '@/cellules'
 import { LISTE_CONDITIONS_VIDE, pageFigures, type Cahier, type CahierPage } from '@/cahier/cahier'
 import {
   EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_REFERENCE_ECHEC_TEXT, EVALUATION_REGLE_ECHEC_TEXT,
-  FIGURE_VALEURS_INDISPONIBLES_TEXT,
+  FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
 } from '@/cahier/content'
+import { resoudreFiltre, type FiltreSpecData } from '@/cahier/figure/core/filtreNotions'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/contenu/decouverteV2'
 import { catalogue as chargerCatalogueV2, reference as chargerReferenceV2 } from '@/donnees'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
@@ -428,7 +429,34 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     return cellules.value.get(cohortKey(cell, level))?.etat
   }
 
+  /** Vrai si un filtre de la figure (figure, segment ou part) ne se résout pas sur ses conditions résolues. */
+  function filtreFigureIllisible(spec: CahierFigureSpecResolu): boolean {
+    const illisibles = (filtre: FiltreSpecData | undefined): boolean => resoudreFiltre(filtre).erreur !== null
+    if (illisibles(spec.filtre)) return true
+    for (const groupe of spec.bars?.bars ?? []) {
+      for (const barre of groupe.barres) {
+        for (const segment of barre.segments) {
+          if (illisibles(segment.filtre)) return true
+        }
+      }
+    }
+    for (const groupe of spec.anneau?.groupes ?? []) {
+      for (const ring of groupe.rings) {
+        for (const part of ring.parts) {
+          if (illisibles(part.filtre)) return true
+        }
+      }
+    }
+    return false
+  }
+
   function erreurFigure(spec: CahierFigureSpecResolu): string | null {
+    // Un filtre qui ne se résout pas (lettre absente de la liste, Condition de
+    // niveau dans un filtre de population) est l'erreur PROPRE de la figure
+    // (#1654 revue) : elle prime sur les échecs de lecture — déterministe,
+    // elle ne se répare pas en relisant, et la figure ne dessine rien plutôt
+    // que la population entière.
+    if (filtreFigureIllisible(spec)) return FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT
     const niveau = sources.territoire()?.type ?? null
     const reads = figureReads(spec, niveau, discovery.value ?? undefined)
     return reads.some((read) => cellules.value.get(cleDe(read))?.etat === 'echec')

@@ -22,7 +22,7 @@ import { createDeviceCahierStore } from '../cahier/deviceStore'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
 import {
   EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_CHARGEMENT_LABEL, EVALUATION_REGLE_ECHEC_TEXT,
-  FIGURE_RETENTER_LABEL, FIGURE_VALEURS_INDISPONIBLES_TEXT,
+  FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_RETENTER_LABEL, FIGURE_VALEURS_INDISPONIBLES_TEXT,
   REGLE_AUCUNE_PAGE_TEXT, REGLE_CONDITIONS_PAGE_LABEL, REGLE_PAGE_MARQUE_SOMMAIRE_LABEL, REGLE_PAGE_PREFIXE_LABEL,
   regleConditionInutiliseeLabel,
 } from '../cahier/content'
@@ -1256,6 +1256,40 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
     expect(refuser.appels).toBe(2)
     expect(wrapper.find('[data-cahier-figure]').text()).not.toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
     expect(wrapper.findAll('.cahier-scatter-points circle').length).toBeGreaterThan(0)
+  })
+
+  it('filtre irrésoluble : la figure montre l’erreur nommée et ne dessine rien, jamais la population entière (#1654 revue)', { timeout: 30_000 }, async () => {
+    const refuser: { actif: boolean; appels?: number } = { actif: false }
+    vi.stubGlobal('fetch', apiFigureBloquee(refuser))
+    const pageFiltreZ: CahierPage = {
+      id: 'p1', title: 'Page filtre',
+      document: {
+        type: 'doc',
+        content: [{
+          type: 'figure',
+          attrs: {
+            spec: {
+              prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+              encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'population', coordinates: {} } },
+              display: {}, texts: {}, filtre: 'Z',
+            },
+          },
+        }],
+      },
+    }
+    const cahier: Cahier = {
+      ...cahierIntegre(),
+      id: 'cahier-filtre-illisible',
+      pages: [pageFiltreZ],
+    }
+    const wrapper = await monterAtelier(cahier)
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-cahier-figure]').exists()).toBe(true)
+      expect(wrapper.find('[data-cahier-figure]').text()).toContain(FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT)
+    }, { timeout: 10_000, interval: 50 })
+    await stabiliser(wrapper)
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.findAll('.cahier-scatter-points circle')).toHaveLength(0)
   })
 
   it('figure Barres seule en échec : l’échec s’affiche dans la figure, pas « Données non disponibles pour ce territoire » (#1653 revue figure)', { timeout: 30_000 }, async () => {

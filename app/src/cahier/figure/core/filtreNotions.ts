@@ -416,8 +416,13 @@ export function parserExpressionFiltre(
 export function resoudreFiltre(
   filtre: FiltreSpecData | null | undefined,
 ): { arbre: FiltreExpression | null; erreur: ErreurExpressionFiltre | null } {
-  if (!filtre || !Object.keys(filtre.conditions ?? {}).some((lettre) => !filtre.conditions[lettre]!.libre)) {
-    return { arbre: null, erreur: null }
+  if (!filtre) return { arbre: null, erreur: null }
+  const actives = Object.keys(filtre.conditions ?? {}).some((lettre) => !filtre.conditions[lettre]!.libre)
+  if (!actives) {
+    // Aucune condition active : aucun filtre — SAUF une expression tapée qui
+    // nomme des lettres absentes des conditions résolues (#1654 revue) : elle
+    // se résout en erreur nommée, jamais en population entière élargie.
+    if (filtre.auto || !filtre.expression?.trim()) return { arbre: null, erreur: null }
   }
   const texte = filtre.auto ? expressionAutomatique(filtre.conditions) : (filtre.expression ?? '')
   const resolu = parserExpressionFiltre(texte, filtre.conditions)

@@ -15,7 +15,7 @@ import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import {
   EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_REFERENCE_ECHEC_TEXT, EVALUATION_REGLE_ECHEC_TEXT,
-  FIGURE_VALEURS_INDISPONIBLES_TEXT,
+  FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
 } from '@/cahier/content'
 import { cleIndexCohorte } from '@/cahier/figure/core/cohortes'
 import type { CollectionMasque } from '@/geo/types'
@@ -578,6 +578,51 @@ describe('Évaluation du Cahier — échec réglé, « Réessayer » seul nouvel
     // L'échec de figure ne remonte pas au message de page : il est porté par la figure.
     expect(session.erreurFigure(resoudreSpecFigure(figureSpec, LISTE_CONDITIONS_VIDE))).toBe(FIGURE_VALEURS_INDISPONIBLES_TEXT)
     expect(session.erreurLectures.value).toBeNull()
+  })
+
+  it('filtre irrésoluble : erreurFigure nomme la condition manquante, jamais un élargissement (#1654 revue)', async () => {
+    const faux = fauxChargeurs()
+    const pageFigure: CahierPage = {
+      id: 'figure', title: 'Page figure',
+      document: {
+        type: 'doc',
+        content: [{
+          type: 'figure',
+          attrs: {
+            spec: {
+              prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+              encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'population', coordinates: {} } },
+              display: {}, texts: {},
+            },
+          },
+        }],
+      },
+    }
+    const cahierRef = ref<Cahier | null>(cahierDe('c1', [pageFigure], '22001', listeValeur(20_000)))
+    const territoireRef = ref<Territoire | null>(communeA)
+    const session = monterSession(cahierRef, territoireRef, faux)
+    await tick()
+    faux.catalogues[0]!.resoudre([])
+    faux.references[0]!.resoudre(atelierReferenceFixture)
+    await tick()
+    for (const appel of faux.lectures) appel.deferred.resoudre([])
+    await tick()
+
+    const specDe = (filtre: string): CahierFigureSpec => ({
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'population', coordinates: {} } },
+      display: {}, texts: {}, filtre,
+    })
+    // Lettre absente de la liste.
+    expect(session.erreurFigure(resoudreSpecFigure(specDe('Z'), listeValeur(20_000)))).toBe(FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT)
+    // Condition de niveau utilisée dans un filtre de population.
+    const listeNiveau: ListeConditionsCahier = {
+      entrees: { A: { condition: { kind: 'niveau', niveaux: ['commune'] } } },
+      allouees: 1,
+    }
+    expect(session.erreurFigure(resoudreSpecFigure(specDe('A'), listeNiveau))).toBe(FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT)
+    // Filtre résoluble : aucune erreur de filtre, lecture saine.
+    expect(session.erreurFigure(resoudreSpecFigure(specDe('A'), listeValeur(20_000)))).toBeNull()
   })
 
   it('fait inexistant pour le territoire : lu sans cohorte, absent sans message', async () => {

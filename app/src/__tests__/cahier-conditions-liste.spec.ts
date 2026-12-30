@@ -3,11 +3,17 @@ import { describe, expect, it } from 'vitest'
 import {
   ajouterCondition, copierCondition, entreeFiltreDepuisTest, lettrePourIndice,
   LISTE_CONDITIONS_VIDE, modifierConditionDuCahier,
-  prochaineLettre, resoudreFiltreDepuisListe, retirerCondition,
+  prochaineLettre, resoudreFiltreDepuisListe, resoudreSpecFigure, retirerCondition,
   testDepuisEntreeFiltre, utilisationsParLettre,
   type ListeConditionsCahier,
 } from '@/cahier/conditions/listeCahier'
-import { lettresReferenceesExpression } from '@/cahier/figure/core/filtreNotions'
+import { lettresReferenceesExpression, resoudreFiltre } from '@/cahier/figure/core/filtreNotions'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
+
+const specNuage = (filtre: string): CahierFigureSpec => ({
+  prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+  encodings: {}, display: {}, texts: {}, filtre,
+})
 import type { ConditionValeur } from '@/cahier/regles/types'
 
 const valeur: ConditionValeur = {
@@ -105,6 +111,22 @@ describe('liste des Conditions du Cahier (#1654)', () => {
     const avecNiveau = ajouterCondition(LISTE_CONDITIONS_VIDE, { kind: 'niveau', niveaux: ['commune'] })
     const res = resoudreFiltreDepuisListe('A', avecNiveau.liste)
     expect(res.erreur?.message).toContain('niveau')
+  })
+
+  it('jamais d’élargissement silencieux : une lettre absente résolue reste une erreur du moteur', () => {
+    const { liste } = ajouterCondition(LISTE_CONDITIONS_VIDE, valeur)
+    const resolu = resoudreSpecFigure(specNuage('Z'), liste)
+    const resolution = resoudreFiltre(resolu.filtre)
+    expect(resolution.arbre).toBeNull()
+    expect(resolution.erreur).toBeTruthy()
+  })
+
+  it('une Condition de niveau résolue reste une erreur du moteur, pas une absence de filtre', () => {
+    const avecNiveau = ajouterCondition(LISTE_CONDITIONS_VIDE, { kind: 'niveau', niveaux: ['commune'] })
+    const resolu = resoudreSpecFigure(specNuage('A'), avecNiveau.liste)
+    const resolution = resoudreFiltre(resolu.filtre)
+    expect(resolution.arbre).toBeNull()
+    expect(resolution.erreur).toBeTruthy()
   })
 
   it('extrait les lettres référencées et les utilisations', () => {
