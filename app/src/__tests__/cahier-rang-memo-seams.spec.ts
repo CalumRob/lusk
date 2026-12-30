@@ -5,12 +5,13 @@
  * (Barres) et `compterRetenusCondition` (compte « Retient… » de l'éditeur de
  * filtre). Un futur rebuild du contexte par ligne casserait ces gardes.
  * 3 000 communes synthétiques par test, très loin du budget de 5 s/test.
+ * Fixtures pleinement typées (revue round 5) : aucun cast, gardes nommées.
  */
 import { describe, expect, it } from 'vitest'
 
 import { cellKey } from '@/atelier/state'
-import type { AdmittedCohort } from '@/atelier/types'
-import type { Territoire } from '@/payload/types'
+import type { AdmittedCohort, CohortValue } from '@/atelier/types'
+import type { Territoire, TerritoireType } from '@/payload/types'
 import {
   entreeFiltreDepuisTest, resoudreFiltreDepuisListe, resoudreSpecFigure,
   type ListeConditionsCahier,
@@ -18,29 +19,40 @@ import {
 import {
   cleIndexCohorte, indexCohorts, type CohortIndex,
 } from '../cahier/figure/core/cohortes'
+import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
 import { compterRetenusCondition } from '../cahier/figure/core/filtreNotions'
 import { composeFigure } from '../cahier/figure/grammar'
 import { evaluerSegmentFigure, type ContexteEvaluationSegment } from '../cahier/figure/core/segmentEvaluation'
 import type { FigureSegmentResolu } from '../cahier/figure/core/segment'
-import type { CahierFigureSpec } from '../cahier/figure/types'
+import type { CahierFigureSpec, FigureCell } from '../cahier/figure/types'
 import type { ConditionRang } from '../cahier/regles/types'
 
 const NB = 3_000
-const population = { resource: 'population', coordinates: {} }
+const population: FigureCell = { resource: 'population', coordinates: {} }
 const clePopulation = cleIndexCohorte(population, 'commune')
 
+function territoireFixture(id: string, type: TerritoireType, epci: string | null): Territoire {
+  return { territoire: id, type, nom: id, departement: '22', epci }
+}
 const reference: Territoire[] = [
-  ...Array.from({ length: NB }, (_, i) => ({
-    territoire: String(100000 + i), type: 'commune', nom: `c${i}`, epci: 'E1', departement: '22',
-  } as Territoire)),
-  { territoire: 'E1', type: 'epci', nom: 'EPCI E1', epci: null, departement: '22' } as Territoire,
-  { territoire: '53', type: 'region', nom: 'Bretagne', epci: null, departement: null } as Territoire,
+  ...Array.from({ length: NB }, (_, i) => territoireFixture(String(100000 + i), 'commune', 'E1')),
+  territoireFixture('E1', 'epci', null),
+  territoireFixture('53', 'region', null),
 ]
-const discovery = [{
+/** Garde nommée des fixtures : un id absent est une erreur de fixture, jamais un `!`. */
+function territoireAssure(id: string): Territoire {
+  const trouve = reference.find((t) => t.territoire === id)
+  if (!trouve) throw new Error(`Territoire de fixture absent de la référence : ${id}`)
+  return trouve
+}
+const premiereCommune = territoireAssure(String(100000))
+const epciE1 = territoireAssure('E1')
+
+const discovery: FigureDiscoveryResource[] = [{
   resource_id: 'population', label: 'Population', unit: 'hab.', theme_id: 'demographie',
-  indicator_id: 'population', sources: [], allowed_levels: ['commune', 'epci'],
+  sources: [], allowed_levels: ['commune', 'epci'],
   cellule: { coordinates: [], default_point: {} },
-}] as never
+}]
 
 const rangC: ConditionRang = {
   kind: 'rang', cellule: population, niveauMesure: 'commune', parmi: 'A',
@@ -60,20 +72,20 @@ const liste: ListeConditionsCahier = {
 
 /** Une cohorte dont chaque lecture de `value` d'une ligne est comptée. */
 function cohorteComptee(compteur: { lecturesValeur: number }): AdmittedCohort {
-  const lignes = Array.from({ length: NB }, (_, i) => ({
+  const lignes: CohortValue[] = Array.from({ length: NB }, (_, i) => ({
     territory: String(100000 + i), type: 'commune', nom: `c${i}`,
     value: NB - i, status: 'measured', sources: [],
   }))
   return {
     key: `${cellKey(population)}|commune`, cell: population, level: 'commune',
     availability: { status: 'available' },
-    values: lignes.map((ligne) => new Proxy(ligne, {
+    values: lignes.map((ligne) => new Proxy<CohortValue>(ligne, {
       get(cible, prop, recepteur) {
         if (prop === 'value') compteur.lecturesValeur += 1
         return Reflect.get(cible, prop, recepteur)
       },
     })),
-  } as unknown as AdmittedCohort
+  }
 }
 
 /** Une Map de cohortes comptant les lectures de la cohorte population. */
@@ -99,7 +111,7 @@ describe('mémo du Rang aux coutures réelles — groupe résolu une fois par pa
       reference,
       cohorts: [cohorte],
       discovery,
-      cahierTerritory: reference[0]!,
+      cahierTerritory: premiereCommune,
     })
     // Top 10 % de 3 000 éligibles, valeurs distinctes ⇒ exactement 300 points.
     expect(model.points).toHaveLength(300)
@@ -124,11 +136,11 @@ describe('mémo du Rang aux coutures réelles — groupe résolu une fois par pa
       discovery,
       index: cohortsComptees,
       parCle: new Map([[cohorte.key, cohorte]]),
-      cahier: reference.find((t) => t.territoire === 'E1')!,
+      cahier: epciE1,
       filtreFigure: { conditions: {}, expression: '', auto: true },
       contexteFiltre: {
         reference, cohorts: cohortsComptees, discovery,
-        territoireFocal: reference[0]!, conditionsCahier: liste,
+        territoireFocal: premiereCommune, conditionsCahier: liste,
       },
       sources: [],
       sourcesVues: new Set(),
@@ -144,10 +156,11 @@ describe('mémo du Rang aux coutures réelles — groupe résolu une fois par pa
   it('FiltreEditor (compterRetenusCondition) : le compte « Retient… » lit la cohorte une fois', () => {
     const cohorte = cohorteComptee({ lecturesValeur: 0 })
     const cohortsComptees = new CohortesComptees(indexCohorts([cohorte]).entries())
-    const entreeRang = entreeFiltreDepuisTest(rangC, { lettre: 'C', liste })!
+    const entreeRang = entreeFiltreDepuisTest(rangC, { lettre: 'C', liste })
+    if (!entreeRang) throw new Error('La Condition Rang C doit se convertir en entrée de filtre')
     const compte = compterRetenusCondition(entreeRang, reference.filter((t) => t.type === 'commune'), {
       reference, cohorts: cohortsComptees, discovery,
-      territoireFocal: reference[0]!, conditionsCahier: liste,
+      territoireFocal: premiereCommune, conditionsCahier: liste,
     })
     expect(compte).toEqual({ retenus: 300, total: NB })
     expect(cohortsComptees.lectures).toBe(1)
