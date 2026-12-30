@@ -553,9 +553,14 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
   }
 
   function demanderLectures(reads: readonly CelluleRefRead[]): Promise<void> {
-    if (detruit || !reads.length) return Promise.resolve()
+    if (detruit) return Promise.resolve()
+    // Les prérequis partent même sans Cellule demandée (#1655 round 6) :
+    // ouvrir l’éditeur de Règle déclare l’intention de lire des brouillons —
+    // sans référence/cataloque lancés, son sélecteur ne montre que les kinds
+    // sans variable publiée (Niveau), jamais les Attributs ni les Cellules.
     void assurerReference()
     void assurerCatalogue()
+    if (!reads.length) return Promise.resolve()
     const suivant = new Map(brouillon.value)
     for (const read of reads) suivant.set(cleDe(read), read)
     brouillon.value = suivant

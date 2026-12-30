@@ -132,6 +132,12 @@ const lettreSelectionnee = ref<string | null>(null)
 const selecteurOuvert = ref<null | { mode: 'ajout' } | { mode: 'remplacement'; lettre: string }>(null)
 
 function ouvrir(): void {
+  // Ouvrir l’éditeur déclare l’intention de lire des Conditions en brouillon :
+  // la demande (même vide) lance référence et catalogue, sans quoi le
+  // sélecteur ne montre que les kinds sans variable publiée — jamais les
+  // Attributs ni les Cellules (revue round 6, même déclencheur que les
+  // ouvreurs de figure de l’Atelier).
+  void props.demanderLectures?.([])
   brouillonListe.value = clonerListeConditions(props.conditionsDuCahier)
   brouillonExpression.value = props.regle ?? ''
   refusSuppression.value = null

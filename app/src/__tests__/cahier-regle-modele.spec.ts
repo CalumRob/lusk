@@ -29,6 +29,7 @@ import { copieReferencePublie, identiteContenu, materialiserCopie } from '../cah
 import { createDeviceCahierStore } from '../cahier/deviceStore'
 import { decodeCahierFragment, encodeCahierFragment } from '../cahier/fragment'
 import DocumentEditor from '../atelier/DocumentEditor.vue'
+import { LISTE_CONDITIONS_VIDE } from '../cahier/conditions/listeCahier'
 import DetailCondition from '../cahier/conditions/DetailCondition.vue'
 import { routes } from '@/router'
 import AtelierView from '@/views/AtelierView.vue'
@@ -791,6 +792,46 @@ describe('règle de Modèle — échec affiché une fois même quand l’Aperçu
     await stabiliser(wrapper)
     const occurrences = wrapper.text().split(EVALUATION_REGLE_MODELE_ECHEC_TEXT).length - 1
     expect(occurrences).toBe(1)
+  })
+})
+
+/* -------- sélecteur sans référence chargée : l’ouverture charge les métadonnées (revue round 6) */
+
+describe('panneau de Règle — ouvrir le panneau déclenche le chargement référence/catalogue', () => {
+  it('unité : l’ouverture appelle demanderLectures (même à liste vide), les deux portées', async () => {
+    for (const portee of ['page', 'modele'] as const) {
+      const demanderLectures = vi.fn(async () => undefined)
+      const wrapper = mount(PanneauConditionsPage, {
+        props: {
+          portee,
+          regle: null,
+          territoire: territoireCommune,
+          reference: [],
+          cohorts: [],
+          discovery: [],
+          demanderLectures,
+        },
+      })
+      await wrapper.get(portee === 'modele' ? '[data-regle-modele-ouvrir]' : '[data-conditions-page-ouvrir]').trigger('click')
+      expect(demanderLectures).toHaveBeenCalledWith([])
+    }
+  })
+
+  it('Atelier intégré, Cahier neuf sans figure ni Règle : les Attributs apparaissent dans le sélecteur après ouverture', { timeout: 60_000 }, async () => {
+    vi.stubGlobal('fetch', creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] }))
+    const cahierNeuf = cahierAtelier({
+      conditions: LISTE_CONDITIONS_VIDE,
+      pages: [{ ...pageP1(), id: 'p1', title: 'Page une' }],
+    })
+    const wrapper = await monterAtelier(cahierNeuf)
+    await wrapper.get('[data-page="p1"] [data-conditions-page-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    await attendreQue(() => wrapper.find('[data-filtre-choix-reference="littoral"]').exists())
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-condition-kind="niveau"]').exists()).toBe(true)
+    expect(wrapper.find('[data-filtre-choix-reference="littoral"]').exists()).toBe(true)
+    expect(wrapper.find('[data-filtre-choix-reference="epci"]').exists()).toBe(true)
   })
 })
 
