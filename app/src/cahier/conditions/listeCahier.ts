@@ -102,6 +102,36 @@ export function lettresSansTerritoire(liste: ListeConditionsCahier): string[] {
   })
 }
 
+export interface ConditionIncomplete {
+  /** Les lettres incomplètes du type de la première, dans l'ordre des lettres. */
+  lettres: string[]
+  /** La raison lecteur nommée par lettres pour ce type. */
+  raison: string
+}
+
+/**
+ * La première Condition incomplète de la liste (revue #1675) : celle dont la
+ * lettre vient en premier — Valeur sans borne ou Territoire sans territoire
+ * choisi, citée ou non par une expression — et sa raison lecteur. UNE seule
+ * loi pour le dialogue de figure (Valider) et le panneau de Règle (Appliquer) :
+ * une telle Condition ne se stocke jamais (le validateur fermé la refuse et
+ * le rechargement jetterait le Cahier entier).
+ */
+export function premiereConditionIncomplete(liste: ListeConditionsCahier): ConditionIncomplete | null {
+  const groupes: Array<{ premier: number; lettres: string[]; raison: string }> = []
+  const sansBorne = lettresSansBorne(liste)
+  if (sansBorne.length) {
+    groupes.push({ premier: indiceLettre(sansBorne[0]!), lettres: sansBorne, raison: borneManquanteLabel(sansBorne) })
+  }
+  const sansTerritoire = lettresSansTerritoire(liste)
+  if (sansTerritoire.length) {
+    groupes.push({ premier: indiceLettre(sansTerritoire[0]!), lettres: sansTerritoire, raison: territoireManquantLabel(sansTerritoire) })
+  }
+  if (!groupes.length) return null
+  groupes.sort((a, b) => a.premier - b.premier)
+  return groupes[0]!
+}
+
 /**
  * La couture d'écriture de la liste de session : une liste portant une
  * Condition sans borne (ou sans territoire choisi) n'entre jamais dans le

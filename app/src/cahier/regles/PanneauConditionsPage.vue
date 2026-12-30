@@ -36,7 +36,7 @@ import DetailCondition, { type EtendueComplete, type ModeDetailCondition } from 
 import SelecteurTerritoiresCondition from '../conditions/SelecteurTerritoiresCondition.vue'
 import SelecteurVariableCondition, { type KindSupplementaire } from '../conditions/SelecteurVariableCondition.vue'
 import {
-  ANNULER_LABEL, borneManquanteLabel,
+  ANNULER_LABEL,
   FIGURE_FILTRE_AJOUTER_CONDITION_LABEL, FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL,
   FIGURE_FILTRE_CONDITIONS_LABEL, FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES, FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS,
   FIGURE_FILTRE_EXPRESSION_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH,
@@ -66,7 +66,7 @@ import { VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference } fr
 import { FIGURE_LEVELS, type FigureLevel } from '../figure/types'
 import { evaluerConditions, resoudreRegle } from './evaluer'
 import {
-  ajouterCondition, clonerListeConditions, lettresDeLaListe, lettresSansBorne,
+  ajouterCondition, clonerListeConditions, lettresDeLaListe, premiereConditionIncomplete,
   LISTE_CONDITIONS_VIDE, modifierConditionDuCahier, retirerCondition as retirerDeLaListe,
   type ListeConditionsCahier, type UtilisationCondition,
 } from '../conditions/listeCahier'
@@ -481,12 +481,14 @@ function appliquerBornes(minimum: number, maximum: number): void {
 const erreurs = computed<string[]>(() => {
   const liste: string[] = []
   if (!lettres.value.length) liste.push(REGLE_AUCUNE_CONDITION_TEXT)
-  // Une Valeur sans borne : une seule phrase qui nomme les lettres (même texte que le
-  // dialogue de figure), au lieu du message générique du validateur.
-  const sansBorne = lettresSansBorne(brouillonListe.value)
-  if (sansBorne.length) liste.push(borneManquanteLabel(sansBorne))
+  // Première Condition incomplète (valeur sans borne ou territoire sans
+  // territoire choisi) : une seule phrase qui nomme les lettres (même loi et
+  // même texte que le dialogue de figure, revue #1675), au lieu du message
+  // générique du validateur pour ces lettres.
+  const incomplete = premiereConditionIncomplete(brouillonListe.value)
+  if (incomplete) liste.push(incomplete.raison)
   for (const lettre of lettres.value) {
-    if (sansBorne.includes(lettre)) continue
+    if (incomplete?.lettres.includes(lettre)) continue
     liste.push(...validerCondition(brouillonListe.value.entrees[lettre]!.condition))
   }
   if (refusSuppression.value) liste.push(refusSuppression.value)

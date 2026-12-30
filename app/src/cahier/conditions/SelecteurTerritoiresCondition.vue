@@ -36,7 +36,7 @@ const resultats = computed(() => rechercherTerritoires(props.reference, recherch
 
 const parCle = computed(() => indexReference(props.reference))
 
-const cleDe = parTypeEtId
+const cleDe = (t: { type: string; territoire: string }): string => parTypeEtId(t.type, t.territoire)
 
 const estChoisi = (t: { type: string; territoire: string }): boolean =>
   props.selection.some((choisi) => cleDe(choisi) === cleDe(t))
