@@ -23,7 +23,7 @@
  * cette figure seulement » en copie une nouvelle lettre et la substitue
  * dans la présente expression.
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { celluleTexte, resourceForCell } from '@/atelier/celluleLabels'
 import { cellKey } from '@/atelier/state'
@@ -297,20 +297,54 @@ const refusSuppression = ref<string | null>(null)
  * aucune autre liste : le sélecteur n'a plus de défilement propre
  * (revue propriétaire BUG 3), seul le dialogue défile.
  */
-function reveler(selecteur: string): void {
+function reveler(selecteur: string, bordBasSiTrop = false): void {
   void nextTick(() => {
     const cible = racine.value?.querySelector<HTMLElement>(selecteur)
     if (!cible) return
-    cible.scrollIntoView?.({ block: 'nearest', behavior: 'auto' })
-    // Le champ d'expression est collant en bas : « nearest » ignore ce recouvrement,
-    // une cible cachée dessous est alors alignée en haut de la zone qui défile.
-    const collante = racine.value?.querySelector('.filtre-editeur__expression')
-    if (collante && cible.getBoundingClientRect().bottom > collante.getBoundingClientRect().top) {
-      cible.scrollIntoView?.({ block: 'start', behavior: 'auto' })
-    }
+    // La zone qui défile est celle du dialogue ; le champ d'expression collant la recouvre
+    // du bas : sa hauteur est réservée (`--filtre-reserve`, lue par `scroll-margin-bottom`
+    // des contrôles), donc « nearest » s'arrête AU-DESSUS de lui. Une cible plus haute que
+    // la zone visible s'aligne en haut — son début d'abord, jamais son milieu.
+    const zone = zoneQuiDefile(cible)
+    const visible = zone ? zone.clientHeight - reserveCollante.value : Infinity
+    // Plus haute que la zone visible : une liste ou un sélecteur s'alignent en haut (leur début
+    // d'abord) ; un détail de Condition s'aligne par le bas, pour que « Mesurée sur », l'étendue,
+    // les curseurs et les champs de borne — ce qu'on vient chercher — restent visibles.
+    const trop = cible.getBoundingClientRect().height > visible
+    const bloc = !trop ? 'nearest' : bordBasSiTrop ? 'end' : 'start'
+    cible.scrollIntoView?.({ block: bloc, behavior: 'auto' })
     cible.focus?.({ preventScroll: true })
   })
 }
+/** L'ancêtre qui défile verticalement (le corps du dialogue), s'il y en a un. */
+function zoneQuiDefile(depuis: HTMLElement): HTMLElement | null {
+  for (let n = depuis.parentElement; n; n = n.parentElement) {
+    const o = getComputedStyle(n).overflowY
+    if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n
+  }
+  return null
+}
+/**
+ * La hauteur que le champ d'expression collant retire du bas de la zone visible
+ * (0 quand il n'est pas collant — téléphone). Mesurée, jamais figée : l'erreur ou
+ * l'aperçu l'allongent.
+ */
+const barreExpression = ref<HTMLElement | null>(null)
+const reserveCollante = ref(0)
+let observateurBarre: ResizeObserver | null = null
+function mesurerBarre(): void {
+  const barre = barreExpression.value
+  if (!barre) return
+  const collante = getComputedStyle(barre).position === 'sticky'
+  reserveCollante.value = collante ? Math.ceil(barre.getBoundingClientRect().height) : 0
+}
+onMounted(() => {
+  mesurerBarre()
+  if (typeof ResizeObserver === 'undefined' || !barreExpression.value) return
+  observateurBarre = new ResizeObserver(mesurerBarre)
+  observateurBarre.observe(barreExpression.value)
+})
+onBeforeUnmount(() => { observateurBarre?.disconnect(); observateurBarre = null })
 
 /** « Toutes les conditions du Cahier » : la vue de la liste, rien d'autre dans la colonne. */
 function ouvrirListe(): void {
@@ -364,7 +398,7 @@ function ouvrirPourLettre(lettre: string): void {
   reveler('[data-filtre-selecteur] input[type="search"]')
 }
 function revenirAuDetail(): void {
-  reveler('[data-filtre-detail]')
+  reveler('[data-filtre-detail]', true)
 }
 function niveauxPublies(ressource: FigureDiscoveryResource): FigureLevel[] {
   const autorises = ressource.allowed_levels
@@ -533,6 +567,23 @@ const etendueSelection = computed(() => {
   const e = etendueSelectionComplete.value
   return e && e.nombre ? { minimum: e.minimum, maximum: e.maximum } : null
 })
+/**
+ * Choisir une Condition (carte, liste, création) révèle son détail ; ses champs de
+ * borne n'arrivent qu'avec la lecture de la Cellule, après coup : la première étendue
+ * qui arrive dans les secondes suivantes révèle le détail grandi (une seule fois — poser
+ * ensuite une borne ne fait jamais défiler).
+ */
+let revelerAvantLe = 0
+watch(lettreSelectionnee, (lettre) => {
+  if (!lettre) return
+  revelerAvantLe = Date.now() + 8000
+  revenirAuDetail()
+})
+watch(etendueSelection, (etendue) => {
+  if (!etendue || Date.now() > revelerAvantLe) return
+  revelerAvantLe = 0
+  revenirAuDetail()
+})
 const indexCohortes = computed(() => indexCohorts(props.cohorts))
 /** Coordonnées requises manquantes de la sélection (#1654 revue) : jamais « pour l'instant ». */
 const coordonneesIncompletes = computed(() => {
@@ -581,8 +632,10 @@ function appliquerBornes(minimum: number, maximum: number): void {
     condition: seuil.condition,
     ...(seuil.libre ? { libre: true as const } : {}),
   })
-  // Le seuil posé fait entrer la lettre dans l'expression si elle n'y est
-  // pas encore (Valeur fraîche ajoutée libre, exclue à l'ajout).
+  // Poser une borne sur une Condition que l'expression ne nomme pas encore
+  // (ouverte depuis « Toutes les conditions du Cahier », ou retirée de
+  // l'expression) l'y fait entrer : une Valeur neuve y est déjà nommée dès
+  // sa création (libre = inerte), seule celle-ci manque.
   if (!seuil.libre && !lettresReferenceesExpression(props.modelValue).includes(sel.lettre)) {
     emit('update:modelValue', ajouterLettreExpression(props.modelValue, sel.lettre))
   }
@@ -638,7 +691,7 @@ function basculerCategorie(cle: string, coche: boolean): void {
 </script>
 
 <template>
-  <div ref="racine" class="filtre-editeur">
+  <div ref="racine" class="filtre-editeur" :style="{ '--filtre-reserve': `${reserveCollante}px` }">
     <div class="filtre-editeur__entete">
       <button
         type="button"
@@ -772,7 +825,7 @@ function basculerCategorie(cle: string, coche: boolean): void {
       </section>
     </div>
 
-    <div class="filtre-editeur__expression">
+    <div ref="barreExpression" class="filtre-editeur__expression">
       <ChampExpression
         :label="FIGURE_FILTRE_EXPRESSION_LABEL"
         :texte="modelValue"
@@ -784,7 +837,7 @@ function basculerCategorie(cle: string, coche: boolean): void {
         @update:texte="surExpression"
       >
         <template v-if="!modelValue.trim()" #apres>
-          <p class="filtre-editeur__aide">{{ FIGURE_FILTRE_EXPRESSION_VIDE_AIDE_TEXT }}</p>
+          <p class="filtre-editeur__aide filtre-editeur__aide--toujours">{{ FIGURE_FILTRE_EXPRESSION_VIDE_AIDE_TEXT }}</p>
         </template>
       </ChampExpression>
     </div>
@@ -800,6 +853,14 @@ function basculerCategorie(cle: string, coche: boolean): void {
 .filtre-editeur__colonnes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); min-width: 0; max-width: 100%; align-items: start; }
 .filtre-editeur__colonnes > * { min-width: 0; }
 .filtre-editeur__droite { display: grid; gap: var(--space-3); min-width: 0; }
+/* Le champ d'expression collant recouvre le bas de la zone qui défile : tout ce qui se révèle
+   ou prend le focus (curseurs, champs de borne, boutons) s'arrête au-dessus de lui. */
+.filtre-editeur__colonnes,
+.filtre-editeur__colonnes :deep(input),
+.filtre-editeur__colonnes :deep(select),
+.filtre-editeur__colonnes :deep(button),
+.filtre-editeur__colonnes :deep([data-filtre-detail]),
+.filtre-editeur__colonnes :deep([data-filtre-etendue]) { scroll-margin-bottom: calc(var(--filtre-reserve, 0px) + var(--space-2)); }
 .filtre-editeur__expression { position: sticky; bottom: 0; z-index: 1; background: var(--paper); display: grid; gap: 6px; padding-top: var(--space-2); padding-bottom: var(--space-2); border-top: 1px solid var(--red-soft); }
 .filtre-editeur__label { display: block; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); margin: 0 0 4px; }
 .filtre-editeur__vide { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
@@ -820,8 +881,19 @@ function basculerCategorie(cle: string, coche: boolean): void {
 .filtre-editeur__nom { display: grid; gap: 2px; font: var(--type-figure-label); color: var(--text-secondary); min-width: 0; }
 .filtre-editeur__nom-input { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 2.2rem; padding: 0.4rem 0.55rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 400 0.95rem/1.35 var(--font-body); }
 
+/* Bureau : le champ d'expression collant reste mince (étiquette + champ + aperçu) pour ne pas manger la
+   zone qui défile ; les aides d'opérateurs et d'exemples restent lues par les lecteurs d'écran et se
+   déplient dès que le champ a le focus. */
+@media (min-width: 761px) {
+  .filtre-editeur__expression:not(:focus-within) :deep(.filtre-editeur__aide:not(.filtre-editeur__aide--toujours)) {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+}
 @media (max-width: 760px) {
   .filtre-editeur__colonnes { grid-template-columns: 1fr; }
+  /* Téléphone : la zone visible est courte, le champ d'expression (aide et exemples compris)
+     y prendrait près de la moitié — il suit donc le flux, sous les colonnes, sans rien recouvrir. */
+  .filtre-editeur__expression { position: static; }
   .filtre-editeur__liste-ligne { flex-wrap: wrap; }
 }
 </style>

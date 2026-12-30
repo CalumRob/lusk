@@ -475,13 +475,13 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     const boutonAppliquer = () => wrapper.get('[data-conditions-page-appliquer]').element as HTMLButtonElement
     // Minimum ramené au bout bas (5 000), maximum toujours au bout haut (30 000) : libre.
     await champ('[data-filtre-borne-min]', '5000')
-    expect(wrapper.text()).toContain('Choisissez un seuil')
+    expect(wrapper.text()).toContain('Posez une borne pour A, ou retirez-la.')
     expect(boutonAppliquer().disabled).toBe(true)
     // A11y (rounds 9–10) : le bouton désactivé est décrit par le bloc d'erreurs
     // relié, dont l'id est propre à cette instance du panneau (useId).
     const decritPar = wrapper.get('[data-conditions-page-appliquer]').attributes('aria-describedby')
     expect(decritPar).toBeTruthy()
-    expect(wrapper.get(`#${decritPar}`).text()).toContain('Choisissez un seuil')
+    expect(wrapper.get(`#${decritPar}`).text()).toContain('Posez une borne pour A, ou retirez-la.')
     expect(wrapper.emitted('appliquer')).toBeUndefined()
     // Une borne haute posée : au-plus, Appliquer se réactive.
     await champ('[data-filtre-borne-max]', '20000')
@@ -505,6 +505,8 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     await wrapper.get('[data-filtre-choix-cellule="densite"]').trigger('click')
     expect(wrapper.text()).toContain('Choisissez un seuil')
     expect((wrapper.get('[data-conditions-page-appliquer]').element as HTMLButtonElement).disabled).toBe(true)
+    // Round 5 : la raison nomme la lettre, à côté du bouton (même phrase que le dialogue de figure).
+    expect(wrapper.get('.regle-panneau__erreurs').text()).toContain('Posez une borne pour A, ou retirez-la.')
     expect(wrapper.emitted('appliquer')).toBeUndefined()
   })
 

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Une Condition partagée modifiée redessine les figures qui la nomment
  * (#1654, revue propriétaire — balayage en navigateur) : l'expression d'une
  * figure reste « A » quand on change la borne de A ; la clef de recomposition
@@ -15,26 +15,29 @@ import type { ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { Territoire } from '@/payload/types'
 import { cellKey } from '@/atelier/state'
+import type { CahierDocument } from '@/cahier/document'
+import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import type { AdmittedCohort } from '@/cellules'
 
 const reference: Territoire[] = [
   { territoire: '22001', type: 'commune', nom: 'Commune A', epci: '200000001', departement: '22', classe_densite_code: '7', classe_densite_libelle_public: 'Rural dispersé' },
   { territoire: '22002', type: 'commune', nom: 'Commune B', epci: '200000001', departement: '22', classe_densite_code: '1', classe_densite_libelle_public: 'Grande ville' },
 ] as Territoire[]
 
-const discovery = [
+const discovery: FigureDiscoveryResource[] = [
   { resource_id: 'rx', label: 'Indicateur X', unit: '', cellule: { coordinates: [] } },
   { resource_id: 'ry', label: 'Indicateur Y', unit: '', cellule: { coordinates: [] } },
-] as any
+]
 
 const cellule = (resource: string) => ({ resource, coordinates: {} })
-const cohorte = (resource: string) => ({
+const cohorte = (resource: string): AdmittedCohort => ({
   key: `${cellKey(cellule(resource))}|commune`, cell: cellule(resource), level: 'commune', availability: { status: 'available' },
   values: [
     { territory: '22001', type: 'commune', nom: 'Commune A', value: 10, status: 'measured', sources: [] },
     { territory: '22002', type: 'commune', nom: 'Commune B', value: 20, status: 'measured', sources: [] },
   ],
 })
-const cohorts: any[] = [cohorte('rx'), cohorte('ry')]
+const cohorts: AdmittedCohort[] = [cohorte('rx'), cohorte('ry')]
 
 const liste = (...codes: string[]): ListeConditionsCahier => ({
   entrees: { A: { condition: { kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: codes } } },
@@ -52,10 +55,10 @@ describe('une Condition partagée modifiée redessine la figure (#1654)', () => 
   afterEach(() => { montages.splice(0).forEach((w) => w.unmount()) })
 
   it('A passe de « 7 » à « 7 ou 1 » : la figure, dont l’expression reste « A », gagne un point', async () => {
-    const doc = { type: 'doc', content: [{ type: 'figure', attrs: { id: 'f1', spec, width: 'full', align: 'left', height: 'normal' }, content: [] }] } as any
+    const doc: CahierDocument = { type: 'doc', content: [{ type: 'figure', attrs: { id: 'f1', spec, width: 'full', align: 'left', height: 'normal' }, content: [] }] }
     const listeRef = ref<ListeConditionsCahier>(liste('7'))
     const ctx = {
-      reference: ref<any>(reference), cohorts: ref<any[]>(cohorts), discovery: ref<any>(discovery),
+      reference: ref<Territoire[]>(reference), cohorts: ref<AdmittedCohort[]>(cohorts), discovery: ref<FigureDiscoveryResource[]>(discovery),
       loading: ref(false), erreur: ref<string | null>(null), editable: ref(true),
       conditionsDuCahier: listeRef,
     }

@@ -11,7 +11,7 @@
  * du moteur de figure (`FiltreConditionEntree`) est la seule couture entre
  * les deux mondes, jamais une seconde grammaire.
  */
-import { FIGURE_FILTRE_CONDITION_NIVEAU_TEXT } from '../content'
+import { borneManquanteLabel, FIGURE_FILTRE_CONDITION_NIVEAU_TEXT } from '../content'
 import {
   expressionAutomatique, lettresReferenceesExpression, parserExpressionFiltre, renommerLettresExpression,
   type FiltreConditionEntree,
@@ -72,6 +72,29 @@ export function prochaineLettre(liste: ListeConditionsCahier): string {
 /** Les lettres présentes, dans l'ordre permanent (A, B, …, Z, AA…). */
 export function lettresDeLaListe(liste: ListeConditionsCahier): string[] {
   return Object.keys(liste.entrees).sort((a, b) => indiceLettre(a) - indiceLettre(b))
+}
+
+/**
+ * Les Conditions de Valeur dont aucune borne n'est posée (« libres »), dans
+ * l'ordre des lettres — qu'une expression les cite ou non. Le Filtre les garde
+ * en brouillon ; une telle Condition ne se stocke jamais (le validateur fermé
+ * du stockage la refuse et le rechargement jetterait le Cahier entier).
+ */
+export function lettresSansBorne(liste: ListeConditionsCahier): string[] {
+  return lettresDeLaListe(liste).filter((lettre) => {
+    const test = liste.entrees[lettre]!.condition
+    return test.kind === 'valeur' && test.libre === true
+  })
+}
+
+/**
+ * La couture d'écriture de la liste de session : une liste portant une
+ * Condition sans borne n'entre jamais dans le Cahier. Les dialogues l'empêchent
+ * en désactivant Valider / Appliquer ; ceci est l'assertion de dernier recours.
+ */
+export function verifierListeStockable(liste: ListeConditionsCahier): void {
+  const sansBorne = lettresSansBorne(liste)
+  if (sansBorne.length) throw new Error(`Liste de Conditions non stockable : ${borneManquanteLabel(sansBorne)} (Condition sans borne : ${sansBorne.join(', ')})`)
 }
 
 /* ------------------------------------------------------------ mutations */

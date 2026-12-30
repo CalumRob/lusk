@@ -682,6 +682,27 @@ export const FIGURE_FILTRE_PORTEE_LABEL = 'Portée du filtre'
 export const FIGURE_FILTRE_PORTEE_FIGURE_LABEL = 'Figure entière'
 export const FIGURE_FILTRE_PORTEE_AIDE_TEXT = 'Cliquez un segment pour filtrer ce segment ; « Figure entière » revient à la figure.'
 export const FIGURE_FILTRE_AUCUN_LABEL = 'aucun'
+/** Suffixe de la carte Filtre : les Conditions de l'expression dont aucune borne n'est posée (« C sans borne »). */
+export const FIGURE_FILTRE_SANS_BORNE_LABEL = 'sans borne'
+/** « B », « B et C », « B, C et D » : les lettres d'une raison de refus. */
+function enumererLettres(lettres: readonly string[]): string {
+  if (lettres.length <= 1) return lettres.join('')
+  return `${lettres.slice(0, -1).join(', ')} et ${lettres[lettres.length - 1]}`
+}
+/** La carte Filtre d'une expression dont certaines Conditions n'ont pas de borne : « A ET B (B sans borne) ». */
+export function filtreSansBorneLabel(texte: string, lettres: readonly string[], toutes = false): string {
+  // Toutes les Conditions citées sont sans borne : « (sans borne) » suffit, la carte est étroite.
+  return toutes ? `${texte} (${FIGURE_FILTRE_SANS_BORNE_LABEL})` : `${texte} (${enumererLettres(lettres)} ${FIGURE_FILTRE_SANS_BORNE_LABEL})`
+}
+/**
+ * La raison pour laquelle Valider / Appliquer est refusé tant qu'une Condition de
+ * Valeur n'a pas de borne : une Valeur sans borne ne peut pas être stockée (le
+ * validateur la refuse, et le rechargement jetterait le Cahier). #1654.
+ */
+export function borneManquanteLabel(lettres: readonly string[]): string {
+  const seule = lettres.length === 1
+  return `Posez une borne pour ${enumererLettres(lettres)}, ou retirez-${seule ? 'la' : 'les'}.`
+}
 export const FIGURE_FILTRE_AJOUTER_CONDITION_LABEL = '+ Condition'
 export const FIGURE_FILTRE_RETIRER_CONDITION_LABEL = 'Retirer de l’expression'
 export const FIGURE_FILTRE_TOUTES_CONDITIONS_LABEL = 'Toutes les conditions du Cahier'

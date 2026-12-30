@@ -16,7 +16,10 @@ import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { ajouterCondition, LISTE_CONDITIONS_VIDE, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { displayedByDefault } from '@/cahier/figure/types'
+import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
+import { CAHIER_SCHEMA_VERSION, parseCahier } from '@/cahier/cahier'
+import { createDeviceCahierStore } from '@/cahier/deviceStore'
 import { apiV2DepuisDecouverte, type FakeFetchV2 } from './helpers/v2ApiFixture'
 
 const reference = [
@@ -28,11 +31,11 @@ const reference = [
   { territoire: '53', type: 'region', nom: 'Bretagne', epci: null, departement: null },
 ] as Territoire[]
 
-const discovery = [
+const discovery: FigureDiscoveryResource[] = [
   { resource_id: 'population', label: 'Population', unit: 'hab.', theme_id: 'demographie', allowed_levels: ['commune', 'epci', 'region'], cellule: { coordinates: [], default_point: {} } },
   { resource_id: 'ind_x', label: 'Indicateur X', unit: '', theme_id: 'economie', allowed_levels: ['commune', 'epci'], cellule: { coordinates: [], default_point: {} } },
   { resource_id: 'ind_y', label: 'Indicateur Y', unit: '', theme_id: 'economie', allowed_levels: ['commune', 'epci'], cellule: { coordinates: [], default_point: {} } },
-] as any
+]
 
 const VALEURS: Record<string, Array<[string, number]>> = {
   population: [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]],
@@ -58,6 +61,7 @@ const specNuage = (): CahierFigureSpec => ({
 
 const montages: Array<{ unmount: () => void }> = []
 const hotes: HTMLElement[] = []
+type Wrapper = ReturnType<typeof monter>
 function monter(conditionsDuCahier: ListeConditionsCahier = LISTE_CONDITIONS_VIDE) {
   const hote = document.createElement('div')
   document.body.appendChild(hote)
@@ -76,27 +80,30 @@ function monter(conditionsDuCahier: ListeConditionsCahier = LISTE_CONDITIONS_VID
 async function attendre(): Promise<void> {
   for (let i = 0; i < 6; i += 1) { await flushPromises(); await nextTick() }
 }
-const bouton = (w: any, texte: string) => w.findAll('button').find((b: any) => b.text() === texte)!
-async function creerConditionPopulation(w: any): Promise<void> {
+const bouton = (w: Wrapper, texte: string) => w.findAll('button').find((b) => b.text() === texte)!
+async function creerConditionPopulation(w: Wrapper): Promise<void> {
   await w.get('[data-filtre-ajouter-condition]').trigger('click')
   await w.get('[data-filtre-choix-cellule="population"]').trigger('click')
   await attendre()
 }
-async function poserBorneMinimum(w: any, valeur: string): Promise<void> {
+async function poserBorneMinimum(w: Wrapper, valeur: string): Promise<void> {
   const champ = w.get('[data-filtre-borne-min]')
   ;(champ.element as HTMLInputElement).value = valeur
   await champ.trigger('change')
   await attendre()
 }
-const lettresDuBrouillon = async (w: any): Promise<string[]> => {
+const lettresDuBrouillon = async (w: Wrapper): Promise<string[]> => {
   await w.get('[data-filtre-toutes-conditions]').trigger('click')
-  return w.findAll('[data-filtre-liste] .filtre-editeur__lettre').map((n: any) => n.text())
+  return w.findAll('[data-filtre-liste] .filtre-editeur__lettre').map((n) => n.text())
 }
-const expression = (w: any): string => (w.get('[data-filtre-expression]').element as HTMLInputElement).value
-const listeSauvegardee = (w: any): ListeConditionsCahier => w.emitted('save')!.at(-1)![2] as ListeConditionsCahier
+const expression = (w: Wrapper): string => (w.get('[data-filtre-expression]').element as HTMLInputElement).value
+const listeSauvegardee = (w: Wrapper): ListeConditionsCahier => w.emitted('save')!.at(-1)![2] as ListeConditionsCahier
 
 beforeEach(() => {
-  ;(window as any).matchMedia = (window as any).matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true, writable: true,
+    value: window.matchMedia ?? (() => ({ matches: false, addEventListener() {}, removeEventListener() {} })),
+  })
   vi.stubGlobal('fetch', fakeFetch())
 })
 afterEach(() => {
@@ -133,10 +140,9 @@ describe('créer une Condition de Valeur au clic (#1654, revue propriétaire BUG
     const spec = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
     expect(spec.filtre).toBe('A')
     const liste = listeSauvegardee(w)
-    const a = liste.entrees.A!.condition as any
-    expect(a.kind).toBe('valeur')
-    expect(a.libre).toBeUndefined()
-    expect(a.condition).toEqual({ kind: 'au-moins', valeur: 20_000 })
+    const a = liste.entrees.A!.condition
+    expect(a).toMatchObject({ kind: 'valeur', condition: { kind: 'au-moins', valeur: 20_000 } })
+    expect(a).not.toHaveProperty('libre')
   })
 
   it('la Condition créée sans borne est nommée par l\'expression : sans effet, mais visible dans la liste de la figure', async () => {
@@ -284,5 +290,99 @@ describe('une lettre n\'est permanente qu\'une fois commise (#1654, revue propri
     await w2.setProps({ spec: { ...specNuage() } })
     await attendre()
     expect(await lettresDuBrouillon(w2)).toEqual(['A'])
+  })
+})
+
+/** La liste commise de départ : A et B posées (attributs), la prochaine lettre est C. */
+const COMMISE_AB: ListeConditionsCahier = {
+  entrees: {
+    A: { condition: { kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: ['7'] } },
+    B: { condition: { kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: ['1'] } },
+  },
+  allouees: 2,
+}
+const valider = (w: Wrapper) => bouton(w, 'Valider')
+const raison = (w: Wrapper): string => w.find('.choix-donnees__raison').text()
+/** Le Cahier tel que l'Atelier le stocke : la liste émise par Valider, la spec émise dans une figure. */
+function cahierStockePour(liste: ListeConditionsCahier, spec: CahierFigureSpec): unknown {
+  return {
+    schemaVersion: CAHIER_SCHEMA_VERSION, id: 'cahier-1654', title: 'Sans borne', conditions: liste,
+    pages: [{ id: 'page-1', title: 'Page', document: { type: 'doc', content: [{ type: 'figure', attrs: { spec } }] } }],
+  }
+}
+function stockageMemoire(): Storage {
+  const donnees = new Map<string, string>()
+  return {
+    get length() { return donnees.size },
+    clear: () => donnees.clear(),
+    getItem: (cle) => donnees.get(cle) ?? null,
+    key: (i) => [...donnees.keys()][i] ?? null,
+    removeItem: (cle) => { donnees.delete(cle) },
+    setItem: (cle, valeur) => { donnees.set(cle, String(valeur)) },
+  }
+}
+
+describe('Valider refuse une Condition sans borne (#1654, revue de PR round 5 — perte de données)', () => {
+  it('C sans borne : Valider désactivé, la raison nomme la lettre ; borne posée : Valider, le Cahier stocké se relit et survit au rechargement', async () => {
+    const w = monter(COMMISE_AB)
+    await attendre()
+    await creerConditionPopulation(w)
+    expect(w.find('[data-filtre-condition-lettre="C"]').exists()).toBe(true)
+    // Aucune borne posée : on ne peut pas valider, et la raison est lisible à côté du bouton.
+    expect(valider(w).attributes('disabled')).toBeDefined()
+    expect(raison(w)).toBe('Posez une borne pour C, ou retirez-la.')
+    expect(w.emitted('save')).toBeUndefined()
+    await valider(w).trigger('click') // même un clic forcé ne sauve rien
+    expect(w.emitted('save')).toBeUndefined()
+
+    await poserBorneMinimum(w, '20000')
+    expect(valider(w).attributes('disabled')).toBeUndefined()
+    expect(w.find('.choix-donnees__raison').exists()).toBe(false)
+    await valider(w).trigger('click')
+
+    const spec = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const liste = listeSauvegardee(w)
+    expect(spec.filtre).toBe('C')
+    const stocke = cahierStockePour(liste, spec)
+    const relu = parseCahier(JSON.parse(JSON.stringify(stocke)))
+    expect(relu.ok).toBe(true)
+    // Rechargement : le magasin de l'appareil relit ce qu'il a écrit.
+    const stockage = stockageMemoire()
+    if (relu.ok) createDeviceCahierStore(stockage).save(relu.cahier)
+    expect(createDeviceCahierStore(stockage).load('cahier-1654')?.conditions?.entrees.C).toBeDefined()
+  })
+
+  it('une Condition sans borne retirée de la figure bloque encore (elle est dans la liste) : « retirez-la » la supprime, Valider revient', async () => {
+    const w = monter(COMMISE_AB)
+    await attendre()
+    await creerConditionPopulation(w)
+    // L'expression est effacée à la main : C reste dans la liste, citée par aucune expression.
+    await w.get('[data-filtre-expression]').setValue('A ET B')
+    await attendre()
+    expect(expression(w)).toBe('A ET B')
+    expect(valider(w).attributes('disabled')).toBeDefined()
+    expect(raison(w)).toBe('Posez une borne pour C, ou retirez-la.')
+    await w.get('[data-filtre-toutes-conditions]').trigger('click')
+    await w.get('[data-filtre-supprimer-condition="C"]').trigger('click')
+    await attendre()
+    expect(valider(w).attributes('disabled')).toBeUndefined()
+  })
+
+  it('deux Conditions sans borne : la raison les nomme toutes', async () => {
+    const w = monter(COMMISE_AB)
+    await attendre()
+    await creerConditionPopulation(w)
+    await creerConditionPopulation(w)
+    expect(raison(w)).toBe('Posez une borne pour C et D, ou retirez-les.')
+  })
+
+  it('l\u2019en-tête et l\u2019expression disent « sans borne », jamais « aucun » (round 5, point 3)', async () => {
+    const w = monter(COMMISE_AB)
+    await attendre()
+    await creerConditionPopulation(w)
+    const entete = w.findAll('.choix-donnees__enc-valeur').at(-1)!.text()
+    expect(entete).toContain('C')
+    expect(entete).toContain('sans borne')
+    expect(entete).not.toMatch(/aucun/i)
   })
 })

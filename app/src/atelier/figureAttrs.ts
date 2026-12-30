@@ -6,6 +6,7 @@
 import type { Editor, JSONContent } from '@tiptap/core'
 import { NodeSelection, type Transaction } from '@tiptap/pm/state'
 
+import { verifierListeStockable, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
 import { META_FIGURE_AUTO_SUPPRESS } from './editorSchema'
 
 /**
@@ -13,7 +14,13 @@ import { META_FIGURE_AUTO_SUPPRESS } from './editorSchema'
  * dans la transaction en cours (#1654 revue) : `setDocAttribute` de ProseMirror,
  * le changement voyage dans le pas d'annulation de la transaction.
  */
-export function remplacerAttributsDoc(tr: Transaction, attrs: Record<string, unknown>): Transaction {
+export function remplacerAttributsDoc(
+  tr: Transaction,
+  attrs: { conditions?: ListeConditionsCahier | null; regle?: string | null },
+): Transaction {
+  // La couture d'écriture unique de la liste de session (insertion, édition, panneau) :
+  // une Condition sans borne ne s'y écrit jamais (#1654, round 5).
+  if (attrs.conditions) verifierListeStockable(attrs.conditions)
   for (const [cle, valeur] of Object.entries(attrs)) tr.setDocAttribute(cle, valeur)
   return tr
 }
@@ -43,7 +50,7 @@ export function setFigureAttrs(
   ed: Editor,
   pos: number,
   attrs: Record<string, unknown>,
-  docAttrs?: { conditions?: unknown; regle?: string | null },
+  docAttrs?: { conditions?: ListeConditionsCahier | null; regle?: string | null },
 ): void {
   let tr = ed.state.tr.setNodeMarkup(pos, undefined, attrs)
   // Même transaction (#1654 revue) : la liste des Conditions portée par le

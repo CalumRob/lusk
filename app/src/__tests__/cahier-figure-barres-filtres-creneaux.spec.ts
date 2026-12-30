@@ -1339,6 +1339,30 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     expect(seg0!.filtre).not.toBe(seg1!.filtre)
   })
 
+  it('portée segments : une Condition de Valeur sans borne bloque Valider avec sa raison (#1654, round 5)', async () => {
+    const spec = specUI({
+      groupes: [groupePop('g1', 'Créneau sans borne', [{
+        id: 'b1',
+        segments: [{ cell: popCellule, territory: { kind: 'fixed', type: 'region', id: '53' } }],
+      }])],
+    })
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await segmentCanva(w, 'b1', 0).trigger('click')
+    await w.find('[data-filtre-ajouter-condition]').trigger('click')
+    await w.find('[data-filtre-choix-cellule="population"]').trigger('click')
+    await attendreAcquisitions()
+    expect(boutonParTexte(w, 'Valider').attributes('disabled')).toBeDefined()
+    expect(w.find('.choix-donnees__raison').text()).toBe('Posez une borne pour A, ou retirez-la.')
+    await boutonParTexte(w, 'Valider').trigger('click')
+    expect(w.emitted('save')).toBeUndefined()
+    const min = w.find('[data-filtre-borne-min]')
+    ;(min.element as HTMLInputElement).value = '1000'
+    await min.trigger('change')
+    await attendreAcquisitions()
+    expect(boutonParTexte(w, 'Valider').attributes('disabled')).toBeUndefined()
+  })
+
   it('portée segments : multi-sélection de deux segments d’une même barre puis édition copie sur chacun', async () => {
     const spec = specUI({
       groupes: [groupePop('g1', 'Créneau deux segments', [{
