@@ -69,7 +69,7 @@ import {
   copieFiltre, partieAnneauVide, partieBarsVide, partieCourbeVide,
 } from './panneaux'
 import {
-  clonerListeConditions, conditionsIncompletes, entreeFiltreDepuisTest, expressionDepuisFiltreResolu, LISTE_CONDITIONS_VIDE, raisonConditionsIncompletes, utilisationsHorsPortee,
+  clonerListeConditions, entreeFiltreDepuisTest, expressionDepuisFiltreResolu, premiereConditionIncomplete, LISTE_CONDITIONS_VIDE, utilisationsHorsPortee,
   resoudreFiltreDepuisListe, resoudreSpecFigure,
   type ListeConditionsCahier, type SourceUtilisationCondition, type UtilisationCondition,
 } from '../conditions/listeCahier'
@@ -1028,18 +1028,18 @@ const selectionCouleurIncomplet = computed(() => {
 })
 
 /**
- * Les Conditions incomplètes du brouillon (#1656 : la loi généralisée des
- * bornes), citées ou non par une expression : la liste entière est stockée
- * au Valider, et une Condition incomplète (Valeur sans borne, Rang sans
- * champ) ne se stocke jamais (le validateur la refuse, le rechargement
- * jetterait le Cahier). Valider attend qu'on la complète ou qu'on la retire.
+ * La première Condition incomplète du brouillon (valeur sans borne, territoire
+ * sans territoire choisi ou Rang sans champ, citée ou non par une expression) :
+ * la liste entière est stockée au Valider, et une telle Condition ne se stocke
+ * jamais (le validateur la refuse, le rechargement jetterait le Cahier).
+ * Loi partagée unique `premiereConditionIncomplete` (revues #1675/#1656).
  */
-const conditionsIncompletesBrouillon = computed(() => (props.mode === 'variable' ? [] : conditionsIncompletes(draftListe.value)))
+const conditionIncompleteBrouillon = computed(() => (props.mode === 'variable' ? null : premiereConditionIncomplete(draftListe.value)))
 
 const canValidate = computed(() => {
   const expressionDansLaBorne = draftExpression.value.length <= FIGURE_FILTRE_EXPRESSION_MAX_LENGTH
   if (erreurFiltreBrouillon.value || !expressionDansLaBorne) return false
-  if (conditionsIncompletesBrouillon.value.length) return false
+  if (conditionIncompleteBrouillon.value) return false
   if (selectionCouleurIncomplet.value) return false
   if (props.mode === 'variable') return celluleValide(effectiveCell('colour'))
   return controleurActif.value.estCompletPourValider(specBrouillonActif()) || selectionCataloguePendante.value
@@ -1051,7 +1051,7 @@ const validationReason = computed(() => {
     return canValidate.value ? null : FIGURE_REPERE_CHOISIR_VARIABLE_LABEL
   }
   if (selectionCouleurIncomplet.value) return FIGURE_COULEUR_COORDONNEES_INCOMPLETES_LABEL
-  if (conditionsIncompletesBrouillon.value.length) return raisonConditionsIncompletes(draftListe.value)
+  if (conditionIncompleteBrouillon.value) return conditionIncompleteBrouillon.value.raison
   const draft = specBrouillonActif()
   const desc = descripteurMarqueOptionnel(marqueActive.value)
   const raisonVide = desc?.raisonVide(draft) ?? null
@@ -1082,7 +1082,7 @@ function validate(): void {
   }
   // Le buffer de filtre est de l'UI : commit unique dans le brouillon au moment de Valider.
   if (erreurExpressionFiltre()) return
-  if (conditionsIncompletesBrouillon.value.length) return
+  if (conditionIncompleteBrouillon.value) return
   if (selectionCouleurIncomplet.value) return
   // L'ordre des deux commits en attente compte (#1578 suite) : le détail
   // d'abord — son commit ne retire de la sélection catalogue que sa propre

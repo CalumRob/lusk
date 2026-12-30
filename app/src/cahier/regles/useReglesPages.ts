@@ -3,7 +3,7 @@ import { computed, type ComputedRef } from 'vue'
 import type { Territoire } from '@/payload/types'
 
 import type { CahierPage } from '../cahier'
-import { reglePageVerbaliseeLabel } from '../content'
+import { regleAppliqueSiLabel } from '../content'
 import type { ContexteFiltre } from './registreConditions'
 import type { ListeConditionsCahier } from '../conditions/listeCahier'
 import {
@@ -46,7 +46,7 @@ export interface ReglesPages {
   estMasquee: (pageId: string) => boolean
   /** Vrai tant qu'une lecture des Conditions de la Page est en vol. */
   estEnAttente: (pageId: string) => boolean
-  /** La Règle verbalisée et préfixée pour « Modifier » ; null sans Règle lisible. */
+  /** La Règle verbalisée en « S’applique si : … » pour « Modifier » ; null sans Règle lisible. */
   regleTexte: (page: CahierPage) => string | null
 }
 
@@ -82,7 +82,8 @@ export function useReglesPages(sources: SourcesReglesPages): ReglesPages {
     regleTexte: (page) => {
       if (!page.regle) return null
       const texte = verbaliserRegle(page.regle, sources.conditions(), contexte.value)
-      return texte ? reglePageVerbaliseeLabel(texte) : null
+      // L’étiquette « S’applique si : … » (#1655) remplace « Règle de la page : … ».
+      return texte ? regleAppliqueSiLabel(texte) : null
     },
   }
 }

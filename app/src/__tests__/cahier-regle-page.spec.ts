@@ -26,7 +26,7 @@ import {
   EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_CHARGEMENT_LABEL, EVALUATION_REGLE_ECHEC_TEXT,
   FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT, FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT,
   FIGURE_RETENTER_LABEL, FIGURE_VALEURS_INDISPONIBLES_TEXT,
-  REGLE_AUCUNE_PAGE_TEXT, REGLE_CONDITIONS_PAGE_LABEL, REGLE_PAGE_MARQUE_SOMMAIRE_LABEL, REGLE_PAGE_PREFIXE_LABEL,
+  REGLE_AUCUNE_PAGE_TEXT, REGLE_PAGE_MARQUE_SOMMAIRE_LABEL, regleAppliqueSiLabel,
   regleConditionInutiliseeLabel,
 } from '../cahier/content'
 import { cleIndexCohorte } from '../cahier/figure/core/cohortes'
@@ -237,8 +237,9 @@ describe('règle de Page — visibilité par Format (une seule évaluation)', ()
     const texte = verbaliserRegle('A', LISTE_VISIBILITE, { discovery: [], reference: atelierReferenceFixture })
     expect(texte).toContain('Commune')
     expect(texte).toContain('EPCI')
-    expect(REGLE_PAGE_PREFIXE_LABEL).toBe('Règle de la page')
-    expect(`${REGLE_PAGE_PREFIXE_LABEL} : ${texte}`).not.toMatch(/\b[AB]\b/)
+    // L’étiquette affichée (#1655) : « S’applique si : … », jamais la lettre seule.
+    expect(regleAppliqueSiLabel(texte)).toMatch(/^S’applique si : /)
+    expect(regleAppliqueSiLabel(texte)).not.toMatch(/\b[AB]\b/)
   })
 
   it('lettres inutilisées : signalées par le panneau, jamais une erreur', () => {
@@ -384,9 +385,10 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     })
     await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
     const texte = wrapper.text()
-    expect(texte).toContain(REGLE_CONDITIONS_PAGE_LABEL)
-    // Le titre du dialogue ne porte pas l'ellipsis du bouton d'ouverture.
-    expect(wrapper.get('.cahier-dialog__title').text()).toBe('Conditions de la Page')
+    // L’étiquette « S’applique si » (#1655) remplace « Conditions de la Page… » :
+    // le déclencheur verbalise la Règle courante, le dialogue porte l’étiquette.
+    expect(wrapper.get('[data-conditions-page-ouvrir]').text()).toContain('S’applique si : A · Petite commune')
+    expect(wrapper.get('.cahier-dialog__title').text()).toBe('S’applique si…')
     // Cartes partagées avec le Filtre : bouton de lettre nommé par la ligne,
     // sélection par défaut sur la première lettre.
     const boutonA = wrapper.get('[data-filtre-condition-lettre="A"]')
@@ -397,8 +399,9 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     // Densité non acquise (aucune cohorte) : Inconnu sur la carte, jamais Non inventé.
     expect(carteDe('A').text()).toContain('Inconnu')
     expect(carteDe('A').text()).not.toContain('Oui ·')
-    // B : Niveau Région sur une commune = Non, valeur lue « Commune ».
-    expect(carteDe('B').text()).toContain('Non · Commune')
+    // B : Niveau Région sur une commune = Non (aucun niveau mesuré à inventer).
+    expect(carteDe('B').text()).toContain('Région · Non')
+    expect(carteDe('B').text()).not.toContain('sur le territoire')
     // Le nom optionnel de A est éditable dans le détail partagé (slot extra).
     const champNom = wrapper.findAll('input[type="text"]')
       .find((champ) => (champ.element as HTMLInputElement).value === 'Petite commune')
@@ -810,7 +813,7 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
 
     expect(wrapper.find('[data-page="p2"]').exists()).toBe(true)
     expect(wrapper.find('[data-page="p2"]').classes()).toContain('atelier-page--estompee-regle')
-    expect(wrapper.find('[data-page="p2"]').text()).toContain(REGLE_PAGE_PREFIXE_LABEL)
+    expect(wrapper.find('[data-page="p2"]').text()).toContain('S’applique si')
     expect(wrapper.find('[data-page="p2"]').text()).toContain('Région')
   })
 

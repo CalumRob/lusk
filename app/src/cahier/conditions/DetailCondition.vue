@@ -32,6 +32,7 @@ import { pasGlissiere, type ModeJugeCondition } from './bornes'
 
 export type { ModeJugeCondition }
 import { VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference, indexReference } from '../figure/referencesCouleur'
+import { conditionRelativeAuTerritoire } from '../regles/registreConditions'
 import type { FigureLevel } from '../figure/types'
 
 export type ModeDetailCondition = 'categories' | 'numerique' | 'personnalise'
@@ -71,6 +72,15 @@ const props = withDefaults(defineProps<{
   valeurs?: readonly string[]
   /** Le territoire focal, pour l'entrée relative « même … que le territoire ». */
   territoireFocal?: Territoire | null
+  /**
+   * Proposer l’entrée relative « même … que le territoire » (#1655, ADR-0060
+   * décision 3) — l’unique façon de le dire (revue round 3) : oui dans un
+   * Filtre (défaut), non dans une Règle (le panneau passe `false`), là où le
+   * territoire se comparerait à lui-même. L’interprétation d’une Condition
+   * déjà relative (case cochée) passe par le prédicat partagé
+   * `conditionRelativeAuTerritoire`, jamais par un second balayage.
+   */
+  proposerRelatif?: boolean
   /** Mode numérique : chargement en cours sans cohorte, aucune valeur lue, lecture en échec, ou Cellule incomplète. */
   etatNumerique?: 'pret' | 'chargement' | 'aucune-valeur' | 'erreur' | 'incomplet'
   /** Le texte de l'incomplétude (coordonnées manquantes nommées), fourni par l'éditeur parent. */
@@ -95,6 +105,7 @@ const props = withDefaults(defineProps<{
   reference: () => [],
   valeurs: () => [],
   territoireFocal: null,
+  proposerRelatif: true,
   etatNumerique: 'pret',
   texteIncomplet: null,
   texteErreur: null,
@@ -128,12 +139,25 @@ const categoriesSelection = computed(() => {
     .map((categorie) => ({ ...categorie, compte: comptes.get(categorie.key) ?? 0 }))
 })
 
+/** L’entrée relative est-elle cochée ? Par le prédicat partagé, jamais le sentinelle lu à la main. */
+const relatifCoche = computed(() =>
+  props.attributKey && props.niveau !== undefined
+    ? conditionRelativeAuTerritoire({
+      kind: 'attribut',
+      attribut: props.attributKey,
+      niveauMesure: props.niveau,
+      valeurs: [...props.valeurs],
+    })
+    : false,
+)
+
 /**
  * L'entrée relative de la condition choisie (#1463) : présente seulement quand
  * le territoire focal résout l'attribut via le registre (même résolveur que
  * l'évaluation). Son compte est celui de la catégorie du focal.
  */
 const relatifSelection = computed(() => {
+  if (!props.proposerRelatif) return null
   if (props.modeDetail !== 'categories' || !props.attributKey || !props.territoireFocal) return null
   const attribut = attributReference(props.attributKey)
   if (!attribut) return null
@@ -306,7 +330,7 @@ function surGlissiereChangement(ev: Event, borne: 'minimum' | 'maximum'): void {
       <input
         type="checkbox"
         :data-filtre-categorie="relatifSelection.cle"
-        :checked="valeurs.includes(relatifSelection.cle)"
+        :checked="relatifCoche"
         @change="emit('basculerCategorie', relatifSelection.cle, ($event.target as HTMLInputElement).checked)"
       />
       <span>{{ relatifSelection.label }}</span>

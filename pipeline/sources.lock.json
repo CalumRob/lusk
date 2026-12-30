@@ -31,33 +31,33 @@
   },
   {
     "source_id": "geometrie_communes",
-    "url": "https://data.geopf.fr/wfs/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=ADMINEXPRESS-COG-CARTO-PE.LATEST%3Acommune&count=3000&outputFormat=application/json&bbox=-5.5,47.0,-0.5,49.0,EPSG:4326",
-    "sha256": "be9a1115698ec76e7e8f80a8ed85c496b67ade0ef4389ad58309588456e70bc9",
-    "bytes": 2734670,
-    "acquired_at": "2026-11-22",
+    "url": "https://data.geopf.fr/wfs/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=ADMINEXPRESS-COG-CARTO-PE.LATEST%3Acommune&count=3000&outputFormat=application/json&bbox=-5.5,47.0,-0.5,49.0,EPSG:4326&srsName=EPSG%3A2154",
+    "sha256": "99e727f62ab0cbba424dac047bf808d1eb709268c209422ca7541a43fc113e5f",
+    "bytes": 3261902,
+    "acquired_at": "2026-12-30",
     "vintage_basis": "telechargement",
-    "vintage": "2026-11",
-    "date_reference": "2026-11-22"
+    "vintage": "2026-12",
+    "date_reference": "2026-12-30"
   },
   {
     "source_id": "geometrie_epcis",
-    "url": "https://data.geopf.fr/wfs/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=ADMINEXPRESS-COG-CARTO-PE.LATEST%3Aepci&count=3000&outputFormat=application/json&bbox=-5.5,47.0,-0.5,49.0,EPSG:4326",
-    "sha256": "48a6c1d87b3e62405bca64901a86b19671679c2f17fe3e97ea561efe78c5a533",
-    "bytes": 564350,
-    "acquired_at": "2026-11-22",
+    "url": "https://data.geopf.fr/wfs/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=ADMINEXPRESS-COG-CARTO-PE.LATEST%3Aepci&count=3000&outputFormat=application/json&bbox=-5.5,47.0,-0.5,49.0,EPSG:4326&srsName=EPSG%3A2154",
+    "sha256": "56363a9072cf6d3935fa23fb9826f2034a5ccf83701a8170d89a086c19da3f9d",
+    "bytes": 741250,
+    "acquired_at": "2026-12-30",
     "vintage_basis": "telechargement",
-    "vintage": "2026-11",
-    "date_reference": "2026-11-22"
+    "vintage": "2026-12",
+    "date_reference": "2026-12-30"
   },
   {
     "source_id": "geometrie_departements",
-    "url": "https://data.geopf.fr/wfs/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=ADMINEXPRESS-COG-CARTO-PE.LATEST%3Adepartement&count=3000&outputFormat=application/json&bbox=-5.5,47.0,-0.5,49.0,EPSG:4326",
-    "sha256": "d8e423e8208169cde58ed56bd16e02ec06c2cfcd5b79ba4a3268243590cd0f9d",
-    "bytes": 269863,
-    "acquired_at": "2026-11-22",
+    "url": "https://data.geopf.fr/wfs/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=ADMINEXPRESS-COG-CARTO-PE.LATEST%3Adepartement&count=3000&outputFormat=application/json&bbox=-5.5,47.0,-0.5,49.0,EPSG:4326&srsName=EPSG%3A2154",
+    "sha256": "21fde5830cf88ac73a2f250e442a0c737253d9084886cd39765e1469727fa556",
+    "bytes": 363900,
+    "acquired_at": "2026-12-30",
     "vintage_basis": "telechargement",
-    "vintage": "2026-11",
-    "date_reference": "2026-11-22"
+    "vintage": "2026-12",
+    "date_reference": "2026-12-30"
   },
   {
     "source_id": "menages",

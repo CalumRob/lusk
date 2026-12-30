@@ -66,6 +66,8 @@ import { composantEnregistrerDepot } from '@/cahier/chargerComposantDepot'
 import ConditionsPage from '@/atelier/ConditionsPage.vue'
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
 import { useReglesPages } from '@/cahier/regles/useReglesPages'
+import { useRegleModele } from '@/cahier/regles/useRegleModele'
+import { REGLE_MODELE_BANDEAU_ATELIER_TEXT } from '@/cahier/content'
 import type { ApplicationReglePage } from '@/cahier/regles/types'
 import { cahierMontreSources, LISTE_CONDITIONS_VIDE, pageFigures, utilisationsConditionsDuCahier, type ListeConditionsCahier } from '@/cahier/cahier'
 import LigneSource from '@/components/LigneSource.vue'
@@ -159,6 +161,26 @@ const reglesPages = useReglesPages({
   pageEnAttente: (page) => evaluation.pageEnAttente(page),
 })
 const pagesMasquees = reglesPages.pagesMasquees
+
+/**
+ * Règle de Modèle (#1655) : même Évaluation, même contexte que les Pages —
+ * le bandeau de l’en-tête dit seulement « pas proposé ici » ; le Modèle
+ * reste éditable, Pages comprises.
+ */
+const regleModele = useRegleModele({
+  regle: () => cahierAffiche.value.regle,
+  territoire: () => territoire.value,
+  contexte: () => contexteEvaluationRegles({
+    reference: evaluation.reference.value ?? [],
+    cohorts: evaluation.cohorts.value,
+    discovery: evaluation.discovery.value ?? [],
+    territoire: territoire.value,
+    conditions: cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE,
+  }),
+  conditions: () => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE,
+  enAttente: () => evaluation.regleModeleEnAttente(),
+  enEchec: () => evaluation.regleModeleEnEchec.value,
+})
 const pagesPourApercu = computed(() => (mode.value === 'apercu' ? reglesPages.pagesVisibles.value : pages.value))
 const montreSources = computed(() => cahierMontreSources({ ...cahierAffiche.value, pages: pagesPourApercu.value }))
 
@@ -210,37 +232,72 @@ function appliquerReglePage(application: ApplicationReglePage): void {
 }
 
 /**
- * La synchronisation liste/Règle depuis l'éditeur (#1654 revue) : appelée par
- * `DocumentEditor` à chaque transaction qui change les attributs de session
- * (Valider, panneau, collage, annuler/rétablir) — le Cahier au repos suit, un
- * seul commit, aucun second état.
+ * Applique liste + Règle de Modèle (#1655) : même transaction que la Page —
+ * la Règle de la Page courante voyage inchangée, un Ctrl+Z de l’éditeur
+ * annule liste et Règle de Modèle ensemble. Sans éditeur monté (Aperçu),
+ * repli direct, comme la Page.
  */
-function synchroniserConditionsDepuisEditeur(liste: ListeConditionsCahier, regle: string | null): void {
+function appliquerRegleModele(application: ApplicationReglePage): void {
+  if (editorRef.value?.appliquerConditionsEtRegle) {
+    editorRef.value.appliquerConditionsEtRegle(
+      application.liste,
+      pageCourante.value.regle ?? null,
+      application.expression ?? null,
+    )
+    return
+  }
+  modifierCahier((c) => {
+    const next: Cahier = { ...c, conditions: application.liste }
+    if (application.expression) next.regle = application.expression
+    else delete next.regle
+    return next
+  })
+}
+
+/**
+ * La synchronisation liste/Règles depuis l'éditeur (#1654 revue, #1655) :
+ * appelée par `DocumentEditor` à chaque transaction qui change les
+ * attributs de session (Valider, panneau, collage, annuler/rétablir) — le
+ * Cahier au repos suit, un seul commit, aucun second état. Le troisième
+ * argument vient seulement des contextes qui portent la Règle de Modèle.
+ */
+function synchroniserConditionsDepuisEditeur(liste: ListeConditionsCahier, regle: string | null, regleModeleValeur?: string | null): void {
   const pageId = pageCourante.value.id
   const actuel = cahier.value
   const regleActuelle = actuel.pages.find((p) => p.id === pageId)?.regle ?? null
   const listeActuelle = actuel.conditions ?? LISTE_CONDITIONS_VIDE
-  if (JSON.stringify(listeActuelle) === JSON.stringify(liste) && regleActuelle === regle) return
-  modifierCahier((c) => ({
-    ...c,
-    conditions: liste,
-    pages: c.pages.map((p) => {
-      if (p.id !== pageId) return p
-      if (regle) return { ...p, regle }
-      const copie = { ...p }
-      delete copie.regle
-      return copie
-    }),
-  }))
+  const regleModeleActuelle = actuel.regle ?? null
+  const modeleChange = regleModeleValeur !== undefined && regleModeleValeur !== regleModeleActuelle
+  if (JSON.stringify(listeActuelle) === JSON.stringify(liste) && regleActuelle === regle && !modeleChange) return
+  modifierCahier((c) => {
+    const next: Cahier = {
+      ...c,
+      conditions: liste,
+      pages: c.pages.map((p) => {
+        if (p.id !== pageId) return p
+        if (regle) return { ...p, regle }
+        const copie = { ...p }
+        delete copie.regle
+        return copie
+      }),
+    }
+    if (regleModeleValeur !== undefined) {
+      if (regleModeleValeur) next.regle = regleModeleValeur
+      else delete next.regle
+    }
+    return next
+  })
 }
 /** La liste des Conditions du Cahier et ses utilisations (#1654) : le panneau dev et les éditeurs de filtre la lisent ici, une seule source. */
 const conditionsCahier = computed(() => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE)
 const utilisationsConditions = computed(() => utilisationsConditionsDuCahier(cahierAffiche.value))
 provide('conditionsCahier', conditionsCahier)
 provide('utilisationsConditions', utilisationsConditions)
-/** Le contexte du wrapper « Conditions de la Page » (`ConditionsPage.vue`, revue #1636). */
+/** Le contexte du wrapper « S’applique si » (`ConditionsPage.vue`, revue #1636, #1655). */
 provide('reglePageCourante', pageCourante)
 provide('appliquerReglePage', appliquerReglePage)
+provide('regleModeleCourante', computed(() => cahierAffiche.value.regle ?? null))
+provide('appliquerRegleModele', appliquerRegleModele)
 const sommaire = computed(() => construireSommaire(entreesSommaire.value, pageSelectionnee.value))
 const entreePrecedente = computed(() => sommaire.value.precedente)
 const entreeSuivante = computed(() => sommaire.value.suivante)
@@ -409,7 +466,7 @@ function choisirTerritoire(t: Territoire) {
   modifierCahier((c) => ({ ...c, territoire: { type: t.type, id: t.territoire, nom: t.nom }, comparaison: { etat: 'defaut' } }))
 }
 function ouvrirTerritoireDialog() {
-  void evaluation.assurerReference()
+  void evaluation.assurerMetadonnees()
 }
 function effacerTerritoire() {
   modifierCahier((c) => ({ ...c, territoire: null, comparaison: { etat: 'defaut' } }))
@@ -428,13 +485,21 @@ const cohorts = evaluation.cohorts
 /** « En attente » de l'Évaluation (#1653) — l'unique définition, pour les figures. */
 const enAttente = evaluation.enAttente
 const erreurLectures = evaluation.erreurLectures
+/**
+ * L’erreur hors encadré d’en-tête : tant que la Règle de Modèle est en
+ * échec, l’encadré porte déjà le message (Cellules ou référence) — ni la
+ * Page, ni l’Aperçu vide, ni les Sources ne le répètent (revue #1677, round 3).
+ */
+const erreurPageAffichee = computed(() =>
+  regleModele.enEchec.value ? null : erreurLectures.value,
+)
 let detruit = false
 
 const figureEditable = computed(() => mode.value === 'modifier')
 
 provide('cahierTerritoire', territoire)
 
-provide('cahierFigureContext', { reference, cohorts, discovery, loading: enAttente, editable: figureEditable, demanderLectures: evaluation.demanderLectures, conditionsDuCahier: computed(() => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE), synchroniserConditions: synchroniserConditionsDepuisEditeur, cahierId: computed(() => cahierAffiche.value.id), erreurFigure: (spec: CahierFigureSpecResolu) => evaluation.erreurFigure(spec), reessayer: () => evaluation.reessayer(), loadingBrouillon: evaluation.brouillonEnChargement, erreurBrouillon: evaluation.brouillonErreur })
+provide('cahierFigureContext', { reference, cohorts, discovery, loading: enAttente, editable: figureEditable, demanderLectures: evaluation.demanderLectures, conditionsDuCahier: computed(() => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE), synchroniserConditions: synchroniserConditionsDepuisEditeur, cahierId: computed(() => cahierAffiche.value.id), erreurFigure: (spec: CahierFigureSpecResolu) => evaluation.erreurFigure(spec), reessayer: () => evaluation.reessayer(), loadingBrouillon: evaluation.brouillonEnChargement, erreurBrouillon: evaluation.brouillonErreur, assurerMetadonnees: evaluation.assurerMetadonnees, referenceEnChargement: evaluation.referenceEnChargement, catalogueEnChargement: evaluation.catalogueEnChargement, erreurReference: evaluation.erreurReference, erreurCatalogue: evaluation.erreurCatalogue })
 
 const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.flatMap((page) => pageFigures(page, cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE)), cohorts.value, discovery.value ?? []))
 
@@ -442,19 +507,18 @@ const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.fla
 
 type EditorHandle = {
   insertFigure: (spec: CahierFigureSpec, options?: { nue?: boolean }, liste?: ListeConditionsCahier) => void
-  appliquerConditionsEtRegle?: (liste: ListeConditionsCahier, regle: string | null) => void
+  appliquerConditionsEtRegle?: (liste: ListeConditionsCahier, regle: string | null, regleModele?: string | null) => void
   editor: Editor | undefined
   isPhone: boolean
   toolbarState: any
   toolbarActions: Record<string, (...args: unknown[]) => void>
 }
 const editorRef = ref<EditorHandle | null>(null)
-function ouvrirConstructeur() { constructeurOuvert.value = true; if (!discovery.value) void evaluation.assurerCatalogue(); void evaluation.assurerReference() }
+function ouvrirConstructeur() { constructeurOuvert.value = true; void evaluation.assurerMetadonnees() }
 function ouvrirEditeurFigure(encoding?: string) {
   figureEditEncoding.value = encoding ?? null
   figureEditOuvert.value = true
-  if (!discovery.value) void evaluation.assurerCatalogue()
-  void evaluation.assurerReference()
+  void evaluation.assurerMetadonnees()
 }
 function enregistrerFigure(spec: CahierFigureSpec, options?: { nue?: boolean }, liste?: ListeConditionsCahier) {
   const page = pageCourante.value
@@ -493,8 +557,7 @@ function ouvrirPresentation(dimension?: CleDimensionPresentation | null) {
   if (!figurePresentationNode.value) return
   presentationDimension.value = dimension ?? null
   presentationOuverte.value = true
-  if (!discovery.value) void evaluation.assurerCatalogue()
-  void evaluation.assurerReference()
+  void evaluation.assurerMetadonnees()
 }
 watch(figurePresentationNode, (node) => {
   if (presentationOuverte.value && !node) presentationOuverte.value = false
@@ -507,8 +570,7 @@ watch(figurePresentationNode, (node) => {
 function ouvrirChoixVariableRepere(axe: 'x' | 'y') {
   variableRepereAxe.value = axe
   variableRepereOuvert.value = true
-  if (!discovery.value) void evaluation.assurerCatalogue()
-  void evaluation.assurerReference()
+  void evaluation.assurerMetadonnees()
 }
 const initialeVariableRepere = computed<FigureCell | null>(() => {
   const spec = editorRef.value?.toolbarState?.figureSpec as CahierFigureSpec | undefined
@@ -655,7 +717,7 @@ async function restaurer() {
   if (detruit) return
   restauree.value = true
   rafraichirMesCahiers()
-  void evaluation.assurerCatalogue()
+  void evaluation.assurerMetadonnees()
 }
 
 onMounted(() => { void restaurer(); window.addEventListener('pagehide', surPagehide); document.addEventListener('visibilitychange', surVisibilite) })
@@ -677,6 +739,20 @@ onBeforeRouteLeave(async () => { await flush() })
     </EnTeteEditorial>
     <div class="atelier-corps">
       <div class="atelier-wrap">
+        <!-- Règle de Modèle (#1655) : l’étiquette « S’applique si… » dans
+             l’en-tête du Modèle (dev seulement, via le wrapper) et, quand
+             elle n’est pas Oui pour le territoire choisi, le bandeau qui le
+             dit — le Modèle reste éditable. -->
+        <div class="atelier-regle-modele">
+          <ConditionsPage portee="modele" />
+          <!-- Échec de lecture d'abord (#1655 revue, ADR-0060 §8) : jamais le
+               bandeau Non sur une donnée en échec. -->
+          <p v-if="regleModele.enEchec.value" class="atelier-regle-modele__bandeau atelier-rangee--encadree" role="alert">
+            <span>{{ erreurLectures }}</span>
+            <button type="button" class="bouton-reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
+          </p>
+          <p v-else-if="regleModele.nonAppliquee.value" class="atelier-regle-modele__bandeau atelier-rangee--encadree" role="status">{{ REGLE_MODELE_BANDEAU_ATELIER_TEXT }}</p>
+        </div>
         <p v-if="miseAJourRequise" class="atelier-notice" role="status">{{ MISE_A_JOUR_REQUISE_TEXT }}</p>
         <p v-if="notice" class="atelier-notice" role="status">{{ notice }}</p>
 
@@ -794,11 +870,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 @set-figure-courbe="(change: ChangementCourbe) => editorRef!.toolbarActions.setFigureCourbe(change)"
                 @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => editorRef!.toolbarActions.setFigureRepere(axe, repere)"
                 @choisir-variable-repere="(axe: FigureRepereAxis) => ouvrirChoixVariableRepere(axe)"
-              >
-                <template #conditions-page>
-                  <ConditionsPage />
-                </template>
-              </EditorToolbar>
+              />
             </div>
           </aside>
 
@@ -814,7 +886,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 :cohorts="cohorts"
                 :discovery="discovery ?? []"
                 :loading="enAttente"
-                :erreur="erreurLectures"
+                :erreur="erreurPageAffichee"
                 :conditions-du-cahier="cahierAffiche.conditions ?? LISTE_CONDITIONS_VIDE"
                 :erreur-figure="(spec) => evaluation.erreurFigure(spec)"
                 :en-attente="reglesPages.estEnAttente(pageAffichee.id)"
@@ -845,6 +917,12 @@ onBeforeRouteLeave(async () => { await flush() })
                     <IconButton :icon="Trash2" :label="retirerPageLabel(pageAffichee.title || DEFAULT_PAGE_TITLE)" :disabled="pages.length === 1" @click="demanderSuppressionPage(pageAffichee)" />
                   </div>
                 </template>
+                <!-- L’étiquette « S’applique si… » de la Page (#1655) : près du
+                     titre, en « Modifier » seulement ; en production le wrapper
+                     rend le texte verbalisé de repli. -->
+                <template v-if="mode === 'modifier'" #regle>
+                  <ConditionsPage portee="page" :texte-repli="regleTextePageAffichee" />
+                </template>
                 <template v-if="mode === 'modifier'" #corps>
                   <DocumentEditor
                     ref="editorRef"
@@ -855,11 +933,7 @@ onBeforeRouteLeave(async () => { await flush() })
                     @edit-figure-request="(enc: any) => ouvrirEditeurFigure(enc)"
                     @choisir-variable-repere-request="(axe: FigureRepereAxis) => ouvrirChoixVariableRepere(axe)"
                     @presentation-request="ouvrirPresentation"
-                  >
-                    <template #conditions-page>
-                      <ConditionsPage />
-                    </template>
-                  </DocumentEditor>
+                  />
                 </template>
                 <template #pagination>
                   <PaginationPages :precedente="entreePrecedente" :suivante="entreeSuivante" @selectionner="choisirPage" />
@@ -867,8 +941,8 @@ onBeforeRouteLeave(async () => { await flush() })
               </PresentationPage>
 
               <section v-else-if="mode === 'apercu' && pagesPourApercu.length === 0" class="atelier-page editorial-sheet">
-                <div v-if="erreurLectures" class="atelier-page__regle-vide" role="alert">
-                  <p>{{ erreurLectures }}</p>
+                <div v-if="erreurPageAffichee" class="atelier-page__regle-vide" role="alert">
+                  <p>{{ erreurPageAffichee }}</p>
                   <button type="button" class="bouton-reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
                 </div>
                 <p v-else class="atelier-page__regle-vide">{{ REGLE_AUCUNE_PAGE_TEXT }}</p>
@@ -879,9 +953,9 @@ onBeforeRouteLeave(async () => { await flush() })
                 <header class="page-heading editorial-rule">
                   <h2 id="atelier-sources-titre" class="atelier-page-titre editorial-page-title" tabindex="-1">{{ SOURCES_LABEL }}</h2>
                 </header>
-                <p v-if="sourcesCahier.length === 0" class="atelier-sources__vide" :role="erreurLectures ? 'alert' : undefined">
-                  {{ erreurLectures ?? (enAttente ? FIGURE_SOURCES_CHARGEMENT_TEXT : SOURCES_VIDE_TEXT) }}
-                  <button v-if="erreurLectures" type="button" class="bouton-reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
+                <p v-if="sourcesCahier.length === 0" class="atelier-sources__vide" :role="erreurPageAffichee ? 'alert' : undefined">
+                  {{ erreurPageAffichee ?? (enAttente ? FIGURE_SOURCES_CHARGEMENT_TEXT : SOURCES_VIDE_TEXT) }}
+                  <button v-if="erreurPageAffichee" type="button" class="bouton-reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
                 </p>
                 <ul v-else class="atelier-sources__liste">
                   <li v-for="(source, index) in sourcesCahier" :key="`${source.sourceId}-${source.vintageId ?? ''}-${source.version ?? ''}-${index}`">
@@ -1002,6 +1076,20 @@ onBeforeRouteLeave(async () => { await flush() })
 </template>
 
 <style scoped>
+/* Règle de Modèle (#1655) : l’étiquette vit dans l’en-tête du Cahier, au-dessus
+   de la feuille ; le bandeau ne pousse rien sous un sticky — il tient sa
+   place dans le flux, entre le titre et la barre de format. */
+.atelier-regle-modele { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; margin-bottom: var(--space-3, 12px); }
+.atelier-regle-modele:empty { display: none; }
+/* Le bandeau réutilise le registre Encadré de l’Atelier (classe partagée
+   `atelier-rangee--encadree`, `atelierPage.css` : filet encre + papier
+   profond) — le rouge n’est jamais un statut (DESIGN.md §1). Ici, seule la
+   disposition du texte et du « Réessayer » est propre au bandeau. */
+.atelier-regle-modele__bandeau {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
+  margin: 0; padding-block: var(--space-2, 8px);
+  font-size: 13px; font-weight: 600;
+}
 .atelier-toolbox-slot {
   margin-top: var(--space-5, 20px);
   padding-top: var(--space-4, 16px);

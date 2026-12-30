@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { gunzipSync } from 'node:zlib'
 
-import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createServer as creerServeurTcp } from 'node:net'
 import { fileURLToPath } from 'node:url'
 
@@ -15,7 +15,6 @@ import {
   enregistrerDansDepot,
   lireFichiersDepot,
   manifesteDepot,
-  POINT_ENTREE_DEPOT,
   publierDepotEnBuild,
   type ModulePublicationDepot,
 } from '../../scripts/depot-publie'
@@ -340,52 +339,5 @@ describe('depot-publie — enregistrement en développement (#1279)', () => {
   }, 60_000)
 })
 
-describe('depot-publie — aucun chemin d’écriture en production (#1279)', () => {
-  function textesDuDist(sortie: string): string {
-    const textes: string[] = []
-    const parcours = (dossier: string): void => {
-      for (const entree of readdirSync(dossier, { withFileTypes: true })) {
-        const chemin = path.join(dossier, entree.name)
-        if (entree.isDirectory()) parcours(chemin)
-        else textes.push(readFileSync(chemin, 'utf8'))
-      }
-    }
-    parcours(sortie)
-    return textes.join('\n')
-  }
 
-  /**
-   * Un vrai `vite build` (CLI) d'une fixture qui importe le chargeur réel :
-   * en production, la branche DEV est morte et le composant, son libellé et
-   * le point d'entrée sortent du bundle. (L'API `build()` sous vitest ne
-   * définit pas DEV de la même façon — vérifié pendant #1279.)
-   */
-  function buildCliGardeDepot(): string {
-    const racineApp = fileURLToPath(new URL('../../', import.meta.url))
-    const aPosix = (chemin: string) => chemin.replaceAll('\\', '/')
-    const root = repertoireTemporaire('garde-')
-    const chargeur = aPosix(path.join(racineApp, 'src', 'cahier', 'chargerComposantDepot.ts'))
-    writeFileSync(path.join(root, 'index.html'), '<!doctype html><html><script type="module" src="/entry.js"></script></html>')
-    writeFileSync(path.join(root, 'entry.js'), `import { composantEnregistrerDepot } from '${chargeur}'\nglobalThis.__composantDepot = composantEnregistrerDepot\n`)
-    const config = path.join(root, 'fixture.config.mjs')
-    writeFileSync(config, [
-      `import vue from '${aPosix(path.join(racineApp, 'node_modules', '@vitejs', 'plugin-vue', 'dist', 'index.mjs'))}'`,
-      `export default { plugins: [vue()], resolve: { alias: { '@': '${aPosix(path.join(racineApp, 'src'))}', vue: '${aPosix(path.join(racineApp, 'node_modules', 'vue'))}' } } }`,
-      '',
-    ].join('\n'))
-    const sortie = path.resolve(root, 'out')
-    // NODE_ENV=production explicite : sans lui, le worker vitest
-    // (NODE_ENV=test) ferait définir DEV à vrai par Vite dans le build.
-    execFileSync(process.execPath, [
-      path.join(racineApp, 'node_modules', 'vite', 'bin', 'vite.js'),
-      'build', root, '--config', config, '--outDir', sortie, '--emptyOutDir',
-    ], { cwd: racineApp, stdio: 'pipe', env: { ...process.env, NODE_ENV: 'production' } })
-    return sortie
-  }
-
-  it('un build de production ne contient ni le point d’entrée ni le libellé d’enregistrement', () => {
-    const textes = textesDuDist(buildCliGardeDepot())
-    expect(textes).not.toContain(POINT_ENTREE_DEPOT)
-    expect(textes).not.toContain('Enregistrer dans le dépôt')
-  }, 60_000)
-})
+/** Garde production du dépôt (#1279) : elle vit dans `cahier-regle-bundle.spec.ts` — un seul build réel de l’app sert les deux éditeurs dev-only (revue #1677). */

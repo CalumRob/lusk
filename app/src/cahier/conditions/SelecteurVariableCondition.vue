@@ -14,8 +14,8 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 
 import { celluleCoordinateLabel, celluleTexte } from '@/atelier/celluleLabels'
 import {
-  FIGURE_CHOISIR_LABEL, FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL, FIGURE_FILTRE_VARIABLES_LABEL,
-  FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL,
+  EVALUATION_CHARGEMENT_LABEL, FIGURE_CHOISIR_LABEL, FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL, FIGURE_FILTRE_VARIABLES_LABEL,
+  FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL, FIGURE_RETENTER_LABEL,
 } from '@/cahier/content'
 import { NOMS_THEMES } from '@/fiche/onglets'
 import { THEMES_CANONIQUES, type Territoire } from '@/payload/types'
@@ -40,12 +40,22 @@ const props = withDefaults(defineProps<{
    * Règle de Page garde son cadre de 420 px qui défile.
    */
   integre?: boolean
-}>(), { kindsSupplementaires: () => [], integre: false })
+  /**
+   * États des métadonnées dont dépendent les options (référence territoriale
+   * pour les Attributs, catalogue pour les Cellules) — revue round 7 :
+   * pendant le chargement ou en échec, le sélecteur le DIT au lieu de montrer
+   * silencieusement moins d'options (DESIGN, absence states). Absents (le
+   * Filtre de figure ne les passe pas encore), aucun état n'est rendu.
+   */
+  metadonneesEnChargement?: boolean
+  metadonneesEnEchec?: string | null
+}>(), { kindsSupplementaires: () => [], integre: false, metadonneesEnChargement: false, metadonneesEnEchec: null })
 
 const emit = defineEmits<{
   choisirReference: [attributKey: string]
   choisirCellule: [ressource: FigureDiscoveryResource, coordinates: Record<string, string>]
   choisirKind: [id: string]
+  reessayerMetadonnees: []
 }>()
 
 const racine = ref<HTMLElement | null>(null)
@@ -59,17 +69,18 @@ onMounted(() => {
   void nextTick(() => { racine.value?.scrollIntoView?.({ block: 'start', behavior: 'auto' }) })
 })
 
+/** Les kinds supplémentaires offerts : la recherche les filtre comme les attributs. */
+const kindsOfferts = computed(() => {
+  const requete = recherche.value
+  return props.kindsSupplementaires.filter((kind) =>
+    !requete.trim() || matchesText(requete, kind.label))
+})
+
 const attributsOffers = computed(() => {
   const requete = recherche.value
   return ATTRIBUTS_REFERENCE.filter((attribut) =>
     attribut.niveaux.some((niveau) => categoriesReference(attribut, props.reference, niveau).length > 0)
     && (!requete.trim() || matchesText(requete, attribut.label)))
-})
-
-/** Les kinds supplémentaires filtrés par la même recherche que les attributs (#1656) : un bloc vide ne s'affiche jamais. */
-const kindsOffers = computed(() => {
-  const requete = recherche.value
-  return props.kindsSupplementaires.filter((kind) => !requete.trim() || matchesText(requete, kind.label))
 })
 
 const groupesCellules = computed(() => {
@@ -151,14 +162,19 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
         :placeholder="FIGURE_RECHERCHER_INDICATEUR_LABEL"
       />
     </label>
-    <div v-if="kindsOffers.length" class="filtre-editeur__references">
+    <div v-if="kindsOfferts.length" class="filtre-editeur__references">
       <button
-        v-for="kind in kindsOffers" :key="kind.id" type="button"
+        v-for="kind in kindsOfferts" :key="kind.id" type="button"
         class="filtre-editeur__choix"
         :data-condition-kind="kind.id"
         @click="emit('choisirKind', kind.id)"
       >{{ kind.label }}</button>
     </div>
+    <p v-if="metadonneesEnEchec" class="filtre-editeur__metadonnees" data-metadonnees-echec role="alert">
+      {{ metadonneesEnEchec }}
+      <button type="button" class="filtre-editeur__choix filtre-editeur__metadonnees-reessayer" data-metadonnees-reessayer @click="emit('reessayerMetadonnees')">{{ FIGURE_RETENTER_LABEL }}</button>
+    </p>
+    <p v-else-if="metadonneesEnChargement" class="filtre-editeur__metadonnees" data-metadonnees-chargement>{{ EVALUATION_CHARGEMENT_LABEL }}</p>
     <div v-if="attributsOffers.length" class="filtre-editeur__references">
       <button
         v-for="attribut in attributsOffers" :key="attribut.key" type="button"
@@ -201,6 +217,8 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
 .filtre-editeur__selecteur { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--red-soft); max-height: 420px; overflow: auto; min-width: 0; }
 .filtre-editeur__label { display: block; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); margin: 0 0 4px; }
 .filtre-editeur__references { display: grid; gap: 4px; }
+.filtre-editeur__metadonnees { display: grid; gap: 4px; margin: 0; font: 500 0.9rem/1.3 var(--font-body); color: var(--text-secondary); }
+.filtre-editeur__metadonnees-reessayer { justify-self: start; width: auto; color: var(--red); }
 .filtre-editeur__liste { display: grid; gap: 2px; }
 .filtre-editeur__theme { margin: 8px 0 4px; font: 700 0.8rem/1.3 var(--font-body); color: var(--red); }
 .filtre-editeur__choix { width: 100%; min-width: 0; overflow-wrap: anywhere; text-align: left; padding: 0.35rem 0.25rem; border: 0; border-bottom: 1px solid var(--red-soft); background: transparent; color: inherit; font: 500 0.9rem/1.3 var(--font-body); cursor: pointer; }

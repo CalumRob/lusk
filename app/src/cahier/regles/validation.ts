@@ -1,9 +1,12 @@
 import { isRecord } from '@/payload/semanticRows'
 
+import { REGLE_CONDITION_RELATIVE_EXCLUE_TEXT } from '../content'
 import { indiceLettre } from '../conditions/listeCahier'
 import { VALEUR_RELATIVE_TERRITOIRE } from '../figure/referencesCouleur'
-import { resoudreRegle } from './evaluer'
-import { descripteurCondition, parmiRenvoieALaCondition, validerCondition } from './registreConditions'
+import { entreesReferenceesRegle, resoudreRegle } from './evaluer'
+import {
+  conditionRelativeAuTerritoire, descripteurCondition, parmiRenvoieALaCondition, validerCondition,
+} from './registreConditions'
 import type { ConditionRegleStockee } from './types'
 import type { ListeConditionsCahier } from '../conditions/listeCahier'
 
@@ -39,6 +42,14 @@ function formeFermeeCondition(condition: Record<string, unknown>, lettrePath: st
       if (!hasOnlyKeys(seuil, ['kind', 'valeur'])) return `${lettrePath}.condition`
     } else if (seuil.kind === 'entre') {
       if (!hasOnlyKeys(seuil, ['kind', 'minimum', 'maximum'])) return `${lettrePath}.condition`
+    }
+  }
+  if ('territoires' in condition && Array.isArray(condition.territoires)) {
+    for (const choisi of condition.territoires) {
+      if (!isRecord(choisi) || !hasOnlyKeys(choisi, ['type', 'territoire'])
+        || typeof choisi.type !== 'string' || typeof choisi.territoire !== 'string' || !choisi.territoire) {
+        return `${lettrePath}.territoires`
+      }
     }
   }
   if ('valeurs' in condition && Array.isArray(condition.valeurs)) {
@@ -139,6 +150,12 @@ export function regleSpecInvalidePath(
   if (value.trim()) {
     const { erreur } = resoudreRegle(value, liste)
     if (erreur) return `${path} « ${erreur.message} »`
+    // Une Condition relative au territoire n’entre jamais dans une Règle
+    // (#1655 revue, ADR-0060 décision 3) : le fichier stocké est refusé ici,
+    // pas seulement l’éditeur dev — même prédicat partout.
+    const relativeCite = Object.values(entreesReferenceesRegle(value, liste))
+      .some((entree) => conditionRelativeAuTerritoire(entree.condition, liste))
+    if (relativeCite) return `${path} « ${REGLE_CONDITION_RELATIVE_EXCLUE_TEXT} »`
   }
   return null
 }

@@ -15,11 +15,16 @@ import type { Territoire } from '@/payload/types'
 import { rangMembre, rangMembreDepuisBas, rangs, type ValeursAlignees } from '../comparaison/loi'
 import { indexCohorts, type CohortIndex } from '../cahier/figure/core/cohortes'
 import type { ListeConditionsCahier } from '../cahier/conditions/listeCahier'
+import { lecturesRegleModele } from '@/atelier/acquisition'
+import type { Cahier } from '../cahier/cahier'
+import { REGLE_CONDITION_RELATIVE_EXCLUE_TEXT } from '../cahier/content'
 import {
-  cellulesLuesCondition, descripteurCondition, evaluerCondition, rangDuTerritoire,
+  cellulesLuesCondition, conditionRelativeAuTerritoire, descripteurCondition, evaluerCondition, rangDuTerritoire,
   resoudreGroupeRang, valeurLueCondition, validerCondition, verbaliserCondition,
 } from '../cahier/regles/registreConditions'
 import { evaluerChoix, evaluerRegle } from '../cahier/regles/evaluer'
+import { regleSpecInvalidePath } from '../cahier/regles/validation'
+import { contexteEvaluationRegles } from '../cahier/regles/visibilitePage'
 import { cleIndexCohorte } from '../cahier/figure/core/cohortes'
 import { CONDITION_KINDS, type ConditionComparaisonRang, type ConditionRang } from '../cahier/regles/types'
 
@@ -315,11 +320,13 @@ describe('Condition Rang — Parmi refusé : illisible, lettre absente, cycle', 
 })
 
 describe('Condition Rang — registre : kind, validation, cellules, verbalisation', () => {
-  it('le kind est dans le registre, offert comme entrée propre du sélecteur', () => {
+  it('le kind est dans le registre, masqué du sélecteur (il se choisit par la bascule Valeur | Rang)', () => {
     expect(CONDITION_KINDS).toContain('rang')
+    expect(CONDITION_KINDS).toContain('territoire')
     const desc = descripteurCondition('rang')
     expect(desc?.kind).toBe('rang')
     expect(desc?.editeur.entreeSelecteur).toBe('kind')
+    expect(desc?.editeur.offrirDansSelecteur).toBe(false)
     expect(desc?.clesAutorisees).toEqual(['kind', 'cellule', 'niveauMesure', 'parmi', 'comparaison'])
     expect(desc?.editeur.defaut()).toMatchObject({ kind: 'rang', parmi: '', comparaison: { kind: 'top-pourcent', pourcentage: 10 } })
   })
@@ -565,4 +572,87 @@ describe('Condition Rang — mémoïsation du groupe (revue bloquant O(n²))', (
     // Quadratique (ancien chemin) : ~1,2×10⁹ visites, très au-delà de 4 s.
     expect(dureeMs).toBeLessThan(4_000)
   }, 30_000)
+})
+
+describe('Condition Rang — intégration #1675/#1677 : Parmi relatif refusé en Règle, Règle de Modèle threadée', () => {
+  // ADR-0060 décision 3 : une Condition relative n'entre jamais dans une Règle
+  // (Page ou Modèle). Un Rang dont le « Parmi » cite une relative — directement
+  // ou par une chaîne de Rang — compte donc comme relatif, par l'UNIQUE
+  // prédicat `conditionRelativeAuTerritoire` (validateur fermé et panneau).
+  const listeRelative: ListeConditionsCahier = {
+    entrees: {
+      A: {
+        condition: {
+          kind: 'attribut', attribut: 'epci', niveauMesure: 'commune', valeurs: ['@territoire'],
+        },
+      },
+      B: { condition: rangBase({ kind: 'rang-max', rang: 1 }, 'A') },
+      C: { condition: rangBase({ kind: 'rang-max', rang: 1 }, 'B') },
+      D: {
+        condition: {
+          kind: 'attribut', attribut: 'epci', niveauMesure: 'commune', valeurs: ['200000001'],
+        },
+      },
+      E: { condition: rangBase({ kind: 'rang-max', rang: 1 }, 'D') },
+    },
+    allouees: 5,
+  }
+  const condDe = (lettre: string): ConditionRang => listeRelative.entrees[lettre]!.condition as ConditionRang
+
+  it('prédicat unique : direct, transitif via un Rang imbriqué, absolu, et cycle qui termine', () => {
+    expect(conditionRelativeAuTerritoire(listeRelative.entrees.A!.condition)).toBe(true)
+    expect(conditionRelativeAuTerritoire(condDe('B'), listeRelative)).toBe(true)
+    expect(conditionRelativeAuTerritoire(condDe('C'), listeRelative)).toBe(true)
+    expect(conditionRelativeAuTerritoire(condDe('E'), listeRelative)).toBe(false)
+    expect(conditionRelativeAuTerritoire(condDe('B'))).toBe(false)
+    const listeCycle: ListeConditionsCahier = {
+      entrees: { B: { condition: rangBase({ kind: 'rang-max', rang: 1 }, 'B') } },
+      allouees: 1,
+    }
+    expect(conditionRelativeAuTerritoire(
+      listeCycle.entrees.B!.condition as ConditionRang, listeCycle,
+    )).toBe(false)
+  })
+
+  it('validateur fermé : une Règle citant un Rang à « Parmi » relatif est refusée au stockage', () => {
+    expect(regleSpecInvalidePath('B', 'regle', listeRelative)).toContain(REGLE_CONDITION_RELATIVE_EXCLUE_TEXT)
+    expect(regleSpecInvalidePath('C', 'regle', listeRelative)).toContain(REGLE_CONDITION_RELATIVE_EXCLUE_TEXT)
+    expect(regleSpecInvalidePath('E', 'regle', listeRelative)).toBeNull()
+    expect(regleSpecInvalidePath('D', 'regle', listeRelative)).toBeNull()
+  })
+
+  it('Règle de Modèle : contexteEvaluationRegles threade liste et focal — le Rang y évalue, ses Cellules sont lues', () => {
+    const densite = { resource: 'densite', coordinates: {} }
+    const listeModele: ListeConditionsCahier = {
+      entrees: {
+        A: {
+          condition: {
+            kind: 'valeur', cellule: densite, niveauMesure: 'commune',
+            condition: { kind: 'au-moins', valeur: 50 },
+          },
+        },
+        B: { condition: rangBase({ kind: 'top-pourcent', pourcentage: 25 }, 'A') },
+      },
+      allouees: 2,
+    }
+    const cohortsModele = [
+      cohorte(population, 'commune', [['22001', 100], ['22002', 100], ['22003', 50], ['22004', 10], ['29001', 5], ['29002', 1]]),
+      cohorte(densite, 'commune', [['22001', 80], ['22002', 80], ['22003', 80], ['22004', 80], ['29001', 5], ['29002', 1]]),
+    ]
+    const contexte = contexteEvaluationRegles({
+      reference, cohorts: cohortsModele, discovery, territoire: sur('22001'), conditions: listeModele,
+    })
+    expect(contexte.conditionsCahier).toBe(listeModele)
+    expect(contexte.territoireFocal).toEqual(sur('22001'))
+    // Groupe = densite ≥ 50 : 22001-22004 (100, 100, 50, 10) ; top 25 % ⇒ rang ≤ 1.
+    expect(evaluerRegle('B', listeModele, sur('22001'), contexte)).toMatchObject({ valeur: 'oui', correspond: true })
+    expect(evaluerRegle('B', listeModele, sur('22003'), contexte)).toMatchObject({ valeur: 'non', correspond: false })
+    const cahierModele = { regle: 'B', conditions: listeModele } as unknown as Cahier
+    const lectures = lecturesRegleModele(cahierModele, listeModele)
+    expect(lectures).toHaveLength(2)
+    expect(lectures).toEqual(expect.arrayContaining([
+      { cell: population, level: 'commune' },
+      { cell: densite, level: 'commune' },
+    ]))
+  })
 })

@@ -11,7 +11,7 @@ import type { FigureCell, FigureLevel } from '../figure/types'
  */
 
 /** Les kinds de Conditions du registre (#1630) : un ajout = une entrée de registre. */
-export const CONDITION_KINDS = ['niveau', 'attribut', 'valeur', 'rang'] as const
+export const CONDITION_KINDS = ['niveau', 'attribut', 'valeur', 'territoire', 'rang'] as const
 export type ConditionKind = (typeof CONDITION_KINDS)[number]
 
 /** Condition Niveau : le territoire est de l'un des niveaux nommés. */
@@ -92,7 +92,31 @@ export interface ConditionRang {
   comparaison: ConditionComparaisonRang
 }
 
-export type ConditionRegleStockee = ConditionNiveau | ConditionAttribut | ConditionValeur | ConditionRang
+/**
+ * Un territoire choisi d'une Condition Territoire : son identité dans la
+ * Référence territoriale vivante (type + identifiant administratif), jamais
+ * son nom — le nom se résout dans la référence chargée.
+ */
+export interface TerritoireChoisi {
+  type: FigureLevel
+  territoire: string
+}
+
+/**
+ * Condition Territoire (#1665, ADR-0060) : le territoire mesuré EST l'un des
+ * territoires choisis (recherche + sélection multiple dans l'éditeur
+ * partagé). Aucun niveau mesuré, aucun ancêtre : l'identité du territoire
+ * lui-même — la même loi sert les Filtres de population, les Règles et les
+ * Contours, rien de propre à la carte. Liste vide = brouillon seulement
+ * (rien choisi encore) : le validateur fermé la refuse en stocké, comme une
+ * Condition Niveau sans niveau.
+ */
+export interface ConditionTerritoire {
+  kind: 'territoire'
+  territoires: TerritoireChoisi[]
+}
+
+export type ConditionRegleStockee = ConditionNiveau | ConditionAttribut | ConditionValeur | ConditionTerritoire | ConditionRang
 
 /**
  * Une entrée de la liste des Conditions du Cahier (#1654), avec son nom
@@ -104,7 +128,7 @@ export interface ConditionRegleEntree {
   condition: ConditionRegleStockee
 }
 
-/** Ce que le panneau des Conditions de la Page rend à son application (#1654) : l'expression de la Page et la liste éditée. */
+/** Ce que l’éditeur de Règle « S’applique si… » rend à son application (#1654, #1655) : l’expression (Page ou Modèle) et la liste éditée. */
 export interface ApplicationReglePage {
   expression: string | undefined
   liste: ListeConditionsCahier

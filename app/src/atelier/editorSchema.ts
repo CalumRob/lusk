@@ -791,16 +791,19 @@ const FigureTextAutoExt = Extension.create({
 
 /**
  * Le nœud racine : il porte, le temps de la session d'édition, la liste des
- * Conditions du Cahier et la Règle de la Page (#1654 revue) — là où l'historique
- * Tiptap les couvre, pour qu'un Valider (figure + liste) soit UN pas d'annulation.
+ * Conditions du Cahier et les Règles de la Page et du Modèle (#1654 revue,
+ * #1655) — là où l'historique Tiptap les couvre, pour qu'un Valider
+ * (figure + liste) soit UN pas d'annulation.
  * Ces attributs ne sont jamais émis dans le document stocké (retirés à la sortie
- * de l'éditeur) : la source au repos reste `Cahier.conditions` / `CahierPage.regle`.
+ * de l'éditeur) : la source au repos reste `Cahier.conditions` /
+ * `CahierPage.regle` / `Cahier.regle`.
  */
 const CahierDocumentNode = TiptapDocument.extend({
   addAttributes() {
     return {
       conditions: { default: null },
       regle: { default: null },
+      regleModele: { default: null },
     }
   },
 })
