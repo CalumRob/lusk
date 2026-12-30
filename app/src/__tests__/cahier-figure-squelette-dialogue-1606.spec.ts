@@ -6,6 +6,8 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
+import { h } from 'vue'
+
 import { beforeEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 
@@ -169,6 +171,82 @@ describe('Squelette partagé des dialogues de figure (#1606)', () => {
     await w.find('.choix-donnees__gauche').trigger('click')
     await w.find('.choix-donnees__droite').trigger('click')
     expect(w.emitted('clic-ailleurs')).toHaveLength(3)
+  })
+
+  it('mode sections (#1663) : toile à gauche, colonne de sections à droite, sans bande d’onglets', async () => {
+    const sections: OngletDonnee[] = [
+      { id: 'donnees', label: 'Données', choix: 'Choix D', actif: true },
+      { id: 'filtre', label: 'Population', choix: 'aucun', actif: false },
+    ]
+    const w = mount(SqueletteDialogueFigure, {
+      props: { mode: 'sections', sections, typeLabel: 'Type', onglets },
+      slots: {
+        type: '<button class="type-essai">Barres</button>',
+        toile: '<div class="toile-essai">Toile</div>',
+        section: (p: { id: string }) => h('div', { class: `corps-${p.id}` }, p.id),
+        pied: '<div class="pied-essai">Actions</div>',
+      },
+    })
+
+    const corps = w.find('.choix-donnees__corps--sections')
+    expect(corps.exists()).toBe(true)
+    expect(Array.from(corps.element.children).map((el) => el.classList[0])).toEqual([
+      'choix-donnees__toile-gauche',
+      'choix-donnees__sections-colonne',
+    ])
+    expect(corps.find('.choix-donnees__toile-gauche .toile-essai').exists()).toBe(true)
+    // La ligne Type reste en haut ; la bande d’onglets disparaît au profit des sections.
+    expect(w.find('.choix-donnees__type .type-essai').text()).toBe('Barres')
+    expect(w.find('.choix-donnees__strip').exists()).toBe(false)
+    expect(w.find('.choix-donnees__pied .pied-essai').exists()).toBe(true)
+
+    // En-têtes : libellé + résumé d’une ligne, état ouvert porté par aria-expanded.
+    const entetes = w.findAll('[data-onglet]')
+    expect(entetes).toHaveLength(2)
+    expect(entetes[0]!.text()).toContain('Données')
+    expect(entetes[0]!.text()).toContain('Choix D')
+    expect(entetes[0]!.attributes('aria-expanded')).toBe('true')
+    expect(entetes[1]!.text()).toContain('Population')
+    expect(entetes[1]!.attributes('aria-expanded')).toBe('false')
+    expect(w.find('.corps-donnees').exists()).toBe(true)
+    expect(w.find('.corps-filtre').exists()).toBe(false)
+
+    // Ouvrir une seconde section : select émis, les deux corps restent rendus.
+    await entetes[1]!.trigger('click')
+    expect(w.emitted('select')?.[0]).toEqual(['filtre'])
+    expect(w.find('.corps-donnees').exists()).toBe(true)
+    expect(w.find('.corps-filtre').exists()).toBe(true)
+
+    // Replier la section ouverte et active : son corps disparaît, sans nouveau select.
+    // (L’hôte réel activerait la section au premier clic ; ici on pose l’état actif.)
+    await w.setProps({
+      sections: sections.map((s) => ({ ...s, actif: s.id === 'filtre' })),
+    })
+    await w.find('[data-onglet="filtre"]').trigger('click')
+    expect(w.find('.corps-filtre').exists()).toBe(false)
+    expect(w.emitted('select')).toHaveLength(1)
+
+    const css = readFileSync(resolve(process.cwd(), 'src/cahier/figure/dialogue/dialogueFigure.css'), 'utf8').replace(/\r\n/g, '\n')
+    expect(css).toMatch(/\.choix-donnees__corps--sections \{[^}]*grid-template-columns:/)
+    expect(css).toMatch(/\.choix-donnees__sections-colonne \{[^}]*overflow-y: auto;/)
+    expect(css).toContain('.choix-donnees__corps--sections { grid-template-columns: 1fr; grid-template-rows: minmax(0, 38%) minmax(0, 1fr); }')
+  })
+
+  it('mode sections sans toile (#1663) : pas de colonne de gauche, sections pleine largeur', () => {
+    const w = mount(SqueletteDialogueFigure, {
+      props: {
+        mode: 'sections',
+        sansToile: true,
+        sections: [{ id: 'donnees', label: 'Données', choix: 'Choix D', actif: true }],
+      },
+      slots: {
+        toile: '<div class="toile-essai">Toile</div>',
+        section: (p: { id: string }) => h('div', { class: `corps-${p.id}` }, p.id),
+      },
+    })
+    expect(w.find('.choix-donnees__toile-gauche').exists()).toBe(false)
+    expect(w.find('.choix-donnees__sections-colonne').exists()).toBe(true)
+    expect(w.find('.corps-donnees').exists()).toBe(true)
   })
 
   it('le CSS du squelette et du vocabulaire vit une seule fois, hors du dialogue Données', () => {
