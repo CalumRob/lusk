@@ -8,6 +8,9 @@
  * territoire, « Sinon » ; branche vide = rien.
  */
 import { describe, expect, it } from 'vitest'
+import { mount } from '@vue/test-utils'
+
+import DocumentRenderer from '../atelier/DocumentRenderer.vue'
 
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
@@ -15,12 +18,13 @@ import type { Territoire } from '@/payload/types'
 import { CAHIER_SCHEMA_VERSION, parseCahier, type Cahier } from '../cahier/cahier'
 import type { ListeConditionsCahier } from '../cahier/conditions/listeCahier'
 import { documentInvalidPath, type CahierDocument } from '../cahier/document'
-import { indexCohorts } from '../cahier/figure/core/cohortes'
 import {
   evaluerNoeudChoix, lecturesConditionsChoixDoc, nouveauChoixDoc,
   projeterDocumentChoix, specChoixDuNoeud,
 } from '../cahier/regles/projectionChoix'
 import { contexteEvaluationRegles, type FaitsRegles } from '../cahier/regles/visibilitePage'
+import { lecturesReglesChoix, planifierLecturesPage } from '../atelier/acquisition'
+import type { CahierPage } from '../cahier/cahier'
 
 const reference: Territoire[] = [
   { territoire: '22001', type: 'commune', nom: 'Commune A', epci: '200000001', departement: '22', classe_densite_code: '7', classe_densite_libelle_public: 'Rural dispersé', littoral_code: 'NC' },
@@ -280,6 +284,73 @@ describe('Choix — projection pour l’Aperçu et le publié', () => {
   it('les lectures des Conditions d’un document couvrent toutes les Branches hors « Sinon »', () => {
     const lectures = lecturesConditionsChoixDoc(doc, LISTE)
     expect(lectures).toEqual([{ cell: population, level: 'commune' }])
+  })
+
+  it('plan de lecture : seules les Figures de la Branche appliquée sont lues, jamais celles des autres Branches', () => {
+    const figureDe = (resource: string) => ({
+      type: 'figure',
+      attrs: {
+        spec: {
+          prereglage: 'nuage', mark: 'point',
+          rows: { kind: 'level', level: 'commune' },
+          encodings: { x: { resource, coordinates: {} } },
+          display: {}, texts: {},
+        },
+      },
+    })
+    const page: CahierPage = {
+      id: 'page-1',
+      title: 'Page',
+      document: {
+        type: 'doc',
+        content: [{
+          type: 'choix',
+          content: [
+            { type: 'branche', attrs: { expression: 'A' }, content: [figureDe('res-commune')] },
+            { type: 'branche', content: [figureDe('res-sinon')] },
+          ],
+        }],
+      } as unknown as CahierDocument,
+    }
+    const discovery = [
+      { resource_id: 'res-commune', allowed_levels: ['commune'] },
+      { resource_id: 'res-sinon', allowed_levels: ['commune'] },
+    ] as never
+    const planCommune = planifierLecturesPage(page, [], 'commune', discovery, LISTE, {
+      territoire: commune, reference, faits: faitsRegles,
+    })
+    expect(planCommune.missing.map((r) => r.cell.resource)).toContain('res-commune')
+    expect(planCommune.missing.map((r) => r.cell.resource)).not.toContain('res-sinon')
+    const planRegion = planifierLecturesPage(page, [], 'region', discovery, LISTE, {
+      territoire: sur('53'), reference, faits: faitsRegles,
+    })
+    expect(planRegion.missing.map((r) => r.cell.resource)).toContain('res-sinon')
+    expect(planRegion.missing.map((r) => r.cell.resource)).not.toContain('res-commune')
+    // Les Conditions des Branches, elles, sont toujours au plan (il faut les lire pour savoir) :
+    // la Branche B (Valeur) du document de projection lit la Cellule population.
+    expect(lecturesReglesChoix(page, LISTE)).toEqual([])
+    expect(lecturesReglesChoix({ ...page, document: doc }, LISTE).map((r) => r.cell.resource)).toEqual(['population'])
+  })
+
+  it('Aperçu (DocumentRenderer) : seule la Branche appliquée paraît, comme dans le document projeté', () => {
+    const props = {
+      document: doc,
+      reference,
+      cohorts,
+      discovery: [] as never[],
+      territoire: commune,
+      conditionsDuCahier: LISTE,
+      faitsRegles,
+    }
+    const w = mount(DocumentRenderer, { props })
+    expect(w.text()).toContain('Commune')
+    expect(w.text()).not.toContain('Grosse commune')
+    expect(w.text()).not.toContain('Autre cas')
+    expect(w.findAll('[data-choix-onglet]')).toHaveLength(0)
+    const wRegion = mount(DocumentRenderer, { props: { ...props, territoire: sur('53') } })
+    expect(wRegion.text()).toContain('Autre cas')
+    w.unmount()
+    wRegion.unmount()
   })
 
   it('nouveauChoixDoc : deux Branches, la seconde « Sinon » vide, document valide', () => {

@@ -1,0 +1,372 @@
+/**
+ * Choix en « Modifier » (#1657, ADR-0060 décision 6) : un cadre mince, un
+ * onglet par Branche ; l'onglet par défaut suit le territoire (la Branche
+ * qui s'applique, marquée) ; changer d'onglet ne change pas ce que voit le
+ * lecteur ; les outils de la boîte (« Insérer un choix », « Mettre sous
+ * condition », Branche…) vivent dans la boîte et le document produit reste
+ * toujours valide (validateur ⇔ schéma, collage et tableau compris).
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { DOMParser } from '@tiptap/pm/model'
+import { defineComponent, nextTick, ref } from 'vue'
+
+import DocumentEditor from '@/atelier/DocumentEditor.vue'
+import EditorToolbar from '@/atelier/EditorToolbar.vue'
+import { documentInvalidPath } from '@/cahier/document'
+import type { ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
+import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
+import { projeterDocumentChoix } from '@/cahier/regles/projectionChoix'
+import type { CahierDocument } from '@/cahier/document'
+import { atelierReferenceFixture } from './helpers/atelierFixtures'
+
+const LISTE: ListeConditionsCahier = {
+  entrees: {
+    A: { nom: 'Commune', condition: { kind: 'niveau', niveaux: ['commune'] } },
+  },
+  allouees: 1,
+}
+const commune = atelierReferenceFixture.find((t) => t.territoire === '22001')!
+const region = atelierReferenceFixture.find((t) => t.type === 'region')!
+
+const texte = (t: string) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] })
+const docAvecChoix = (): CahierDocument => ({
+  type: 'doc',
+  content: [
+    texte('Avant'),
+    {
+      type: 'choix',
+      content: [
+        { type: 'branche', attrs: { expression: 'A' }, content: [texte('Cas commune')] },
+        { type: 'branche', attrs: { nom: 'Grand cas' }, content: [texte('Autre cas')] },
+        { type: 'branche', content: [texte('Repli')] },
+      ],
+    },
+    texte('Après'),
+  ],
+}) as unknown as CahierDocument
+
+const montages: Array<{ unmount: () => void }> = []
+afterEach(() => { montages.splice(0).forEach((w) => w.unmount()) })
+
+async function settle() {
+  for (let i = 0; i < 3; i++) await nextTick()
+  await new Promise((r) => setTimeout(r, 0))
+}
+
+interface Montage {
+  wrapper: ReturnType<typeof mount>
+  ed: any
+  vm: any
+  doc: { value: CahierDocument }
+  territoire: { value: typeof commune }
+}
+
+async function monterEditeur(docInitial: CahierDocument, territoireInitial = commune): Promise<Montage> {
+  ;(window as any).matchMedia = (window as any).matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  const doc = ref<CahierDocument>(docInitial)
+  const territoire = ref(territoireInitial)
+  const Harness = defineComponent({
+    components: { DocumentEditor },
+    setup() { return { doc } },
+    template: '<DocumentEditor ref="ed" :model-value="doc" :editable="true" @update:modelValue="doc = $event" />',
+  })
+  const contexteFigure = {
+    reference: ref(atelierReferenceFixture),
+    cohorts: ref([]),
+    discovery: ref([]),
+    loading: ref(false),
+    editable: ref(true),
+    conditionsDuCahier: ref(LISTE),
+    cahierId: ref('cahier-choix-test'),
+    territoire,
+    demanderLectures: async () => undefined,
+  }
+  const wrapper = mount(Harness, {
+    global: {
+      stubs: { teleport: true },
+      provide: {
+        cahierFigureContext: contexteFigure,
+        cahierTerritoire: territoire,
+        conditionsCahier: contexteFigure.conditionsDuCahier,
+        utilisationsConditions: ref({}),
+        reglePageCourante: ref({ id: 'page-1', title: 'Page', document: docInitial }),
+        regleModeleCourante: ref(null),
+        appliquerReglePage: () => undefined,
+        appliquerRegleModele: () => undefined,
+      },
+    },
+  })
+  montages.push(wrapper)
+  await settle()
+  const vm = wrapper.findComponent(DocumentEditor).vm as any
+  return { wrapper, ed: vm.editor, vm, doc: doc as unknown as Montage['doc'], territoire: territoire as unknown as Montage['territoire'] }
+}
+
+/** Normalise comme le stockage émis par l'éditeur (attributs null et contenus vides omis). */
+function normalise(valeur: unknown): unknown {
+  if (Array.isArray(valeur)) return valeur.map(normalise)
+  if (valeur && typeof valeur === 'object') {
+    const copie: Record<string, unknown> = {}
+    for (const [cle, v] of Object.entries(valeur as Record<string, unknown>)) {
+      if (v === null) continue
+      copie[cle] = normalise(v)
+    }
+    if (Array.isArray(copie.content) && copie.content.length === 0) delete copie.content
+    if (isRecord(copie.attrs) && Object.keys(copie.attrs).length === 0) delete copie.attrs
+    return copie
+  }
+  return valeur
+}
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+function positionsBranche(ed: any): Array<{ pos: number; text: string }> {
+  const out: Array<{ pos: number; text: string }> = []
+  ed.state.doc.descendants((node: any, pos: number) => {
+    if (node.type.name === 'branche') out.push({ pos, text: node.textContent })
+    return true
+  })
+  return out
+}
+
+function choixDansCellule(ed: any): number {
+  let n = 0
+  ed.state.doc.descendants((node: any) => {
+    if ((node.type.name === 'tableCell' || node.type.name === 'tableHeader') && JSON.stringify(node.toJSON()).includes('"choix"')) n += 1
+    return true
+  })
+  return n
+}
+
+describe('Choix — onglets en Modifier', () => {
+  it('un onglet par Branche ; l’onglet de la Branche qui s’applique au territoire est actif et marqué', async () => {
+    const { wrapper } = await monterEditeur(docAvecChoix())
+    const onglets = wrapper.findAll('[data-choix-onglet]')
+    expect(onglets).toHaveLength(3)
+    const actif = wrapper.find('[data-choix-onglet][aria-selected="true"]')
+    expect(actif.exists()).toBe(true)
+    expect(actif.attributes('data-branche-appliquee')).toBeDefined()
+    const autres = onglets.filter((o) => o.attributes('aria-selected') !== 'true')
+    for (const o of autres) expect(o.text()).toContain('pas la Branche de ce territoire')
+    // Seule la Branche active est montrée dans le cadre (CSS du cadre, jamais
+    // le DOM ProseMirror : `data-onglet-actif` + règle qui masque les autres).
+    const branchesDom = wrapper.findAll('[data-branche]')
+    expect(branchesDom).toHaveLength(3)
+    const cadre = wrapper.find('.cahier-choix')
+    expect(cadre.attributes('data-onglet-actif')).toBe('0')
+    expect([...document.querySelectorAll('style[data-cahier-choix-masquage]')].some((s) => s.textContent?.includes(':not(:nth-child(1))'))).toBe(true)
+    expect(branchesDom[0]!.text()).toContain('Cas commune')
+  })
+
+  it('changer d’onglet montre l’autre Branche sans changer le document émis ni la projection lecteur', async () => {
+    const { wrapper, doc } = await monterEditeur(docAvecChoix())
+    const avant = JSON.stringify(doc.value)
+    const ctx = contexteEvaluationRegles({ reference: atelierReferenceFixture, cohorts: [], discovery: [], territoire: commune })
+    const projeteAvant = JSON.stringify(projeterDocumentChoix(doc.value, commune, ctx, LISTE))
+    const onglets = wrapper.findAll('[data-choix-onglet]')
+    await onglets[1]!.trigger('click')
+    await settle()
+    expect(wrapper.find('[data-choix-onglet][aria-selected="true"]').text()).toContain('Grand cas')
+    expect(wrapper.find('.cahier-choix').attributes('data-onglet-actif')).toBe('1')
+    expect([...document.querySelectorAll('style[data-cahier-choix-masquage]')].some((s) => s.textContent?.includes(':not(:nth-child(2))'))).toBe(true)
+    // Aucune transaction : le document stocké est inchangé, la vue lecteur identique.
+    expect(JSON.stringify(doc.value)).toBe(avant)
+    expect(JSON.stringify(projeterDocumentChoix(doc.value, commune, ctx, LISTE))).toBe(projeteAvant)
+  })
+
+  it('l’onglet suit le territoire : région → « Sinon » devient l’onglet actif marqué', async () => {
+    const { wrapper, territoire } = await monterEditeur(docAvecChoix())
+    expect(wrapper.find('[data-choix-onglet][aria-selected="true"]').attributes('data-branche-appliquee')).toBeDefined()
+    territoire.value = region
+    await settle()
+    const actif = wrapper.find('[data-choix-onglet][aria-selected="true"]')
+    expect(actif.text()).toContain('Sinon')
+    expect(actif.attributes('data-branche-appliquee')).toBeDefined()
+  })
+
+  it('la règle d’une Branche se montre en mots sur son onglet ; « Sinon » n’a pas de règle éditable', async () => {
+    const { wrapper } = await monterEditeur(docAvecChoix())
+    await flushPromises()
+    await settle()
+    // Le panneau partagé est chargé en différé (dev seulement) : son déclencheur porte la règle en mots.
+    await vi.waitFor(() => {
+      const textes = wrapper.findAll('[data-choix-regle]').map((r) => r.text())
+      expect(textes.some((t) => t.includes('Commune'))).toBe(true)
+    }, { timeout: 3000 })
+    const sinon = wrapper.findAll('[data-choix-onglet]')[2]!
+    expect(sinon.findAll('[data-choix-regle]')).toHaveLength(0)
+    expect(sinon.text()).toContain('Sinon')
+  })
+})
+
+describe('Choix — boîte à outils et opérations (parité validateur ⇔ schéma)', () => {
+  it('Insérer un choix puis ajouter/renommer/déplacer/retirer une Branche : document toujours valide', async () => {
+    const { wrapper, ed, vm, doc } = await monterEditeur({ type: 'doc', content: [texte('Alpha')] } as unknown as CahierDocument)
+    const valide = () => expect(documentInvalidPath(doc.value)).toBeNull()
+    ed.commands.setTextSelection(3)
+    vm.toolbarActions.insertChoix()
+    await settle()
+    valide()
+    expect(JSON.stringify(doc.value)).toContain('"choix"')
+    // Curseur dans la première Branche, puis opérations.
+    const premiere = positionsBranche(ed)[0]!
+    ed.commands.setTextSelection(premiere.pos + 2)
+    await settle()
+    expect(vm.toolbarState.choix).toMatchObject({ indexBranche: 0, totalBranches: 2, estSinon: false })
+    vm.toolbarActions.ajouterBranche()
+    await settle()
+    valide()
+    expect(vm.toolbarState.choix.totalBranches).toBe(3)
+    vm.toolbarActions.renommerBranche('Rurales')
+    await settle()
+    valide()
+    expect(JSON.stringify(doc.value)).toContain('Rurales')
+    vm.toolbarActions.deplacerBranche(1)
+    await settle()
+    valide()
+    vm.toolbarActions.retirerBranche()
+    await settle()
+    valide()
+    expect(JSON.stringify(doc.value)).not.toContain('Rurales')
+    // « Sinon » ne se retire jamais et ne se déplace pas.
+    const branches = positionsBranche(ed)
+    ed.commands.setTextSelection(branches[branches.length - 1]!.pos + 2)
+    await settle()
+    expect(vm.toolbarState.choix.estSinon).toBe(true)
+    vm.toolbarActions.retirerBranche()
+    await settle()
+    valide()
+    expect(positionsBranche(ed)).toHaveLength(2)
+    wrapper.unmount()
+  })
+
+  it('Mettre sous condition : la sélection devient la première Branche', async () => {
+    const { ed, vm, doc } = await monterEditeur({
+      type: 'doc',
+      content: [texte('Alpha'), texte('Beta')],
+    } as unknown as CahierDocument)
+    ed.commands.setTextSelection({ from: 1, to: 6 })
+    vm.toolbarActions.mettreSousCondition()
+    await settle()
+    expect(documentInvalidPath(doc.value)).toBeNull()
+    expect(JSON.stringify(doc.value)).toContain('Alpha')
+    const projete = projeterDocumentChoix(doc.value, commune, contexteEvaluationRegles({ reference: atelierReferenceFixture, cohorts: [], discovery: [], territoire: commune }), LISTE)
+    // Branche incomplète (aucune expression) : jamais montrée au lecteur.
+    expect(JSON.stringify(projete)).not.toContain('Alpha')
+  })
+
+  it('un Choix ne s’insère ni ne se colle dans une Branche ni dans une cellule', async () => {
+    const { ed, vm, doc } = await monterEditeur(docAvecChoix())
+    const avant = JSON.stringify(doc.value)
+    const premiere = positionsBranche(ed)[0]!
+    ed.commands.setTextSelection(premiere.pos + 2)
+    vm.toolbarActions.insertChoix()
+    await settle()
+    // Refus de la commande elle-même : aucun Choix imbriqué produit.
+    expect(documentInvalidPath(doc.value)).toBeNull()
+    expect(JSON.stringify(doc.value)).toBe(avant)
+    // Et le schéma refuse l'imbrication (garde filterTransaction) : une
+    // insertion directe dans une Branche ne produit jamais de Choix imbriqué
+    // ni de document invalide (ProseMirror scinde les ancêtres plutôt que
+    // d'imbriquer — le contrat du validateur tient dans tous les cas).
+    ed.commands.insertContentAt(premiere.pos + 1, {
+      type: 'choix',
+      content: [
+        { type: 'branche', content: [{ type: 'paragraph' }] },
+        { type: 'branche', content: [] },
+      ],
+    })
+    await settle()
+    expect(documentInvalidPath(doc.value)).toBeNull()
+    expect(choixDansCellule(ed)).toBe(0)
+    let imbriques = 0
+    ed.state.doc.descendants((node: any, _pos: number, parent: any) => {
+      if (node.type.name === 'choix' && parent?.type.name !== 'doc') imbriques += 1
+      return true
+    })
+    expect(imbriques).toBe(0)
+  })
+
+  it('boîte à outils : boutons du Choix intégrés, émettent les actions, refus nommé en tableau', async () => {
+    const editorStub = { state: { selection: {} }, isActive: () => false, getAttributes: () => ({}) } as any
+    const w = mount(EditorToolbar, {
+      props: {
+        editor: editorStub, inTable: false, canUndo: false, canRedo: false,
+        isBold: false, isItalic: false, isUnderline: false, isBullet: false, isOrdered: false,
+        choix: null,
+      },
+    })
+    montages.push(w)
+    await w.find('[data-choix-inserer]').trigger('click')
+    expect(w.emitted('insertChoix')).toBeTruthy()
+    await w.find('[data-choix-mettre-sous-condition]').trigger('click')
+    expect(w.emitted('mettreSousCondition')).toBeTruthy()
+
+    const w2 = mount(EditorToolbar, {
+      props: {
+        editor: editorStub, inTable: false, canUndo: false, canRedo: false,
+        isBold: false, isItalic: false, isUnderline: false, isBullet: false, isOrdered: false,
+        choix: null,
+        choixRefus: 'Impossible dans un tableau.',
+      },
+    })
+    montages.push(w2)
+    expect((w2.find('[data-choix-inserer]').element as HTMLButtonElement).disabled).toBe(true)
+
+    const w3 = mount(EditorToolbar, {
+      props: {
+        editor: editorStub, inTable: false, canUndo: false, canRedo: false,
+        isBold: false, isItalic: false, isUnderline: false, isBullet: false, isOrdered: false,
+        choix: { indexBranche: 1, totalBranches: 3, estSinon: false, nom: 'Rurales' },
+      },
+    })
+    montages.push(w3)
+    expect(w3.find('[data-choix-contexte]').exists()).toBe(true)
+    await w3.find('[data-choix-ajouter-branche]').trigger('click')
+    expect(w3.emitted('addBranche')).toBeTruthy()
+    await w3.find('[data-choix-retirer-branche]').trigger('click')
+    expect(w3.emitted('removeBranche')).toBeTruthy()
+    await w3.find('[data-choix-monter-branche]').trigger('click')
+    expect(w3.emitted('moveBranche')).toEqual([[-1]])
+    const nom = w3.find('[data-choix-nom-branche]')
+    await nom.setValue('Nouvelles')
+    expect(w3.emitted('renameBranche')).toEqual([['Nouvelles']])
+  })
+})
+
+describe('Choix — aller-retour éditeur et collage', () => {
+  it('le document émis par l’éditeur se recharge à l’identique (normalisé) et valide', async () => {
+    const { doc } = await monterEditeur(docAvecChoix())
+    expect(documentInvalidPath(doc.value)).toBeNull()
+    const emis = normalise(doc.value)
+    const second = await monterEditeur(JSON.parse(JSON.stringify(doc.value)) as CahierDocument)
+    expect(normalise(second.doc.value)).toEqual(emis)
+  })
+
+  it('copie puis collage d’un Choix dans le même Cahier : Branches et expressions conservées, valide', async () => {
+    const { ed, doc } = await monterEditeur({ type: 'doc', content: [texte('Début'), texte('Fin')] } as unknown as CahierDocument)
+    const choixJson = docAvecChoix().content![1]!
+    ed.commands.setTextSelection(1)
+    ed.commands.insertContent(choixJson as never)
+    await settle()
+    expect(documentInvalidPath(doc.value)).toBeNull()
+    const avantCollage = JSON.stringify(doc.value).length
+    // Sélection du Choix entier, copie sérialisée par ProseMirror, puis collage à la fin.
+    let posChoix = -1
+    ed.state.doc.descendants((node: any, pos: number) => {
+      if (node.type.name === 'choix' && posChoix < 0) posChoix = pos
+      return true
+    })
+    const noeudChoix = ed.state.doc.nodeAt(posChoix)
+    const slice = ed.state.doc.slice(posChoix, posChoix + noeudChoix.nodeSize)
+    const { dom } = ed.view.serializeForClipboard(slice)
+    const parsed = DOMParser.fromSchema(ed.schema).parseSlice(dom as unknown as HTMLElement)
+    const fin = ed.state.doc.content.size - 1
+    ed.commands.setTextSelection(fin)
+    const gere = ed.view.someProp('handlePaste', (f: any) => f(ed.view, new Event('paste'), parsed))
+    await settle()
+    expect(documentInvalidPath(doc.value)).toBeNull()
+    expect(JSON.stringify(doc.value).length).toBeGreaterThan(avantCollage)
+    expect((gere as unknown) === true || positionsBranche(ed).length >= 6).toBe(true)
+  })
+})

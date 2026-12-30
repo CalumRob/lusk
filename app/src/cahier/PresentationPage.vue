@@ -18,6 +18,7 @@ import type { ListeConditionsCahier } from './conditions/listeCahier'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from './figure/discovery'
 import type { Territoire } from '@/payload/types'
+import type { FaitsRegles } from './regles/visibilitePage'
 
 import '@/atelier/atelierPage.css'
 import '@/styles/cahierShell.css'
@@ -42,6 +43,8 @@ withDefaults(defineProps<{
   /** L'échec propre à chaque figure (#1653 revue), relayé au rendu. */
   erreurFigure?: (spec: CahierFigureSpecResolu) => ErreurFigure | null
   territoire?: Territoire | null
+  /** Les faits réglés de l'Évaluation (#1657) : la projection des Choix attend leurs faits sans rien décider. */
+  faitsRegles?: FaitsRegles
   /** Les liens ordinaires ne se rendent qu'en contexte publié (#1279). */
   liensPublies?: boolean
   /** Classe de corps de l'Atelier (`atelier-page-body--modifier` en édition). */
@@ -122,6 +125,7 @@ withDefaults(defineProps<{
           :conditions-du-cahier="conditionsDuCahier"
           :sur-reessayer="peutReessayer ? () => emit('reessayer') : undefined"
           :territoire="territoire"
+          :faits-regles="faitsRegles"
           :liens-publies="liensPublies"
         />
       </slot>

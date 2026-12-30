@@ -93,6 +93,20 @@ export function evaluerNoeudChoix(
   return { indexChoisie: resultat.brancheIndex, enAttente: false, resultat }
 }
 
+/** Vrai quand le document porte au moins un Choix. */
+export function documentContientChoix(doc: CahierDocument): boolean {
+  let trouve = false
+  const walk = (nodes: readonly unknown[]): void => {
+    for (const node of nodes) {
+      if (trouve || !estNoeudCahier(node)) continue
+      if (node.type === 'choix') { trouve = true; continue }
+      if (Array.isArray(node.content)) walk(node.content)
+    }
+  }
+  walk(noeudsCahier(doc?.content))
+  return trouve
+}
+
 /** Vrai quand un Choix du document attend encore un fait de ses expressions. */
 export function documentChoixEnAttente(
   doc: CahierDocument,

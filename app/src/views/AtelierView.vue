@@ -65,6 +65,7 @@ import { chargerCahierPublie, materialiserCopie, texteRaisonChargementPublie } f
 import { composantEnregistrerDepot } from '@/cahier/chargerComposantDepot'
 import ConditionsPage from '@/atelier/ConditionsPage.vue'
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
+import { pagesProjeteesChoix } from '@/cahier/regles/projectionChoix'
 import { useReglesPages } from '@/cahier/regles/useReglesPages'
 import { useRegleModele } from '@/cahier/regles/useRegleModele'
 import { REGLE_MODELE_BANDEAU_ATELIER_TEXT } from '@/cahier/content'
@@ -497,9 +498,15 @@ const figureEditable = computed(() => mode.value === 'modifier')
 
 provide('cahierTerritoire', territoire)
 
-provide('cahierFigureContext', { reference, cohorts, discovery, loading: enAttente, editable: figureEditable, demanderLectures: evaluation.demanderLectures, conditionsDuCahier: computed(() => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE), synchroniserConditions: synchroniserConditionsDepuisEditeur, cahierId: computed(() => cahierAffiche.value.id), erreurFigure: (spec: CahierFigureSpecResolu) => evaluation.erreurFigure(spec), reessayer: () => evaluation.reessayer(), loadingBrouillon: evaluation.brouillonEnChargement, erreurBrouillon: evaluation.brouillonErreur, assurerMetadonnees: evaluation.assurerMetadonnees, referenceEnChargement: evaluation.referenceEnChargement, catalogueEnChargement: evaluation.catalogueEnChargement, erreurReference: evaluation.erreurReference, erreurCatalogue: evaluation.erreurCatalogue })
+provide('cahierFigureContext', { reference, cohorts, discovery, loading: enAttente, editable: figureEditable, demanderLectures: evaluation.demanderLectures, conditionsDuCahier: computed(() => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE), synchroniserConditions: synchroniserConditionsDepuisEditeur, cahierId: computed(() => cahierAffiche.value.id), territoire, faitsRegles: () => evaluation.faitsRegles(), erreurFigure: (spec: CahierFigureSpecResolu) => evaluation.erreurFigure(spec), reessayer: () => evaluation.reessayer(), loadingBrouillon: evaluation.brouillonEnChargement, erreurBrouillon: evaluation.brouillonErreur, assurerMetadonnees: evaluation.assurerMetadonnees, referenceEnChargement: evaluation.referenceEnChargement, catalogueEnChargement: evaluation.catalogueEnChargement, erreurReference: evaluation.erreurReference, erreurCatalogue: evaluation.erreurCatalogue })
 
-const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.flatMap((page) => pageFigures(page, cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE)), cohorts.value, discovery.value ?? []))
+const sourcesCahier = computed(() => sourcesDesFigures(pagesProjeteesChoix(
+  pagesPourApercu.value,
+  territoire.value,
+  contexteEvaluationRegles({ reference: reference.value ?? [], cohorts: cohorts.value, discovery: discovery.value ?? [], territoire: territoire.value }),
+  cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE,
+  evaluation.faitsRegles(),
+).flatMap((page) => pageFigures(page, cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE)), cohorts.value, discovery.value ?? []))
 
 /* -------------------------------------------------------- figure builder */
 
@@ -828,6 +835,8 @@ onBeforeRouteLeave(async () => { await flush() })
                 :figure-x-axis="editorRef!.toolbarState.figureXAxis"
                 :figure-discovery="discovery ?? []"
                 :figure-reference="editorRef!.toolbarState.figureReference ?? []"
+                :choix="editorRef!.toolbarState.choix"
+                :choix-refus="editorRef!.toolbarState.choixRefus"
                 @bold="editorRef!.toolbarActions.bold()"
                 @italic="editorRef!.toolbarActions.italic()"
                 @underline="editorRef!.toolbarActions.underline()"
@@ -868,6 +877,12 @@ onBeforeRouteLeave(async () => { await flush() })
                 @set-figure-courbe="(change: ChangementCourbe) => editorRef!.toolbarActions.setFigureCourbe(change)"
                 @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => editorRef!.toolbarActions.setFigureRepere(axe, repere)"
                 @choisir-variable-repere="(axe: FigureRepereAxis) => ouvrirChoixVariableRepere(axe)"
+                @insert-choix="editorRef!.toolbarActions.insertChoix()"
+                @mettre-sous-condition="editorRef!.toolbarActions.mettreSousCondition()"
+                @add-branche="editorRef!.toolbarActions.ajouterBranche()"
+                @remove-branche="editorRef!.toolbarActions.retirerBranche()"
+                @move-branche="(delta: -1 | 1) => editorRef!.toolbarActions.deplacerBranche(delta)"
+                @rename-branche="(nom: string) => editorRef!.toolbarActions.renommerBranche(nom)"
               />
             </div>
           </aside>
@@ -890,6 +905,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 :en-attente="reglesPages.estEnAttente(pageAffichee.id)"
                 :peut-reessayer="true"
                 :territoire="territoire"
+                :faits-regles="evaluation.faitsRegles()"
                 :mode="mode"
                 :regle-texte="regleTextePageAffichee"
                 :estompee="mode === 'modifier' && pagesMasquees.has(pageAffichee.id)"

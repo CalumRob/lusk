@@ -4,7 +4,7 @@ import {
   ALargeSmall,
   AlignCenter, AlignJustify, AlignLeft, AlignRight,
   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
-  Baseline, Bold, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Copy, Database, Highlighter, Image as ImageIcon,
+  Baseline, Bold, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Copy, Database, GitBranch, Highlighter, Image as ImageIcon,
   Italic, LetterText, List, ListOrdered, Minus, PaintBucket, PanelBottom, PanelLeft, PanelRight, PanelTop,
   Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
@@ -38,6 +38,8 @@ import {
   FIGURE_INSERER_LABEL, FIGURE_MODIFIER_FIGURE_LABEL,
   FIGURE_BARRES_REPERE_LABEL, FIGURE_REPERE_AXE_X_LABEL, FIGURE_REPERE_AXE_Y_LABEL,
   FIGURE_VARIANTES_COULEUR_LABEL, FIGURE_VARIANTE_PLUS_LABEL, figureVariantePlusAriaLabel,
+  CHOIX_AJOUTER_BRANCHE_LABEL, CHOIX_BRANCHE_NOM_LABEL, CHOIX_DESCENDRE_BRANCHE_LABEL, CHOIX_GROUPE_LABEL,
+  CHOIX_INSERER_LABEL, CHOIX_METTRE_SOUS_CONDITION_LABEL, CHOIX_MONTER_BRANCHE_LABEL, CHOIX_RETIRER_BRANCHE_LABEL,
 } from '@/cahier/content'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import PanneauAncre from './PanneauAncre.vue'
@@ -79,6 +81,10 @@ const props = defineProps<{
   figureReference?: readonly Territoire[]
   /** La liste des Conditions du Cahier (#1654) : le résumé du filtre s'y résout. */
   conditionsDuCahier?: ListeConditionsCahier
+  /** L'état du Choix au curseur (#1657) : null hors Choix. */
+  choix?: { indexBranche: number; totalBranches: number; estSinon: boolean; nom: string } | null
+  /** Raison de refus d'insertion d'un Choix ici (imbriqué, tableau), ou null. */
+  choixRefus?: string | null
   /** Couleurs résolues par l'hôte pour les variantes rapides (#1614). */
   figureMarkColor?: string | null
   figureCategories?: readonly CategorieFigureCouleur[]
@@ -109,7 +115,16 @@ const emit = defineEmits<{
   setFigureCourbe: [change: ChangementCourbe]
   setFigureRepere: [axe: 'x' | 'y', repere: FigureRepere | null]
   choisirVariableRepere: [axe: 'x' | 'y']
+  insertChoix: []
+  mettreSousCondition: []
+  addBranche: []
+  removeBranche: []
+  moveBranche: [delta: -1 | 1]
+  renameBranche: [nom: string]
 }>()
+
+/** Choix et Règles : création et édition sur le serveur de développement seulement (ADR-0059 décision 7). */
+const choixDev = import.meta.env.DEV
 
 const ouvert = ref('')
 /** Aucune section ouverte par défaut (#1391 retour propriétaire) : Données comprise ; tout s'ouvre au clic. */
@@ -443,6 +458,27 @@ const encodingLabel = (enc: FigureEncoding): string => {
         ><ChartScatter :size="16" /></button>
         <button type="button" class="ed-btn" title="Insérer une image" aria-label="Insérer une image" @mousedown.prevent @click="emit('insertImage')"><ImageIcon :size="16" /></button>
         <button type="button" class="ed-btn" :disabled="inTable" :aria-pressed="ouvert === 'table'" title="Insérer un tableau" aria-label="Insérer un tableau" data-popover @mousedown.prevent @click="basculer('table')"><TableIcon :size="16" /></button>
+        <button
+          v-if="choixDev"
+          type="button"
+          class="ed-btn"
+          data-choix-inserer
+          :disabled="Boolean(choixRefus)"
+          :title="choixRefus ?? CHOIX_INSERER_LABEL"
+          :aria-label="CHOIX_INSERER_LABEL"
+          @mousedown.prevent
+          @click="emit('insertChoix')"
+        ><GitBranch :size="16" /></button>
+        <button
+          v-if="choixDev"
+          type="button"
+          class="ed-btn ed-btn--text"
+          data-choix-mettre-sous-condition
+          :disabled="Boolean(choixRefus)"
+          :title="choixRefus ?? CHOIX_METTRE_SOUS_CONDITION_LABEL"
+          @mousedown.prevent
+          @click="emit('mettreSousCondition')"
+        >{{ CHOIX_METTRE_SOUS_CONDITION_LABEL }}</button>
       </div>
 
       <div class="ed-group">
@@ -601,6 +637,49 @@ const encodingLabel = (enc: FigureEncoding): string => {
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- Le contexte Choix (#1657) : même grammaire que les contextes Figure et
+         Tableau ci-dessus — apparaître au curseur dans une Branche, jamais un
+         groupe ajouté à part dans la boîte. -->
+    <div v-if="choixDev && choix" class="ed-toolbar__context" role="group" :aria-label="CHOIX_GROUPE_LABEL" data-choix-contexte>
+      <span class="ed-context-label">{{ CHOIX_GROUPE_LABEL }}</span>
+      <button type="button" class="ed-btn ed-btn--text" data-choix-ajouter-branche @mousedown.prevent @click="emit('addBranche')">{{ CHOIX_AJOUTER_BRANCHE_LABEL }}</button>
+      <label class="ed-pop__row">
+        <span>{{ CHOIX_BRANCHE_NOM_LABEL }}</span>
+        <input
+          type="text"
+          class="ed-choix-nom"
+          data-choix-nom-branche
+          maxlength="120"
+          :value="choix.nom"
+          @input="emit('renameBranche', ($event.target as HTMLInputElement).value)"
+        />
+      </label>
+      <button
+        type="button"
+        class="ed-btn ed-btn--text"
+        data-choix-monter-branche
+        :disabled="choix.estSinon || choix.indexBranche === 0"
+        @mousedown.prevent
+        @click="emit('moveBranche', -1)"
+      >{{ CHOIX_MONTER_BRANCHE_LABEL }}</button>
+      <button
+        type="button"
+        class="ed-btn ed-btn--text"
+        data-choix-descendre-branche
+        :disabled="choix.estSinon || choix.indexBranche >= choix.totalBranches - 2"
+        @mousedown.prevent
+        @click="emit('moveBranche', 1)"
+      >{{ CHOIX_DESCENDRE_BRANCHE_LABEL }}</button>
+      <button
+        type="button"
+        class="ed-btn ed-btn--text ed-btn--danger"
+        data-choix-retirer-branche
+        :disabled="choix.estSinon || choix.totalBranches <= 2"
+        @mousedown.prevent
+        @click="emit('removeBranche')"
+      >{{ CHOIX_RETIRER_BRANCHE_LABEL }}</button>
     </div>
 
     <PanneauAncre :ouvert="ouvert === 'textColor'" :ancre="declencheur" @fermer="ouvert = ''">
@@ -767,6 +846,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-color-group { display: grid; gap: 4px; min-width: 120px; }
 .ed-color-group__label { font-size: 11px; color: var(--editorial-muted, var(--muted, #666)); }
 .ed-pop__row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.ed-choix-nom { min-height: 28px; padding: 2px 6px; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; color: inherit; font: inherit; font-size: 13px; max-width: 12rem; min-width: 0; }
 .ed-pop__row--wrap { flex-wrap: wrap; }
 .ed-pop__row input[type="number"] { width: 56px; }
 /* Dans la surimpression ancrée, le panneau perd sa bordure de séparation en flux. */

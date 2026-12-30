@@ -12,7 +12,7 @@ import { Fragment, Slice } from '@tiptap/pm/model'
 import type { Mark, Node as PMNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 import { closeHistory } from '@tiptap/pm/history'
-import { NodeSelection, TextSelection } from '@tiptap/pm/state'
+import { NodeSelection, Selection, TextSelection } from '@tiptap/pm/state'
 
 import EditorToolbar from './EditorToolbar.vue'
 import { extensionsCahier, dansTableau, META_FIGURE_AUTO_SUPPRESS } from './editorSchema'
@@ -35,7 +35,7 @@ import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/type
 import type { FigureContext } from './FigureNodeView.vue'
 import {
   ALIGNEMENT_FIGURE_DEFAUT, contenuTexteFigureInitialJson, figureSpecInvalidPath, HAUTEUR_FIGURE_DEFAUT, LARGEUR_FIGURE_DEFAUT,
-  NOMS_MARQUES, NOMS_NOEUDS, NOMS_NOEUDS_TEXTE_FIGURE, nextFigureId, NOM_NOEUD_GROUPES_NOM_FIGURE,
+  NOMS_MARQUES, NOMS_NOEUDS, NOMS_NOEUDS_TEXTE_FIGURE, nextFigureId, NOM_NOEUD_BRANCHE, NOM_NOEUD_CHOIX, NOM_NOEUD_GROUPES_NOM_FIGURE,
   NOM_NOEUD_NOM_GROUPE_FIGURE, ORDRE_NOEUDS_CONTENU_FIGURE, type CahierDocument, type CahierNode,
 } from '@/cahier/document'
 import {
@@ -50,7 +50,10 @@ import {
   expressionsDuneSpec, importerConditionsReferences, LISTE_CONDITIONS_VIDE, renommerSpecFigure, resoudreSpecFigure,
   type ListeConditionsCahier, type RefConditionsCopiees,
 } from '@/cahier/conditions/listeCahier'
-import { lettresReferenceesExpression } from '@/cahier/figure/core/filtreNotions'
+import { lettresReferenceesExpression, renommerLettresExpression } from '@/cahier/figure/core/filtreNotions'
+import { insererChoix, mettreSelectionSousCondition } from './pmJson'
+import { estBrancheSinon, nouveauChoixDoc } from '@/cahier/regles/projectionChoix'
+import { CHOIX_REFUS_IMBRIQUE_LABEL, CHOIX_REFUS_TABLEAU_LABEL } from '@/cahier/content'
 import type { CahierPage } from '@/cahier/cahier'
 import {
   ajouterElementsTexteFigure, offsetInsertionElementFigure,
@@ -148,7 +151,7 @@ const PARTIES_FIGURE_HORS_FIGURE = new Set<string>([
   ...NOMS_NOEUDS_TEXTE_FIGURE, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE, 'figureLegendEntry',
 ])
 
-function filterFragment(fragment: Fragment, dansFigure = false): Fragment {
+function filterFragment(fragment: Fragment, dansFigure = false, dansChoix = false, destinationInterdite = false): Fragment {
   const nodes: PMNode[] = []
   fragment.forEach((node) => {
     // Une Figure à spec invalide (reconstruite par le parser autour de textes
@@ -159,17 +162,32 @@ function filterFragment(fragment: Fragment, dansFigure = false): Fragment {
       : undefined
     if ((specFigure !== undefined && figureSpecInvalidPath(specFigure) !== null)
       || (!dansFigure && PARTIES_FIGURE_HORS_FIGURE.has(node.type.name))) {
-      if (node.content.size > 0) nodes.push(...fragmentToArray(filterFragment(node.content, false)))
+      if (node.content.size > 0) nodes.push(...fragmentToArray(filterFragment(node.content, false, dansChoix, destinationInterdite)))
+      return
+    }
+    // Un Choix hors de sa place (dans une Branche, une cellule, un item de
+    // liste — destinations que le validateur refuse, #1657) ne doit jamais
+    // entrer : il tombe entièrement, et une Branche orpheline (#1657) se
+    // déballe en son contenu, comme les parties de Figure hors Figure.
+    if (node.type.name === NOM_NOEUD_BRANCHE && !dansChoix) {
+      if (node.content.size > 0) nodes.push(...fragmentToArray(filterFragment(node.content, false, false, destinationInterdite)))
+      return
+    }
+    if (node.type.name === NOM_NOEUD_CHOIX && (dansChoix || destinationInterdite)) {
       return
     }
     if (!ALLOWED_NODE_NAMES.has(node.type.name)) {
       if (node.isText) { nodes.push(node); return }
-      if (node.content.size > 0) nodes.push(...fragmentToArray(filterFragment(node.content, dansFigure)))
+      if (node.content.size > 0) nodes.push(...fragmentToArray(filterFragment(node.content, dansFigure, dansChoix, destinationInterdite)))
       return
     }
     const marks = node.marks.filter((m: Mark) => ALLOWED_MARK_NAMES.has(m.type.name))
     const enfantsDansFigure = dansFigure || node.type.name === 'figure'
-    let content = node.content.size > 0 ? filterFragment(node.content, enfantsDansFigure) : node.content
+    const enfantsDansChoix = dansChoix || node.type.name === NOM_NOEUD_CHOIX
+    const enfantsInterdits = destinationInterdite
+      || node.type.name === NOM_NOEUD_BRANCHE
+      || node.type.name === 'tableCell' || node.type.name === 'tableHeader' || node.type.name === 'listItem'
+    let content = node.content.size > 0 ? filterFragment(node.content, enfantsDansFigure, enfantsDansChoix, enfantsInterdits) : node.content
     if (node.type.name === NOM_NOEUD_GROUPES_NOM_FIGURE) {
       // Un groupeId dupliqué rend le document invalide (validateGroupNamesNode) :
       // à la traversée presse-papiers/dépôt, le premier nommé gagne.
@@ -203,7 +221,8 @@ const emisRecemment: string[] = []
  */
 function avecSuiteApresFigure(doc: CahierDocument): CahierDocument {
   const content = Array.isArray(doc?.content) ? doc.content : []
-  if (content[content.length - 1]?.type !== 'figure') return doc
+  const dernierType = content[content.length - 1]?.type
+  if (dernierType !== 'figure' && dernierType !== NOM_NOEUD_CHOIX) return doc
   return { ...doc, content: [...content, { type: 'paragraph' }] }
 }
 
@@ -341,6 +360,24 @@ function transformerCopie(slice: Slice, view: EditorView): Slice {
   const cahierId = figureCtx?.cahierId?.value ?? ''
   const enrichir = (frag: Fragment): Fragment => mapperFragment(frag, (node) => {
     const content = enrichir(node.content)
+    // Un Choix copié (#1657) porte de même ses Conditions référencées par les
+    // expressions de ses Branches (hors « Sinon ») : au collage, elles se
+    // réimportent sous les lettres de la cible, jamais liées au même nom.
+    if (node.type.name === NOM_NOEUD_CHOIX) {
+      const expressions: string[] = []
+      node.forEach((branche, _offset, index) => {
+        if (index < node.childCount - 1 && typeof branche.attrs.expression === 'string' && branche.attrs.expression.trim()) {
+          expressions.push(branche.attrs.expression)
+        }
+      })
+      const entrees: RefConditionsCopiees['entrees'] = {}
+      for (const lettre of lettresDesExpressions(expressions)) {
+        const entree = liste.entrees[lettre]
+        if (entree) entrees[lettre] = entree
+      }
+      const conditionsRef: RefConditionsCopiees | null = Object.keys(entrees).length ? { cahierId, entrees } : null
+      return node.type.create({ ...node.attrs, conditionsRef }, content, node.marks)
+    }
     if (node.type.name !== 'figure') return content === node.content ? node : node.copy(content)
     const spec: CahierFigureSpec | undefined = node.attrs.spec
     const entrees: RefConditionsCopiees['entrees'] = {}
@@ -359,6 +396,8 @@ interface EtatCollage {
   liste: ListeConditionsCahier
   importees: Map<string, string>
   touche: boolean
+  /** La destination refuse les Choix (Branche, cellule, item de liste — #1657) : ils tombent, le reste du collage passe. */
+  destinationInterdite: boolean
 }
 
 /**
@@ -372,6 +411,46 @@ interface EtatCollage {
  */
 function transformerFragmentCollage(frag: Fragment, etat: EtatCollage): Fragment {
   return mapperFragment(frag, (node) => {
+    // Un Choix collé (#1657) : même passe d'import que les Figures. Destination
+    // interdite = le Choix tombe (jamais de Choix en cellule ni en Branche) ;
+    // charge de Conditions absente ou incomplète = le Choix se déballe en ses
+    // Branches (jamais lié à une lettre de la cible au même nom) ; sinon les
+    // expressions se réécrivent sous les lettres importées, une seule passe.
+    if (node.type.name === NOM_NOEUD_CHOIX) {
+      const content = transformerFragmentCollage(node.content, etat)
+      if (etat.destinationInterdite) {
+        etat.touche = true
+        return []
+      }
+      const branches: PMNode[] = []
+      content.forEach((branche) => branches.push(branche))
+      const expressions = branches.slice(0, -1).flatMap((branche) => {
+        const expression: unknown = branche.attrs.expression
+        return typeof expression === 'string' && expression.trim() ? [expression] : []
+      })
+      const ref: RefConditionsCopiees | null = node.attrs.conditionsRef
+      if (!expressions.length) {
+        etat.touche = true
+        return node.type.create({ ...node.attrs, conditionsRef: null }, content, node.marks)
+      }
+      etat.touche = true
+      if (!ref || lettresDesExpressions(expressions).some((lettre) => !ref.entrees[lettre])) {
+        return branches.flatMap((branche) => fragmentToArray(branche.content))
+      }
+      const res = importerConditionsReferences(etat.liste, ref, expressions, etat.importees)
+      etat.liste = res.liste
+      const renommees = branches.map((branche, index) => {
+        if (index >= branches.length - 1) return branche
+        const expression: unknown = branche.attrs.expression
+        if (typeof expression !== 'string' || !expression.trim() || !res.correspondance.size) return branche
+        return branche.type.create(
+          { ...branche.attrs, expression: renommerLettresExpression(expression, res.correspondance) },
+          branche.content,
+          branche.marks,
+        )
+      })
+      return node.type.create({ ...node.attrs, conditionsRef: null }, Fragment.fromArray(renommees), node.marks)
+    }
     if (node.type.name !== 'figure') {
       const content = transformerFragmentCollage(node.content, etat)
       return content === node.content ? node : node.copy(content)
@@ -398,7 +477,16 @@ function transformerFragmentCollage(frag: Fragment, etat: EtatCollage): Fragment
 
 function collerSlice(view: EditorView, slice: Slice): boolean {
   const listeActuelle = listeDeSessionPourCollage(view)
-  const etat: EtatCollage = { liste: listeActuelle, importees: new Map(), touche: false }
+  const $from = view.state.selection.$from
+  let destinationInterdite = false
+  for (let d = $from.depth; d > 0; d -= 1) {
+    const nom = $from.node(d).type.name
+    if (nom === NOM_NOEUD_CHOIX || nom === NOM_NOEUD_BRANCHE || nom === 'tableCell' || nom === 'tableHeader' || nom === 'listItem') {
+      destinationInterdite = true
+      break
+    }
+  }
+  const etat: EtatCollage = { liste: listeActuelle, importees: new Map(), touche: false, destinationInterdite }
   const contenu = transformerFragmentCollage(slice.content, etat)
   if (!etat.touche) return false
   const sel = view.state.selection
@@ -1029,6 +1117,88 @@ const figureSpecEffective = computed<CahierFigureSpec | null>(() => {
   if (!found) return null
   return specEffectiveDeFigure(found.node, found.node.attrs.spec as CahierFigureSpec | undefined)
 })
+/** Le Choix et la Branche du curseur (#1657) : la boîte à outils lit cet état, jamais le DOM des onglets. */
+const choixSelection = computed(() => {
+  void selTick.value
+  const ed = editor.value
+  if (!ed) return null
+  const sel = ed.state.selection as typeof ed.state.selection & { node?: PMNode }
+  const brancheDe = ($pos: typeof ed.state.selection.$from) => {
+    for (let d = $pos.depth; d > 0; d -= 1) {
+      const node = $pos.node(d)
+      if (node.type.name === NOM_NOEUD_CHOIX) {
+        const choixPos = $pos.before(d)
+        let indexBranche: number | null = null
+        let nom = ''
+        for (let profondeur = $pos.depth; profondeur > d; profondeur -= 1) {
+          if ($pos.node(profondeur).type.name === NOM_NOEUD_BRANCHE) {
+            indexBranche = $pos.index(profondeur - 1)
+            const attrs = $pos.node(profondeur).attrs as { nom?: unknown }
+            nom = typeof attrs.nom === 'string' ? attrs.nom : ''
+            break
+          }
+        }
+        void choixPos
+        return { choixNode: node, indexBranche, nom }
+      }
+    }
+    return null
+  }
+  const depuisCurseur = brancheDe(sel.$from) ?? brancheDe(sel.$to)
+  if (depuisCurseur) {
+    const total = depuisCurseur.choixNode.childCount
+    return {
+      choixNode: depuisCurseur.choixNode,
+      indexBranche: depuisCurseur.indexBranche ?? 0,
+      totalBranches: total,
+      estSinon: (depuisCurseur.indexBranche ?? total - 1) === total - 1,
+      nom: depuisCurseur.nom,
+    }
+  }
+  if (sel.node?.type.name === NOM_NOEUD_CHOIX) {
+    return { choixNode: sel.node, indexBranche: 0, totalBranches: sel.node.childCount, estSinon: false, nom: '' }
+  }
+  return null
+})
+
+const choixRefus = computed<string | null>(() => {
+  void selTick.value
+  const ed = editor.value
+  if (!ed) return null
+  if (inTable.value) return CHOIX_REFUS_TABLEAU_LABEL
+  const $from = ed.state.selection.$from
+  for (let d = $from.depth; d > 0; d -= 1) {
+    const nom = $from.node(d).type.name
+    if (nom === NOM_NOEUD_CHOIX || nom === NOM_NOEUD_BRANCHE) return CHOIX_REFUS_IMBRIQUE_LABEL
+  }
+  const { from, to, empty } = ed.state.selection
+  if (!empty) {
+    let trouve = false
+    ed.state.doc.nodesBetween(from, to, (n) => { if (n.type.name === NOM_NOEUD_CHOIX) { trouve = true; return false } return true })
+    if (trouve) return CHOIX_REFUS_IMBRIQUE_LABEL
+  }
+  return null
+})
+
+function brancheCourantePm(): { pos: number; node: PMNode; choixPos: number; choixNode: PMNode; index: number } | null {
+  const ed = editor.value
+  if (!ed) return null
+  const $from = ed.state.selection.$from
+  for (let d = $from.depth; d > 0; d -= 1) {
+    const node = $from.node(d)
+    if (node.type.name === NOM_NOEUD_BRANCHE && $from.node(d - 1).type.name === NOM_NOEUD_CHOIX) {
+      return {
+        pos: $from.before(d),
+        node,
+        choixPos: $from.before(d - 1),
+        choixNode: $from.node(d - 1),
+        index: $from.index(d - 1),
+      }
+    }
+  }
+  return null
+}
+
 const toolbarState = computed(() => ({
   editor: editor.value,
   inTable: inTable.value,
@@ -1059,6 +1229,15 @@ const toolbarState = computed(() => ({
   figureReference: figureCtx?.reference.value ?? null,
   figureSpec: figureSpecEffective.value,
   figureNode: figureNodeJson.value,
+  choix: choixSelection.value
+    ? {
+        indexBranche: choixSelection.value.indexBranche,
+        totalBranches: choixSelection.value.totalBranches,
+        estSinon: choixSelection.value.estSinon,
+        nom: choixSelection.value.nom,
+      }
+    : null,
+  choixRefus: choixRefus.value,
 }))
 
 /**
@@ -1313,6 +1492,68 @@ const toolbarActions = {
   setCell: (name: string, value: unknown) => editor.value?.chain().focus().setCellAttribute(name, value).run(),
   insertFigure: () => emit('insert-figure-request'),
   insertImage: () => insertImage(),
+  /** « Insérer un choix » (#1657) : garde d'imbrication unique dans `pmJson`. */
+  insertChoix: () => {
+    const ed = editor.value
+    if (!ed) return
+    insererChoix(ed, nouveauChoixDoc())
+  },
+  /** « Mettre sous condition » (#1657) : la sélection devient la première Branche. */
+  mettreSousCondition: () => {
+    const ed = editor.value
+    if (!ed) return
+    mettreSelectionSousCondition(ed, (contenu) => nouveauChoixDoc(contenu))
+  },
+  /** Ajoute une Branche incomplète juste avant « Sinon » (sa Règle se pose sur son onglet). */
+  ajouterBranche: () => {
+    const ed = editor.value
+    const b = brancheCourantePm()
+    if (!ed || !b) return
+    const last = b.choixNode.lastChild
+    if (!last) return
+    const insertPos = b.choixPos + b.choixNode.nodeSize - 1 - last.nodeSize
+    const branche = ed.state.schema.nodes[NOM_NOEUD_BRANCHE]!.create({ nom: null, expression: null }, ed.state.schema.nodes.paragraph!.create())
+    ed.view.dispatch(ed.state.tr.insert(insertPos, branche))
+  },
+  /** Retire la Branche courante ; « Sinon » et le minimum de deux Branches sont refusés. */
+  retirerBranche: () => {
+    const ed = editor.value
+    const b = brancheCourantePm()
+    if (!ed || !b) return
+    if (estBrancheSinon(b.index, b.choixNode.childCount) || b.choixNode.childCount <= 2) return
+    ed.view.dispatch(ed.state.tr.delete(b.pos, b.pos + b.node.nodeSize))
+  },
+  /** Déplace la Branche courante d'un rang, sans jamais toucher « Sinon ». */
+  deplacerBranche: (delta: -1 | 1) => {
+    const ed = editor.value
+    const b = brancheCourantePm()
+    if (!ed || !b) return
+    const total = b.choixNode.childCount
+    if (estBrancheSinon(b.index, total)) return
+    const cible = b.index + delta
+    if (cible < 0 || cible >= total - 1) return
+    const branches: PMNode[] = []
+    b.choixNode.forEach((child) => branches.push(child))
+    const [moved] = branches.splice(b.index, 1)
+    if (!moved) return
+    branches.splice(cible, 0, moved)
+    const nouveau = ed.state.schema.nodes[NOM_NOEUD_CHOIX]!.create(b.choixNode.attrs, branches)
+    const tr = ed.state.tr.replaceWith(b.choixPos, b.choixPos + b.choixNode.nodeSize, nouveau)
+    // Le curseur suit la Branche déplacée : sinon les opérations suivantes
+    // (renommer, retirer) viseraient la Branche restée à sa place.
+    let posCible = b.choixPos + 1
+    for (let i = 0; i < cible; i += 1) posCible += branches[i]!.nodeSize
+    tr.setSelection(Selection.near(tr.doc.resolve(posCible + 1), 1))
+    ed.view.dispatch(tr)
+  },
+  /** Renomme la Branche courante (nom vide = attribut retiré). */
+  renommerBranche: (nom: string) => {
+    const ed = editor.value
+    const b = brancheCourantePm()
+    if (!ed || !b) return
+    const nettoye = nom.trim().slice(0, 120)
+    ed.view.dispatch(ed.state.tr.setNodeMarkup(b.pos, undefined, { ...b.node.attrs, nom: nettoye || null }))
+  },
   setTextColor: (color: string | null) => (editor.value?.chain().focus() as any).setTextColor(color).run(),
   setHighlight: (color: string | null) => (editor.value?.chain().focus() as any).setHighlight(color).run(),
   setFontSize: (px: number) => setFontSizePx(px),
@@ -1557,6 +1798,8 @@ defineExpose({ insertFigure, appliquerConditionsEtRegle, editor, isPhone, toolba
         :figure-x-axis="figureXAxis"
         :figure-discovery="figureCtx?.discovery.value ?? []"
         :figure-reference="figureCtx?.reference.value ?? []"
+        :choix="toolbarState.choix"
+        :choix-refus="toolbarState.choixRefus"
         @bold="toolbarActions.bold()"
         @italic="toolbarActions.italic()"
         @underline="toolbarActions.underline()"
@@ -1597,6 +1840,12 @@ defineExpose({ insertFigure, appliquerConditionsEtRegle, editor, isPhone, toolba
         @set-figure-courbe="(change: ChangementCourbe) => toolbarActions.setFigureCourbe(change)"
         @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => toolbarActions.setFigureRepere(axe, repere)"
         @choisir-variable-repere="(axe: FigureRepereAxis) => emit('choisir-variable-repere-request', axe)"
+        @insert-choix="toolbarActions.insertChoix()"
+        @mettre-sous-condition="toolbarActions.mettreSousCondition()"
+        @add-branche="toolbarActions.ajouterBranche()"
+        @remove-branche="toolbarActions.retirerBranche()"
+        @move-branche="(delta: -1 | 1) => toolbarActions.deplacerBranche(delta)"
+        @rename-branche="(nom: string) => toolbarActions.renommerBranche(nom)"
       />
 
     </div>

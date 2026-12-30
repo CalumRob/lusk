@@ -1,0 +1,438 @@
+<script setup lang="ts">
+/**
+ * La vue d'un nœud Choix en « Modifier » (#1657, ADR-0060 décision 6) : un
+ * cadre mince, un onglet par Branche. L'onglet par défaut est celui de la
+ * Branche qui s'applique au territoire du Cahier (marqué « S'applique à ce
+ * territoire ») ; les autres portent « pas la Branche de ce territoire » —
+ * changer d'onglet ne change jamais le document ni la vue du lecteur, il
+ * choisit seulement la Branche éditée ici. Chaque onglet montre sa Règle en
+ * mots ; un clic sur ces mots ouvre le panneau partagé « S'applique si… »
+ * (#1655, portée Branche) — une seule façon d'écrire une condition.
+ *
+ * Une seule Branche est rendue à la fois : les DOM des autres Branches
+ * restent dans le document ProseMirror (le contenu est intact) mais sont
+ * masqués (`hidden`) ; la pagination en « Modifier » suit donc celle de
+ * l'Aperçu, qui ne projette que la Branche appliquée.
+ */
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
+import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
+import { TextSelection } from '@tiptap/pm/state'
+
+import type { Territoire } from '@/payload/types'
+import type { CahierNode } from '@/cahier/document'
+import { documentFigures } from '@/cahier/document'
+import { composantConditionsPage } from '@/cahier/chargerComposantConditionsPage'
+import {
+  CHOIX_BRANCHE_APPLIQUEE_LABEL, CHOIX_BRANCHE_INCOMPLETE_LABEL, CHOIX_BRANCHE_PAS_CELLE_CI_LABEL,
+  CHOIX_BRANCHE_SINON_NOM, CHOIX_BRANCHE_VIDE_LABEL, CHOIX_ONGLETS_LABEL,
+} from '@/cahier/content'
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure, type ListeConditionsCahier, type UtilisationCondition } from '@/cahier/conditions/listeCahier'
+import { evaluerNoeudChoix, estBrancheSinon } from '@/cahier/regles/projectionChoix'
+import { contexteEvaluationRegles, verbaliserRegle } from '@/cahier/regles/visibilitePage'
+import { figureReads } from '@/cahier/figure/read'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
+import type { ApplicationReglePage } from '@/cahier/regles/types'
+import { remplacerAttributsDoc } from './figureAttrs'
+import type { FigureContext } from './FigureNodeView.vue'
+
+const props = defineProps(nodeViewProps)
+
+const ctx = inject<FigureContext | null>('cahierFigureContext', null)
+const territoireInjecte = inject<Ref<Territoire | null> | null>('cahierTerritoire', null)
+const pageCourante = inject<Ref<{ id: string } | null> | null>('reglePageCourante', null)
+const utilisationsInjectees = inject<Ref<Readonly<Record<string, readonly UtilisationCondition[]>>> | null>('utilisationsConditions', null)
+
+const tick = ref(0)
+const onTransaction = () => { tick.value++ }
+props.editor.on('transaction', onTransaction)
+onBeforeUnmount(() => { props.editor.off('transaction', onTransaction) })
+
+const liste = computed<ListeConditionsCahier>(() => ctx?.conditionsDuCahier?.value ?? LISTE_CONDITIONS_VIDE)
+const territoire = computed<Territoire | null>(() => ctx?.territoire?.value ?? territoireInjecte?.value ?? null)
+
+interface BrancheVue {
+  index: number
+  nom: string
+  expression: string
+  sinon: boolean
+  vide: boolean
+}
+
+const branches = computed<BrancheVue[]>(() => {
+  void tick.value
+  const out: BrancheVue[] = []
+  for (let i = 0; i < props.node.childCount; i += 1) {
+    const child = props.node.child(i)
+    const attrs = child.attrs as { nom?: string | null; expression?: string | null }
+    out.push({
+      index: i,
+      nom: typeof attrs.nom === 'string' ? attrs.nom.trim() : '',
+      expression: typeof attrs.expression === 'string' ? attrs.expression : '',
+      sinon: estBrancheSinon(i, props.node.childCount),
+      vide: child.childCount === 0,
+    })
+  }
+  return out
+})
+
+const contexte = computed(() => contexteEvaluationRegles({
+  reference: ctx?.reference.value ?? [],
+  cohorts: ctx?.cohorts.value ?? [],
+  discovery: ctx?.discovery.value ?? [],
+  territoire: territoire.value,
+}))
+
+const evaluation = computed(() => {
+  void tick.value
+  const json = props.node.toJSON() as CahierNode
+  return evaluerNoeudChoix(json, territoire.value, contexte.value, liste.value, ctx?.faitsRegles?.())
+})
+
+/** La Branche qui s'applique au territoire courant ; null tant que ses faits sont en attente. */
+const indexAppliquee = computed<number | null>(() => (evaluation.value.enAttente ? null : evaluation.value.indexChoisie))
+
+const ongletActif = ref(0)
+/**
+ * L'onglet suit le territoire : dès que la Branche appliquée change (nouveau
+ * territoire, faits réglés, expression éditée), l'onglet actif la rejoint.
+ * Un clic manuel tient jusqu'au prochain changement de Branche appliquée.
+ */
+watch(indexAppliquee, (index) => {
+  if (index !== null) ongletActif.value = index
+}, { immediate: true })
+watch(branches, (bs) => {
+  if (ongletActif.value > bs.length - 1) ongletActif.value = Math.max(0, bs.length - 1)
+})
+
+function etiquetteBranche(branche: BrancheVue): string {
+  if (branche.nom) return branche.nom
+  if (branche.sinon) return CHOIX_BRANCHE_SINON_NOM
+  return `Branche ${branche.index + 1}`
+}
+
+function regleTexte(branche: BrancheVue): string {
+  if (branche.sinon) return CHOIX_BRANCHE_SINON_NOM
+  if (!branche.expression.trim()) return CHOIX_BRANCHE_INCOMPLETE_LABEL
+  const texte = verbaliserRegle(branche.expression, liste.value, {
+    discovery: ctx?.discovery.value ?? [],
+    reference: ctx?.reference.value ?? [],
+  })
+  return texte || branche.expression
+}
+
+function marque(branche: BrancheVue): string | null {
+  if (!territoire.value || evaluation.value.enAttente) return null
+  return indexAppliquee.value === branche.index
+    ? CHOIX_BRANCHE_APPLIQUEE_LABEL
+    : CHOIX_BRANCHE_PAS_CELLE_CI_LABEL
+}
+
+/** Les positions PM des Branches du Choix courant, relues sur le document vivant. */
+function positionsBranches(): Array<{ pos: number; node: typeof props.node }> | null {
+  const posChoix = typeof props.getPos === 'function' ? props.getPos() : null
+  if (typeof posChoix !== 'number') return null
+  const choix = props.editor.state.doc.nodeAt(posChoix)
+  if (!choix || choix.type.name !== 'choix') return null
+  const out: Array<{ pos: number; node: typeof props.node }> = []
+  let offset = 0
+  for (let i = 0; i < choix.childCount; i += 1) {
+    const child = choix.child(i)
+    out.push({ pos: posChoix + 1 + offset, node: child as typeof props.node })
+    offset += child.nodeSize
+  }
+  return out
+}
+
+/** Le rang de ce Choix dans sa Page (clef d'usage stable, `expressionsDuCahier`). */
+const rangChoix = computed(() => {
+  void tick.value
+  const posChoix = typeof props.getPos === 'function' ? props.getPos() : null
+  if (typeof posChoix !== 'number') return 0
+  let rang = 0
+  let trouve = -1
+  props.editor.state.doc.descendants((node, pos) => {
+    if (node.type.name !== 'choix') return true
+    if (pos === posChoix) trouve = rang
+    rang += 1
+    return trouve < 0
+  })
+  return trouve >= 0 ? trouve : 0
+})
+
+function clefRegleBranche(index: number): string {
+  return `${pageCourante?.value?.id ?? ''}:choix:${rangChoix.value}:${index}`
+}
+
+/**
+ * Applique la Règle en mots d'une Branche (panneau partagé) : expression et
+ * liste des Conditions voyagent dans UNE transaction — un annuler retire
+ * les deux ensemble, comme pour une Figure et sa liste (#1654).
+ */
+function appliquerRegleBranche(index: number, application: ApplicationReglePage): void {
+  const positions = positionsBranches()
+  const cible = positions?.[index]
+  if (!cible) return
+  const ed = props.editor
+  let tr = ed.state.tr.setNodeMarkup(cible.pos, undefined, {
+    ...(cible.node.attrs as Record<string, unknown>),
+    expression: application.expression ?? null,
+  })
+  tr = remplacerAttributsDoc(tr, { conditions: application.liste })
+  ed.view.dispatch(tr)
+}
+
+/** Lectures des Figures de la Branche montrée quand elle n'est pas celle du lecteur. */
+function demanderLecturesBranche(index: number): void {
+  if (!ctx?.demanderLectures || index === indexAppliquee.value) return
+  const branchePm = props.node.childCount > index ? props.node.child(index) : null
+  if (!branchePm) return
+  const specs = documentFigures({ type: 'doc', content: [branchePm.toJSON() as CahierNode] }) as CahierFigureSpec[]
+  if (!specs.length) return
+  const reads = specs.flatMap((spec) => figureReads(
+    resoudreSpecFigure(spec, liste.value),
+    territoire.value?.type ?? null,
+    ctx.discovery.value ?? undefined,
+  ))
+  if (reads.length) void ctx.demanderLectures(reads)
+}
+
+function selectionner(index: number): void {
+  ongletActif.value = index
+  demanderLecturesBranche(index)
+}
+
+/** Le curseur entré au clavier dans une autre Branche fait suivre l'onglet. */
+watch(tick, () => {
+  const posChoix = typeof props.getPos === 'function' ? props.getPos() : null
+  if (typeof posChoix !== 'number') return
+  const $from = props.editor.state.selection.$from
+  for (let d = $from.depth; d > 1; d -= 1) {
+    if ($from.node(d).type.name === 'branche' && $from.before(d - 1) === posChoix) {
+      const index = $from.index(d - 1)
+      if (index !== ongletActif.value) {
+        ongletActif.value = index
+        demanderLecturesBranche(index)
+      }
+      return
+    }
+  }
+})
+
+/**
+ * Le masquage des Branches non actives vit en CSS, jamais sur le DOM géré
+ * par ProseMirror : poser `hidden` sur ses éléments bouclait avec son
+ * observateur de mutations. La règle générée ne vise que ce cadre
+ * (`data-onglet-actif` porté par le wrapper Vue, hors du contenu PM) et
+ * compte les Branches dans le DOM de contenu : toutes les autres Branches
+ * sont en `display: none`, la branche active reste rendue et éditable.
+ */
+const reglesBranchesMasquees = computed(() => {
+  const actif = ongletActif.value
+  return `.cahier-choix[data-onglet-actif="${actif}"] .cadre-choix__contenu > [data-branche]:not(:nth-child(${actif + 1})) { display: none; }`
+})
+
+/** La règle de masquage vit dans un `<style>` du `<head>` propre à cette instance — jamais dans le template (Vue l'ignore) ni sur le DOM PM. */
+let styleMasquage: HTMLStyleElement | null = null
+function appliquerRegleMasquage(): void {
+  if (typeof document === 'undefined') return
+  if (!styleMasquage) {
+    styleMasquage = document.createElement('style')
+    styleMasquage.setAttribute('data-cahier-choix-masquage', '')
+    document.head.appendChild(styleMasquage)
+  }
+  styleMasquage.textContent = reglesBranchesMasquees.value
+}
+onMounted(appliquerRegleMasquage)
+watch(ongletActif, appliquerRegleMasquage)
+onBeforeUnmount(() => { styleMasquage?.remove(); styleMasquage = null })
+
+/**
+ * Entrée du curseur dans une Branche vide : le placeholder est HORS du
+ * contenu PM (jamais sérialisé) ; le clic y pose un paragraphe éditable —
+ * retirer ce paragraphe rend la Branche vide, toujours valide.
+ */
+function placerCurseurDansBranche(event: MouseEvent): void {
+  const positions = positionsBranches()
+  const cible = positions?.[ongletActif.value]
+  if (!cible) return
+  event.preventDefault()
+  event.stopPropagation()
+  const ed = props.editor
+  if (cible.node.childCount === 0) {
+    const tr = ed.state.tr.insert(cible.pos + 1, ed.state.schema.nodes.paragraph.create())
+    tr.setSelection(TextSelection.create(tr.doc, cible.pos + 2))
+    ed.view.dispatch(tr)
+  } else {
+    ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, cible.pos + 1)))
+  }
+  ed.view.focus()
+}
+
+const brancheActiveVide = computed(() => {
+  const branche = branches.value[ongletActif.value]
+  return Boolean(branche?.vide)
+})
+</script>
+
+<template>
+  <NodeViewWrapper
+    class="cahier-choix"
+    :data-onglet-actif="ongletActif"
+    :data-choix-en-attente="evaluation.enAttente ? '' : undefined"
+  >
+    <div class="cadre-choix">
+      <div class="cadre-choix__onglets" role="tablist" :aria-label="CHOIX_ONGLETS_LABEL">
+        <div
+          v-for="branche in branches"
+          :key="branche.index"
+          class="cadre-choix__onglet"
+          :class="{ 'cadre-choix__onglet--actif': branche.index === ongletActif }"
+        >
+          <button
+            type="button"
+            role="tab"
+            class="cadre-choix__onglet-bouton"
+            data-choix-onglet
+            :aria-selected="branche.index === ongletActif"
+            :data-branche-appliquee="territoire && indexAppliquee === branche.index ? '' : undefined"
+            :data-branche-sinon="branche.sinon ? '' : undefined"
+            @click="selectionner(branche.index)"
+          >
+            <span class="cadre-choix__onglet-nom">{{ etiquetteBranche(branche) }}</span>
+            <span v-if="marque(branche)" class="cadre-choix__onglet-marque">{{ marque(branche) }}</span>
+          </button>
+          <span v-if="!branche.sinon && composantConditionsPage" data-choix-regle class="cadre-choix__regle">
+            <component
+              :is="composantConditionsPage"
+              portee="branche"
+              :regle="branche.expression || null"
+              :etiquette-ouvrir="regleTexte(branche)"
+              :conditions-du-cahier="liste"
+              :clef-regle="clefRegleBranche(branche.index)"
+              :utilisations="utilisationsInjectees?.value ?? {}"
+              :territoire="territoire"
+              :reference="ctx?.reference.value ?? []"
+              :cohorts="ctx?.cohorts.value ?? []"
+              :discovery="ctx?.discovery.value ?? []"
+              :chargement="ctx?.loadingBrouillon?.value ?? ctx?.loading.value ?? false"
+              :erreur-lecture="ctx?.erreurBrouillon?.value ?? null"
+              :demander-lectures="ctx?.demanderLectures"
+              :assurer-metadonnees="ctx?.assurerMetadonnees"
+              :reessayer-metadonnees="ctx?.reessayer"
+              :metadonnees-en-chargement="(ctx?.referenceEnChargement?.value ?? false) || (ctx?.catalogueEnChargement?.value ?? false)"
+              :erreur-reference="ctx?.erreurReference?.value ?? null"
+              :erreur-catalogue="ctx?.erreurCatalogue?.value ?? null"
+              @appliquer="(application: ApplicationReglePage) => appliquerRegleBranche(branche.index, application)"
+            />
+          </span>
+          <span v-else-if="!branche.sinon" class="cadre-choix__regle">{{ regleTexte(branche) }}</span>
+          <span v-else class="cadre-choix__regle cadre-choix__regle--sinon">{{ CHOIX_BRANCHE_SINON_NOM }}</span>
+        </div>
+      </div>
+      <p
+        v-if="brancheActiveVide"
+        class="cadre-choix__vide"
+        contenteditable="false"
+        data-branche-vide
+        @mousedown.stop.prevent="placerCurseurDansBranche"
+      >{{ CHOIX_BRANCHE_VIDE_LABEL }}</p>
+      <NodeViewContent class="cadre-choix__contenu" />
+    </div>
+  </NodeViewWrapper>
+</template>
+
+<style scoped>
+/* Un cadre mince (DESIGN.md §1/§8 : ni carte, ni ombre) ; les onglets sont
+   soulignés par le filet rouge du haut de page, jamais par un bord latéral. */
+.cahier-choix {
+  margin: 0.75rem 0;
+  min-width: 0;
+}
+.cadre-choix {
+  border: 1px solid var(--editorial-page-border-color);
+  padding: var(--space-2, 8px) var(--space-3, 12px) var(--space-3, 12px);
+  min-width: 0;
+}
+.cadre-choix__onglets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-3, 12px);
+  border-bottom: 1px solid var(--editorial-page-border-color);
+  margin-bottom: var(--space-2, 8px);
+  min-width: 0;
+}
+.cadre-choix__onglet {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  max-width: 100%;
+  padding-bottom: var(--space-1, 4px);
+}
+.cadre-choix__onglet--actif {
+  box-shadow: inset 0 -2px 0 var(--red);
+}
+.cadre-choix__onglet-bouton {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--editorial-ink, var(--ink));
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  padding: 2px 0;
+  min-width: 0;
+}
+.cadre-choix__onglet-bouton:hover,
+.cadre-choix__onglet-bouton:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+.cadre-choix__onglet-nom {
+  font: var(--type-figure-label);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.cadre-choix__onglet-marque {
+  font: var(--type-figure-legend);
+  color: var(--editorial-muted, var(--muted));
+  overflow-wrap: anywhere;
+}
+.cadre-choix__onglet--actif .cadre-choix__onglet-marque {
+  color: var(--red);
+}
+.cadre-choix__regle {
+  font: var(--type-figure-legend);
+  color: var(--editorial-muted, var(--muted));
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cadre-choix__regle--sinon { font-style: italic; }
+.cadre-choix__regle :deep(.regle-panneau__ouvrir) {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.cadre-choix__vide {
+  margin: 0 0 var(--space-2, 8px);
+  font: var(--type-figure-legend);
+  font-style: italic;
+  color: var(--editorial-muted, var(--muted));
+  cursor: text;
+}
+.cadre-choix__contenu { min-width: 0; }
+.cadre-choix__contenu :deep([data-branche]) { min-width: 0; }
+@media (max-width: 760px) {
+  .cadre-choix__onglet-bouton { min-height: 44px; align-items: center; }
+}
+</style>

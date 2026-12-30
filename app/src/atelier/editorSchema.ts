@@ -20,10 +20,11 @@ import type { EditorState, Transaction } from '@tiptap/pm/state'
 
 import {
   ALIGNEMENT_FIGURE_DEFAUT, ALIGNEMENTS_FIGURE, ALIGNEMENTS_IMAGE, ALIGNEMENTS_TEXTE,
-  ALIGNEMENTS_VERTICAUX_CELLULE, HAUTEUR_FIGURE_DEFAUT, HAUTEURS_FIGURE,
+  ALIGNEMENTS_VERTICAUX_CELLULE, BRANCHE_NOM_LONGUEUR_MAX, HAUTEUR_FIGURE_DEFAUT, HAUTEURS_FIGURE,
   INTERLIGNES, LARGEUR_FIGURE_DEFAUT, LARGEURS_FIGURE,
   DEFAUTS_CELLULE,
   NIVEAUX_TITRE as NIVEAUX_TITRE_DOC,
+  NOM_NOEUD_BRANCHE, NOM_NOEUD_CHOIX,
   NOMS_NOEUDS_TEXTE_FIGURE,
   NOM_NOEUD_GROUPES_NOM_FIGURE,
   NOM_NOEUD_NOM_GROUPE_FIGURE,
@@ -37,7 +38,10 @@ import {
 import { isRecord } from '@/payload/semanticRows'
 import { entreeListeInvalidePath } from '@/cahier/regles/validation'
 import { indiceLettre, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
+import type { Node as PMNode } from '@tiptap/pm/model'
+
 import FigureNodeView from './FigureNodeView.vue'
+import ChoixNodeView from './ChoixNodeView.vue'
 import FigureLegendEntryNodeView from './FigureLegendEntryNodeView.vue'
 import { figureSelectionTactilePlugin } from './figureSelection'
 
@@ -629,6 +633,117 @@ const FigureNode = Node.create({
   addNodeView() { return VueNodeViewRenderer(FigureNodeView, { stopEvent: stopEventFigure }) },
 })
 
+/**
+ * La structure fermée d’un Choix dans le schéma éditeur (#1657, reprise de
+ * #1632) — la même que le validateur (`document.ts` : contenu de Branche =
+ * blocs d’une Page SANS Choix, au moins deux Branches, dernière = « Sinon »
+ * sans expression) :
+ * - le contenu d’une Branche liste les types de blocs autorisés sans `choix`
+ *   ni `branche`, en `*` : toute Branche peut être vide, comme le validateur ;
+ * - `branche branche+` exige au moins deux Branches ;
+ * - « dernière = Sinon sans expression », ni Choix dans une Branche, une
+ *   cellule ou un item de liste : le plugin `cahierChoixGuard` ci-dessous la
+ *   fait respecter sur TOUTE transaction (collage, glisser, commandes,
+ *   annuler) — le schéma seul ne le peut pas (le groupe `block` inclut le
+ *   Choix partout), et les boutons de la boîte ne couvrent que leurs clics.
+ */
+const CONTENU_BRANCHE = '(paragraph | heading | bulletList | orderedList | table | figure | image)*'
+
+function choixStructureInvalide(node: PMNode, parentType: string, dansBranche: boolean, dansCellule: boolean): boolean {
+  if (node.type.name === NOM_NOEUD_CHOIX) {
+    if (parentType !== 'doc' || dansBranche || dansCellule || node.childCount < 2) return true
+    for (let i = 0; i < node.childCount; i += 1) {
+      if (node.child(i).type.name !== NOM_NOEUD_BRANCHE) return true
+    }
+    const derniere = node.lastChild
+    const expression: unknown = derniere ? derniere.attrs.expression : undefined
+    if (expression !== null && expression !== undefined) return true
+  }
+  if (node.type.name === NOM_NOEUD_BRANCHE && parentType !== NOM_NOEUD_CHOIX) return true
+  const enfantDansBranche = dansBranche || node.type.name === NOM_NOEUD_BRANCHE
+  const enfantDansCellule = dansCellule || node.type.name === 'tableCell' || node.type.name === 'tableHeader'
+  let invalide = false
+  node.forEach((child) => {
+    if (!invalide && choixStructureInvalide(child, node.type.name, enfantDansBranche, enfantDansCellule)) invalide = true
+  })
+  return invalide
+}
+
+const GardeChoixExt = Extension.create({
+  name: 'cahierChoixGuard',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('cahierChoixGuard'),
+        // Seam unique pour paste/drag/commandes/annuler : une transaction dont
+        // le document résultant viole la structure Choix n’est jamais appliquée.
+        filterTransaction(tr) {
+          if (!tr.docChanged) return true
+          return !choixStructureInvalide(tr.doc, '', false, false)
+        },
+      }),
+    ]
+  },
+})
+
+function attrsBrancheDepuisHtml(el: HTMLElement): Record<string, unknown> | false {
+  // Bornes du validateur (#1657) : nom ≤120, expression ≤500 — au-delà (ou
+  // expression présente et longue), la Branche entière est refusée plutôt
+  // que reconstruite invalide, comme une Figure sans spec (#1646).
+  const nom = el.getAttribute('data-branche-nom')
+  const expression = el.getAttribute('data-branche-expression')
+  if ((nom !== null && nom.length > BRANCHE_NOM_LONGUEUR_MAX)
+    || (expression !== null && expression.length > 500)) return false
+  return {}
+}
+
+const BrancheNode = Node.create({
+  name: NOM_NOEUD_BRANCHE,
+  content: CONTENU_BRANCHE,
+  defining: true,
+  addAttributes() {
+    return {
+      nom: {
+        default: null,
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-branche-nom'),
+        renderHTML: (attrs: Record<string, unknown>) => (typeof attrs.nom === 'string' && attrs.nom ? { 'data-branche-nom': attrs.nom } : {}),
+      },
+      expression: {
+        default: null,
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-branche-expression'),
+        renderHTML: (attrs: Record<string, unknown>) => (typeof attrs.expression === 'string' && attrs.expression ? { 'data-branche-expression': attrs.expression } : {}),
+      },
+    }
+  },
+  parseHTML() { return [{ tag: 'div[data-branche]', getAttrs: attrsBrancheDepuisHtml }] },
+  renderHTML({ HTMLAttributes }) {
+    return ['div', mergeAttributes(HTMLAttributes, { 'data-branche': '', class: 'cahier-branche' }), 0]
+  },
+})
+
+const ChoixNode = Node.create({
+  name: NOM_NOEUD_CHOIX,
+  group: 'block',
+  content: 'branche branche+',
+  defining: true,
+  isolating: true,
+  addAttributes() {
+    return {
+      // La référence des Conditions citées, portée seulement par le fragment
+      // sérialisé au presse-papiers (#1657, comme pour une Figure #1654) :
+      // jamais dans le document stocké (retirée à l'émission).
+      conditionsRef: {
+        default: null,
+        parseHTML: refConditionsDepuisHtml,
+        renderHTML: (attrs: Record<string, unknown>) => (attrs.conditionsRef ? { 'data-conditions-ref': JSON.stringify(attrs.conditionsRef) } : {}),
+      },
+    }
+  },
+  parseHTML() { return [{ tag: 'section[data-choix]' }] },
+  renderHTML({ HTMLAttributes }) { return ['section', mergeAttributes(HTMLAttributes, { 'data-choix': '', class: 'cahier-choix' }), 0] },
+  addNodeView() { return VueNodeViewRenderer(ChoixNodeView) },
+})
+
 interface CommandProps { state: EditorState; tr: Transaction; dispatch?: (tr: Transaction) => void }
 function cibleCellule(state: EditorState) {
   const $pos = state.selection.$from
@@ -837,6 +952,9 @@ export function extensionsCahier(): Extensions {
     FigureGroupNameNode,
     FigureGroupNamesNode,
     FigureNode,
+    BrancheNode,
+    ChoixNode,
+    GardeChoixExt,
     ImageNode,
     TableExt.configure({ resizable: true, allowTableNodeSelection: true, cellMinWidth: 48 }),
     TableRow,

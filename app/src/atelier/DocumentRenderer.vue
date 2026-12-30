@@ -32,6 +32,8 @@ import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } fr
 import type { AdmittedCohort } from '@/atelier/types'
 
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import { projeterDocumentChoix } from '@/cahier/regles/projectionChoix'
+import { contexteEvaluationRegles, type FaitsRegles } from '@/cahier/regles/visibilitePage'
 import type { Territoire } from '@/payload/types'
 import '@/cahier/figure/marks/grilleGroupes.css'
 import './cahierDoc.css'
@@ -59,6 +61,13 @@ const props = defineProps<{
   /** Relance les lectures en échec (l'Évaluation, côté hôte). */
   surReessayer?: () => void
   territoire?: Territoire | null
+  /**
+   * Les faits réglés de l'Évaluation du Cahier (#1657) : tant qu'un fait d'une
+   * expression de Branche n'est ni lu ni en échec, le Choix ne rend rien —
+   * jamais une Branche devinée. Absent (tests purs) : les cohortes fournies
+   * font foi, l'absence vaut fait absent.
+   */
+  faitsRegles?: FaitsRegles
   /**
    * Les liens ordinaires ne se rendent que dans un fichier publié du dépôt
    * (#1279) : le texte d'un lecteur ne rend jamais de lien.
@@ -93,9 +102,25 @@ const CahierDocNodes = defineComponent({
     conditions: { type: Object as PropType<ListeConditionsCahier>, required: true },
     surReessayer: { type: Function as PropType<() => void>, default: undefined },
     territoire: { type: Object as PropType<Territoire | null>, default: null },
+    faitsRegles: { type: Object as PropType<FaitsRegles | undefined>, default: undefined },
     liensPublies: { type: Boolean, default: false },
   },
   setup(props) {
+    /**
+     * La projection des Choix (#1657) : le lecteur ne voit que la Branche qui
+     * s'applique au territoire (ou « Sinon » sans territoire) ; en attente
+     * des faits, rien. Une seule projection, la même qu'au plan de lecture.
+     */
+    const noeudsProjetes = computed(() => {
+      const doc: CahierDocument = { type: 'doc', content: (props.nodes ?? []) as CahierNode[] }
+      const ctx = contexteEvaluationRegles({
+        reference: props.reference,
+        cohorts: props.cohorts,
+        discovery: props.discovery,
+        territoire: props.territoire ?? null,
+      })
+      return projeterDocumentChoix(doc, props.territoire ?? null, ctx, props.conditions, props.faitsRegles).content ?? []
+    })
     const figureSizeStyle = (attrs: any) => {
       const w = String(attrs?.width ?? LARGEUR_FIGURE_DEFAUT)
       const a = String(attrs?.align ?? ALIGNEMENT_FIGURE_DEFAUT)
@@ -441,7 +466,7 @@ const CahierDocNodes = defineComponent({
         default: return null
       }
     }
-    return () => h('div', { class: 'cahier-doc' }, (props.nodes || []).map((n: any, i: number) => block(n, i)))
+    return () => h('div', { class: 'cahier-doc' }, noeudsProjetes.value.map((n: any, i: number) => block(n, i)))
   }
 })
 </script>
@@ -458,6 +483,7 @@ const CahierDocNodes = defineComponent({
       :conditions="conditionsDuCahier"
       :sur-reessayer="surReessayer"
       :territoire="territoire ?? null"
+      :faits-regles="faitsRegles"
       :liens-publies="liensPublies ?? false"
     />
   </div>

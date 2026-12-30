@@ -28,6 +28,7 @@ import { cahierMontreSources, LISTE_CONDITIONS_VIDE, pageFigures, type Cahier } 
 import { encodeCahierFragment } from '@/cahier/fragment'
 import { chargerCahierPublie, copieReferencePublie, estIdentiteContenu, texteRaisonChargementPublie } from '@/cahier/publication'
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
+import { pagesProjeteesChoix } from '@/cahier/regles/projectionChoix'
 import { useEvaluationCahier } from '@/cahier/evaluation/useEvaluationCahier'
 import { useReglesPages } from '@/cahier/regles/useReglesPages'
 import { useRegleModele } from '@/cahier/regles/useRegleModele'
@@ -115,7 +116,13 @@ const regleModele = useRegleModele({
   enEchec: () => evaluation.regleModeleEnEchec.value,
 })
 const sourcesCahier = computed(() =>
-  cahier.value ? sourcesDesFigures(pagesVisibles.value.flatMap((page) => pageFigures(page, cahier.value?.conditions ?? LISTE_CONDITIONS_VIDE)), cohorts.value, discovery.value ?? []) : [],
+  cahier.value ? sourcesDesFigures(pagesProjeteesChoix(
+    pagesVisibles.value,
+    territoire.value,
+    contexteEvaluationRegles({ reference: reference.value ?? [], cohorts: cohorts.value, discovery: discovery.value ?? [], territoire: territoire.value }),
+    cahier.value.conditions ?? LISTE_CONDITIONS_VIDE,
+    evaluation.faitsRegles(),
+  ).flatMap((page) => pageFigures(page, cahier.value?.conditions ?? LISTE_CONDITIONS_VIDE)), cohorts.value, discovery.value ?? []) : [],
 )
 const montreSources = computed(() => (cahier.value ? cahierMontreSources({ ...cahier.value, pages: pagesVisibles.value }) : false))
 
@@ -216,6 +223,7 @@ onUnmounted(() => { detruit = true; jetonFichier = null })
             :en-attente="reglesPages.estEnAttente(page.id)"
             :peut-reessayer="true"
             :territoire="territoire"
+            :faits-regles="evaluation.faitsRegles()"
             liens-publies
             @reessayer="evaluation.reessayer()"
           />

@@ -10,8 +10,11 @@ import { cahierFigures, LISTE_CONDITIONS_VIDE, pageFigures, type Cahier, type Ca
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { acquireFigureCohorts } from '@/cahier/figure/read'
 import type { FigureLevel } from '@/cahier/figure/types'
+import type { Territoire } from '@/payload/types'
 import { cellulesLuesConditions } from '@/cahier/regles/registreConditions'
 import { entreesReferenceesRegle } from '@/cahier/regles/evaluer'
+import { lecturesConditionsChoixDoc, projeterDocumentChoix } from '@/cahier/regles/projectionChoix'
+import { contexteEvaluationRegles, type FaitsRegles } from '@/cahier/regles/visibilitePage'
 import { cohortKey, planifierLecturesFigures } from './figureReadPlan'
 import type { AtelierState, CellRef, FigureSpec } from './state'
 import type { AdmittedCohort, CelluleDemand } from './types'
@@ -89,17 +92,63 @@ export function lecturesRegleModele(cahier: Cahier, liste: ListeConditionsCahier
   return cellulesLuesConditions(entreesReferenceesRegle(cahier.regle, liste), liste).map((lecture) => ({ cell: lecture.cell, level: lecture.level }))
 }
 
+/**
+ * Les Cellules lues par les expressions des Branches des Choix d'une Page
+ * (#1657) : elles entrent dans le plan comme celles des Règles de Page —
+ * sans elles, la Branche qui s'applique ne peut pas être connue. Les
+ * lectures de FIGURES, elles, ne se planifient que pour la Branche
+ * appliquée (voir `planifierLecturesPage` avec projection) : l'Aperçu et
+ * le publié ne lisent jamais les données d'une Branche qui ne s'applique pas.
+ */
+export function lecturesReglesChoix(page: CahierPage, liste: ListeConditionsCahier): CelluleRefRead[] {
+  return lecturesConditionsChoixDoc(page.document, liste).map((lecture) => ({ cell: lecture.cell, level: lecture.level }))
+}
+
+/** La projection d'un territoire pour le plan de lecture des Choix (#1657). */
+export interface ProjectionChoixPlan {
+  territoire: Territoire | null
+  reference: readonly Territoire[]
+  faits?: FaitsRegles
+}
+
 export function planifierLecturesPage(
   page: CahierPage,
   cohorts: readonly AdmittedCohort[],
   niveauCahier?: FigureLevel | null,
   discovery?: readonly FigureDiscoveryResource[],
   liste?: ListeConditionsCahier,
+  projection?: ProjectionChoixPlan,
 ): { missing: CelluleRefRead[] } {
-  const { missing } = planifierLecturesFigures(pageFigures(page, liste ?? LISTE_CONDITIONS_VIDE), cohorts, niveauCahier, discovery)
+  const listeEffective = liste ?? LISTE_CONDITIONS_VIDE
+  // Avec projection (#1657) : les Figures planifiées sont celles de la
+  // Branche appliquée au territoire — les autres Branches ne sont jamais
+  // lues. Le contexte se construit sur les cohortes déjà acquises (celles
+  // des Conditions, lues par le même plan) : tant qu'elles sont en vol, la
+  // projection ne rend aucune Branche et le plan suivant reprend.
+  const pagePlanifiee = projection
+    ? {
+        ...page,
+        document: projeterDocumentChoix(
+          page.document,
+          projection.territoire,
+          contexteEvaluationRegles({
+            reference: projection.reference,
+            cohorts,
+            discovery: discovery ?? [],
+            territoire: projection.territoire,
+          }),
+          listeEffective,
+          projection.faits,
+        ),
+      }
+    : page
+  const { missing } = planifierLecturesFigures(pageFigures(pagePlanifiee, listeEffective), cohorts, niveauCahier, discovery)
   const have = new Set(cohorts.map((c) => cohortKey(c.cell, c.level)))
   const vues = new Set(missing.map((r) => cohortKey(r.cell, r.level)))
-  const regleManquantes = lecturesReglePage(page, liste ?? LISTE_CONDITIONS_VIDE).filter((r) => {
+  const regleManquantes = [
+    ...lecturesReglePage(page, listeEffective),
+    ...lecturesReglesChoix(page, listeEffective),
+  ].filter((r) => {
     const cle = cohortKey(r.cell, r.level)
     if (have.has(cle) || vues.has(cle)) return false
     vues.add(cle)
@@ -125,6 +174,7 @@ export function planifierLecturesCritiques(
   discovery?: readonly FigureDiscoveryResource[],
   lecturesSupplementaires: readonly CelluleRefRead[] = [],
   liste?: ListeConditionsCahier,
+  projection?: ProjectionChoixPlan,
 ): { missing: CelluleRefRead[] } {
   const have = new Set(cohorts.map((c) => cohortKey(c.cell, c.level)))
   const vues = new Set<string>()
@@ -139,9 +189,10 @@ export function planifierLecturesCritiques(
   }
   for (const page of pages) {
     if (pageCritiqueId === null || page.id === pageCritiqueId) {
-      ajoute(planifierLecturesPage(page, cohorts, niveauCahier, discovery, liste).missing)
+      ajoute(planifierLecturesPage(page, cohorts, niveauCahier, discovery, liste, projection).missing)
     } else {
       ajoute(lecturesReglePage(page, liste ?? LISTE_CONDITIONS_VIDE))
+      ajoute(lecturesReglesChoix(page, liste ?? LISTE_CONDITIONS_VIDE))
     }
   }
   // Lectures supplémentaires du MÊME plan (revue round 9) : les Cellules des

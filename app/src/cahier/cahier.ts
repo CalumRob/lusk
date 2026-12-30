@@ -344,8 +344,9 @@ export function expressionsDuCahier(cahier: Cahier): SourceUtilisationCondition[
       if (noeud.type === 'choix' && Array.isArray(noeud.content)) {
         rangChoix += 1
         const rang = rangChoix
-        noeud.content.forEach((branche, rangBranche) => {
-          if (rangBranche >= noeud.content!.length - 1 || !isRecord(branche)) return
+        const branches = noeud.content
+        branches.forEach((branche, rangBranche) => {
+          if (rangBranche >= branches.length - 1 || !isRecord(branche)) return
           const expression = isRecord(branche.attrs) ? branche.attrs.expression : undefined
           if (typeof expression === 'string' && expression.trim()) {
             out.push({

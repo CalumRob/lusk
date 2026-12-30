@@ -989,6 +989,34 @@ export function regleConditionInutiliseeLabel(lettres: readonly string[]): strin
     ? `Conditions ${lettres.join(', ')} non utilisées dans l’expression.`
     : `Condition ${lettres[0] ?? ''} non utilisée dans l’expression.`
 }
+/* ------------------------------------------------------------ Choix (#1657) */
+
+export const CHOIX_GROUPE_LABEL = 'Choix'
+export const CHOIX_INSERER_LABEL = 'Insérer un choix'
+export const CHOIX_METTRE_SOUS_CONDITION_LABEL = 'Mettre sous condition'
+export const CHOIX_AJOUTER_BRANCHE_LABEL = 'Ajouter une branche'
+export const CHOIX_RETIRER_BRANCHE_LABEL = 'Retirer la branche'
+export const CHOIX_MONTER_BRANCHE_LABEL = 'Monter la branche'
+export const CHOIX_DESCENDRE_BRANCHE_LABEL = 'Descendre la branche'
+export const CHOIX_BRANCHE_NOM_LABEL = 'Nom de la branche'
+export const CHOIX_BRANCHE_SINON_NOM = 'Sinon'
+export const CHOIX_BRANCHE_SINON_LABEL = 'Sinon'
+export const CHOIX_BRANCHE_INCOMPLETE_LABEL = 'Règle à compléter'
+export const CHOIX_BRANCHE_APPLIQUEE_LABEL = 'S’applique à ce territoire'
+export const CHOIX_BRANCHE_PAS_CELLE_CI_LABEL = 'pas la Branche de ce territoire'
+export const CHOIX_BRANCHE_VIDE_LABEL = 'Branche vide : rien ne s’affiche.'
+export const CHOIX_BRANCHE_EN_ATTENTE_LABEL = 'en attente des données'
+export const CHOIX_REFUS_IMBRIQUE_LABEL = 'Impossible ici : un choix ne contient pas un autre choix.'
+export const CHOIX_REFUS_TABLEAU_LABEL = 'Impossible dans un tableau.'
+export const CHOIX_ONGLETS_LABEL = 'Branches du choix'
+export function choixBrancheRetenueLabel(nomTerritoire: string): string {
+  return `Branche de ${nomTerritoire}`
+}
+export const REGLE_BRANCHE_RETIRER_LABEL = 'Retirer la règle de cette branche'
+export const REGLE_BRANCHE_UTILISATION_LABEL = 'la règle d’une branche'
+export const REGLE_PANNEAU_AIDE_BRANCHE_TEXT = 'La branche ne paraît que là où sa Règle est Oui. Sans expression, elle est incomplète et ne paraît jamais ; « Sinon » paraît quand aucune branche ne correspond.'
+export const EVALUATION_CHOIX_ECHEC_TEXT = 'Les données nécessaires aux choix de la page sont indisponibles.'
+
 const FORMAT_COMPTE_FILTRE = new Intl.NumberFormat('fr-FR')
 
 /** Le nom du niveau accordé au compte : pluriel existant, singulier quand le compte vaut 1. */
