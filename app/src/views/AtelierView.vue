@@ -66,6 +66,8 @@ import { composantEnregistrerDepot } from '@/cahier/chargerComposantDepot'
 import ConditionsPage from '@/atelier/ConditionsPage.vue'
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
 import { useReglesPages } from '@/cahier/regles/useReglesPages'
+import { useRegleModele } from '@/cahier/regles/useRegleModele'
+import { REGLE_MODELE_BANDEAU_ATELIER_TEXT } from '@/cahier/content'
 import type { ApplicationReglePage } from '@/cahier/regles/types'
 import { cahierMontreSources, LISTE_CONDITIONS_VIDE, pageFigures, utilisationsConditionsDuCahier, type ListeConditionsCahier } from '@/cahier/cahier'
 import LigneSource from '@/components/LigneSource.vue'
@@ -158,6 +160,24 @@ const reglesPages = useReglesPages({
   pageEnAttente: (page) => evaluation.pageEnAttente(page),
 })
 const pagesMasquees = reglesPages.pagesMasquees
+
+/**
+ * Règle de Modèle (#1655) : même Évaluation, même contexte que les Pages —
+ * le bandeau de l’en-tête dit seulement « pas proposé ici » ; le Modèle
+ * reste éditable, Pages comprises.
+ */
+const regleModele = useRegleModele({
+  regle: () => cahierAffiche.value.regle,
+  territoire: () => territoire.value,
+  contexte: () => contexteEvaluationRegles({
+    reference: evaluation.reference.value ?? [],
+    cohorts: evaluation.cohorts.value,
+    discovery: evaluation.discovery.value ?? [],
+    territoire: territoire.value,
+  }),
+  conditions: () => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE,
+  enAttente: () => evaluation.regleModeleEnAttente(),
+})
 const pagesPourApercu = computed(() => (mode.value === 'apercu' ? reglesPages.pagesVisibles.value : pages.value))
 const montreSources = computed(() => cahierMontreSources({ ...cahierAffiche.value, pages: pagesPourApercu.value }))
 
@@ -209,37 +229,72 @@ function appliquerReglePage(application: ApplicationReglePage): void {
 }
 
 /**
- * La synchronisation liste/Règle depuis l'éditeur (#1654 revue) : appelée par
- * `DocumentEditor` à chaque transaction qui change les attributs de session
- * (Valider, panneau, collage, annuler/rétablir) — le Cahier au repos suit, un
- * seul commit, aucun second état.
+ * Applique liste + Règle de Modèle (#1655) : même transaction que la Page —
+ * la Règle de la Page courante voyage inchangée, un Ctrl+Z de l’éditeur
+ * annule liste et Règle de Modèle ensemble. Sans éditeur monté (Aperçu),
+ * repli direct, comme la Page.
  */
-function synchroniserConditionsDepuisEditeur(liste: ListeConditionsCahier, regle: string | null): void {
+function appliquerRegleModele(application: ApplicationReglePage): void {
+  if (editorRef.value?.appliquerConditionsEtRegle) {
+    editorRef.value.appliquerConditionsEtRegle(
+      application.liste,
+      pageCourante.value.regle ?? null,
+      application.expression ?? null,
+    )
+    return
+  }
+  modifierCahier((c) => {
+    const next: Cahier = { ...c, conditions: application.liste }
+    if (application.expression) next.regle = application.expression
+    else delete next.regle
+    return next
+  })
+}
+
+/**
+ * La synchronisation liste/Règles depuis l'éditeur (#1654 revue, #1655) :
+ * appelée par `DocumentEditor` à chaque transaction qui change les
+ * attributs de session (Valider, panneau, collage, annuler/rétablir) — le
+ * Cahier au repos suit, un seul commit, aucun second état. Le troisième
+ * argument vient seulement des contextes qui portent la Règle de Modèle.
+ */
+function synchroniserConditionsDepuisEditeur(liste: ListeConditionsCahier, regle: string | null, regleModeleValeur?: string | null): void {
   const pageId = pageCourante.value.id
   const actuel = cahier.value
   const regleActuelle = actuel.pages.find((p) => p.id === pageId)?.regle ?? null
   const listeActuelle = actuel.conditions ?? LISTE_CONDITIONS_VIDE
-  if (JSON.stringify(listeActuelle) === JSON.stringify(liste) && regleActuelle === regle) return
-  modifierCahier((c) => ({
-    ...c,
-    conditions: liste,
-    pages: c.pages.map((p) => {
-      if (p.id !== pageId) return p
-      if (regle) return { ...p, regle }
-      const copie = { ...p }
-      delete copie.regle
-      return copie
-    }),
-  }))
+  const regleModeleActuelle = actuel.regle ?? null
+  const modeleChange = regleModeleValeur !== undefined && regleModeleValeur !== regleModeleActuelle
+  if (JSON.stringify(listeActuelle) === JSON.stringify(liste) && regleActuelle === regle && !modeleChange) return
+  modifierCahier((c) => {
+    const next: Cahier = {
+      ...c,
+      conditions: liste,
+      pages: c.pages.map((p) => {
+        if (p.id !== pageId) return p
+        if (regle) return { ...p, regle }
+        const copie = { ...p }
+        delete copie.regle
+        return copie
+      }),
+    }
+    if (regleModeleValeur !== undefined) {
+      if (regleModeleValeur) next.regle = regleModeleValeur
+      else delete next.regle
+    }
+    return next
+  })
 }
 /** La liste des Conditions du Cahier et ses utilisations (#1654) : le panneau dev et les éditeurs de filtre la lisent ici, une seule source. */
 const conditionsCahier = computed(() => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE)
 const utilisationsConditions = computed(() => utilisationsConditionsDuCahier(cahierAffiche.value))
 provide('conditionsCahier', conditionsCahier)
 provide('utilisationsConditions', utilisationsConditions)
-/** Le contexte du wrapper « Conditions de la Page » (`ConditionsPage.vue`, revue #1636). */
+/** Le contexte du wrapper « S’applique si » (`ConditionsPage.vue`, revue #1636, #1655). */
 provide('reglePageCourante', pageCourante)
 provide('appliquerReglePage', appliquerReglePage)
+provide('regleModeleCourante', computed(() => cahierAffiche.value.regle ?? null))
+provide('appliquerRegleModele', appliquerRegleModele)
 const sommaire = computed(() => construireSommaire(entreesSommaire.value, pageSelectionnee.value))
 const entreePrecedente = computed(() => sommaire.value.precedente)
 const entreeSuivante = computed(() => sommaire.value.suivante)
@@ -441,7 +496,7 @@ const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.fla
 
 type EditorHandle = {
   insertFigure: (spec: CahierFigureSpec, options?: { nue?: boolean }, liste?: ListeConditionsCahier) => void
-  appliquerConditionsEtRegle?: (liste: ListeConditionsCahier, regle: string | null) => void
+  appliquerConditionsEtRegle?: (liste: ListeConditionsCahier, regle: string | null, regleModele?: string | null) => void
   editor: Editor | undefined
   isPhone: boolean
   toolbarState: any
@@ -676,6 +731,14 @@ onBeforeRouteLeave(async () => { await flush() })
     </EnTeteEditorial>
     <div class="atelier-corps">
       <div class="atelier-wrap">
+        <!-- Règle de Modèle (#1655) : l’étiquette « S’applique si… » dans
+             l’en-tête du Modèle (dev seulement, via le wrapper) et, quand
+             elle n’est pas Oui pour le territoire choisi, le bandeau qui le
+             dit — le Modèle reste éditable. -->
+        <div class="atelier-regle-modele">
+          <ConditionsPage portee="modele" />
+          <p v-if="regleModele.nonAppliquee.value" class="atelier-regle-modele__bandeau" role="status">{{ REGLE_MODELE_BANDEAU_ATELIER_TEXT }}</p>
+        </div>
         <p v-if="miseAJourRequise" class="atelier-notice" role="status">{{ MISE_A_JOUR_REQUISE_TEXT }}</p>
         <p v-if="notice" class="atelier-notice" role="status">{{ notice }}</p>
 
@@ -793,11 +856,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 @set-figure-courbe="(change: ChangementCourbe) => editorRef!.toolbarActions.setFigureCourbe(change)"
                 @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => editorRef!.toolbarActions.setFigureRepere(axe, repere)"
                 @choisir-variable-repere="(axe: FigureRepereAxis) => ouvrirChoixVariableRepere(axe)"
-              >
-                <template #conditions-page>
-                  <ConditionsPage />
-                </template>
-              </EditorToolbar>
+              />
             </div>
           </aside>
 
@@ -844,6 +903,12 @@ onBeforeRouteLeave(async () => { await flush() })
                     <IconButton :icon="Trash2" :label="retirerPageLabel(pageAffichee.title || DEFAULT_PAGE_TITLE)" :disabled="pages.length === 1" @click="demanderSuppressionPage(pageAffichee)" />
                   </div>
                 </template>
+                <!-- L’étiquette « S’applique si… » de la Page (#1655) : près du
+                     titre, en « Modifier » seulement ; en production le wrapper
+                     rend le texte verbalisé de repli. -->
+                <template v-if="mode === 'modifier'" #regle>
+                  <ConditionsPage portee="page" :texte-repli="regleTextePageAffichee" />
+                </template>
                 <template v-if="mode === 'modifier'" #corps>
                   <DocumentEditor
                     ref="editorRef"
@@ -854,11 +919,7 @@ onBeforeRouteLeave(async () => { await flush() })
                     @edit-figure-request="(enc: any) => ouvrirEditeurFigure(enc)"
                     @choisir-variable-repere-request="(axe: FigureRepereAxis) => ouvrirChoixVariableRepere(axe)"
                     @presentation-request="ouvrirPresentation"
-                  >
-                    <template #conditions-page>
-                      <ConditionsPage />
-                    </template>
-                  </DocumentEditor>
+                  />
                 </template>
                 <template #pagination>
                   <PaginationPages :precedente="entreePrecedente" :suivante="entreeSuivante" @selectionner="choisirPage" />
@@ -1001,6 +1062,12 @@ onBeforeRouteLeave(async () => { await flush() })
 </template>
 
 <style scoped>
+/* Règle de Modèle (#1655) : l’étiquette vit dans l’en-tête du Cahier, au-dessus
+   de la feuille ; le bandeau ne pousse rien sous un sticky — il tient sa
+   place dans le flux, entre le titre et la barre de format. */
+.atelier-regle-modele { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; margin-bottom: var(--space-3, 12px); }
+.atelier-regle-modele:empty { display: none; }
+.atelier-regle-modele__bandeau { margin: 0; color: var(--red, #b3261e); font-size: 13px; font-weight: 600; }
 .atelier-toolbox-slot {
   margin-top: var(--space-5, 20px);
   padding-top: var(--space-4, 16px);

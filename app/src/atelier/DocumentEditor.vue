@@ -64,7 +64,7 @@ import './cahierDoc.css'
 
 export interface DocumentEditorExpose {
   insertFigure: (spec: CahierFigureSpec, options?: OptionsInsertionFigure, liste?: ListeConditionsCahier) => void
-  appliquerConditionsEtRegle: (liste: ListeConditionsCahier, regle: string | null) => void
+  appliquerConditionsEtRegle: (liste: ListeConditionsCahier, regle: string | null, regleModele?: string | null) => void
   editor: import('vue').ShallowRef<Editor | undefined>
   isPhone: import('vue').Ref<boolean>
   toolbarState: import('vue').ComputedRef<any>
@@ -218,39 +218,48 @@ const selTick = ref(0)
 
 const figureCtx = inject<FigureContext | null>('cahierFigureContext', null)
 const reglePageCourante = inject<Ref<CahierPage> | null>('reglePageCourante', null)
+/** La Règle de Modèle du Cahier (#1655), portée en session comme la liste : un seul pas d’annulation la couvre. */
+const regleModeleCourante = inject<Ref<string | null> | null>('regleModeleCourante', null)
 
 /**
- * Le contenu de session (#1654 revue) : le nœud racine porte la liste des
- * Conditions et la Règle de la Page courante, là où l'historique Tiptap les
- * couvre — un Valider (figure + liste) est alors UN pas d'annulation. Ces
- * attributs ne sont jamais émis vers le parent (voir `docEmis`).
+ * Le contenu de session (#1654 revue, #1655) : le nœud racine porte la liste
+ * des Conditions et les Règles de la Page courante et du Modèle, là où
+ * l'historique Tiptap les couvre — un Valider (figure + liste) est alors UN
+ * pas d'annulation. Ces attributs ne sont jamais émis vers le parent
+ * (voir `docEmis`).
  */
 function contenuAvecConditions(doc: CahierDocument): CahierDocument {
   const liste = figureCtx?.conditionsDuCahier?.value
   const regle = reglePageCourante?.value?.regle
-  if (!liste && regle === undefined) return doc
+  const regleModele = regleModeleCourante?.value
+  if (!liste && regle === undefined && regleModele === undefined) return doc
   const attrs = { ...((doc as { attrs?: Record<string, unknown> }).attrs ?? {}) }
   if (liste) attrs.conditions = liste
   if (regle !== undefined) attrs.regle = regle ?? null
+  if (regleModele !== undefined) attrs.regleModele = regleModele ?? null
   return { ...doc, attrs } as CahierDocument
 }
 
-/** La clef d'état de session (liste effective + Règle) : sert de garde anti-écho de la synchronisation. */
-function cleSession(conditions: ListeConditionsCahier | null | undefined, regle: string | null | undefined): string {
+/** La clef d'état de session (liste effective + Règles) : sert de garde anti-écho de la synchronisation. */
+function cleSession(conditions: ListeConditionsCahier | null | undefined, regle: string | null | undefined, regleModele?: string | null): string {
   return JSON.stringify({
     conditions: conditions ?? figureCtx?.conditionsDuCahier?.value ?? LISTE_CONDITIONS_VIDE,
     regle: regle ?? null,
+    // Présente seulement quand l’hôte porte une Règle de Modèle : les montages
+    // sans cette portée gardent leur clef à deux champs, inchangée.
+    ...(regleModeleCourante ? { regleModele: regleModele ?? regleModeleCourante.value ?? null } : {}),
   })
 }
 
 /** La dernière liste/règle synchronisée vers le Cahier (garde anti-écho). */
-let derniereSynchroConditions = cleSession(null, reglePageCourante?.value?.regle)
+let derniereSynchroConditions = cleSession(null, reglePageCourante?.value?.regle, regleModeleCourante?.value)
 
 interface ProjectionEmise {
   /** Le document tel que le parent le stocke : sans attributs de session ni références de presse-papiers. */
   doc: CahierDocument
   conditions: ListeConditionsCahier | null
   regle: string | null
+  regleModele: string | null
 }
 
 /**
@@ -262,7 +271,7 @@ interface ProjectionEmise {
  */
 function projectionEmise(ed: Editor): ProjectionEmise {
   const json = ed.getJSON()
-  const { conditions, regle, ...autresAttrs } = json.attrs ?? {}
+  const { conditions, regle, regleModele, ...autresAttrs } = json.attrs ?? {}
   const { attrs: _attrsSession, ...sansAttrs } = json
   void _attrsSession
   const racine: JSONContent = Object.keys(autresAttrs).length ? { ...sansAttrs, attrs: autresAttrs } : sansAttrs
@@ -270,6 +279,7 @@ function projectionEmise(ed: Editor): ProjectionEmise {
     doc: sansConditionsRef(racine) as CahierDocument,
     conditions: conditions ?? null,
     regle: regle ?? null,
+    regleModele: regleModele ?? null,
   }
 }
 
@@ -280,12 +290,15 @@ function projectionEmise(ed: Editor): ProjectionEmise {
  * changée seule se synchronise comme une liste changée.
  */
 function docEmis(ed: Editor): CahierDocument {
-  const { doc, conditions, regle } = projectionEmise(ed)
-  if (figureCtx || reglePageCourante) {
-    const cle = cleSession(conditions, regle)
+  const { doc, conditions, regle, regleModele } = projectionEmise(ed)
+  if (figureCtx || reglePageCourante || regleModeleCourante) {
+    const cle = cleSession(conditions, regle, regleModele)
     if (cle !== derniereSynchroConditions) {
       derniereSynchroConditions = cle
-      figureCtx?.synchroniserConditions?.(conditions ?? figureCtx.conditionsDuCahier?.value ?? LISTE_CONDITIONS_VIDE, regle)
+      const listeSync = conditions ?? figureCtx?.conditionsDuCahier?.value ?? LISTE_CONDITIONS_VIDE
+      // Sans portée Modèle injectée, l’appel garde ses deux arguments (#1654).
+      if (regleModeleCourante) figureCtx?.synchroniserConditions?.(listeSync, regle, regleModele)
+      else figureCtx?.synchroniserConditions?.(listeSync, regle)
     }
   }
   return doc
@@ -985,11 +998,17 @@ function insertFigure(spec: CahierFigureSpec, options?: OptionsInsertionFigure, 
   ecrireFigure(ed, 'insertion', spec, { nue: options?.nue === true }, false, liste ?? null)
 }
 
-/** Applique liste + Règle de Page en une transaction (#1654 revue) : le pas d'annulation les couvre ensemble. */
-function appliquerConditionsEtRegle(liste: ListeConditionsCahier, regle: string | null): void {
+/**
+ * Applique liste + Règles en une transaction (#1654 revue, #1655) : le pas
+ * d'annulation les couvre ensemble. Le troisième argument, quand il est
+ * fourni, pose aussi la Règle de Modèle ; absent, elle n’est pas touchée.
+ */
+function appliquerConditionsEtRegle(liste: ListeConditionsCahier, regle: string | null, regleModele?: string | null): void {
   const ed = editor.value
   if (!ed) return
-  const tr = remplacerAttributsDoc(ed.state.tr, { conditions: liste, regle })
+  const attrs: { conditions: ListeConditionsCahier; regle: string | null; regleModele?: string | null } = { conditions: liste, regle }
+  if (regleModele !== undefined) attrs.regleModele = regleModele
+  const tr = remplacerAttributsDoc(ed.state.tr, attrs)
   ed.view.dispatch(tr)
 }
 function insertImage() { chain()?.insertContent({ type: 'image', attrs: { src: null, alt: '', width: 'full' } }).run() }
@@ -1575,11 +1594,8 @@ defineExpose({ insertFigure, appliquerConditionsEtRegle, editor, isPhone, toolba
         @set-figure-courbe="(change: ChangementCourbe) => toolbarActions.setFigureCourbe(change)"
         @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => toolbarActions.setFigureRepere(axe, repere)"
         @choisir-variable-repere="(axe: FigureRepereAxis) => emit('choisir-variable-repere-request', axe)"
-      >
-        <!-- Relais du slot « Conditions de la Page… » (#1631) : l'hôte Atelier
-             y passe le panneau dev-only ; l'éditeur ne le connaît pas. -->
-        <template #conditions-page><slot name="conditions-page" /></template>
-      </EditorToolbar>
+      />
+
     </div>
   </div>
 </template>

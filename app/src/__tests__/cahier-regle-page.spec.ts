@@ -809,7 +809,7 @@ describe('règle de Page — Atelier : Modifier garde, Aperçu retire', () => {
 
     expect(wrapper.find('[data-page="p2"]').exists()).toBe(true)
     expect(wrapper.find('[data-page="p2"]').classes()).toContain('atelier-page--estompee-regle')
-    expect(wrapper.find('[data-page="p2"]').text()).toContain(REGLE_PAGE_PREFIXE_LABEL)
+    expect(wrapper.find('[data-page="p2"]').text()).toContain('S’applique si')
     expect(wrapper.find('[data-page="p2"]').text()).toContain('Région')
   })
 

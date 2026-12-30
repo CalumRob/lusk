@@ -5,9 +5,10 @@
  * portées (Page près du titre, Modèle dans l’en-tête) ; les Conditions
  * relatives au territoire n’y sont pas proposées.
  */
-import { mount } from '@vue/test-utils'
-import { effectScope } from 'vue'
-import { describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, effectScope, h, nextTick, ref } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   CAHIER_SCHEMA_VERSION, expressionsDuCahier, parseCahier, utilisationsConditionsDuCahier,
@@ -23,8 +24,16 @@ import PanneauConditionsPage from '../cahier/regles/PanneauConditionsPage.vue'
 import { cleIndexCohorte } from '../cahier/figure/core/cohortes'
 import { contexteEvaluationRegles } from '../cahier/regles/visibilitePage'
 import { useRegleModele } from '../cahier/regles/useRegleModele'
-import { copieReferencePublie, materialiserCopie } from '../cahier/publication'
+import { copieReferencePublie, identiteContenu, materialiserCopie } from '../cahier/publication'
+import { createDeviceCahierStore } from '../cahier/deviceStore'
+import { encodeCahierFragment } from '../cahier/fragment'
+import { LISTE_CONDITIONS_VIDE } from '../cahier/conditions/listeCahier'
+import DocumentEditor from '../atelier/DocumentEditor.vue'
+import { routes } from '@/router'
+import AtelierView from '@/views/AtelierView.vue'
+import CahierPublieView from '@/views/CahierPublieView.vue'
 import { atelierDiscoveryFixture, atelierReferenceFixture } from './helpers/atelierFixtures'
+import { creerApiV2Fixture } from './helpers/v2ApiFixture'
 
 const territoireCommune = atelierReferenceFixture.find((t) => t.territoire === '22001')!
 const territoireRegion = atelierReferenceFixture.find((t) => t.type === 'region')!
@@ -271,3 +280,275 @@ describe('étiquette « S’applique si » — panneau partagé, portée Modèle
     expect(wrapper.text()).toContain(REGLE_CONDITION_RELATIVE_EXCLUE_TEXT)
   })
 })
+
+/* ------------------------------------------------- session éditeur / annulation */
+
+describe('règle de Modèle — session de l’éditeur, un pas d’annulation (UI)', () => {
+  it('appliquer la Règle de Modèle puis Annuler la retire ; aucun document émis ne porte regleModele', async () => {
+    const liste = ref<ListeConditionsCahier>(JSON.parse(JSON.stringify(LISTE_NIVEAU_REGION)))
+    const regleModeleRef = ref<string | null>(null)
+    const synchroniser = vi.fn()
+    const ctx = {
+      reference: ref(atelierReferenceFixture), cohorts: ref([]), discovery: ref(atelierDiscoveryFixture),
+      loading: ref(false), editable: ref(true), conditionsDuCahier: liste,
+      cahierId: { value: 'c-modele' }, synchroniserConditions: synchroniser,
+    }
+    const docInitial = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Texte' }] }] }
+    const doc = ref(docInitial as never)
+    const emis: Array<{ attrs?: Record<string, unknown> }> = []
+    const Harness = defineComponent({
+      components: { DocumentEditor },
+      setup() { return { doc } },
+      methods: { surMiseAJour(valeur: unknown) { emis.push(valeur as never); doc.value = valeur as never } },
+      template: '<DocumentEditor ref="ed" :model-value="doc" :editable="true" @update:modelValue="surMiseAJour" />',
+    })
+    const wrapper = mount(Harness, {
+      global: {
+        provide: {
+          cahierFigureContext: ctx,
+          regleModeleCourante: regleModeleRef,
+        },
+        stubs: { teleport: true },
+      },
+    })
+    for (let i = 0; i < 6; i++) { await nextTick(); await new Promise((r) => setTimeout(r, 0)) }
+    const vm = wrapper.findComponent(DocumentEditor).vm as unknown as {
+      appliquerConditionsEtRegle: (liste: ListeConditionsCahier, regle: string | null, regleModele?: string | null) => void
+      editor: { commands: { undo: () => void } }
+    }
+    vm.appliquerConditionsEtRegle(LISTE_NIVEAU_REGION, null, 'A')
+    for (let i = 0; i < 4; i++) { await nextTick(); await new Promise((r) => setTimeout(r, 0)) }
+    expect(synchroniser.mock.calls.at(-1)).toEqual([LISTE_NIVEAU_REGION, null, 'A'])
+
+    vm.editor.commands.undo()
+    for (let i = 0; i < 4; i++) { await nextTick(); await new Promise((r) => setTimeout(r, 0)) }
+    expect(synchroniser.mock.calls.at(-1)?.[2]).toBeNull()
+    for (const docEmis of emis) {
+      expect(docEmis.attrs?.regleModele).toBeUndefined()
+      expect(docEmis.attrs?.conditions).toBeUndefined()
+    }
+    wrapper.unmount()
+  })
+})
+
+/* ------------------------------------------------------------- Atelier intégré */
+
+class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
+
+let wrappers: Array<{ unmount: () => void }> = []
+
+async function stabiliser(wrapper: { vm: { $nextTick: () => Promise<void> } }): Promise<void> {
+  for (let i = 0; i < 10; i++) { await flushPromises(); await wrapper.vm.$nextTick() }
+}
+
+async function attendreQue(condition: () => boolean, tours = 60): Promise<void> {
+  for (let i = 0; i < tours; i++) {
+    await flushPromises()
+    if (condition()) return
+    await new Promise((r) => setTimeout(r, 60))
+  }
+}
+
+async function monterAtelier(cahier: Cahier) {
+  createDeviceCahierStore(window.localStorage).save(cahier)
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  await router.push('/atelier#' + await encodeCahierFragment(cahier))
+  await router.isReady()
+  const Hote = defineComponent({ setup() { return () => h(AtelierView) } })
+  const wrapper = mount(Hote, { global: { plugins: [router] } })
+  wrappers.push(wrapper)
+  await stabiliser(wrapper)
+  return wrapper
+}
+
+function cahierAtelier(extra: Partial<Cahier> = {}): Cahier {
+  return {
+    schemaVersion: CAHIER_SCHEMA_VERSION,
+    id: 'c-modele-ui',
+    title: 'Modèle UI',
+    territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
+    pages: [pageP1()],
+    ...extra,
+  } as Cahier
+}
+
+beforeEach(() => {
+  wrappers = []
+  vi.stubGlobal('ResizeObserver', ResizeObserverMock)
+  window.localStorage.clear()
+})
+
+afterEach(async () => {
+  for (const w of wrappers.splice(0)) { try { w.unmount() } catch { /* déjà démonté */ } }
+  await flushPromises()
+  vi.unstubAllGlobals()
+  window.localStorage.clear()
+})
+
+describe('règle de Modèle — Atelier intégré (événements utilisateur)', () => {
+  it('Modèle Région sur une commune : bandeau visible, étiquette présente, pages toujours éditables', async () => {
+    vi.stubGlobal('fetch', creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] }))
+    const wrapper = await monterAtelier(cahierAtelier({ regle: 'A', conditions: LISTE_NIVEAU_REGION }))
+    await attendreQue(() => wrapper.text().includes(REGLE_MODELE_BANDEAU_ATELIER_TEXT))
+    expect(wrapper.text()).toContain(REGLE_MODELE_BANDEAU_ATELIER_TEXT)
+    expect(wrapper.get('[data-regle-modele-ouvrir]').text()).toContain('S’applique si : Région')
+    // Le bandeau ne retire rien : la Page reste là, en Modifier comme en Aperçu.
+    expect(wrapper.find('[data-page="p1"]').exists()).toBe(true)
+  })
+
+  it('création complète au clic : + Nouvelle condition bornée, expression, Appliquer, bandeau ; rechargement ; Annuler retire tout', { timeout: 60_000 }, async () => {
+    vi.stubGlobal('fetch', creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{
+        id: 'population', unit: 'hab.', composable: true,
+        parNiveau: { commune: [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]] },
+      }],
+    }))
+    const wrapper = await monterAtelier(cahierAtelier())
+    expect(wrapper.get('[data-regle-modele-ouvrir]').text()).toBe('S’applique si…')
+    await wrapper.get('[data-regle-modele-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-choix-cellule="population"]').trigger('click')
+    await attendreQue(() => wrapper.find('[data-filtre-borne-min]').exists())
+    expect(wrapper.text()).toContain('Choisissez un seuil')
+    const borneMin = wrapper.get('[data-filtre-borne-min]') as never as { element: HTMLInputElement }
+    borneMin.element.value = '20000'
+    await wrapper.get('[data-filtre-borne-min]').trigger('change')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-expression]').setValue('A')
+    await stabiliser(wrapper)
+    expect((wrapper.get('[data-regle-appliquer]').element as HTMLButtonElement).disabled).toBe(false)
+    await wrapper.get('[data-regle-appliquer]').trigger('click')
+    await attendreQue(() => wrapper.text().includes(REGLE_MODELE_BANDEAU_ATELIER_TEXT))
+    expect(wrapper.get('[data-regle-modele-ouvrir]').text()).toContain('S’applique si')
+
+    // Persistance appareil (fragment et stockage de l’appareil portent la Règle).
+    const store = createDeviceCahierStore(window.localStorage)
+    await attendreQue(() => store.load('c-modele-ui')?.regle === 'A')
+    expect(store.load('c-modele-ui')!.conditions?.entrees.A!.condition.kind).toBe('valeur')
+
+    // Annuler (boîte à outils, même chemin que Ctrl+Z), dans CETTE session
+    // d’édition : un pas retire Règle et liste, et le Cahier au repos suit.
+    await attendreQue(() => Boolean(wrapper.findAll('button').find((b) => b.attributes('title') === 'Annuler' && !(b.element as HTMLButtonElement).disabled)))
+    const boutonAnnuler = wrapper.findAll('button').find((b) => b.attributes('title') === 'Annuler' && !(b.element as HTMLButtonElement).disabled)!
+    await boutonAnnuler.trigger('click')
+    await attendreQue(() => wrapper.get('[data-regle-modele-ouvrir]').text() === 'S’applique si…')
+    expect(wrapper.text()).not.toContain(REGLE_MODELE_BANDEAU_ATELIER_TEXT)
+
+    // Rechargement : l’annulation a persisté (aucune Règle, aucune Condition).
+    await attendreQue(() => store.load('c-modele-ui')?.regle === undefined)
+    const reluApresAnnulation = store.load('c-modele-ui')!
+    expect(reluApresAnnulation.conditions?.entrees.A).toBeUndefined()
+    wrapper.unmount()
+    wrappers = wrappers.filter((w) => w !== wrapper)
+    const recharge = await monterAtelier(reluApresAnnulation)
+    expect(recharge.get('[data-regle-modele-ouvrir]').text()).toBe('S’applique si…')
+    expect(recharge.text()).not.toContain(REGLE_MODELE_BANDEAU_ATELIER_TEXT)
+  })
+
+  it('étiquette de Page : « S’applique si » près du titre ouvre le même éditeur et Appliquer masque en Aperçu', async () => {
+    vi.stubGlobal('fetch', creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] }))
+    const wrapper = await monterAtelier(cahierAtelier({ conditions: LISTE_NIVEAU_REGION }))
+    const declencheurPage = wrapper.get('[data-page="p1"] [data-conditions-page-ouvrir]')
+    expect(declencheurPage.text()).toBe('S’applique si…')
+    await declencheurPage.trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-expression]').setValue('A')
+    await wrapper.get('[data-conditions-page-appliquer]').trigger('click')
+    await stabiliser(wrapper)
+    // Modifier : page estompée avec sa Règle verbalisée.
+    expect(wrapper.find('[data-page="p1"]').classes()).toContain('atelier-page--estompee-regle')
+    expect(wrapper.find('[data-page="p1"]').text()).toContain('S’applique si : Région')
+    // Aperçu : absente.
+    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    await apercu!.trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.text()).toContain('Aucune page ne s’applique à ce territoire.')
+  })
+})
+
+/* ------------------------------------------------------------- Cahier publié */
+
+describe('règle de Modèle — Cahier publié ouvert directement (UI)', () => {
+  async function monterPublie(cahier: Cahier, fetchBase: (url: string) => Promise<Response>) {
+    const identite = await identiteContenu(cahier)
+    vi.stubGlobal('fetch', async (url: unknown) => {
+      const chaine = String(url)
+      if (chaine.includes(`/cahiers/${identite}.json`)) {
+        return new Response(JSON.stringify(cahier), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      return fetchBase(chaine)
+    })
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(`/cahiers/${identite}`)
+    await router.isReady()
+    const wrapper = mount(CahierPublieView, { props: { identite }, global: { plugins: [router] } })
+    wrappers.push(wrapper)
+    await attendreQue(() => wrapper.text().includes('Modèle publié') && !wrapper.text().includes('Chargement du cahier'))
+    return wrapper
+  }
+
+  const publieModele = (extra: Partial<Cahier>): Cahier => {
+    const resultat = parseCahier({
+      schemaVersion: CAHIER_SCHEMA_VERSION,
+      id: 'c-publie-modele',
+      title: 'Modèle publié',
+      territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
+      pages: [{ id: 'p1', title: 'Page publiée', document: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Contenu publié' }] }] } }],
+      ...extra,
+    })
+    if (!resultat.ok) throw new Error('fixture invalide')
+    return resultat.cahier
+  }
+
+  it('Règle Non : le message remplace les Pages ; Règle Oui : les Pages paraissent', async () => {
+    const baseNon = creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] }) as (url: string) => Promise<Response>
+    const non = await monterPublie(publieModele({ regle: 'A', conditions: LISTE_NIVEAU_REGION }), baseNon)
+    await attendreQue(() => non.text().includes(REGLE_MODELE_PUBLIE_TEXT))
+    expect(non.text()).toContain(REGLE_MODELE_PUBLIE_TEXT)
+    expect(non.text()).not.toContain('Contenu publié')
+    non.unmount()
+
+    const oui = await monterPublie(publieModele({
+      regle: 'A',
+      conditions: { entrees: { A: { condition: { kind: 'niveau', niveaux: ['commune'] } } }, allouees: 1 },
+    }), baseNon)
+    await attendreQue(() => oui.text().includes('Contenu publié'))
+    expect(oui.text()).not.toContain(REGLE_MODELE_PUBLIE_TEXT)
+    expect(oui.text()).toContain('Contenu publié')
+  })
+
+  it('lecture de la Règle encore en vol : aucun message, les Pages gardent leur place ; Non réglé : le message arrive', { timeout: 30_000 }, async () => {
+    const base = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{
+        id: 'population', unit: 'hab.', composable: true,
+        parNiveau: { commune: [['22001', 5_000], ['22002', 30_000]] },
+      }],
+    }) as (url: string) => Promise<Response>
+    const enAttente: Array<{ url: string; resoudre: (reponse: Response) => void }> = []
+    const fetchDiffere = (url: string): Promise<Response> => {
+      if (url.startsWith('/api/v2/values/population')) {
+        return new Promise<Response>((resoudre) => { enAttente.push({ url, resoudre }) })
+      }
+      return base(url)
+    }
+    const liste: ListeConditionsCahier = {
+      entrees: {
+        A: { condition: { kind: 'valeur', cellule: { resource: 'population', coordinates: {} }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
+      },
+      allouees: 1,
+    }
+    const wrapper = await monterPublie(publieModele({ regle: 'A', conditions: liste }), fetchDiffere)
+    await attendreQue(() => enAttente.length > 0)
+    expect(wrapper.text()).not.toContain(REGLE_MODELE_PUBLIE_TEXT)
+    expect(wrapper.text()).toContain('Contenu publié')
+
+    for (const attente of enAttente.splice(0)) attente.resoudre(await base(attente.url))
+    await attendreQue(() => wrapper.text().includes(REGLE_MODELE_PUBLIE_TEXT))
+    expect(wrapper.text()).not.toContain('Contenu publié')
+  })
+})
+

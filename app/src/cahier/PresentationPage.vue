@@ -94,7 +94,12 @@ withDefaults(defineProps<{
       </template>
     </CahierPageHeader>
 
-    <p v-if="regleTexte" class="atelier-page__regle">{{ regleTexte }}</p>
+    <!-- La Règle verbalisée : en « Modifier » de l’Atelier, l’hôte passe le
+         slot `regle` (l’étiquette éditable « S’applique si… », #1655) ; sinon
+         ce paragraphe futé par `regleTexte`, composé par l’hôte. -->
+    <slot name="regle">
+      <p v-if="regleTexte" class="atelier-page__regle">{{ regleTexte }}</p>
+    </slot>
 
     <p v-if="enAttente" class="atelier-page__chargement" role="status">{{ EVALUATION_CHARGEMENT_LABEL }}</p>
 

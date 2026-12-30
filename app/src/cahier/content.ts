@@ -927,9 +927,6 @@ export function regleConditionInutiliseeLabel(lettres: readonly string[]): strin
     ? `Conditions ${lettres.join(', ')} non utilisées dans l’expression.`
     : `Condition ${lettres[0] ?? ''} non utilisée dans l’expression.`
 }
-export function reglePageVerbaliseeLabel(texte: string): string {
-  return `${REGLE_PAGE_PREFIXE_LABEL} : ${texte}`
-}
 const FORMAT_COMPTE_FILTRE = new Intl.NumberFormat('fr-FR')
 
 /** Le nom du niveau accordé au compte : pluriel existant, singulier quand le compte vaut 1. */
