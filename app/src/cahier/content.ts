@@ -844,6 +844,8 @@ export const REGLE_RANG_POURCENTAGE_LABEL = 'Pourcentage'
 export const REGLE_RANG_VALEUR_LABEL = 'Nombre'
 /** La carte d'un Rang incomplet dans le panneau : rien à juger tant qu'il n'est pas réglé. */
 export const REGLE_RANG_INCOMPLET_LABEL = 'Rang incomplet'
+/** La lecture du rang du territoire courant dans l'éditeur du Rang. */
+export const REGLE_RANG_LECTURE_LABEL = 'Rang du territoire'
 /** L'effet d'un Rang dans le Filtre de population d'une figure : il sert aux Règles, jamais au filtre d'une figure (#1656). */
 export const REGLE_RANG_EFFET_FIGURE_TEXT = 'Cette condition compare le rang du territoire dans un groupe : elle sert aux Règles de Page et de Modèle, pas au filtre de cette figure.'
 /** Un filtre de figure qui nomme une Condition Rang : message propre, qui renvoie à l'ouverture du filtre (#1656). */

@@ -609,7 +609,10 @@ function minusculeFragment(texte: string): string {
   return texte.charAt(0).toLocaleLowerCase('fr-FR') + texte.slice(1)
 }
 
-function verbaliserParmi(parmi: string, ctx: ContexteVerbalisationFiltre): string {
+/** Garde anti-cycle de la verbalisation d'un « Parmi » (#1656) : les lettres de Rang déjà en cours de verbalisation ne se développent pas une seconde fois. */
+type ContexteVerbalisationInterne = ContexteVerbalisationFiltre & { rangEnCoursVerbalisation?: ReadonlySet<string> }
+
+function verbaliserParmi(parmi: string, ctx: ContexteVerbalisationFiltre, visitees: ReadonlySet<string>): string {
   const liste = ctx.conditionsCahier
   if (!liste || !parmi?.trim()) return ''
   const resolu = parserExpressionLettres<ConditionRegleEntree, FeuilleParmiRang>(
@@ -620,7 +623,13 @@ function verbaliserParmi(parmi: string, ctx: ContexteVerbalisationFiltre): strin
     const entree = liste.entrees[lettre]
     if (!entree) return lettre
     const nom = entree.nom?.trim()
-    return nom ? `${lettre} · ${nom}` : (verbaliserCondition(entree.condition, ctx) || lettre)
+    if (nom) return `${lettre} · ${nom}`
+    // Un Rang cyclique ne se verbalise pas en boucle : sa lettre suffit.
+    if (entree.condition.kind === 'rang' && visitees.has(lettre)) return lettre
+    const prochaines = new Set(visitees)
+    if (entree.condition.kind === 'rang') prochaines.add(lettre)
+    const sousContexte: ContexteVerbalisationInterne = { ...ctx, rangEnCoursVerbalisation: prochaines }
+    return verbaliserCondition(entree.condition, sousContexte) || lettre
   })
 }
 
@@ -702,7 +711,8 @@ const entreeRang: EntreeRegistreCondition<ConditionRang> = {
     // Le groupe (« Parmi ») et le niveau mesuré sont nommés, comme les autres
     // kinds nomment leur variable et leur seuil — sans eux, « dans les
     // 10 premiers % » ne dit ni de qui ni mesuré où (ADR-0057 : aucun groupe de Page).
-    const groupeTexte = verbaliserParmi(condition.parmi, ctx)
+    const visitees = (ctx as ContexteVerbalisationInterne).rangEnCoursVerbalisation ?? new Set<string>()
+    const groupeTexte = verbaliserParmi(condition.parmi, ctx, visitees)
     const avecGroupe = groupeTexte
       ? (tete ? `${tete} parmi ${minusculeFragment(groupeTexte)}` : minusculeFragment(groupeTexte))
       : tete
