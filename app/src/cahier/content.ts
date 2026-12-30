@@ -1207,9 +1207,6 @@ export const FIGURE_NUE_LABEL = 'Nue'
 /* ------------------------------------ Présentation de la figure (#1608) */
 
 export const FIGURE_PRESENTATION_LABEL = 'Présentation'
-export const FIGURE_PRESENTATION_DIALOG_LABEL = 'Présentation de la figure'
-export const FIGURE_PRESENTATION_TYPE_LABEL = 'Type'
-export const FIGURE_PRESENTATION_DIMENSIONS_LABEL = 'Dimensions de la présentation'
 export const FIGURE_DIMENSION_TEXTES_LABEL = 'Textes'
 export const FIGURE_DIMENSION_MISE_EN_PAGE_LABEL = 'Mise en page'
 export const FIGURE_DIMENSION_STYLE_LABEL = 'Style'
@@ -1292,17 +1289,12 @@ export function figurePresentationResumeStyle(parties: readonly (string | null |
 }
 export const FIGURE_PRESENTATION_AFFICHE_LABEL = 'Affiché'
 export const FIGURE_PRESENTATION_MASQUE_LABEL = 'Masqué'
-export const FIGURE_PRESENTATION_AFFICHER_ACTION_LABEL = 'Afficher'
-export const FIGURE_PRESENTATION_MASQUER_ACTION_LABEL = 'Masquer'
 export const FIGURE_PRESENTATION_MASQUER_TEXTES_LABEL = 'Masquer tous les textes'
 export const FIGURE_PRESENTATION_RETABLIR_TEXTES_LABEL = 'Rétablir les textes de la figure'
 export const FIGURE_PRESENTATION_FIGURE_NUE_LABEL = 'Figure nue'
 export const FIGURE_PRESENTATION_TEXTES_AFFICHES_LABEL = 'Textes affichés'
-export const FIGURE_PRESENTATION_TYPE_ABSENT_LABEL = 'Type indisponible'
 export const FIGURE_PRESENTATION_INDISPONIBLE_LABEL = 'Indisponible'
 export const FIGURE_PRESENTATION_REINITIALISER_LABEL = 'Réinitialiser la présentation'
-export const FIGURE_PRESENTATION_APPLIQUE_TEXT = 'Appliqué en direct'
-export const FIGURE_PRESENTATION_FERMER_LABEL = 'Fermer'
 
 /* ----------------------------------------- Variantes de couleur (#1614) */
 

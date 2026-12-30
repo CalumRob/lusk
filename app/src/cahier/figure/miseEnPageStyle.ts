@@ -36,14 +36,6 @@ import type { CahierFigureSpec, FigureMark, FigureSpacing } from './types'
 
 /** Les dimensions du dialogue Présentation (#1609 ; Couleurs #1610 ; Axes #1611). */
 export type CleDimensionPresentation = 'textes' | 'axes' | 'mise-en-page' | 'couleurs' | 'style'
-export const DIMENSIONS_PRESENTATION: readonly CleDimensionPresentation[] = ['textes', 'axes', 'mise-en-page', 'couleurs', 'style']
-export function estDimensionPresentation(id: string): id is CleDimensionPresentation {
-  return (DIMENSIONS_PRESENTATION as readonly string[]).includes(id)
-}
-
-/** Les lignes de la dimension Mise en page, dans l'ordre canonique. */
-export type CleLigneMiseEnPage = 'mise-largeur' | 'mise-hauteur' | 'mise-alignement' | 'mise-espacement'
-export const CLES_MISE_EN_PAGE: readonly CleLigneMiseEnPage[] = ['mise-largeur', 'mise-hauteur', 'mise-alignement', 'mise-espacement']
 
 /** Les lignes possibles de la dimension Style (par marque, voir `clesStylePourMarque`). */
 export type CleLigneStyle = 'style-orientation' | 'style-largeur' | 'style-nom-source' | 'style-echelle-pourcent'
