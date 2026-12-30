@@ -14,6 +14,7 @@ import {
 import { etatLibre } from '../conditions/bornes'
 import type { ListeConditionsCahier } from '../conditions/listeCahier'
 import type { FigureCell, FigureLevel } from '../figure/types'
+import { CONDITION_KINDS } from './types'
 import type {
   ConditionAttribut, ConditionComparaisonRang, ConditionKind, ConditionNiveau, ConditionRang, ConditionRegleEntree, ConditionRegleStockee,
   ConditionTerritoire, ConditionValeur, TerritoireChoisi,
@@ -924,8 +925,15 @@ export function descripteurCondition(
 export function kindsOffertsDansSelecteur(
   registre: RegistreConditions = REGISTRE_CONDITIONS,
 ): EntreeRegistreCondition[] {
-  return Object.values(registre).filter((entree) =>
-    entree.editeur.entreeSelecteur === 'kind' && entree.editeur.offrirDansSelecteur !== false)
+  // Même type d'élément que `descripteurCondition` expose déjà : chaque
+  // entrée est relue par ce lookup, jamais par les valeurs brutes du registre
+  // (leurs `editeur.valeurLue` sont contravariants par kind).
+  return CONDITION_KINDS.flatMap((kind) => {
+    const descripteur = descripteurCondition(kind, registre)
+    return descripteur?.editeur.entreeSelecteur === 'kind' && descripteur.editeur.offrirDansSelecteur !== false
+      ? [descripteur]
+      : []
+  })
 }
 
 /**
