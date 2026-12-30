@@ -157,7 +157,7 @@ describe('règle de Page — format fermé (parseCahier)', () => {
 
 const territoireCommune = atelierReferenceFixture.find((t) => t.territoire === '22001')!
 const territoireRegion = atelierReferenceFixture.find((t) => t.type === 'region')!
-const ctxVide = { reference: atelierReferenceFixture, cohorts: indexCohorts([]), discovery: atelierDiscoveryFixture }
+const ctxVide = { reference: atelierReferenceFixture, cohorts: indexCohorts([]), discovery: atelierDiscoveryFixture, territoireFocal: null }
 
 const pageAvecRegle = (id: string, regle?: string) => ({
   id,
@@ -272,7 +272,7 @@ describe('règle de Page — contrat éditeur du registre', () => {
       expect(descripteurCondition(kind)?.editeur).toBe(entree.editeur)
     }
     expect(REGISTRE_CONDITIONS.niveau.editeur.defaut()).toEqual({ kind: 'niveau', niveaux: ['commune'] })
-    expect(REGISTRE_CONDITIONS.niveau.editeur.valeurLue({ kind: 'niveau', niveaux: ['commune'] }, territoireCommune, ctxVide)).toContain('ommune')
+    expect(REGISTRE_CONDITIONS.niveau.editeur.valeurLue({ kind: 'niveau', niveaux: ['commune'] }, territoireCommune, ctxVide, LISTE_VISIBILITE)).toContain('ommune')
   })
 })
 

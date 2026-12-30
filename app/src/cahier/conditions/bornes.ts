@@ -1,5 +1,8 @@
 import type { FiltreCondition } from '@/comparaison/loi'
 
+import { descripteurCondition } from '../regles/registreConditions'
+import type { ConditionRegleStockee, ConditionValeur } from '../regles/types'
+
 /**
  * La conversion bornes ↔ seuil, UNE seule pour les deux éditeurs de
  * conditions (Filtre de population et Règle de Page — décisions propriétaire
@@ -78,12 +81,49 @@ export function bornesDepuisCondition(
   return etendue
 }
 
+/** Les deux façons de juger un indicateur (décision UX propriétaire) : par ses bornes, ou par son rang. */
+export type ModeJugeCondition = 'valeur' | 'rang'
+
+/**
+ * La bascule Valeur ↔ Rang d'une Condition d'indicateur (#1656, décision UX
+ * propriétaire) : l'indicateur et son niveau mesuré sont CONSERVÉS, tout le
+ * reste est RÉINITIALISÉ (aucune borne ni comparaison cachée ne survit au
+ * switch) — même lettre, un seul pas d'édition chez l'hôte. Vers Valeur :
+ * seuil libre (`etatLibre()`, incomplet tant qu'aucune borne n'est posée).
+ * Vers Rang : le défaut frais du registre (Parmi vide, comparaison par défaut).
+ * Null si la Condition n'est pas un jugement d'indicateur (mode déjà actif,
+ * ou kind sans Cellule).
+ */
+export function basculerModeJugeCondition(
+  condition: ConditionRegleStockee,
+  mode: ModeJugeCondition,
+): ConditionRegleStockee | null {
+  if (mode === 'rang' && condition.kind === 'valeur') {
+    // Source unique du Rang frais (Parmi vide, comparaison par défaut) : le
+    // défaut du registre — jamais une seconde copie ici. Seuls l'indicateur
+    // et son niveau mesuré viennent de la Condition courante.
+    const defaut = descripteurCondition('rang')?.editeur.defaut()
+    if (!defaut || defaut.kind !== 'rang') return null
+    return { ...defaut, cellule: condition.cellule, niveauMesure: condition.niveauMesure }
+  }
+  if (mode === 'valeur' && condition.kind === 'rang') {
+    const valeur: ConditionValeur = {
+      kind: 'valeur',
+      cellule: condition.cellule,
+      niveauMesure: condition.niveauMesure,
+      ...etatLibre(),
+    }
+    return valeur
+  }
+  return null
+}
+
 /**
  * L'état d'édition produit par des bornes posées sur l'étendue observée :
- * borne haute au maximum observé → pas de borne haute (« au moins ») ; borne
- * basse au minimum observé → pas de borne basse (« au plus ») ; les deux aux
- * extrémités → libre (`etatLibre()`). « Au bout » se juge à un demi-pas de
- * glissière près (`pasGlissiere`), jamais à l'égalité flottante exacte : une
+ * borne haute au maximum observé → pas de borne haute (au moins) ; borne
+ * basse au minimum observé → pas de borne basse (au plus) ; les deux aux
+ * extrémités → libre (etatLibre()). Le bout se juge à un demi-pas de
+ * glissière près (pasGlissiere), jamais à l'égalité flottante exacte : une
  * borne posée à un cheveu de l'extrémité est la position d'extrémité de la
  * glissière. Le maximum est relevé au minimum posé (garde historique des
  * glissières) avant comparaison aux extrémités.

@@ -76,7 +76,7 @@ export async function acquireCellules(state: AtelierState, options: AcquisitionO
  */
 export function lecturesReglePage(page: CahierPage, liste: ListeConditionsCahier): CelluleRefRead[] {
   if (!page.regle) return []
-  return cellulesLuesConditions(entreesReferenceesRegle(page.regle, liste)).map((lecture) => ({ cell: lecture.cell, level: lecture.level }))
+  return cellulesLuesConditions(entreesReferenceesRegle(page.regle, liste), liste).map((lecture) => ({ cell: lecture.cell, level: lecture.level }))
 }
 
 /**
@@ -86,7 +86,7 @@ export function lecturesReglePage(page: CahierPage, liste: ListeConditionsCahier
  */
 export function lecturesRegleModele(cahier: Cahier, liste: ListeConditionsCahier): CelluleRefRead[] {
   if (!cahier.regle?.trim()) return []
-  return cellulesLuesConditions(entreesReferenceesRegle(cahier.regle, liste)).map((lecture) => ({ cell: lecture.cell, level: lecture.level }))
+  return cellulesLuesConditions(entreesReferenceesRegle(cahier.regle, liste), liste).map((lecture) => ({ cell: lecture.cell, level: lecture.level }))
 }
 
 export function planifierLecturesPage(

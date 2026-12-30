@@ -11,7 +11,12 @@ import { EditorState } from '@tiptap/pm/state'
 
 import { remplacerAttributsDoc } from '@/atelier/figureAttrs'
 import { borneManquanteLabel } from '@/cahier/content'
-import { lettresSansBorne, verifierListeStockable, type ConditionRegleEntree, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
+import {
+  conditionsIncompletes, lettresIncompletes, lettresSansBorne, lettresSansTerritoire, premiereConditionIncomplete,
+  raisonConditionsIncompletes,
+  verifierListeStockable, type ConditionRegleEntree, type ListeConditionsCahier,
+} from '@/cahier/conditions/listeCahier'
+import { listeConditionsInvalidePath } from '@/cahier/regles/validation'
 
 const cellule = { resource: 'population', coordinates: {} }
 type Test = ConditionRegleEntree['condition']
@@ -50,6 +55,107 @@ describe('la couture d\u2019écriture de la liste de session', () => {
   it('refuse une liste portant une Condition sans borne, en nommant la lettre', () => {
     expect(() => remplacerAttributsDoc(tr(), { conditions: liste })).toThrow(/B et D|B, D/)
     expect(() => verifierListeStockable(liste)).toThrow(/sans borne/)
+  })
+
+  it('une Condition Rang incomplète refuse la liste, avec sa raison nommée (#1656)', () => {
+    const rangFrais: Test = {
+      kind: 'rang', cellule: { resource: '', coordinates: {} }, niveauMesure: 'commune', parmi: [],
+      comparaison: { kind: 'top-pourcent', pourcentage: 10 },
+    }
+    const avecRang: ListeConditionsCahier = { entrees: { A: { condition: posee }, B: { condition: rangFrais } }, allouees: 2 }
+    expect(conditionsIncompletes(avecRang).map((i) => [i.lettre, i.motif])).toEqual([['B', 'indicateur']])
+    expect(lettresIncompletes(avecRang)).toEqual(['B'])
+    expect(raisonConditionsIncompletes(avecRang)).toBe('Choisissez un indicateur pour le rang B, ou retirez-le.')
+    expect(() => verifierListeStockable(avecRang)).toThrow(/Rang incomplète : B/)
+    // Les Valeurs sans borne gardent leur phrase groupée, les Rang s'y ajoutent.
+    const mixte: ListeConditionsCahier = { entrees: { B: { condition: libre }, C: { condition: rangFrais } }, allouees: 3 }
+    expect(raisonConditionsIncompletes(mixte)).toBe(
+      'Posez une borne pour B, ou retirez-la. Choisissez un indicateur pour le rang C, ou retirez-le.',
+    )
+    expect(lettresSansBorne(mixte)).toEqual(['B'])
+  })
+
+  it('un Rang à « Parmi » vide (France) et Catégories connues est complet ; inconnu/dupliqué refuse le fichier (#1656, revue round 11)', () => {
+    const france: Test = {
+      kind: 'rang', cellule, niveauMesure: 'commune', parmi: [],
+      comparaison: { kind: 'rang-max', rang: 1 },
+    }
+    const listeFrance: ListeConditionsCahier = {
+      entrees: { A: { condition: posee }, B: { condition: france } },
+      allouees: 2,
+    }
+    expect(conditionsIncompletes(listeFrance)).toEqual([])
+    expect(listeConditionsInvalidePath(listeFrance, 'conditions')).toBeNull()
+    const inconnu: Test = { ...france, parmi: ['inconnu'] }
+    const listeInconnue: ListeConditionsCahier = { entrees: { A: { condition: posee }, B: { condition: inconnu } }, allouees: 2 }
+    expect(listeConditionsInvalidePath(listeInconnue, 'conditions')).not.toBeNull()
+    const doublon: Test = { ...france, parmi: ['epci', 'epci'] }
+    const listeDoublon: ListeConditionsCahier = { entrees: { A: { condition: posee }, B: { condition: doublon } }, allouees: 2 }
+    expect(listeConditionsInvalidePath(listeDoublon, 'conditions')).not.toBeNull()
+  })
+
+  it('validateur fermé hostile : un « Parmi » non-liste refuse le fichier sans jamais lancer (revue 2)', () => {
+    // A avec un « parmi » textuel (ancienne forme, hostile), B avec une
+    // catégorie inconnue (« A ») : ni l'un ni l'autre ne doit lancer.
+    const brute = {
+      entrees: {
+        A: {
+          condition: {
+            kind: 'rang', cellule, niveauMesure: 'commune', parmi: 'B',
+            comparaison: { kind: 'rang-max', rang: 1 },
+          },
+        },
+        B: {
+          condition: {
+            kind: 'rang', cellule, niveauMesure: 'commune', parmi: ['A'],
+            comparaison: { kind: 'rang-max', rang: 1 },
+          },
+        },
+      },
+      allouees: 2,
+    }
+    let chemin: string | null = null
+    expect(() => { chemin = listeConditionsInvalidePath(brute, 'conditions') }).not.toThrow()
+    expect(chemin).not.toBeNull()
+    // Même hostilité après une entrée saine complète.
+    const brute2 = {
+      entrees: {
+        A: { condition: posee },
+        B: { condition: { kind: 'rang', cellule: null, niveauMesure: 'commune', parmi: 42, comparaison: null } },
+      },
+      allouees: 2,
+    }
+    expect(() => listeConditionsInvalidePath(brute2, 'conditions')).not.toThrow()
+    expect(listeConditionsInvalidePath(brute2, 'conditions')).not.toBeNull()
+  })
+
+  it('une Condition Territoire sans territoire choisi est incomplète (motif territoire-manquant), même loi (#1665/revue round 9)', () => {
+    const sansTerritoire: Test = { kind: 'territoire', territoires: [] }
+    const avecTerritoireVide: ListeConditionsCahier = {
+      entrees: { A: { condition: posee }, B: { condition: sansTerritoire } }, allouees: 2,
+    }
+    expect(conditionsIncompletes(avecTerritoireVide)).toEqual([
+      { lettre: 'B', motif: 'territoire-manquant', message: 'Choisissez au moins un territoire pour B, ou retirez-la.' },
+    ])
+    expect(lettresSansTerritoire(avecTerritoireVide)).toEqual(['B'])
+    expect(raisonConditionsIncompletes(avecTerritoireVide)).toBe('Choisissez au moins un territoire pour B, ou retirez-la.')
+    expect(() => verifierListeStockable(avecTerritoireVide)).toThrow(/sans territoire choisi : B/)
+    // La première incomplète (par lettre) donne la raison des deux gardes (Appliquer/Valider).
+    expect(premiereConditionIncomplete(avecTerritoireVide)).toEqual({
+      lettres: ['B'], raison: 'Choisissez au moins un territoire pour B, ou retirez-la.',
+    })
+    const borneAvantTerritoire: ListeConditionsCahier = {
+      entrees: { A: { condition: libre }, B: { condition: sansTerritoire } }, allouees: 2,
+    }
+    expect(premiereConditionIncomplete(borneAvantTerritoire)).toEqual({
+      lettres: ['A'], raison: 'Posez une borne pour A, ou retirez-la.',
+    })
+    const territoireAvantBorne: ListeConditionsCahier = {
+      entrees: { A: { condition: sansTerritoire }, B: { condition: libre } }, allouees: 2,
+    }
+    expect(premiereConditionIncomplete(territoireAvantBorne)?.lettres).toEqual(['A'])
+    const rempli: Test = { kind: 'territoire', territoires: [{ type: 'commune', territoire: '22001' }] }
+    expect(conditionsIncompletes({ entrees: { A: { condition: rempli } }, allouees: 1 })).toEqual([])
   })
 
   it('laisse passer une liste complète, et une écriture de Règle seule', () => {

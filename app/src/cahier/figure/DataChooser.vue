@@ -1028,11 +1028,11 @@ const selectionCouleurIncomplet = computed(() => {
 })
 
 /**
- * La première Condition incomplète du brouillon (valeur sans borne ou
- * territoire sans territoire choisi, citée ou non par une expression) : la
- * liste entière est stockée au Valider, et une telle Condition ne se stocke
+ * La première Condition incomplète du brouillon (valeur sans borne, territoire
+ * sans territoire choisi ou Rang sans champ, citée ou non par une expression) :
+ * la liste entière est stockée au Valider, et une telle Condition ne se stocke
  * jamais (le validateur la refuse, le rechargement jetterait le Cahier).
- * Loi partagée `premiereConditionIncomplete` (revue #1675).
+ * Loi partagée unique `premiereConditionIncomplete` (revues #1675/#1656).
  */
 const conditionIncompleteBrouillon = computed(() => (props.mode === 'variable' ? null : premiereConditionIncomplete(draftListe.value)))
 
@@ -1331,8 +1331,9 @@ function specPourLectures(): CahierFigureSpecResolu {
   const resolue = resoudreSpecFigure(specBrouillonActif(), draftListe.value)
   const lettre = lettreFiltreSelectionnee.value
   const entree = lettre ? draftListe.value.entrees[lettre] : undefined
-  const convertie = entree ? entreeFiltreDepuisTest(entree.condition) : null
-  if (!lettre || !convertie || resolue.filtre?.conditions[lettre]) return resolue
+  if (!lettre || !entree) return resolue
+  const convertie = entreeFiltreDepuisTest(entree.condition, { lettre, liste: draftListe.value })
+  if (!convertie || resolue.filtre?.conditions[lettre]) return resolue
   return {
     ...resolue,
     filtre: {

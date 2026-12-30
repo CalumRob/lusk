@@ -1163,10 +1163,11 @@ export function rangs(valeurs: ValeursAlignees, groupe: Groupe): ClassementGroup
  * 1 = valeur la plus haute, ex æquo comptés) sans classer tous les membres :
  * le focal d'un groupe de 1 200 communes ne paie ni tri ni objet par membre.
  */
-export function rangMembre(
+function rangMembreOrdonne(
   valeurs: ValeursAlignees,
   groupe: Groupe,
   indexMembre: number,
+  ordre: 'haut' | 'bas',
 ): { position: number; exAequo: number; eligibles: number } | null {
   verifierAlignement([valeurs.valeurs, valeurs.statuts])
   verifierGroupe(groupe, valeurs.valeurs.length)
@@ -1179,8 +1180,30 @@ export function rangMembre(
     const valeur = valeurs.valeurs[index]
     if (!aValeur(valeurs.statuts[index], valeur)) continue
     eligibles += 1
-    if (valeur > focal) meilleurs += 1
+    const estMeilleur = ordre === 'haut' ? valeur > focal : valeur < focal
+    if (estMeilleur) meilleurs += 1
     else if (valeur === focal) egaux += 1
   }
   return { position: meilleurs + 1, exAequo: egaux, eligibles }
+}
+
+export function rangMembre(
+  valeurs: ValeursAlignees,
+  groupe: Groupe,
+  indexMembre: number,
+): { position: number; exAequo: number; eligibles: number } | null {
+  return rangMembreOrdonne(valeurs, groupe, indexMembre, 'haut')
+}
+
+/**
+ * Rang de compétition depuis le bas (1 = valeur la plus basse), ex æquo
+ * partageant le meilleur rang — même loi que `rangMembre`, sens inverse
+ * (#1656, « N derniers »). Les territoires sans valeur ne sont pas comptés.
+ */
+export function rangMembreDepuisBas(
+  valeurs: ValeursAlignees,
+  groupe: Groupe,
+  indexMembre: number,
+): { position: number; exAequo: number; eligibles: number } | null {
+  return rangMembreOrdonne(valeurs, groupe, indexMembre, 'bas')
 }

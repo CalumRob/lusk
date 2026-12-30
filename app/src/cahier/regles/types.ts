@@ -11,7 +11,7 @@ import type { FigureCell, FigureLevel } from '../figure/types'
  */
 
 /** Les kinds de Conditions du registre (#1630) : un ajout = une entrée de registre. */
-export const CONDITION_KINDS = ['niveau', 'attribut', 'valeur', 'territoire'] as const
+export const CONDITION_KINDS = ['niveau', 'attribut', 'valeur', 'territoire', 'rang'] as const
 export type ConditionKind = (typeof CONDITION_KINDS)[number]
 
 /** Condition Niveau : le territoire est de l'un des niveaux nommés. */
@@ -59,6 +59,41 @@ export interface ConditionValeur {
 }
 
 /**
+ * Comparaison d'une Condition Rang (#1656, ADR-0060 décision 5) : N premiers /
+ * N % premiers depuis la plus haute valeur, N derniers / N % derniers depuis
+ * la plus basse — toujours la loi ADR-0053 (`comparaison/loi` : rang 1 = plus
+ * haute valeur, ex æquo au meilleur rang, « N % » = rang ≤ N % × effectif
+ * classé). `rang-min` (rang depuis le haut ≥ n) est conservé à l'évaluation
+ * et à la validation pour compatibilité avec la forme historique (#1633) ;
+ * l'éditeur n'offre que les quatre premières.
+ */
+export type ConditionComparaisonRang =
+  | { kind: 'top-pourcent'; pourcentage: number }
+  | { kind: 'bottom-pourcent'; pourcentage: number }
+  | { kind: 'rang-max'; rang: number }
+  | { kind: 'rang-bas-max'; rang: number }
+  | { kind: 'rang-min'; rang: number }
+
+/**
+ * Condition Rang (#1656, ADR-0060 décision 5, Parmi territorial revue round 11) :
+ * le rang du territoire mesuré (lui-même ou un ancêtre, à `niveauMesure`) pour
+ * la Cellule classée (`cellule`, l'« Indicateur » de l'éditeur), au sein du
+ * groupe `parmi` — les territoires DU MÊME NIVEAU MESURÉ qui partagent les
+ * valeurs du territoire classé pour chacune des catégories `parmi` (ids des
+ * Attributs de référence publiés) : vide = le niveau entier (toute la France).
+ * Le groupe se définit donc PAR RAPPORT au territoire classé lui-même, jamais
+ * par une expression sur les lettres ; un territoire sans valeur pour une
+ * catégorie choisie est Inconnu.
+ */
+export interface ConditionRang {
+  kind: 'rang'
+  cellule: FigureCell
+  niveauMesure: FigureLevel
+  parmi: string[]
+  comparaison: ConditionComparaisonRang
+}
+
+/**
  * Un territoire choisi d'une Condition Territoire : son identité dans la
  * Référence territoriale vivante (type + identifiant administratif), jamais
  * son nom — le nom se résout dans la référence chargée.
@@ -82,7 +117,7 @@ export interface ConditionTerritoire {
   territoires: TerritoireChoisi[]
 }
 
-export type ConditionRegleStockee = ConditionNiveau | ConditionAttribut | ConditionValeur | ConditionTerritoire
+export type ConditionRegleStockee = ConditionNiveau | ConditionAttribut | ConditionValeur | ConditionTerritoire | ConditionRang
 
 /**
  * Une entrée de la liste des Conditions du Cahier (#1654), avec son nom
@@ -102,17 +137,17 @@ export interface ApplicationReglePage {
 
 /**
  * Une Branche d'un Choix (#1630, évaluation seule — le contenu relève du
- * document, #1632) : nom optionnel et expression sur les Conditions
- * partagées du Choix. La dernière Branche est « Sinon » : son expression
- * n'est jamais évaluée.
+ * document, #1632) : nom optionnel et expression sur les lettres de la liste
+ * des Conditions DU CAHIER (ADR-0060 décisions 1–2 — une seule liste, revue
+ * round 3 : plus de Conditions locales au Choix). La dernière Branche est
+ * « Sinon » : son expression n'est jamais évaluée.
  */
 export interface BrancheChoixSpec {
   nom?: string
   expression?: string
 }
 
-/** Un Choix : ses Conditions définies une fois et ses Branches ordonnées. */
+/** Un Choix : ses Branches ordonnées, expressions sur la liste du Cahier. */
 export interface ChoixSpecData {
-  conditions: Record<string, ConditionRegleEntree>
   branches: readonly BrancheChoixSpec[]
 }

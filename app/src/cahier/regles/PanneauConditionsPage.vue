@@ -31,9 +31,14 @@ import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 
 import type { AdmittedCohort } from '@/atelier/types'
 import type { CelluleRefRead } from '@/cellules'
-import { bornesDepuisCondition, conditionDepuisBornes, etatLibre } from '../conditions/bornes'
+import {
+  basculerModeJugeCondition, bornesDepuisCondition, conditionDepuisBornes, etatLibre,
+  type ModeJugeCondition,
+} from '../conditions/bornes'
 import { coordonneesManquantes } from '../conditions/celluleIncomplet'
 import CartesConditions, { type CarteCondition } from '../conditions/CartesConditions.vue'
+import EditeurRang from '../conditions/EditeurRang.vue'
+import { niveauxPublies } from '../conditions/niveauxPublies'
 import ChampExpression from '../conditions/ChampExpression.vue'
 import DetailCondition, { type EtendueComplete, type ModeDetailCondition } from '../conditions/DetailCondition.vue'
 import SelecteurTerritoiresCondition from '../conditions/SelecteurTerritoiresCondition.vue'
@@ -45,7 +50,7 @@ import {
   FIGURE_FILTRE_EXPRESSION_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH,
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL, figureFiltreCelluleIncompletText,
   NIVEAU_SINGULIER_LABELS,
-  REGLE_NIVEAU_MESURE_ARTICULE, REGLE_VALEUR_LIBRE_LABEL,
+  REGLE_NIVEAU_MESURE_ARTICULE, REGLE_RANG_INCOMPLET_LABEL, REGLE_VALEUR_LIBRE_LABEL,
   REGLE_APPLIQUER_LABEL,
   REGLE_AUCUNE_CONDITION_TEXT,
   REGLE_CONDITION_NOM_LABEL, REGLE_CONDITION_TERRITOIRE_LABEL,
@@ -74,16 +79,17 @@ import { VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference } fr
 import { FIGURE_LEVELS, type FigureLevel } from '../figure/types'
 import { evaluerConditions, resoudreRegle } from './evaluer'
 import {
-  ajouterCondition, clonerListeConditions, lettresDeLaListe, premiereConditionIncomplete,
+  ajouterCondition, clonerListeConditions, conditionsIncompletes, lettresDeLaListe, premiereConditionIncomplete,
   LISTE_CONDITIONS_VIDE, modifierConditionDuCahier, retirerCondition as retirerDeLaListe,
   type ListeConditionsCahier, type UtilisationCondition,
 } from '../conditions/listeCahier'
 import { lettresReferenceesExpression } from '../figure/core/filtreNotions'
 import {
-  cellulesLuesConditions, conditionRelativeAuTerritoire, descripteurCondition, validerCondition, valeurLueCondition, verbaliserCondition,
+  cellulesLuesConditions, conditionRelativeAuTerritoire, descripteurCondition, kindsOffertsDansSelecteur,
+  rangAvecNiveau, validerCondition, valeurLueCondition, verbaliserCondition,
 } from './registreConditions'
 import { contexteEvaluationRegles, lettresInutiliseesRegle, verbaliserRegle } from './visibilitePage'
-import { CONDITION_KINDS, type ApplicationReglePage, type ConditionRegleStockee, type TerritoireChoisi } from './types'
+import type { ApplicationReglePage, ConditionRegleStockee, TerritoireChoisi } from './types'
 
 const props = withDefaults(defineProps<{
   /** La portée de la Règle éditée (#1655) : Page (défaut) ou Modèle — libellés d’entrée, d’aide et de retrait seulement. */
@@ -167,7 +173,9 @@ const ctxFiltre = computed(() => contexteEvaluationRegles({
   discovery: props.discovery,
   territoire: props.territoire,
 }))
-const ctxVerbalisation = computed(() => ({ discovery: props.discovery, reference: props.reference }))
+const ctxVerbalisation = computed(() => ({
+  discovery: props.discovery, reference: props.reference,
+}))
 
 const selectionnee = computed(() => {
   const lettre = lettreSelectionnee.value
@@ -180,25 +188,31 @@ const selectionnee = computed(() => {
 
 const valeursLettres = computed<Record<string, 'oui' | 'non' | 'inconnu'>>(() => {
   if (!props.territoire) return {}
-  return evaluerConditions(brouillonListe.value.entrees, props.territoire, ctxFiltre.value)
+  return evaluerConditions(brouillonListe.value.entrees, props.territoire, ctxFiltre.value, brouillonListe.value)
 })
+
+/** Les Conditions incomplètes du brouillon (borne manquante ou Rang sans champ, #1656) : une seule loi. */
+const incompletesBrouillon = computed(() => conditionsIncompletes(brouillonListe.value))
 
 function libelleValeur(lettre: string): string {
   // Valeur libre (brouillon, aucun seuil posé) : pas encore un test — la carte
   // le dit, et le validateur garde « Appliquer » désactivé tant qu'elle dure.
+  // Même loi pour un Rang incomplet (#1656) : sa carte dit « Rang incomplet ».
   const condition = brouillonListe.value.entrees[lettre]!.condition
   if (condition.kind === 'valeur' && condition.libre) return REGLE_VALEUR_LIBRE_LABEL
+  if (condition.kind === 'rang' && incompletesBrouillon.value.some((i) => i.lettre === lettre)) return REGLE_RANG_INCOMPLET_LABEL
   if (!props.territoire) return REGLE_SANS_TERRITOIRE_LABEL
   const valeur = valeursLettres.value[lettre] ?? 'inconnu'
   const libelle = valeur === 'oui' ? REGLE_OUI_LABEL : valeur === 'non' ? REGLE_NON_LABEL : REGLE_INCONNU_LABEL
   // La phrase du kind, jamais un niveau mesuré inventé (revue round 2) :
   // Niveau n’a pas de « mesurée sur » — sa ligne du registre (« Région »)
   // porte déjà le sens, le verdict suffit en queue de puce ; Territoire
-  // non plus (#1665 : identité propre, aucun niveau mesuré). Attribut et
-  // Valeur gardent la phrase des lignes du Filtre (« Non sur son EPCI ·
-  // <valeur lue> »), articulée par le même suffixe que `ligneCondition`.
+  // non plus (#1665 : identité propre, aucun niveau mesuré). Attribut,
+  // Valeur et Rang gardent la phrase articulaire (« Non sur son EPCI ·
+  // <valeur lue> »), par le même suffixe que `ligneCondition` ; la lecture
+  // du Rang (« rang n sur m ») exige la liste (`liste` requise, #1656).
   if (condition.kind === 'niveau' || condition.kind === 'territoire') return libelle
-  const lue = valeurLueCondition(condition, props.territoire, ctxFiltre.value)
+  const lue = valeurLueCondition(condition, props.territoire, ctxFiltre.value, brouillonListe.value)
   const mesure = REGLE_NIVEAU_MESURE_ARTICULE[condition.niveauMesure]
   return lue ? `${libelle} sur ${mesure} · ${lue}` : `${libelle} sur ${mesure}`
 }
@@ -223,6 +237,8 @@ function ligneCondition(lettre: string): { ligne: string; nom: string } {
   const nom = (ressource ? celluleTexte(ressource, condition.cellule) : '')
     || ressource?.label?.trim()
     || FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL
+  // La verbalisation d'un Rang nomme déjà son niveau mesuré : ne pas l'ajouter deux fois.
+  if (condition.kind === 'rang') return { ligne: base, nom }
   return { ligne: `${base}${suffixe}`, nom }
 }
 
@@ -237,12 +253,32 @@ const entreesCartes = computed<CarteCondition[]>(() => lettres.value.map((lettre
 function remplacerCondition(lettre: string, condition: ConditionRegleStockee): void {
   brouillonListe.value = modifierConditionDuCahier(brouillonListe.value, lettre, { condition })
 }
+/** Le Rang édité dans le détail personnalisé (#1656) : sa lettre est celle de la sélection. */
+function surConditionRang(nouvelle: ConditionRegleStockee): void {
+  const sel = selectionnee.value
+  if (sel) remplacerCondition(sel.lettre, nouvelle)
+}
+
+/** Le jugement courant de la sélection (décision UX #1656) : Valeur, Rang, ou aucun choix. */
+const modeJugeSelection = computed<ModeJugeCondition | null>(() => {
+  const kind = selectionnee.value?.entree.condition.kind
+  return kind === 'valeur' ? 'valeur' : kind === 'rang' ? 'rang' : null
+})
+/** Bascule Valeur ↔ Rang : indicateur conservé, reste réinitialisé, même lettre (un pas). */
+function surBasculerModeJuge(mode: ModeJugeCondition): void {
+  const sel = selectionnee.value
+  if (!sel) return
+  const convertie = basculerModeJugeCondition(sel.entree.condition, mode)
+  if (convertie) remplacerCondition(sel.lettre, convertie)
+}
 function fixerNom(lettre: string, nom: string): void {
   brouillonListe.value = modifierConditionDuCahier(brouillonListe.value, lettre, { nom: nom.trim() || null })
 }
 function retirerCondition(lettre: string): void {
   const usages: string[] = []
   if (lettresReferenceesExpression(brouillonExpression.value).includes(lettre)) usages.push(utilisationLabel.value)
+  // Le « Parmi » territorial ne cite plus de lettres (revue round 11) : seul
+  // l'usage par une expression compte ici.
   for (const usage of props.utilisations[lettre] ?? []) {
     if (usage.clef === props.clefRegle) continue
     if (!usages.includes(usage.libelle)) usages.push(usage.libelle)
@@ -293,12 +329,6 @@ function niveauPourAttribut(attributKey: string): FigureLevel {
   const typeTerritoire = props.territoire?.type as FigureLevel | undefined
   return (typeTerritoire && niveaux.includes(typeTerritoire) ? typeTerritoire : niveaux[0] ?? attribut.niveaux[0]) ?? 'commune'
 }
-function niveauxPublies(ressource: FigureDiscoveryResource): FigureLevel[] {
-  const autorises = ressource.allowed_levels
-    ? FIGURE_LEVELS.filter((niveau) => ressource.allowed_levels!.includes(niveau))
-    : [...FIGURE_LEVELS]
-  return autorises.length ? autorises : [...FIGURE_LEVELS]
-}
 function onChoisirKind(id: string): void {
   const entree = descripteurCondition(id)
   if (!entree) return
@@ -312,9 +342,20 @@ function onChoisirCellule(ressource: FigureDiscoveryResource, coordinates: Recor
   const publies = niveauxPublies(ressource)
   const typeTerritoire = props.territoire?.type as FigureLevel | undefined
   const niveauMesure = (typeTerritoire && publies.includes(typeTerritoire) ? typeTerritoire : publies[0]) ?? 'commune'
+  const cellule = { resource: ressource.resource_id, coordinates: { ...coordinates } }
+  // Remplacement d'un Rang via la carte : l'indicateur change, le mode Rang
+  // (Parmi + Comparaison) est conservé (#1656 décision UX).
+  const cible = selecteurOuvert.value
+  const existante = cible?.mode === 'remplacement'
+    ? brouillonListe.value.entrees[cible.lettre]?.condition
+    : undefined
+  if (existante?.kind === 'rang') {
+    commettreCondition({ ...existante, cellule, niveauMesure })
+    return
+  }
   commettreCondition({
     kind: 'valeur',
-    cellule: { resource: ressource.resource_id, coordinates: { ...coordinates } },
+    cellule,
     niveauMesure,
     // Valeur neuve = libre (aucun seuil encore posé), comme une condition
     // fraîche du Filtre — l'état partagé du helper seul.
@@ -325,11 +366,9 @@ function onChoisirCellule(ressource: FigureDiscoveryResource, coordinates: Recor
 const metadonneesEnEchec = computed(() => props.erreurReference ?? props.erreurCatalogue)
 function surReessayerMetadonnees(): void { props.reessayerMetadonnees?.() }
 
-/** Les kinds sans variable publiée, offerts dans le sélecteur partagé (source : le registre). */
+/** Les kinds sans variable publiée offerts dans le sélecteur partagé : l'unique filtre du registre (`kindsOffertsDansSelecteur`). */
 const kindsSupplementaires = computed<KindSupplementaire[]>(() =>
-  CONDITION_KINDS
-    .filter((kind) => descripteurCondition(kind)?.editeur.entreeSelecteur === 'kind')
-    .map((kind) => ({ id: kind, label: descripteurCondition(kind)!.libelleKind })))
+  kindsOffertsDansSelecteur().map((descripteur) => ({ id: descripteur.kind, label: descripteur.libelleKind })))
 
 /* ------------------------------------------------------------ détail */
 
@@ -370,6 +409,11 @@ function surNiveau(niveau: FigureLevel): void {
       niveauMesure: niveau,
       valeurs: condition.valeurs.filter((v) => v === VALEUR_RELATIVE_TERRITOIRE || cles.has(v)),
     })
+    return
+  }
+  // Rang : les catégories inapplicables au nouveau niveau tombent (revue round 12).
+  if (condition.kind === 'rang') {
+    remplacerCondition(sel.lettre, rangAvecNiveau(condition, niveau))
     return
   }
   remplacerCondition(sel.lettre, { ...condition, niveauMesure: niveau })
@@ -447,7 +491,7 @@ const cohortesPresente = computed(() => {
 const lecturesBrouillonEnCours = ref<string[]>([])
 const lecturesBrouillonDemandees = new Set<string>()
 watch(
-  () => cellulesLuesConditions(brouillonListe.value.entrees),
+  () => cellulesLuesConditions(brouillonListe.value.entrees, brouillonListe.value),
   (lectures) => {
     if (!props.demanderLectures) return
     const demande = lectures.filter((lecture) => {
@@ -524,15 +568,15 @@ function appliquerBornes(minimum: number, maximum: number): void {
 const erreurs = computed<string[]>(() => {
   const liste: string[] = []
   if (!lettres.value.length) liste.push(REGLE_AUCUNE_CONDITION_TEXT)
-  // Première Condition incomplète (valeur sans borne ou territoire sans
-  // territoire choisi) : une seule phrase qui nomme les lettres (même loi et
-  // même texte que le dialogue de figure, revue #1675), au lieu du message
-  // générique du validateur pour ces lettres.
+  // Première Condition incomplète (valeur sans borne, territoire sans
+  // territoire choisi, ou Rang sans champ) : une seule phrase qui nomme les
+  // lettres (même loi unique et même texte que le dialogue de figure, revues
+  // #1675/#1656), au lieu du message générique du validateur pour ces lettres.
   const incomplete = premiereConditionIncomplete(brouillonListe.value)
   if (incomplete) liste.push(incomplete.raison)
   for (const lettre of lettres.value) {
     if (incomplete?.lettres.includes(lettre)) continue
-    liste.push(...validerCondition(brouillonListe.value.entrees[lettre]!.condition))
+    liste.push(...validerCondition(brouillonListe.value.entrees[lettre]!.condition, brouillonListe.value))
   }
   if (refusSuppression.value) liste.push(refusSuppression.value)
   if (brouillonExpression.value.trim()) {
@@ -623,6 +667,8 @@ function retirerRegle(): void {
               :lettre="selectionnee.lettre"
               :titre-ligne="ligneCondition(selectionnee.lettre).ligne"
               :mode-detail="modeDetail"
+              :mode-juge="modeJugeSelection"
+              :avec-niveau="modeJugeSelection !== null"
               :niveau="selectionnee.entree.condition.kind === 'niveau' || selectionnee.entree.condition.kind === 'territoire' ? undefined : selectionnee.entree.condition.niveauMesure"
               :niveaux-options="niveauxOptions(selectionnee.entree.condition)"
               :libelles-niveaux="REGLE_NIVEAU_MESURE_ARTICULE"
@@ -639,6 +685,7 @@ function retirerRegle(): void {
               @niveau-change="surNiveau"
               @basculer-categorie="basculerCategorie"
               @commit-bornes="appliquerBornes"
+              @basculer-mode-juge="surBasculerModeJuge"
             >
               <template #extra>
                 <label class="regle-panneau__nom">
@@ -652,7 +699,18 @@ function retirerRegle(): void {
                 </label>
               </template>
               <template #personnalise>
-                <div v-if="selectionnee.entree.condition.kind === 'niveau'" class="regle-panneau__cases" role="group">
+                <EditeurRang
+                  v-if="selectionnee.entree.condition.kind === 'rang'"
+                  :condition="selectionnee.entree.condition"
+                  :liste="brouillonListe"
+                  :territoire="territoire"
+                  :reference="reference"
+                  :cohorts="cohorts"
+                  :discovery="discovery"
+                  :chargement="chargement || lectureBrouillonSelectionEnCours"
+                  @update:condition="surConditionRang"
+                />
+                <div v-else-if="selectionnee.entree.condition.kind === 'niveau'" class="regle-panneau__cases" role="group">
                   <label
                     v-for="niveau in TYPES_TERRITOIRE"
                     :key="niveau"

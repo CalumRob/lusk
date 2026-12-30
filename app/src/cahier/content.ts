@@ -828,6 +828,49 @@ export const NIVEAU_SINGULIER_LABELS: Record<FigureLevel, string> = {
 export const REGLE_CONDITION_NIVEAU_LABEL = 'Niveau'
 export const REGLE_CONDITION_ATTRIBUT_LABEL = 'Attribut'
 export const REGLE_CONDITION_VALEUR_LABEL = 'Valeur'
+export const REGLE_CONDITION_RANG_LABEL = 'Rang'
+/** Le libellé du groupe de la bascule Valeur | Rang du détail d'une Condition d'indicateur (#1656). */
+export const REGLE_MODE_JUGE_LABEL = 'Valeur ou rang'
+
+/* --------------------------------------- Condition Rang (#1656, ADR-0060 décision 5) */
+
+/** Les étapes du mode Rang dans l'éditeur (l'indicateur est l'étape partagée amont, jamais un second sélecteur). */
+export const REGLE_RANG_PARMI_LABEL = 'Parmi'
+export const REGLE_RANG_COMPARAISON_LABEL = 'Comparaison'
+export const REGLE_RANG_TOP_POURCENT_LABEL = 'N % premiers'
+export const REGLE_RANG_BOTTOM_POURCENT_LABEL = 'N % derniers'
+export const REGLE_RANG_MAX_LABEL = 'N premiers'
+export const REGLE_RANG_BAS_MAX_LABEL = 'N derniers'
+export const REGLE_RANG_POURCENTAGE_LABEL = 'Pourcentage'
+export const REGLE_RANG_VALEUR_LABEL = 'Nombre'
+/** La carte d'un Rang incomplet dans le panneau : rien à juger tant qu'il n'est pas réglé. */
+export const REGLE_RANG_INCOMPLET_LABEL = 'Rang incomplet'
+/** La lecture du rang du territoire courant dans l'éditeur du Rang. */
+export const REGLE_RANG_LECTURE_LABEL = 'Rang du territoire'
+/** La lecture du rang pour l'auteur (« rang 3 sur 4 »), même loi que l'évaluation (#1656). */
+export function regleRangSurLabel(rang: number, total: number): string {
+  return `rang ${formaterNombreFR(rang)} sur ${formaterNombreFR(total)}`
+}
+/** La comparaison d'un Rang verbalisée pour l'auteur (« dans les 10 premiers % », « rang ≤ 3 »). */
+export function regleRangComparaisonLabel(comparaison: import('./regles/types').ConditionComparaisonRang): string {
+  if (comparaison.kind === 'top-pourcent') return `dans les ${formaterNombreFR(comparaison.pourcentage, 2)} premiers %`
+  if (comparaison.kind === 'bottom-pourcent') return `dans les ${formaterNombreFR(comparaison.pourcentage, 2)} derniers %`
+  if (comparaison.kind === 'rang-max') return `rang ≤ ${formaterNombreFR(comparaison.rang)}`
+  if (comparaison.kind === 'rang-bas-max') return `dernier rang ≤ ${formaterNombreFR(comparaison.rang)}`
+  if (comparaison.kind === 'rang-min') return `rang ≥ ${formaterNombreFR(comparaison.rang)}`
+  return ''
+}
+/**
+ * Les raisons pour lesquelles une Condition Rang ne peut pas être stockée
+ * (#1656, même loi que la borne manquante d'une Valeur) : un motif par champ
+ * manquant, le message nomme la lettre.
+ */
+export type MotifIncompletRang = 'indicateur' | 'comparaison'
+export function rangIncompletLabel(lettre: string, motif: MotifIncompletRang): string {
+  if (motif === 'indicateur') return `Choisissez un indicateur pour le rang ${lettre}, ou retirez-le.`
+  return `Complétez la comparaison du rang ${lettre}, ou retirez-le.`
+}
+
 export const REGLE_CONDITION_TERRITOIRE_LABEL = 'Territoire'
 /** Le sélecteur de liste d'une Condition Territoire (#1665), partagé Filtre et Règle. */
 export const CONDITION_TERRITOIRE_RECHERCHER_LABEL = 'Rechercher un territoire'
