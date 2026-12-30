@@ -397,8 +397,9 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     // Densité non acquise (aucune cohorte) : Inconnu sur la carte, jamais Non inventé.
     expect(carteDe('A').text()).toContain('Inconnu')
     expect(carteDe('A').text()).not.toContain('Oui ·')
-    // B : Niveau Région sur une commune = Non sur le territoire, lu « Commune ».
-    expect(carteDe('B').text()).toContain('Non sur le territoire · Commune')
+    // B : Niveau Région sur une commune = Non (aucun niveau mesuré à inventer).
+    expect(carteDe('B').text()).toContain('Région · Non')
+    expect(carteDe('B').text()).not.toContain('sur le territoire')
     // Le nom optionnel de A est éditable dans le détail partagé (slot extra).
     const champNom = wrapper.findAll('input[type="text"]')
       .find((champ) => (champ.element as HTMLInputElement).value === 'Petite commune')

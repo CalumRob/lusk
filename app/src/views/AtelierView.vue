@@ -488,9 +488,7 @@ const erreurLectures = evaluation.erreurLectures
  * l’encadré d’en-tête le porte déjà (revue #1677) — jamais deux fois.
  */
 const erreurPageAffichee = computed(() =>
-  regleModele.enEchec.value && erreurLectures.value === EVALUATION_REGLE_MODELE_ECHEC_TEXT
-    ? null
-    : erreurLectures.value,
+  regleModele.enEchec.value ? null : erreurLectures.value,
 )
 let detruit = false
 
@@ -749,11 +747,11 @@ onBeforeRouteLeave(async () => { await flush() })
           <ConditionsPage portee="modele" />
           <!-- Échec de lecture d'abord (#1655 revue, ADR-0060 §8) : jamais le
                bandeau Non sur une donnée en échec. -->
-          <p v-if="regleModele.enEchec.value" class="atelier-regle-modele__bandeau" role="alert">
-            <span>{{ EVALUATION_REGLE_MODELE_ECHEC_TEXT }}</span>
+          <p v-if="regleModele.enEchec.value" class="atelier-regle-modele__bandeau atelier-rangee--encadree" role="alert">
+            <span>{{ erreurLectures ?? EVALUATION_REGLE_MODELE_ECHEC_TEXT }}</span>
             <button type="button" class="bouton-reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
           </p>
-          <p v-else-if="regleModele.nonAppliquee.value" class="atelier-regle-modele__bandeau" role="status">{{ REGLE_MODELE_BANDEAU_ATELIER_TEXT }}</p>
+          <p v-else-if="regleModele.nonAppliquee.value" class="atelier-regle-modele__bandeau atelier-rangee--encadree" role="status">{{ REGLE_MODELE_BANDEAU_ATELIER_TEXT }}</p>
         </div>
         <p v-if="miseAJourRequise" class="atelier-notice" role="status">{{ MISE_A_JOUR_REQUISE_TEXT }}</p>
         <p v-if="notice" class="atelier-notice" role="status">{{ notice }}</p>
@@ -1083,15 +1081,14 @@ onBeforeRouteLeave(async () => { await flush() })
    place dans le flux, entre le titre et la barre de format. */
 .atelier-regle-modele { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; margin-bottom: var(--space-3, 12px); }
 .atelier-regle-modele:empty { display: none; }
-/* Le bandeau est un encadré d’avis (#1655 revue), pas un texte nu : fond
-   teinté, liseré d’accent à gauche, même registre que les encadrés de
-   l’Atelier (`atelierPage.css`). */
+/* Le bandeau réutilise le registre Encadré de l’Atelier (classe partagée
+   `atelier-rangee--encadree`, `atelierPage.css` : filet encre + papier
+   profond) — le rouge n’est jamais un statut (DESIGN.md §1). Ici, seule la
+   disposition du texte et du « Réessayer » est propre au bandeau. */
 .atelier-regle-modele__bandeau {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
-  margin: 0; padding: 8px 12px;
-  border-inline-start: 3px solid var(--red, #b3261e);
-  background: color-mix(in srgb, var(--red, #b3261e) 8%, transparent);
-  color: var(--ink, #1b1b1b); font-size: 13px; font-weight: 600;
+  margin: 0; padding-block: var(--space-2, 8px);
+  font-size: 13px; font-weight: 600;
 }
 .atelier-toolbox-slot {
   margin-top: var(--space-5, 20px);

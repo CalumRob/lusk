@@ -37,6 +37,8 @@ import type { CahierFigureSpecResolu, ErreurFigure, FigureCell, FigureLevel } fr
 import { chargerContours, type NiveauContour } from '@/geo/chargerMasques'
 import type { CollectionMasque } from '@/geo/types'
 import type { Territoire } from '@/payload/types'
+import { entreesReferenceesRegle } from '@/cahier/regles/evaluer'
+import { conditionDependDeLaReference } from '@/cahier/regles/registreConditions'
 import { pageRegleEnAttente, regleModeleEnAttente } from '@/cahier/regles/visibilitePage'
 
 export type { NiveauContour }
@@ -409,12 +411,26 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     return new Set(cahier ? lecturesRegleModele(cahier, cahier.conditions ?? LISTE_CONDITIONS_VIDE).map(cleDe) : [])
   })
 
-  /** L’échec propre à la Règle de Modèle (#1655 revue) : lu par les vues avant tout verdict Non. */
-  const regleModeleEnEchec = computed<boolean>(() =>
-    demandesCritiquesHorsBrouillon.value.some(
+  /**
+   * L’échec propre à la Règle de Modèle (#1655 revue round 2) : lu par les
+   * vues avant tout verdict Non. Toute lecture dont le verdict dépend en
+   * échec prime sur Non — les Cellules de la Règle ET la référence
+   * territoriale quand une Condition référencée la lit (Attribut/Valeur
+   * résolvent le territoire mesuré dans la référence ; sans elle, Inconnu
+   * deviendrait Non en silence). Une Règle Niveau seule ne dépend pas de
+   * la référence : son verdict reste calculable.
+   */
+  const regleModeleEnEchec = computed<boolean>(() => {
+    const cahier = sources.cahier()
+    if (!cahier?.regle?.trim() || !sources.territoire()) return false
+    if (demandesCritiquesHorsBrouillon.value.some(
       (demande) => clesRegleModele.value.has(cleDe(demande)) && cellules.value.get(cleDe(demande))?.etat === 'echec',
-    ),
-  )
+    )) return true
+    if (etatReference.value !== 'echec') return false
+    const liste = cahier.conditions ?? LISTE_CONDITIONS_VIDE
+    return Object.values(entreesReferenceesRegle(cahier.regle, liste))
+      .some((entree) => conditionDependDeLaReference(entree.condition))
+  })
 
   /**
    * Le message d'échec AU NIVEAU PAGE (#1653 revue round 4), nommé par genre :

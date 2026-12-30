@@ -46,7 +46,7 @@ export interface ReglesPages {
   estMasquee: (pageId: string) => boolean
   /** Vrai tant qu'une lecture des Conditions de la Page est en vol. */
   estEnAttente: (pageId: string) => boolean
-  /** La Règle verbalisée et préfixée pour « Modifier » ; null sans Règle lisible. */
+  /** La Règle verbalisée en « S’applique si : … » pour « Modifier » ; null sans Règle lisible. */
   regleTexte: (page: CahierPage) => string | null
 }
 

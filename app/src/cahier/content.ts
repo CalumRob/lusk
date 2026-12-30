@@ -866,7 +866,7 @@ export const REGLE_INCONNU_LABEL = 'Inconnu'
 export const REGLE_SANS_TERRITOIRE_LABEL = 'Sans territoire'
 /** Une Condition Valeur sans seuil encore posé (brouillon libre, comme au Filtre) : rien à juger tant qu’elle n’est pas réglée. */
 export const REGLE_VALEUR_LIBRE_LABEL = 'Choisissez un seuil'
-/** Les commandes du panneau des Conditions de la Page. */
+/** Les commandes de l’éditeur de Règle « S’applique si… » (#1655). */
 export const REGLE_CONDITION_AJOUTER_LABEL = 'Ajouter une condition'
 export const REGLE_CONDITION_RETIRER_LABEL = 'Retirer la condition'
 export const REGLE_CONDITION_NOM_LABEL = 'Nom (optionnel)'

@@ -178,14 +178,14 @@ function libelleValeur(lettre: string): string {
   if (!props.territoire) return REGLE_SANS_TERRITOIRE_LABEL
   const valeur = valeursLettres.value[lettre] ?? 'inconnu'
   const libelle = valeur === 'oui' ? REGLE_OUI_LABEL : valeur === 'non' ? REGLE_NON_LABEL : REGLE_INCONNU_LABEL
-  const lue = valeurLueCondition(brouillonListe.value.entrees[lettre]!.condition, props.territoire, ctxFiltre.value)
-  // Une phrase, comme les lignes du Filtre (#1655 revue) : « Non sur le
-  // territoire · Commune », « Oui sur son EPCI · 12 345 hab. » — le mesuré
-  // dit par l’article partagé de la Règle, la valeur lue par le registre ;
-  // jamais un mot de niveau nu et muet (« Non · Commune »).
-  const mesure = condition.kind === 'niveau'
-    ? REGLE_NIVEAU_MESURE_ARTICULE.commune
-    : REGLE_NIVEAU_MESURE_ARTICULE[condition.niveauMesure]
+  // La phrase du kind, jamais un niveau mesuré inventé (revue round 2) :
+  // Niveau n’a pas de « mesurée sur » — sa ligne du registre (« Région »)
+  // porte déjà le sens, le verdict suffit en queue de puce. Attribut et
+  // Valeur gardent la phrase des lignes du Filtre (« Non sur son EPCI ·
+  // <valeur lue> »), articulée par le même suffixe que `ligneCondition`.
+  if (condition.kind === 'niveau') return libelle
+  const lue = valeurLueCondition(condition, props.territoire, ctxFiltre.value)
+  const mesure = REGLE_NIVEAU_MESURE_ARTICULE[condition.niveauMesure]
   return lue ? `${libelle} sur ${mesure} · ${lue}` : `${libelle} sur ${mesure}`
 }
 
@@ -595,6 +595,7 @@ function retirerRegle(): void {
               :valeurs="selectionnee.entree.condition.kind === 'attribut' ? selectionnee.entree.condition.valeurs : []"
               :territoire-focal="territoire"
               :proposer-relatif="false"
+              :condition="selectionnee.entree.condition"
               :etat-numerique="etatDetailNumerique"
               :texte-incomplet="texteIncomplet"
               :texte-erreur="erreurLecture"
@@ -741,11 +742,18 @@ function retirerRegle(): void {
   font-size: 13px;
   cursor: pointer;
 }
-/* L’action primaire se lit comme telle (#1655 revue) : accent plein quand
-   elle est activable (même registre que le survol « + Condition » des
-   cartes), pâle et voilée seulement quand elle est désactivée. */
-.regle-panneau__appliquer { background: var(--red, #b3261e); color: var(--paper, #f1f2ec); font-weight: 600; }
-.regle-panneau__appliquer:disabled { background: var(--editorial-paper-deep, #e6e1d7); color: inherit; font-weight: inherit; opacity: .55; cursor: not-allowed; }
+/* Boutons du Cahier (DESIGN.md §6) : repos papier normal, survol/focus
+   papier profond ; rouge plein réservé au destructif — « Appliquer » ne
+   l’est pas. Activé et désactivé se distinguent par le gras, la bordure
+   pleine et l’opacité (désactivé : voilé, sans survol). */
+.regle-panneau__appliquer {
+  background: var(--editorial-paper, #f5f2eb);
+  border-color: color-mix(in srgb, var(--ink, #1b1b1b) 45%, transparent);
+  font-weight: 600;
+}
+.regle-panneau__appliquer:hover:not(:disabled),
+.regle-panneau__appliquer:focus-visible:not(:disabled) { background: var(--editorial-paper-deep, #e6e1d7); }
+.regle-panneau__appliquer:disabled { font-weight: inherit; opacity: .55; cursor: not-allowed; }
 .regle-panneau__retirer-regle { margin-inline-end: auto; color: var(--red, #b3261e); }
 @media (max-width: 760px) {
   .regle-panneau__colonnes { grid-template-columns: 1fr; }

@@ -9,6 +9,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
+import { POINT_ENTREE_DEPOT } from '../../scripts/depot-publie'
 import { buildAppProduction, textesDuDist } from './helpers/buildProduction'
 
 describe('bundle de production — aucun éditeur dev-only (Règle #1655, dépôt #1279)', () => {
@@ -25,8 +26,9 @@ describe('bundle de production — aucun éditeur dev-only (Règle #1655, dépô
     expect(textes).not.toContain('data-regle-modele-ouvrir')
     expect(textes).not.toContain('data-conditions-page-appliquer')
     expect(textes).not.toContain('La page ne paraît')
+    expect(textes).not.toContain('PanneauConditionsPage')
     // Le dépôt (#1279) : même build, même garde.
     expect(textes).not.toContain('Enregistrer dans le dépôt')
-    expect(textes).not.toContain('/__lusk/depot/cahiers')
+    expect(textes).not.toContain(POINT_ENTREE_DEPOT)
   }, 180_000)
 })

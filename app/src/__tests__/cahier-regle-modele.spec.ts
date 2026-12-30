@@ -15,7 +15,7 @@ import {
   type Cahier, type CahierPage,
 } from '../cahier/cahier'
 import {
-  EVALUATION_REGLE_MODELE_ECHEC_TEXT, FIGURE_RETENTER_LABEL,
+  EVALUATION_REFERENCE_ECHEC_TEXT, EVALUATION_REGLE_MODELE_ECHEC_TEXT, FIGURE_RETENTER_LABEL,
   REGLE_MODELE_BANDEAU_ATELIER_TEXT, REGLE_MODELE_PUBLIE_TEXT, REGLE_MODELE_RETIRER_LABEL,
   REGLE_NOUVELLE_CONDITION_LABEL, REGLE_PANNEAU_AIDE_MODELE_TEXT, REGLE_CONDITION_RELATIVE_EXCLUE_TEXT,
   regleAppliqueSiLabel,
@@ -697,5 +697,89 @@ describe('règle — une Condition relative au territoire citée est refusée pa
   it('la même Condition relative reste légitime dans la liste (un Filtre peut la citer)', () => {
     const resultat = parseCahier(cahierBrut({ conditions: LISTE_RELATIVE }))
     expect(resultat.ok).toBe(true)
+  })
+})
+
+/* ------------------------------- échec de la référence territoriale (revue round 2) */
+
+describe('règle de Modèle — échec de la référence territoriale : l’échec prime sur Non, des deux côtés', () => {
+  const fetchReferenceBloquee = (bloque: { valeur: boolean }) => {
+    const base = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{
+        id: 'population', unit: 'hab.', composable: true,
+        parNiveau: { commune: [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]] },
+      }],
+    })
+    return async (url: string): Promise<Response> => {
+      if (bloque.valeur && url.startsWith('/api/v2/targets/')) {
+        return new Response(JSON.stringify({ detail: 'boom' }), { status: 503, headers: { 'content-type': 'application/json' } })
+      }
+      return (base as (u: string) => Promise<Response>)(url)
+    }
+  }
+
+  it('Cahier publié : référence bloquée → erreur de référence + Réessayer, jamais « Ce modèle ne s’applique pas » ; débloquée → verdict Non', { timeout: 60_000 }, async () => {
+    const bloque = { valeur: true }
+    const wrapper = await monterPublie(publieModele({ regle: 'A', conditions: LISTE_POP_20K }), fetchReferenceBloquee(bloque))
+    await attendreQue(() => wrapper.text().includes(EVALUATION_REFERENCE_ECHEC_TEXT))
+    await stabiliser(wrapper)
+    await attendreQue(() => wrapper.text().includes(EVALUATION_REFERENCE_ECHEC_TEXT))
+    await stabiliser(wrapper)
+    expect(wrapper.text()).toContain(EVALUATION_REFERENCE_ECHEC_TEXT)
+    expect(wrapper.text()).not.toContain(REGLE_MODELE_PUBLIE_TEXT)
+    expect(wrapper.findAll('button').some((b) => b.text().includes(FIGURE_RETENTER_LABEL))).toBe(true)
+    bloque.valeur = false
+    const bouton = wrapper.findAll('button').find((b) => b.text().includes(FIGURE_RETENTER_LABEL))!
+    await bouton.trigger('click')
+    await attendreQue(() => wrapper.text().includes(REGLE_MODELE_PUBLIE_TEXT))
+  })
+
+  it('Atelier : référence bloquée → l’encadré d’en-tête montre l’échec de référence + Réessayer, jamais le bandeau Non ; débloquée → bandeau', { timeout: 60_000 }, async () => {
+    const bloque = { valeur: true }
+    vi.stubGlobal('fetch', fetchReferenceBloquee(bloque))
+    const wrapper = await monterAtelier(cahierAtelier({ regle: 'A', conditions: LISTE_POP_20K }))
+    const zone = wrapper.get('.atelier-regle-modele')
+    await attendreQue(() => zone.text().includes(EVALUATION_REFERENCE_ECHEC_TEXT))
+    await stabiliser(wrapper)
+    await attendreQue(() => zone.text().includes(EVALUATION_REFERENCE_ECHEC_TEXT))
+    await stabiliser(wrapper)
+    expect(zone.text()).toContain(EVALUATION_REFERENCE_ECHEC_TEXT)
+    expect(wrapper.text()).not.toContain(REGLE_MODELE_BANDEAU_ATELIER_TEXT)
+    bloque.valeur = false
+    const bouton = zone.findAll('button').find((b) => b.text().includes(FIGURE_RETENTER_LABEL))!
+    await bouton.trigger('click')
+    await attendreQue(() => wrapper.text().includes(REGLE_MODELE_BANDEAU_ATELIER_TEXT))
+  })
+})
+
+/* --------------------------------------- puce d’une Condition Niveau (revue round 2) */
+
+describe('panneau de Règle — la puce d’une Condition Niveau ne s’invente aucun niveau mesuré', () => {
+  it('Niveau Région sur une commune : « Région · Non », sans « sur le territoire » inventé ; Valeur garde sa phrase mesurée', async () => {
+    const liste: ListeConditionsCahier = {
+      entrees: {
+        A: { condition: { kind: 'niveau', niveaux: ['region'] } },
+        B: { condition: { kind: 'valeur', cellule: { resource: 'densite', coordinates: { annee: '2022' } }, niveauMesure: 'epci', condition: { kind: 'au-moins', valeur: 50 } } },
+      },
+      allouees: 2,
+    }
+    const wrapper = mount(PanneauConditionsPage, {
+      props: {
+        portee: 'modele',
+        regle: 'A',
+        conditionsDuCahier: liste,
+        territoire: territoireCommune,
+        reference: atelierReferenceFixture,
+        cohorts: [],
+        discovery: atelierDiscoveryFixture,
+      },
+    })
+    await wrapper.get('[data-regle-modele-ouvrir]').trigger('click')
+    const carteDe = (lettre: string) => wrapper.findAll('li')
+      .find((li) => li.find(`[data-filtre-condition-lettre="${lettre}"]`).exists())!
+    expect(carteDe('A').text()).toContain('Région · Non')
+    expect(carteDe('A').text()).not.toContain('sur le territoire')
+    expect(carteDe('B').text()).toContain('sur son EPCI')
   })
 })

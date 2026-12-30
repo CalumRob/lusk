@@ -189,7 +189,7 @@ onUnmounted(() => { detruit = true; jetonFichier = null })
                manquante) ; réglée et non Oui, le message dit l’inapplicabilité
                au lieu des Pages. En attente, rien n’est décidé. -->
           <div v-if="regleModele.enEchec.value" class="cahier-publie-etat" role="alert">
-            <p>{{ EVALUATION_REGLE_MODELE_ECHEC_TEXT }}</p>
+            <p>{{ erreurLectures ?? EVALUATION_REGLE_MODELE_ECHEC_TEXT }}</p>
             <button type="button" class="bouton-reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
           </div>
           <p v-else-if="regleModele.nonAppliquee.value" class="cahier-publie-etat" role="status">{{ REGLE_MODELE_PUBLIE_TEXT }}</p>
