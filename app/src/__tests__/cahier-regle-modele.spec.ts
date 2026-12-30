@@ -27,7 +27,7 @@ import { contexteEvaluationRegles } from '../cahier/regles/visibilitePage'
 import { useRegleModele } from '../cahier/regles/useRegleModele'
 import { copieReferencePublie, identiteContenu, materialiserCopie } from '../cahier/publication'
 import { createDeviceCahierStore } from '../cahier/deviceStore'
-import { encodeCahierFragment } from '../cahier/fragment'
+import { decodeCahierFragment, encodeCahierFragment } from '../cahier/fragment'
 import DocumentEditor from '../atelier/DocumentEditor.vue'
 import DetailCondition from '../cahier/conditions/DetailCondition.vue'
 import { routes } from '@/router'
@@ -818,6 +818,410 @@ describe('DetailCondition — l’offre relative se dit d’une seule façon', (
   it('Règle (proposerRelatif=false) : l’entrée relative n’est jamais proposée', () => {
     const wrapper = mount(DetailCondition, { props: { ...propsBase, proposerRelatif: false } })
     expect(wrapper.find('[data-filtre-categorie="@territoire"]').exists()).toBe(false)
+  })
+})
+
+/* ----------------- scénario propriétaire : Règles de Page + Règle de Modèle (revue round 5) */
+
+describe('règle de Modèle — scénario propriétaire : deux Règles de Page puis une Règle de Modèle Niveau commune', () => {
+  const LISTE_PROPRIO: ListeConditionsCahier = {
+    entrees: {
+      A: { condition: { kind: 'niveau', niveaux: ['commune'] } },
+      B: { condition: { kind: 'attribut', attribut: 'littoral', niveauMesure: 'commune', valeurs: ['C'] } },
+    },
+    allouees: 2,
+  }
+  const pagesProprio = (): CahierPage[] => [
+    { ...pageP1(), id: 'p1', title: 'Page grands centres', regle: 'A ET B' },
+    { ...pageP1(), id: 'p2', title: 'Page hors grands centres', regle: 'A ET NON B' },
+  ]
+
+  async function allerPage(wrapper: Awaited<ReturnType<typeof monterAtelier>>, id: string) {
+    const vers = wrapper.findAll(`[data-sommaire-id="${id}"] a`)
+    const lien = vers.at(-1)
+    if (!lien) throw new Error(`Lien sommaire introuvable : ${id}`)
+    await lien.trigger('click')
+    await stabiliser(wrapper)
+  }
+
+  it('après ajout de la Règle de Modèle (Niveau commune, Oui), chaque Page garde l’état de SA Règle', { timeout: 60_000 }, async () => {
+    vi.stubGlobal('fetch', creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] }))
+    const wrapper = await monterAtelier(cahierAtelier({ conditions: LISTE_PROPRIO, pages: pagesProprio() }))
+    // Avant la Règle de Modèle : p1 (A ET B, commune littorale) visible, p2 (A ET NON B) estompée.
+    expect(wrapper.find('[data-page="p1"]').classes()).not.toContain('atelier-page--estompee-regle')
+    await allerPage(wrapper, 'p2')
+    expect(wrapper.find('[data-page="p2"]').classes()).toContain('atelier-page--estompee-regle')
+
+    // Ajout de la Règle de Modèle par l’en-tête, affiché sur la Page 2 : Condition Niveau = Commune (C), expression « C ».
+    await wrapper.get('[data-regle-modele-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-condition-kind="niveau"]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-expression]').setValue('C')
+    await wrapper.get('[data-regle-appliquer]').trigger('click')
+    const store = createDeviceCahierStore(window.localStorage)
+    await attendreQue(() => store.load('c-modele-ui')?.regle === 'C')
+    await stabiliser(wrapper)
+
+    const stocke = store.load('c-modele-ui')!
+    expect(Object.keys(stocke.conditions?.entrees ?? {}).sort()).toEqual(['A', 'B', 'C'])
+    expect(stocke.pages.find((p) => p.id === 'p1')?.regle).toBe('A ET B')
+    expect(stocke.pages.find((p) => p.id === 'p2')?.regle).toBe('A ET NON B')
+    expect(wrapper.text()).not.toContain(REGLE_MODELE_BANDEAU_ATELIER_TEXT)
+
+    // Comportement attendu : RIEN ne change pour les Pages (la Règle de Modèle est Oui).
+    expect(wrapper.find('[data-page="p2"]').classes()).toContain('atelier-page--estompee-regle')
+    await allerPage(wrapper, 'p1')
+    expect(wrapper.find('[data-page="p1"]').classes()).not.toContain('atelier-page--estompee-regle')
+  })
+
+  it('expression du Modèle = lettre Niveau existante (aucune Condition créée) : les Pages gardent leurs Règles', { timeout: 60_000 }, async () => {
+    vi.stubGlobal('fetch', creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] }))
+    const wrapper = await monterAtelier(cahierAtelier({ conditions: LISTE_PROPRIO, pages: pagesProprio() }))
+    await wrapper.get('[data-regle-modele-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-expression]').setValue('A')
+    await wrapper.get('[data-regle-appliquer]').trigger('click')
+    const store = createDeviceCahierStore(window.localStorage)
+    await attendreQue(() => store.load('c-modele-ui')?.regle === 'A')
+    await stabiliser(wrapper)
+    const stocke = store.load('c-modele-ui')!
+    expect(Object.keys(stocke.conditions?.entrees ?? {}).sort()).toEqual(['A', 'B'])
+    expect(stocke.pages.find((p) => p.id === 'p1')?.regle).toBe('A ET B')
+    expect(stocke.pages.find((p) => p.id === 'p2')?.regle).toBe('A ET NON B')
+    expect(wrapper.find('[data-page="p1"]').classes()).not.toContain('atelier-page--estompee-regle')
+    await allerPage(wrapper, 'p2')
+    expect(wrapper.find('[data-page="p2"]').classes()).toContain('atelier-page--estompee-regle')
+  })
+
+  it('scénario exact : Règles de Page appliquées par le panneau dans la session, puis Règle de Modèle par l’en-tête', { timeout: 60_000 }, async () => {
+    vi.stubGlobal('fetch', creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] }))
+    const pagesNues = pagesProprio().map(({ regle: _regle, ...sansRegle }) => sansRegle)
+    const wrapper = await monterAtelier(cahierAtelier({ conditions: LISTE_PROPRIO, pages: pagesNues }))
+
+    // Page 1 : « A ET B » par son panneau.
+    await wrapper.get('[data-page="p1"] [data-conditions-page-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-expression]').setValue('A ET B')
+    await wrapper.get('[data-conditions-page-appliquer]').trigger('click')
+    await stabiliser(wrapper)
+    // Page 2 : « A ET NON B » par son panneau.
+    await allerPage(wrapper, 'p2')
+    await wrapper.get('[data-page="p2"] [data-conditions-page-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-expression]').setValue('A ET NON B')
+    await wrapper.get('[data-conditions-page-appliquer]').trigger('click')
+    await stabiliser(wrapper)
+    const store = createDeviceCahierStore(window.localStorage)
+    await attendreQue(() => store.load('c-modele-ui')?.pages.find((p) => p.id === 'p2')?.regle === 'A ET NON B')
+    expect(wrapper.find('[data-page="p2"]').classes()).toContain('atelier-page--estompee-regle')
+    await allerPage(wrapper, 'p1')
+    expect(wrapper.find('[data-page="p1"]').classes()).not.toContain('atelier-page--estompee-regle')
+
+    // Puis la Règle de Modèle par l’en-tête : Nouvelle condition Niveau (= C), expression « C ».
+    await wrapper.get('[data-regle-modele-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-condition-kind="niveau"]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-expression]').setValue('C')
+    await wrapper.get('[data-regle-appliquer]').trigger('click')
+    await attendreQue(() => store.load('c-modele-ui')?.regle === 'C')
+    await stabiliser(wrapper)
+
+    const stocke = store.load('c-modele-ui')!
+    expect(Object.keys(stocke.conditions?.entrees ?? {}).sort()).toEqual(['A', 'B', 'C'])
+    expect(stocke.pages.find((p) => p.id === 'p1')?.regle).toBe('A ET B')
+    expect(stocke.pages.find((p) => p.id === 'p2')?.regle).toBe('A ET NON B')
+    expect(wrapper.find('[data-page="p1"]').classes()).not.toContain('atelier-page--estompee-regle')
+    await allerPage(wrapper, 'p2')
+    expect(wrapper.find('[data-page="p2"]').classes()).toContain('atelier-page--estompee-regle')
+  })
+
+  it('depuis zéro : conditions créées dans les panneaux de Page, puis Règle de Modèle — les Pages gardent leurs Règles', { timeout: 60_000 }, async () => {
+    vi.stubGlobal('fetch', creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] }))
+    const pagesNues = pagesProprio().map(({ regle: _regle, ...sansRegle }) => sansRegle)
+    const wrapper = await monterAtelier(cahierAtelier({ pages: pagesNues }))
+    // Ouverture du sélecteur de territoire : charge la référence (comme en direct).
+    await wrapper.get('[data-territoire-declencheur]').trigger('click')
+    await stabiliser(wrapper)
+    const itemCommune = wrapper.findAll('button').filter((b) => b.text().includes('Commune A')).at(-1)
+    if (!itemCommune) throw new Error('Territoire Commune A introuvable dans le menu')
+    await itemCommune.trigger('click')
+    await stabiliser(wrapper)
+
+    // Page 1 : créer A (Niveau commune) et B (littoral C) dans le panneau, expression « A ET B ».
+    await wrapper.get('[data-page="p1"] [data-conditions-page-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-condition-kind="niveau"]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-choix-reference="littoral"]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-categorie="C"]').setValue(true)
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-expression]').setValue('A ET B')
+    await wrapper.get('[data-conditions-page-appliquer]').trigger('click')
+    await stabiliser(wrapper)
+    const storeP1 = createDeviceCahierStore(window.localStorage)
+    await attendreQue(() => storeP1.load('c-modele-ui')?.pages.find((p) => p.id === 'p1')?.regle === 'A ET B')
+    expect(storeP1.load('c-modele-ui')?.pages.find((p) => p.id === 'p1')?.regle).toBe('A ET B')
+
+    // Page 2 : « A ET NON B » avec les mêmes lettres.
+    await allerPage(wrapper, 'p2')
+    await wrapper.get('[data-page="p2"] [data-conditions-page-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-expression]').setValue('A ET NON B')
+    await wrapper.get('[data-conditions-page-appliquer]').trigger('click')
+    await stabiliser(wrapper)
+    const store = createDeviceCahierStore(window.localStorage)
+    await attendreQue(() => store.load('c-modele-ui')?.pages.find((p) => p.id === 'p2')?.regle === 'A ET NON B')
+    expect(wrapper.find('[data-page="p2"]').classes()).toContain('atelier-page--estompee-regle')
+
+    // Règle de Modèle par l’en-tête, toujours affiché sur la Page 2 : nouvelle Condition Niveau commune (C), expression « C ».
+    await wrapper.get('[data-regle-modele-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-condition-kind="niveau"]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-expression]').setValue('C')
+    await wrapper.get('[data-regle-appliquer]').trigger('click')
+    await attendreQue(() => store.load('c-modele-ui')?.regle === 'C')
+    await stabiliser(wrapper)
+
+    const stocke = store.load('c-modele-ui')!
+    expect(Object.keys(stocke.conditions?.entrees ?? {}).sort()).toEqual(['A', 'B', 'C'])
+    expect(stocke.pages.find((p) => p.id === 'p1')?.regle).toBe('A ET B')
+    expect(stocke.pages.find((p) => p.id === 'p2')?.regle).toBe('A ET NON B')
+    expect(wrapper.find('[data-page="p2"]').classes()).toContain('atelier-page--estompee-regle')
+    await allerPage(wrapper, 'p1')
+    expect(wrapper.find('[data-page="p1"]').classes()).not.toContain('atelier-page--estompee-regle')
+  })
+
+  it('avec une figure sur la Page 1 : l’ajout de la Règle de Modèle ne grise pas les Pages', { timeout: 60_000 }, async () => {
+    vi.stubGlobal('fetch', creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{
+        id: 'population', unit: 'hab.', composable: true,
+        parNiveau: { commune: [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]] },
+      }],
+    }))
+    const figure = {
+      type: 'figure',
+      attrs: {
+        spec: {
+          prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+          encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'population', coordinates: {} } },
+          display: {}, texts: {},
+        },
+        width: 'full', align: 'left', height: 'normal', id: 'fig-p1',
+      },
+      content: [
+        { type: 'figureTitle', attrs: { auto: false }, content: [{ type: 'text', text: 'Figure p1' }] },
+        { type: 'figureSubtitle', attrs: { auto: true } },
+        { type: 'figureAxisX', attrs: { auto: true } },
+        { type: 'figureAxisY', attrs: { auto: true } },
+        { type: 'figureLegend', attrs: { auto: true } },
+        { type: 'figureSource', attrs: { auto: true } },
+      ],
+    }
+    const pagesAvecFigure = pagesProprio()
+    pagesAvecFigure[0] = {
+      ...pagesAvecFigure[0]!,
+      document: { type: 'doc', content: [figure, { type: 'paragraph', content: [{ type: 'text', text: 'Après la figure' }] }] } as CahierPage['document'],
+    }
+    const wrapper = await monterAtelier(cahierAtelier({ conditions: LISTE_PROPRIO, pages: pagesAvecFigure }))
+    await attendreQue(() => !wrapper.find('[data-page="p1"]').classes().includes('atelier-page--estompee-regle') && wrapper.find('[data-page="p1"]').text().includes('Figure p1'))
+    await allerPage(wrapper, 'p2')
+    expect(wrapper.find('[data-page="p2"]').classes()).toContain('atelier-page--estompee-regle')
+    await allerPage(wrapper, 'p1')
+
+    await wrapper.get('[data-regle-modele-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-condition-kind="niveau"]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-expression]').setValue('C')
+    await wrapper.get('[data-regle-appliquer]').trigger('click')
+    const store = createDeviceCahierStore(window.localStorage)
+    await attendreQue(() => store.load('c-modele-ui')?.regle === 'C')
+    await stabiliser(wrapper)
+    await attendreQue(() => wrapper.find('[data-page="p1"]').text().includes('Figure p1'))
+    await stabiliser(wrapper)
+
+    const stocke = store.load('c-modele-ui')!
+    expect(Object.keys(stocke.conditions?.entrees ?? {}).sort()).toEqual(['A', 'B', 'C'])
+    expect(stocke.pages.find((p) => p.id === 'p1')?.regle).toBe('A ET B')
+    expect(stocke.pages.find((p) => p.id === 'p2')?.regle).toBe('A ET NON B')
+    expect(wrapper.find('[data-page="p1"]').classes()).not.toContain('atelier-page--estompee-regle')
+    await allerPage(wrapper, 'p2')
+    expect(wrapper.find('[data-page="p2"]').classes()).toContain('atelier-page--estompee-regle')
+  })
+
+  it('copie en référence ouverte dans l’Atelier : Règle de Modèle ajoutée depuis l’Aperçu, les Pages gardent leurs Règles après matérialisation', { timeout: 60_000 }, async () => {
+    const publie = publieModele({ conditions: LISTE_PROPRIO, pages: pagesProprio() })
+    const identite = await identiteContenu(publie)
+    const base = creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] })
+    vi.stubGlobal('fetch', async (url: unknown) => {
+      const chaine = String(url)
+      if (chaine.includes(`/cahiers/${identite}.json`)) {
+        return new Response(JSON.stringify(publie), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      return base(chaine)
+    })
+    const reference = copieReferencePublie(publie, identite, { nouvelId: () => 'c-copie-ref' })
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push('/atelier' + await encodeCahierFragment(reference))
+    await router.isReady()
+    const Hote = defineComponent({ setup() { return () => h(AtelierView) } })
+    const wrapper = mount(Hote, { global: { plugins: [router] } })
+    wrappers.push(wrapper)
+    await stabiliser(wrapper)
+    await attendreQue(() => wrapper.text().includes('Modèle publié'))
+
+    // Aperçu (forme de référence) : ajout de la Règle de Modèle depuis l’en-tête, sans éditeur.
+    expect(wrapper.find('.ProseMirror').exists()).toBe(false)
+    await wrapper.get('[data-regle-modele-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-condition-kind="niveau"]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-expression]').setValue('C')
+    await wrapper.get('[data-regle-appliquer]').trigger('click')
+    await stabiliser(wrapper)
+
+    const modifier = wrapper.findAll('button').find((b) => b.text() === 'Modifier')
+    if (!modifier) throw new Error('Bouton Modifier introuvable')
+    await modifier.trigger('click')
+    await stabiliser(wrapper)
+    await attendreQue(() => wrapper.find('.ProseMirror').exists())
+    await stabiliser(wrapper)
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    await stabiliser(wrapper)
+
+    const relu = (await decodeCahierFragment(router.currentRoute.value.hash)).cahier
+    expect(Object.keys(relu.conditions?.entrees ?? {}).sort()).toEqual(['A', 'B', 'C'])
+    expect(relu.regle).toBe('C')
+    expect(relu.pages.find((p) => p.id === 'p1')?.regle).toBe('A ET B')
+    expect(relu.pages.find((p) => p.id === 'p2')?.regle).toBe('A ET NON B')
+    expect(wrapper.find('[data-page="p1"]').classes()).not.toContain('atelier-page--estompee-regle')
+    await allerPage(wrapper, 'p2')
+    expect(wrapper.find('[data-page="p2"]').classes()).toContain('atelier-page--estompee-regle')
+  })
+
+  it('variante Valeur + application depuis l’Aperçu : les états de Pages survivent à la Règle de Modèle', { timeout: 60_000 }, async () => {
+    vi.stubGlobal('fetch', creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{
+        id: 'population', unit: 'hab.', composable: true,
+        parNiveau: { commune: [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]] },
+      }],
+    }))
+    const listeValeur: ListeConditionsCahier = {
+      entrees: {
+        A: { condition: { kind: 'niveau', niveaux: ['commune'] } },
+        B: { condition: { kind: 'valeur', cellule: { resource: 'population', coordinates: {} }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
+      },
+      allouees: 2,
+    }
+    const wrapper = await monterAtelier(cahierAtelier({ conditions: listeValeur, pages: pagesProprio() }))
+    // B (pop ≥ 20 000) est Non pour 22001 (5 000) : p1 masquée, p2 visible.
+    await attendreQue(() => !wrapper.find('[data-page="p1"]').classes().includes('atelier-page--estompee-regle') === false || wrapper.find('[data-page="p1"]').classes().includes('atelier-page--estompee-regle'))
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-page="p1"]').classes()).toContain('atelier-page--estompee-regle')
+
+    // Passage en Aperçu, puis Règle de Modèle ajoutée depuis l’en-tête (sans éditeur monté).
+    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aperçu'))
+    if (!apercu) throw new Error('Bouton Aperçu introuvable')
+    await apercu.trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-regle-modele-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-condition-kind="niveau"]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-expression]').setValue('C')
+    await wrapper.get('[data-regle-appliquer]').trigger('click')
+    const store = createDeviceCahierStore(window.localStorage)
+    await attendreQue(() => store.load('c-modele-ui')?.regle === 'C')
+    await stabiliser(wrapper)
+    const stocke = store.load('c-modele-ui')!
+    expect(Object.keys(stocke.conditions?.entrees ?? {}).sort()).toEqual(['A', 'B', 'C'])
+    expect(stocke.pages.find((p) => p.id === 'p1')?.regle).toBe('A ET B')
+
+    const modifier = wrapper.findAll('button').find((b) => b.text() === 'Modifier')
+    if (!modifier) throw new Error('Bouton Modifier introuvable')
+    await modifier.trigger('click')
+    await stabiliser(wrapper)
+    await attendreQue(() => wrapper.find('[data-page="p1"]').classes().includes('atelier-page--estompee-regle'))
+    expect(wrapper.find('[data-page="p1"]').classes()).toContain('atelier-page--estompee-regle')
+    await allerPage(wrapper, 'p2')
+    expect(wrapper.find('[data-page="p2"]').classes()).not.toContain('atelier-page--estompee-regle')
+    expect(wrapper.text()).not.toContain(REGLE_MODELE_BANDEAU_ATELIER_TEXT)
+  })
+
+  it('bascule de territoire EPCI → commune avec Règle de Modèle : les verdicts de Pages se recalculent', { timeout: 60_000 }, async () => {
+    vi.stubGlobal('fetch', creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] }))
+    const liste: ListeConditionsCahier = {
+      entrees: { ...LISTE_PROPRIO.entrees, C: { condition: { kind: 'niveau', niveaux: ['commune'] } } },
+      allouees: 3,
+    }
+    const wrapper = await monterAtelier(cahierAtelier({
+      territoire: { type: 'epci', id: '200000001', nom: 'EPCI X' },
+      regle: 'C',
+      conditions: liste,
+      pages: pagesProprio(),
+    }))
+    // Sur l’EPCI : A (Niveau commune) est Non → les deux Pages sont masquées, estompées en Modifier.
+    expect(wrapper.find('[data-page="p1"]').classes()).toContain('atelier-page--estompee-regle')
+
+    // Bascule vers la commune 22001 par le sélecteur de territoire (menu téléporté au body).
+    await wrapper.get('[data-territoire-declencheur]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('.bouton-comparaison__champ').setValue('Commune A')
+    let itemCommune: ReturnType<typeof wrapper.findAll>[number] | undefined
+    for (let tour = 0; tour < 40 && !itemCommune; tour += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      await flushPromises()
+      itemCommune = wrapper.findAll('[role="menuitem"]').find((el) => el.text().includes('Commune A'))
+    }
+    if (!itemCommune) throw new Error('Item Commune A introuvable dans le menu territoire')
+    await itemCommune.trigger('click')
+    await stabiliser(wrapper)
+    await attendreQue(() => wrapper.text().includes('Commune A'))
+    await stabiliser(wrapper)
+
+    // Sur la commune : p1 (A ET B) redevient visible, p2 (A ET NON B) reste estompée.
+    expect(wrapper.find('[data-page="p1"]').classes()).not.toContain('atelier-page--estompee-regle')
+    await allerPage(wrapper, 'p2')
+    expect(wrapper.find('[data-page="p2"]').classes()).toContain('atelier-page--estompee-regle')
+    expect(wrapper.text()).not.toContain(REGLE_MODELE_BANDEAU_ATELIER_TEXT)
+  })
+
+  it('Règle de Modèle Non (Niveau région sur une commune) : bandeau, et les Pages gardent chacune leur Règle', async () => {
+    vi.stubGlobal('fetch', creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] }))
+    const liste: ListeConditionsCahier = {
+      entrees: {
+        ...LISTE_PROPRIO.entrees,
+        C: { condition: { kind: 'niveau', niveaux: ['region'] } },
+      },
+      allouees: 3,
+    }
+    const wrapper = await monterAtelier(cahierAtelier({ regle: 'C', conditions: liste, pages: pagesProprio() }))
+    await attendreQue(() => wrapper.text().includes(REGLE_MODELE_BANDEAU_ATELIER_TEXT))
+    expect(wrapper.find('[data-page="p1"]').classes()).not.toContain('atelier-page--estompee-regle')
+    await allerPage(wrapper, 'p2')
+    expect(wrapper.find('[data-page="p2"]').classes()).toContain('atelier-page--estompee-regle')
   })
 })
 
