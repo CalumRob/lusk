@@ -65,7 +65,7 @@ import FiltreEditor from './filtre/FiltreEditor.vue'
 import { iconeMarque } from './dialogue/EnteteDimension.vue'
 import { type OngletDonnee } from './OngletsDonnees.vue'
 import SqueletteDialogueFigure from './dialogue/SqueletteDialogueFigure.vue'
-import { echellePourTenir, largeurColonneToileFigure, largeurDispositionFigure } from './dialogue/toile'
+import { echellePourTenir, largeurColonneToileFigure, largeurDispositionFigure, plafondEpinglePx } from './dialogue/toile'
 import { estTelephone, REQUETE_TELEPHONE } from './dialogue/telephone'
 import { useMediaQuery } from '@/composables/useMediaQuery'
 import OngletTerritoire from './territoire/OngletTerritoire.vue'
@@ -1300,24 +1300,30 @@ let observateurCorps: ResizeObserver | null = null
 let observateurContenu: ResizeObserver | null = null
 function mesurerZoneToile(): void {
   const parent = zoneToile.value?.parentElement
+  const corps = parent?.parentElement
+  const largeurCorps = corps?.clientWidth ?? 0
   tailleZoneToile.value = {
-    largeur: parent?.clientWidth ?? 0,
-    hauteur: parent?.clientHeight ?? 0,
-    largeurCorps: parent?.parentElement?.clientWidth ?? 0,
-    hauteurCorps: parent?.parentElement?.clientHeight ?? 0,
+    // Sur téléphone la colonne de toile est en `display: contents` (sans boîte) :
+    // sa largeur est celle du corps défilant, pas un clientWidth nul.
+    largeur: parent?.clientWidth || largeurCorps,
+    hauteur: parent?.clientHeight || (corps?.clientHeight ?? 0),
+    largeurCorps,
+    hauteurCorps: corps?.clientHeight ?? 0,
   }
 }
 function mesurerContenuToile(): void {
-  // offsetHeight/offsetTop = les hauteurs de disposition, insensibles au
-  // transform d'échelle. La hauteur d'outils retranchée est la distance du
-  // haut du contenu au haut de la boîte de la figure — marges et interstices
-  // de la barre d'outils compris, pas seulement sa hauteur propre.
+  // offsetHeight = la hauteur de disposition, insensible au transform d'échelle.
+  // La hauteur d'outils retranchée est la distance du haut de l'ensemble
+  // épinglable au haut de la boîte de la figure (rect.top : fiable aussi quand
+  // les ancêtres sont en `display: contents` sur téléphone) — marges et
+  // interstices de la barre d'outils compris, pas seulement sa hauteur propre.
   const racine = contenuToile.value
   const figure = racine?.querySelector<HTMLElement>('[data-figure-contenu]')
   hauteurFigureToile.value = figure?.offsetHeight ?? 0
   const boite = figure?.closest<HTMLElement>('.canvas-figure')
-  if (racine && boite) {
-    hauteurOutilsToile.value = Math.max(0, boite.offsetTop - racine.offsetTop)
+  const epingle = figure?.closest<HTMLElement>('.canvas-epingle')
+  if (boite && epingle) {
+    hauteurOutilsToile.value = Math.max(0, boite.getBoundingClientRect().top - epingle.getBoundingClientRect().top)
   } else {
     let outils = 0
     racine?.querySelectorAll<HTMLElement>('[data-figure-outils]').forEach((el) => { outils += el.offsetHeight })
@@ -1367,7 +1373,7 @@ const largeurDispositionPx = computed(() => largeurDispositionFigure(
  */
 const echelleToile = computed(() => echellePourTenir(
   telephone.value ? largeurDispositionPx.value : tailleZoneToile.value.largeur,
-  Math.max(0, (telephone.value ? tailleZoneToile.value.hauteurCorps : tailleZoneToile.value.hauteur) - hauteurOutilsToile.value),
+  Math.max(0, (telephone.value ? plafondEpinglePx(tailleZoneToile.value.hauteurCorps) : tailleZoneToile.value.hauteur) - hauteurOutilsToile.value),
   largeurDispositionPx.value,
   hauteurFigureToile.value,
 ))

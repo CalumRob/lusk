@@ -89,6 +89,20 @@ export function stylesFigureReduite(entree: {
   return { boite, contenu }
 }
 
+/**
+ * La part du corps défilant que l'ensemble épinglable (barre d'outils + figure)
+ * peut occuper sur téléphone (#1663 revue round 13) : l'ancien budget de la
+ * zone épinglée (~38 %), en une seule valeur — rien de ce qui défile ne doit
+ * passer caché dessous (barre Expression de FiltreEditor comprise).
+ */
+export const PART_BUDGET_EPINGLE = 0.39
+
+/** Le plafond en px de l'ensemble épinglable, pour une hauteur de corps donnée. */
+export function plafondEpinglePx(corpsPx: number): number {
+  if (!Number.isFinite(corpsPx) || corpsPx <= 0) return 0
+  return Math.floor(corpsPx * PART_BUDGET_EPINGLE)
+}
+
 export function echellePourTenir(
   colonnePx: number,
   hauteurPx: number,

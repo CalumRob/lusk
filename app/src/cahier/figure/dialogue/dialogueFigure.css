@@ -146,6 +146,12 @@
      sections prennent toute la hauteur. */
   .choix-donnees__corps--sections { display: block; grid-template-columns: none; grid-template-rows: none; overflow-y: auto; overflow-x: hidden; }
   .choix-donnees__corps--sans-toile { display: block; }
-  .choix-donnees__toile-gauche { display: block; overflow: visible; }
+  /* Chaîne sans boîtes entre l'ensemble épinglable et le corps défilant
+     (#1663 revue round 13) : `display: contents` sur les wrappers sans rôle —
+     le contenant de l'épinglé devient le corps lui-même, il reste collé
+     pendant que éditeurs puis tiroirs défilent dessous. */
+  .choix-donnees__toile-gauche { display: contents; }
+  .choix-donnees__canvas { display: contents; }
+  .choix-donnees__canvas-contenu { display: contents; }
   .choix-donnees__sections-colonne { display: block; overflow: visible; }
 }

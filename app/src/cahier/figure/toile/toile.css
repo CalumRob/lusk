@@ -203,10 +203,14 @@
     max-width: 100%;
     text-align: left;
   }
-  /* Racines en bloc : l'ensemble épinglable voyage dans toute la hauteur de la
-     toile (outils + figure + éditeurs), donc il peut rester collé en haut. */
+  /* Racines sans boîtes (#1663 revue round 13) : même chaîne `display: contents`
+     que la colonne — l'ensemble épinglable reste collé sur tout le défilement
+     du corps, éditeurs et tiroirs compris. */
   .toile-canvas {
-    display: block;
+    display: contents;
+  }
+  .nuage-toile {
+    display: contents;
   }
   .canvas-epingle {
     position: sticky;

@@ -385,8 +385,8 @@ const noteCible = computed(() => {
 .courbe-canvas__ajouter:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .courbe-canvas__hint, .courbe-canvas__cible { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
 @media (max-width: 760px) {
-  /* Bloc sur téléphone : l'ensemble épinglable voyage dans toute la hauteur de la toile (#1663 revue round 12). */
-  .courbe-canvas { display: block; }
+  /* Sans boîte sur téléphone (#1663 revue round 13) : l'ensemble épinglable reste collé sur tout le défilement du corps. */
+  .courbe-canvas { display: contents; }
   .courbe-canvas__territoire { flex: 1 1 9rem; }
   .courbe-canvas__territoire-bouton { width: 100%; max-width: 100%; text-align: left; }
 }

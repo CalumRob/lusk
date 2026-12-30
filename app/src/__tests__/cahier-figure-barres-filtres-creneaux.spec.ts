@@ -1823,7 +1823,20 @@ describe('toile — la figure réduite traverse hôte → panneau → toile (#16
     stub('clientWidth', (el) => el.classList.contains('choix-donnees__toile-gauche') ? 2000 : el.classList.contains('choix-donnees__corps--sections') ? 2400 : 0)
     stub('clientHeight', (el) => el.classList.contains('choix-donnees__toile-gauche') ? 300 : 0)
     stub('offsetHeight', (el) => el.hasAttribute('data-figure-contenu') ? 340 : 0)
-    stub('offsetTop', (el) => el.classList.contains('canvas-figure') ? 40 : 0)
+    // La mesure d'outils lit les rect.top (boîte de figure à 40 sous l'ensemble épinglable).
+    const protoElement = Element.prototype
+    const ancienneRect = Object.getOwnPropertyDescriptor(protoElement, 'getBoundingClientRect')
+    Object.defineProperty(protoElement, 'getBoundingClientRect', {
+      configurable: true,
+      value: function (this: Element) {
+        const sommet = this.classList.contains('canvas-figure') ? 40 : 0
+        return { x: 0, y: sommet, top: sommet, left: 0, bottom: sommet, right: 0, width: 0, height: 0, toJSON: () => ({}) } as DOMRect
+      },
+    })
+    restaurations.push(() => {
+      Reflect.deleteProperty(protoElement, 'getBoundingClientRect')
+      if (ancienneRect) Object.defineProperty(protoElement, 'getBoundingClientRect', ancienneRect)
+    })
     const ancienRO = (globalThis as Record<string, unknown>).ResizeObserver
     ;(globalThis as Record<string, unknown>).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }
     try {
