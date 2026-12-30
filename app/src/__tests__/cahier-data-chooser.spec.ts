@@ -9,6 +9,7 @@ import { THEMES_CANONIQUES } from '@/payload/types'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { commettreFigure } from '@/cahier/figure/operations'
+import { ajouterBarre, assurerIdsBarres, barresVides, segmentDe } from '@/cahier/figure/barres/brouillon'
 
 beforeEach(() => {
   // DataChooser uses window.matchMedia for phone layout.
@@ -118,9 +119,9 @@ describe('DataChooser (#1327)', () => {
     expect(w.text()).toContain('Boulangerie')
     expect(w.text()).toContain('Suivant : Y')
     // did not jump to Y encoding selection state (Y still empty)
-    const encButtons = w.findAll('.choix-donnees__enc')
+    const encButtons = w.findAll('[data-onglet]')
     const xBtn = encButtons.find((b) => b.text().includes('X'))!
-    expect(xBtn.classes()).toContain('choix-donnees__enc--actif')
+    expect(xBtn.classes()).toContain('choix-donnees__section-entete--actif')
   })
 
   it('le Valider du pied applique les details en attente', async () => {
@@ -205,7 +206,8 @@ describe('DataChooser (#1327)', () => {
     }
     // mount at commune (epci_only is not allowed at commune, so it will be invalid) - use epci level to start valid
     const w = mountChooser({ spec: { ...spec, rows: { kind: 'level', level: 'epci' } }, level: 'epci' })
-    // switch to commune
+    // switch to commune (le niveau vit dans le tiroir Type, #1663 revue)
+    await w.find('[data-onglet="type"]').trigger('click')
     const select = w.find('select')
     await select.setValue('commune')
     // epci_only not allowed at commune => dropped, densite is allowed => kept
@@ -241,20 +243,20 @@ describe('DataChooser (#1327)', () => {
       texts: {},
     }
     const parEncodage = (w: ReturnType<typeof mountChooser>, nom: string) =>
-      w.findAll('.choix-donnees__enc-cell').find((cell) => cell.find('.choix-donnees__enc-nom').text().startsWith(nom))!
+      w.findAll('.choix-donnees__section').find((cell) => cell.find('.choix-donnees__section-nom').text().startsWith(nom))!
 
     const w = mountChooser({ spec, targetEncoding: 'x' })
     // nuage : X et Y requis (jamais retirables), Taille et Couleur optionnels.
-    expect(parEncodage(w, 'X').find('.choix-donnees__enc-retirer').exists()).toBe(false)
-    expect(parEncodage(w, 'Y').find('.choix-donnees__enc-retirer').exists()).toBe(false)
-    expect(parEncodage(w, 'Taille').find('.choix-donnees__enc-retirer').exists()).toBe(false) // pas de valeur
-    expect(parEncodage(w, 'Couleur').find('.choix-donnees__enc-retirer').exists()).toBe(true)
+    expect(parEncodage(w, 'X').find('.choix-donnees__section-retirer').exists()).toBe(false)
+    expect(parEncodage(w, 'Y').find('.choix-donnees__section-retirer').exists()).toBe(false)
+    expect(parEncodage(w, 'Taille').find('.choix-donnees__section-retirer').exists()).toBe(false) // pas de valeur
+    expect(parEncodage(w, 'Couleur').find('.choix-donnees__section-retirer').exists()).toBe(true)
 
     // Le même document avec un Prereglage qui ne requiert que Y : X devient optionnel.
     const customPrereglage = { id: 'custom', label: 'Perso', description: 'desc', mark: 'point' as const, encodings: ['y'] as const }
     const w2 = mountChooser({ spec: { ...spec, prereglage: 'custom' }, prereglages: [customPrereglage], targetEncoding: 'x' })
-    expect(parEncodage(w2, 'X').find('.choix-donnees__enc-retirer').exists()).toBe(true)
-    expect(parEncodage(w2, 'Y').find('.choix-donnees__enc-retirer').exists()).toBe(false)
+    expect(parEncodage(w2, 'X').find('.choix-donnees__section-retirer').exists()).toBe(true)
+    expect(parEncodage(w2, 'Y').find('.choix-donnees__section-retirer').exists()).toBe(false)
   })
 
   it('re-valider un Nuage avec repères via le dialogue les conserve après commit cohérence (#1536)', async () => {
@@ -290,7 +292,7 @@ describe('DataChooser (#1327)', () => {
     }
     const suivant = (w: ReturnType<typeof mountChooser>) => w.findAll('button').find((b) => b.text().startsWith('Suivant'))
     const encBouton = (w: ReturnType<typeof mountChooser>, nom: string) =>
-      w.findAll('.choix-donnees__enc').find((b) => b.find('.choix-donnees__enc-nom').text().startsWith(nom))!
+      w.findAll('[data-onglet]').find((b) => b.find('.choix-donnees__section-nom').text().startsWith(nom))!
     async function choisirAedar(w: ReturnType<typeof mountChooser>) {
       const item = w.findAll('.choix-donnees__item').find((b) => b.text().toLowerCase().includes('quipements') || b.text().toLowerCase().includes('boulangerie'))
       expect(item, 'aedar item').toBeTruthy()
@@ -413,13 +415,130 @@ describe('DataChooser (#1327)', () => {
 })
 
 
+describe('Éditeur de figure en sections (#1663)', () => {
+  it('les dimensions deviennent des sections repliables : en-têtes avec résumé, « Filtre » devient « Population »', async () => {
+    const w = mountChooser()
+    expect(w.find('.choix-donnees__strip').exists()).toBe(false)
+    const x = w.find('[data-onglet="x"]')
+    expect(x.exists()).toBe(true)
+    expect(x.text()).toContain('X')
+    expect(x.attributes('aria-expanded')).toBe('true')
+    const population = w.find('[data-onglet="filtre"]')
+    expect(population.text()).toContain('Population')
+    expect(population.text()).not.toContain('Filtre')
+    expect(population.attributes('aria-expanded')).toBe('false')
+    expect(w.find('[data-filtre-expression]').exists()).toBe(false)
+
+    await population.trigger('click')
+    expect(w.find('[data-filtre-expression]').exists()).toBe(true)
+    expect(w.find('[data-onglet="filtre"]').attributes('aria-expanded')).toBe('true')
+  })
+
+  it('plusieurs sections ouvertes à la fois : Population ouverte, Données ouverte, les deux corps restent affichés', async () => {
+    const w = mountChooser()
+    await w.find('[data-onglet="filtre"]').trigger('click')
+    expect(w.find('[data-filtre-expression]').exists()).toBe(true)
+    expect(w.find('[data-onglet="x"]').attributes('aria-expanded')).toBe('true')
+    expect(w.find('[data-onglet="filtre"]').attributes('aria-expanded')).toBe('true')
+    expect(w.find('[data-filtre-expression]').exists()).toBe(true)
+    expect(w.findAll('.choix-donnees__item').some((b) => b.text().includes('Densit? de population'))).toBe(true)
+    // Chaque en-tête est un basculeur de son propre état (#1663 revue round 2).
+    await w.find('[data-onglet="x"]').trigger('click')
+    expect(w.find('[data-onglet="x"]').attributes('aria-expanded')).toBe('false')
+    expect(w.find('[data-filtre-expression]').exists()).toBe(true)
+    // Une seule zone de défilement pour les sections (celle de FiltreEditor) : la
+    // section Population n’en crée pas une seconde autour de l’éditeur.
+    expect(w.find('.choix-donnees__sections-colonne .filtre-editeur').exists()).toBe(true)
+    expect(w.find('.choix-donnees__sections-colonne .choix-donnees__section-corps .filtre-editeur').exists()).toBe(true)
+  })
+
+  it('une marque à toile dessine sa toile d’édition dans la colonne de gauche', async () => {
+    const w = mountChooser()
+    await w.find('[data-onglet="type"]').trigger('click')
+    await w.find('[data-type-choix="barres"]').trigger('click')
+    expect(w.find('.choix-donnees__toile-gauche [data-barres-canvas]').exists()).toBe(true)
+    expect(w.find('[data-onglet="toile"]').text()).toContain('Données')
+    expect(w.find('[data-onglet="territoire"]').exists()).toBe(true)
+  })
+
+  it('la toile reste visible quelle que soit la section ouverte, pour toutes les marques (#1663 revue round 4)', async () => {
+    const w = mountChooser()
+    expect(w.find('[data-nuage-canvas]').exists()).toBe(true)
+    await w.find('[data-onglet="type"]').trigger('click')
+    await w.find('[data-type-choix="barres"]').trigger('click')
+    expect(w.find('[data-barres-canvas]').exists()).toBe(true)
+    await w.find('[data-onglet="filtre"]').trigger('click')
+    expect(w.find('[data-barres-canvas]').exists()).toBe(true)
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    expect(w.find('[data-barres-canvas]').exists()).toBe(true)
+    await w.find('[data-onglet="colour"]').trigger('click')
+    expect(w.find('[data-barres-canvas]').exists()).toBe(true)
+  })
+
+  it('le Type est le premier tiroir, pas une rangée d’en-tête (#1663 revue, demande propriétaire 2)', async () => {
+    const w = mountChooser()
+    expect(w.find('.choix-donnees__type').exists()).toBe(false)
+    const type = w.find('[data-onglet="type"]')
+    expect(type.exists()).toBe(true)
+    expect(type.text()).toContain('Type')
+    expect(type.text()).toContain('Nuage de points')
+    expect(type.attributes('aria-expanded')).toBe('false')
+    expect(w.find('[data-type-choix]').exists()).toBe(false)
+
+    await type.trigger('click')
+    const choix = w.findAll('[data-type-choix]')
+    expect(choix.map((b) => b.text().trim())).toEqual(['Nuage de points', 'Barres', 'Courbes', 'Anneaux'])
+    await w.find('[data-type-choix="barres"]').trigger('click')
+    expect(w.find('[data-onglet="type"]').text()).toContain('Barres')
+    expect(w.find('.choix-donnees__toile-gauche [data-barres-canvas]').exists()).toBe(true)
+
+    // Le tiroir Type se replie au clic sur son propre en-tête, bien qu'il ne soit
+    // jamais la dimension active (#1663 revue round 2).
+    await w.find('[data-onglet="type"]').trigger('click')
+    expect(w.find('[data-onglet="type"]').attributes('aria-expanded')).toBe('false')
+    expect(w.find('[data-type-choix]').exists()).toBe(false)
+  })
+
+  it('Population puis Territoire(s) : exclusivité explicite, un seul FiltreEditor ; Données ouverte rend son catalogue (#1663 revue)', async () => {
+    const cellule = { resource: 'densite', coordinates: {} }
+    const specBarres: CahierFigureSpec = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
+      encodings: {}, display: {}, texts: {},
+      bars: assurerIdsBarres(ajouterBarre(barresVides(), segmentDe(cellule))),
+    }
+    const w = mountChooser({ spec: specBarres })
+    const compteFiltreEditeurs = () => w.findAll('.filtre-editeur').length
+
+    await w.find('[data-onglet="filtre"]').trigger('click')
+    expect(w.find('[data-onglet="filtre"]').attributes('aria-expanded')).toBe('true')
+    expect(compteFiltreEditeurs()).toBe(1)
+
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    expect(w.find('[data-onglet="filtre"]').attributes('aria-expanded')).toBe('false')
+    expect(w.find('[data-onglet="territoire"]').attributes('aria-expanded')).toBe('true')
+
+    // Sélection d'un segment dans Territoire(s) : son éditeur de filtre est le seul.
+    const cible = w.find('[data-territoire-cible]')
+    expect(cible.exists(), 'cible de segment').toBe(true)
+    await cible.trigger('click')
+    expect(compteFiltreEditeurs()).toBe(1)
+
+    // Données est restée ouverte à côté de Territoire(s) : son catalogue rend
+    // (chaque en-tête est un basculeur — on ne la « réactive » pas au clic, son
+    // corps ouvert suffit), toujours un seul éditeur de filtre.
+    expect(w.find('[data-onglet="toile"]').attributes('aria-expanded')).toBe('true')
+    expect(w.findAll('.choix-donnees__item').some((b) => b.text().includes('Densit? de population'))).toBe(true)
+    expect(compteFiltreEditeurs()).toBe(1)
+  })
+})
+
 describe('Modale du choix de données élargie sur bureau, inchangée sur téléphone (#1489 ronde 2)', () => {
-  it('le dialogue et la toile font min(1120px, …) sur bureau ; le palier 760px garde le pleine largeur téléphone', () => {
+  it('le dialogue et la toile font min(1440px, …) sur bureau (#1663) ; le palier 760px garde le pleine largeur téléphone', () => {
     const atelier = readFileSync(resolve(process.cwd(), 'src/views/AtelierView.vue'), 'utf8').replace(/\r\n/g, '\n')
     // La coquille du dialogue Données vit désormais dans le squelette partagé (#1606).
     const chooser = readFileSync(resolve(process.cwd(), 'src/cahier/figure/dialogue/dialogueFigure.css'), 'utf8').replace(/\r\n/g, '\n')
-    expect(atelier).toContain('.atelier-dialog-figure { max-width: min(1120px, 96vw); width: min(1120px, 96vw); }')
-    expect(chooser).toContain('width: min(1120px, 100%)')
+    expect(atelier).toContain('.atelier-dialog-figure { max-width: min(1440px, 96vw); width: min(1440px, 96vw); }')
+    expect(chooser).toContain('width: min(1440px, 100%)')
     // Téléphone inchangé : les règles du palier existant restent entières des deux côtés.
     expect(atelier).toContain('@media (max-width: 760px) {\n  .atelier-dialog-figure { max-width: 100vw; width: 100vw;')
     expect(chooser).toContain('@media (max-width: 760px) {')

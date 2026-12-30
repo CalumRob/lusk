@@ -30,9 +30,9 @@ import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { FiltreSpecData } from '@/cahier/figure/core/filtre'
 import {
   assignerAlphaSegments, assignerAlphaSeries,
-  assignerTerritoireSegments, assignerTerritoireSeries, cibleModeleDepuisSegment, cibleSerieDepuisModele,
+  assignerTerritoireSegments, assignerTerritoireSeries, cibleModeleDepuisSegment,
   compterNiveauGenerateur, developperSegments, developperSeries, filtreEffectif, niveauxSousSource,
-  replierSegments, replierSeries, selectionModeleDepuisSegments, selectionModeleDepuisSeries,
+  replierSegments, replierSeries, selectionModeleDepuisSegments,
   sourceResolueAuDessusCommune,
 } from '@/cahier/figure/core/territoireOnglet'
 import { composeFigure } from '@/cahier/figure/grammar'
@@ -380,7 +380,7 @@ describe('Territoire(s) - logique pure (#1488)', () => {
     expect(erreur.motif).not.toBe(FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT)
   })
 
-  it('mapping toile -> cible écrite : segment ordinaire, segment générateur et série générée', () => {
+  it('mapping toile -> cible écrite : segment ordinaire et segment générateur', () => {
     const spec = barreSpec([
       groupe('g1', [
         barre('b1', [segment(CELL, FIXED_EPCI_X), segment(CELL2, CAHIER)]),
@@ -400,19 +400,6 @@ describe('Territoire(s) - logique pure (#1488)', () => {
     expect(cibleGeneree).toMatchObject({ barId: 'b2', segmentIndex: 0 })
     expect(selectionModeleDepuisSegments(specOps, modele.bars, [{ barId: 'b2', segmentIndex: 0, key: 'b2::0' }]))
       .toContain(`${membre.id}::0`)
-
-    const courbeSpec: FigureCourbeSpec = {
-      series: [serie('s1', { kind: 'generator', source: FIXED_EPCI_X, level: 'commune' })],
-      axe: 'horizon', nameSource: 'cellule',
-    }
-    const courbeDoc: CahierFigureSpecResolu = {
-      prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' },
-      encodings: {}, display: displayedByDefault(), texts: {}, courbe: courbeSpec,
-    }
-    const courbeModele = composeFigure({ spec: courbeDoc, reference, cohorts: [], discovery })
-    const serieGeneree = courbeModele.courbe!.series.find((s) => s.generatedBy === 's1')!
-    expect(cibleSerieDepuisModele(courbeModele.courbe, serieGeneree.id)).toBe('s1')
-    expect(selectionModeleDepuisSeries(courbeSpec, courbeModele.courbe, ['s1'])).toContain(serieGeneree.id)
   })
 })
 
@@ -432,7 +419,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect(onglet.text()).toContain(FIGURE_SECTION_TERRITOIRE_LABEL)
     await onglet.trigger('click')
     expect(w.find('[data-onglet-territoire][data-mode="barres"]').exists()).toBe(true)
-    expect(w.find('[data-territoire-canvas]').exists()).toBe(true)
+    expect(w.find('[data-barres-canvas]').exists()).toBe(true)
     const cible0 = w.find('[data-territoire-cible="b1::0"]')
     const cible1 = w.find('[data-territoire-cible="b1::1"]')
     expect(cible0.exists()).toBe(true)
@@ -451,7 +438,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     const w = monterChoix(spec)
     await attendreAcquisitions()
     await w.find('[data-onglet="territoire"]').trigger('click')
-    const canvas = w.find('[data-territoire-canvas]')
+    const canvas = w.find('[data-barres-canvas]')
     const membres = canvas.findAll('[data-barre-id^="b1::"] .cahier-barres__segment')
     expect(membres.length).toBeGreaterThan(0)
     expect(membres.every((m) => m.attributes('data-segment-choisi') === undefined)).toBe(true)
@@ -499,7 +486,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     const w = monterChoix(spec)
     await attendreAcquisitions()
     await w.find('[data-onglet="territoire"]').trigger('click')
-    const rectSegment = w.find('[data-territoire-canvas] [data-barre-id="b1"] .cahier-barres__segment[data-segment-index="1"]')
+    const rectSegment = w.find('[data-barres-canvas] [data-barre-id="b1"] .cahier-barres__segment[data-segment-index="1"]')
     expect(rectSegment.exists()).toBe(true)
     await rectSegment.trigger('click')
     expect(w.find('[data-territoire-cible="b1::1"]').attributes('aria-pressed')).toBe('true')
@@ -699,7 +686,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect(onglet.exists()).toBe(true)
     await onglet.trigger('click')
     expect(w.find('[data-onglet-territoire][data-mode="anneau"]').exists()).toBe(true)
-    expect(w.find('[data-territoire-canvas] [data-donut-arc]').exists()).toBe(true)
+    expect(w.find('[data-anneau-canvas] [data-donut-arc]').exists()).toBe(true)
     expect(w.find('[data-territoire-cible="r1::0"] [data-binding]').text()).toBe('Bretagne')
     expect(w.find('[data-territoire-cible="r1::1"] [data-binding]').text()).toBe('Territoire du Cahier')
 
@@ -813,20 +800,22 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect(wRegion.find('[data-developper]').attributes('disabled')).toBeUndefined()
   })
 
-  it('Courbe : clic sur une série du dessin bascule sa sélection', async () => {
+  it('Courbe : clic sur une série du dessin bascule sa sélection Territoire(s) sur la toile unique (#1488 restauré, #1663 revue round 5)', async () => {
     const spec = docCourbe([serie('s1', FIXED_REGION), serie('s2', FIXED_EPCI_X)])
     const w = monterChoix(spec)
     await attendreAcquisitions()
     await w.find('[data-onglet="territoire"]').trigger('click')
-    const serieDessin = w.find('[data-territoire-canvas] [data-serie-id="s1"]')
+    const serieDessin = w.find('[data-courbe-canvas] [data-serie-id="s1"]')
     expect(serieDessin.exists()).toBe(true)
     await serieDessin.trigger('click')
-    expect(w.find('[data-territoire-cible="s1"]').attributes('aria-pressed')).toBe('true')
     expect(serieDessin.classes()).toContain('cahier-courbe__serie--choisie')
+    expect(w.find('[data-territoire-cible="s1"]').attributes('aria-pressed')).toBe('true')
     await w.find('[data-territoire-cible="s2"]').trigger('click')
     expect(w.find('[data-territoire-cible="s2"]').attributes('aria-pressed')).toBe('true')
-    expect(w.find('[data-serie-id="s1"]').classes()).toContain('cahier-courbe__serie--choisie')
-    expect(w.find('[data-serie-id="s2"]').classes()).toContain('cahier-courbe__serie--choisie')
+    expect(w.find('[data-territoire-cible="s1"]').attributes('aria-pressed')).toBe('true')
+    await serieDessin.trigger('click')
+    expect(w.find('[data-territoire-cible="s1"]').attributes('aria-pressed')).toBe('false')
+    expect(w.find('[data-territoire-cible="s2"]').attributes('aria-pressed')).toBe('true')
   })
 
   it('Dialogue Développer : CahierDialog natif, focus initial sur Annuler, fermeture rendant le focus au déclencheur', async () => {
@@ -1597,14 +1586,14 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
   it('Barres et Courbe : les toiles ne portent plus le toggle Demi-teinte (#1489)', async () => {
     const wBarres = monterChoix(docBarres([groupe('g1', [barre('b1', [segment(CELL, FIXED_REGION)])])]))
     await attendreAcquisitions()
-    await wBarres.findAll('button').find((b) => b.text() === 'Barres')!.trigger('click')
+    await wBarres.find('[data-onglet="type"]').trigger('click')
+    await wBarres.find('[data-type-choix="barres"]').trigger('click')
     expect(wBarres.find('[data-demi-teinte]').exists()).toBe(false)
 
     const wCourbe = monterChoix(docCourbe([serie('s1', FIXED_REGION)]))
     await attendreAcquisitions()
-    const onglets = wCourbe.findAll('button').filter((b) => /Courbe|Barres/.test(b.text()))
-    const barres = onglets.find((b) => b.text() === 'Barres' || b.text() === 'Courbe')
-    if (barres) await barres.trigger('click')
+    await wCourbe.find('[data-onglet="type"]').trigger('click')
+    await wCourbe.find('[data-type-choix="barres"]').trigger('click')
     expect(wCourbe.find('[data-demi-teinte]').exists()).toBe(false)
   })
 
@@ -1626,13 +1615,10 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     expect((filtre.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
 
     // Passage au Nuage puis retour aux Barres : le brouillon du segment ne doit pas être écrasé.
-    const nuage = w.findAll('button').find((b) => b.text().includes('Nuage'))
-    expect(nuage, 'prereglage nuage').toBeTruthy()
-    await nuage!.trigger('click')
+    await w.find('[data-onglet="type"]').trigger('click')
+    await w.find('[data-type-choix="nuage"]').trigger('click')
     await w.vm.$nextTick()
-    const barres = w.findAll('button').find((b) => b.text().includes('Barres'))
-    expect(barres, 'prereglage barres').toBeTruthy()
-    await barres!.trigger('click')
+    await w.find('[data-type-choix="barres"]').trigger('click')
     await w.vm.$nextTick()
 
     await boutonTexte(w, 'Valider').trigger('click')
@@ -1719,6 +1705,9 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     expect(entete.find('[data-ajouter-dans-groupe-territoire]').exists()).toBe(false)
     expect(entete.find('[data-ajouter-nouveau-groupe-territoire]').exists()).toBe(false)
     // Les actions de cible restent dans la toile, onglet Toile.
+    // (Tiroirs basculeurs #1663 revue round 2 : le premier clic replie le tiroir
+    // resté ouvert, le second le rouvre en activant la dimension.)
+    await w.find('[data-onglet="toile"]').trigger('click')
     await w.find('[data-onglet="toile"]').trigger('click')
     const boutonGroupe = w.find('[data-ajouter-dans-groupe-anneau]')
     expect(boutonGroupe.exists()).toBe(true)
@@ -1726,6 +1715,7 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     await nextTick()
     expect(w.find('[data-ajouter-dans-groupe-anneau]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-note-cible]').text()).toContain('Bretagne')
+    await w.find('[data-onglet="territoire"]').trigger('click')
     await w.find('[data-onglet="territoire"]').trigger('click')
     expect(w.find('[data-groupe-territoire="g1"] [data-ajouter-dans-groupe-territoire]').exists()).toBe(false)
 
@@ -1784,6 +1774,7 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     expect(w.findAll('[data-territoire-ligne]')).toHaveLength(3)
     // La toile garde ses actions de cible inchangées.
     await w.find('[data-onglet="toile"]').trigger('click')
+    await w.find('[data-onglet="toile"]').trigger('click')
     expect(w.find('[data-ajouter-dans-groupe-anneau]').exists()).toBe(false)
     expect(w.find('[data-ajouter-nouveau-groupe]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-groupe-plein]').text()).toContain('trois anneaux')
@@ -1792,9 +1783,11 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     expect(w.find('[data-ajouter-nouveau-groupe]').attributes('aria-pressed')).toBe('false')
     expect(w.find('[data-note-cible]').text()).not.toContain('nouveau groupe')
     await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-onglet="territoire"]').trigger('click')
     expect(w.find('[data-groupe-territoire="g1"] [data-ajouter-nouveau-groupe-territoire]').exists()).toBe(false)
     expect(w.find('[data-groupe-territoire="g1"] [data-groupe-plein]').exists()).toBe(false)
     // Retour à la toile : la cible « nouveau groupe » se choisit là-bas.
+    await w.find('[data-onglet="toile"]').trigger('click')
     await w.find('[data-onglet="toile"]').trigger('click')
     expect(w.find('[data-ajouter-nouveau-groupe]').attributes('aria-pressed')).toBe('false')
     await w.find('[data-ajouter-nouveau-groupe]').trigger('click')
@@ -1819,8 +1812,10 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
 
     // Choisir un autre indicateur dans le catalogue, puis revenir à l'onglet Territoire(s).
     await w.find('[data-onglet="toile"]').trigger('click')
+    await w.find('[data-onglet="toile"]').trigger('click')
     await w.find('[data-ligne-cle="ind2"]').trigger('click')
     await flushPromises()
+    await w.find('[data-onglet="territoire"]').trigger('click')
     await w.find('[data-onglet="territoire"]').trigger('click')
     ligne = w.find('[data-territoire-ligne="r1"]')
     const utiliserActif = ligne.find('[data-utiliser-indicateur-choisi]')
@@ -1839,9 +1834,12 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     const spec = docAnneau([{ id: 'r1', parts: [partAnneau(CELL, CAHIER)], tourComplet: { kind: 'somme' } }])
     const w = monterChoix(spec)
     await attendreAcquisitions()
+    await w.find('[data-onglet="type"]').trigger('click')
     expect(w.findAll('button').some((b) => b.text() === 'Anneaux')).toBe(true)
     const ongletToile = w.find('[data-onglet="toile"]')
-    expect(ongletToile.text()).toContain('Anneaux')
+    // #1663 : la section de la toile s'appelle « Données » (son résumé compte les anneaux).
+    expect(ongletToile.text()).toContain('Données')
+    expect(ongletToile.text()).toContain('anneau')
   })
 
   it('les deux marques partagent le même composant de ligne et le même en-tête de groupe (aucune copie par marque)', () => {

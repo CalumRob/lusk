@@ -37,7 +37,7 @@ import type { HauteurFigure } from '@/cahier/document'
 import { measureAxisTitle } from '@/cahier/figure/cahierAxisTitleMesure'
 import { rotatedAxisTitleRail, wrapRotatedAxisTitle } from '@/cahier/figure/cahierAxisTitle'
 import {
-  CAHIER_SCATTER_HEIGHTS, nearestScatterPoint, pointerToViewBox, scatterTooltipAnchor, viewBoxTransform, type ScatterTitleBox,
+  hauteurDessinFigurePx, nearestScatterPoint, pointerToViewBox, scatterTooltipAnchor, viewBoxTransform, type ScatterTitleBox,
 } from './cahierScatterGeometry'
 import {
   BASE_ETIQUETTE_BASSE, DESCENTE_ETIQUETTE, caracteresInclinesMax,
@@ -120,7 +120,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => observateur?.disconnect())
 
-const hauteurTotale = computed(() => props.heightPx ?? CAHIER_SCATTER_HEIGHTS[props.height])
+const hauteurTotale = computed(() => props.heightPx ?? hauteurDessinFigurePx(props.height))
 
 /* ------------------------------------------------ géométrie : celle du nuage */
 const MARGE = CAHIER_FIGURE_GEOMETRY.margin
@@ -464,8 +464,10 @@ function positionAjout(): { x: number; y: number } {
 
 /* ------------------------------------------------ états */
 const seriesPresentes = computed(() => props.courbe.series.length)
+// Interactif (la toile d'édition), le cadre se dessine toujours — même loi que
+// les Barres (#1663 revue round 5) : une Courbe vide montre ses axes.
 const dessinerSvg = computed(() =>
-  seriesPresentes.value > 0 && !props.courbe.toutesIndisponibles)
+  props.interactive || (seriesPresentes.value > 0 && !props.courbe.toutesIndisponibles))
 const montrerMessage = computed(() => !dessinerSvg.value && (props.mode === 'lecteur' || Boolean(props.errorText)))
 const absentAuModele = computed(() => seriesPresentes.value === 0 && props.mode === 'modele' && !props.interactive && !props.loading && !props.errorText)
 

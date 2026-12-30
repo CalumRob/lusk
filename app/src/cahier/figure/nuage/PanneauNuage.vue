@@ -158,15 +158,82 @@ export function creerPanneauNuage(env: EnvironnementPanneau): ControleurPanneau 
 </script>
 
 <script setup lang="ts">
-import type { PropsPanneau } from '../panneaux'
+/**
+ * La toile du Nuage (#1663 revue round 4) : le brouillon vivant dessiné par le
+ * MÊME composant que la figure en page (`CahierScatterCloud`, via la facette de
+ * rendu `renduNuage.propsEditeur` — jamais un second dessin), points et infobulle
+ * du constructeur partagé `construireNuage`. Avant X/Y, le
+ * modèle ne porte aucun point : le cadre tient avec le texte vide du modèle.
+ */
+import { computed } from 'vue'
 
-defineProps<PropsPanneau>()
+import { APERCU_LABEL, FIGURE_AUCUN_POINT_TEXT, figurePlotLabel } from '@/cahier/content'
+import { HAUTEUR_FIGURE_DEFAUT } from '@/cahier/document'
+import { resoudreEspacementFigure } from '../espacement'
+import type { PropsPanneau } from '../panneaux'
+import { stylesFigureReduite } from '../dialogue/toile'
+import { construireNuage } from './points'
+import { renduNuage } from './rendu'
+
+const props = defineProps<PropsPanneau>()
+
+// Points et infobulle : le constructeur unique partagé avec la page
+// (#1663 revue round 5) — la carte des territoires y est construite une fois.
+// La figure réduite (#1663 revue round 10) : le dessin seul est disposé à la
+// taille réelle puis réduit ; aucun outil au-dessus à réserver.
+const stylesFigure = computed(() => stylesFigureReduite({
+  largeurReellePx: props.largeurFigurePx ?? 0,
+  largeurReduitePx: props.largeurFigureReduitePx ?? 0,
+  hauteurReduitePx: props.hauteurFigureReduitePx ?? 0,
+  echelle: props.echelleFigure ?? 1,
+}))
+const nuage = computed(() => construireNuage(props.modele, props.brouillon))
+const scatterPoints = computed(() => nuage.value.points)
+const propsNuage = computed<Record<string, unknown> | null>(() => {
+  const modele = props.modele
+  const spec = props.specResolue
+  if (!modele || !spec) return null
+  return renduNuage.propsEditeur({
+    uid: 'editeur-nuage',
+    spec,
+    modele,
+    axisYText: modele.axes.y?.title ?? '',
+    height: props.hauteurFigure ?? HAUTEUR_FIGURE_DEFAUT,
+    espacement: resoudreEspacementFigure(props.brouillon),
+    plotLabel: figurePlotLabel(modele.points.length, modele.title),
+    loading: props.loading,
+    erreur: null,
+    editable: true,
+    domainKey: JSON.stringify(props.brouillon.encodings ?? {}),
+    scatterPoints: scatterPoints.value,
+    describe: nuage.value.describe,
+    onGeometry: () => {},
+    onEditBarLabel: () => {},
+    onEditGroupLabel: () => {},
+  })
+})
 </script>
 
 <template>
-  <span class="panneau-marque" data-panneau-marque="nuage" aria-hidden="true" />
+  <div class="panneau-marque" data-panneau-marque="nuage">
+    <section class="nuage-toile" data-nuage-canvas>
+      <!-- Épinglable sur téléphone (#1663 revue round 12) : la figure seule, sans barre d'outils.
+           Le repère d'aperçu vit sur l'ensemble épinglable (role region) : la section
+           devient `display: contents` sur téléphone sans perdre son repère. -->
+      <div class="canvas-epingle" role="region" :aria-label="APERCU_LABEL">
+        <div class="canvas-figure" :style="stylesFigure.boite">
+          <div class="canvas-figure__contenu" data-figure-contenu :style="stylesFigure.contenu">
+            <component :is="renduNuage.composant" v-if="propsNuage" v-bind="propsNuage" />
+            <p v-else class="nuage-toile__vide">{{ FIGURE_AUCUN_POINT_TEXT }}</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
 </template>
 
 <style scoped>
-.panneau-marque { display: none; }
+.panneau-marque { display: contents; }
+.nuage-toile { min-width: 0; width: 100%; }
+.nuage-toile__vide { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); text-align: center; }
 </style>

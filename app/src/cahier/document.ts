@@ -108,6 +108,32 @@ export const INTERLIGNES = ['1', '1.15', '1.3', '1.5', '2'] as const
 export const ALIGNEMENTS_IMAGE = ['full', 'half', 'third'] as const
 export const LARGEURS_FIGURE = ['full', 'two-thirds', 'half', 'third'] as const
 export type LargeurFigure = (typeof LARGEURS_FIGURE)[number]
+/**
+ * La fraction de la colonne que chaque catégorie de largeur de Figure occupe
+ * dans son Format — UNE seule loi, dérivée de `LARGEURS_FIGURE` (même ordre) :
+ * la page (`FigureNodeView`, lecteur `DocumentRenderer`) et la toile de
+ * l'Éditeur (`dialogue/toile.ts`) la lisent, jamais une copie locale.
+ */
+const FRACTIONS_LARGEUR_PAR_POSITION: readonly number[] = [1, 2 / 3, 1 / 2, 1 / 3]
+export const FRACTIONS_LARGEUR_FIGURE: Readonly<Record<LargeurFigure, number>> =
+  Object.fromEntries(LARGEURS_FIGURE.map((largeur, index) => [largeur, FRACTIONS_LARGEUR_PAR_POSITION[index] ?? 1])) as Record<LargeurFigure, number>
+/** La fraction de colonne d'une catégorie de largeur de Figure. */
+export function fractionLargeurFigure(largeur: LargeurFigure): number {
+  return FRACTIONS_LARGEUR_FIGURE[largeur]
+}
+/**
+ * La largeur d'une Figure en pourcentage de sa colonne (la page et le
+ * lecteur), aux VALEURS HISTORIQUES exactes (`33%`, `66.666%`) : le partage
+ * de la loi (revue round 6) ne doit pas changer la mise en page rendue.
+ * Dérivée de `LARGEURS_FIGURE`, même ordre que les fractions.
+ */
+const POURCENTAGES_LARGEUR_PAR_POSITION: readonly string[] = ['100%', '66.666%', '50%', '33%']
+export const POURCENTAGES_LARGEUR_FIGURE: Readonly<Record<LargeurFigure, string>> =
+  Object.fromEntries(LARGEURS_FIGURE.map((largeur, index) => [largeur, POURCENTAGES_LARGEUR_PAR_POSITION[index] ?? '100%'])) as Record<LargeurFigure, string>
+/** Le pourcentage de colonne d'une catégorie de largeur de Figure, tel que rendu en page. */
+export function pourcentageLargeurFigure(largeur: LargeurFigure): string {
+  return POURCENTAGES_LARGEUR_FIGURE[largeur]
+}
 export const ALIGNEMENTS_FIGURE = ['left', 'center', 'right'] as const
 export type AlignementFigure = (typeof ALIGNEMENTS_FIGURE)[number]
 export const HAUTEURS_FIGURE = ['compact', 'normal', 'tall'] as const

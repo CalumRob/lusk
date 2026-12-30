@@ -35,7 +35,7 @@ import {
   CAHIER_DONUT_DIAMETERS, CAHIER_DONUT_ECHELLE_FIGURE,
   type CahierDonutGroupe, type CahierDonutReading, type CahierDonutRing,
 } from '../cahier/figure/marks/cahierDonut'
-import { CAHIER_SCATTER_HEIGHTS } from '../cahier/figure/marks/cahierScatterGeometry'
+import { CAHIER_SCATTER_HEIGHTS, hauteurDessinFigurePx } from '../cahier/figure/marks/cahierScatterGeometry'
 
 const cellA = { resource: 'part_a', coordinates: { mode: 'a' } }
 const cellB = { resource: 'part_b', coordinates: { mode: 'b' } }
@@ -145,7 +145,7 @@ function monterAnneau(spec: CahierFigureSpec) {
   return { w, modele }
 }
 
-function monterToile(spec: CahierFigureSpec, options: { withModel?: boolean; celluleCourante?: FigureAnneauPart['cell'] | null; attach?: boolean } = {}) {
+function monterToile(spec: CahierFigureSpec, options: { withModel?: boolean; celluleCourante?: FigureAnneauPart['cell'] | null; attach?: boolean; figure?: Record<string, unknown> } = {}) {
   const modele = composer(spec).anneau!
   const w = mount(AnneauCanvas, {
     ...(options.attach ? { attachTo: document.body } : {}),
@@ -158,6 +158,7 @@ function monterToile(spec: CahierFigureSpec, options: { withModel?: boolean; cel
       discovery,
       cible: { kind: 'anneau', anneauId: spec.anneau!.groupes[0]?.rings[0]?.id ?? 'r1' },
       celluleCourante: options.celluleCourante ?? null,
+      ...options.figure,
     },
   })
   return { w, modele }
@@ -454,7 +455,7 @@ describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1
     for (const height of HAUTEURS) {
       expect(CAHIER_DONUT_DIAMETERS[height].endsWith('px')).toBe(true)
       expect(px(CAHIER_DONUT_DIAMETERS[height]))
-        .toBeCloseTo(CAHIER_SCATTER_HEIGHTS[height] * CAHIER_DONUT_ECHELLE_FIGURE, 1)
+        .toBeCloseTo(hauteurDessinFigurePx(height) * CAHIER_DONUT_ECHELLE_FIGURE, 1)
     }
     const normal = px(CAHIER_DONUT_DIAMETERS.normal)
     // 120 / 170 / 240 px : la Normale vaut 170 px, l'échelle a encore baissé (#1600).
@@ -481,7 +482,7 @@ describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1
     for (const height of HAUTEURS) {
       const w = mount(CahierAnneauChart, { props: { anneau: modele, title: 'Figure', height } })
       expect(diametre(w)).toBe(CAHIER_DONUT_DIAMETERS[height])
-      expect(px(diametre(w))).toBeCloseTo(CAHIER_SCATTER_HEIGHTS[height] * CAHIER_DONUT_ECHELLE_FIGURE, 1)
+      expect(px(diametre(w))).toBeCloseTo(hauteurDessinFigurePx(height) * CAHIER_DONUT_ECHELLE_FIGURE, 1)
     }
     const explicite = mount(CahierAnneauChart, { props: { anneau: modele, title: 'Figure', size: '8rem' } })
     expect(diametre(explicite)).toBe('8rem')
@@ -519,7 +520,7 @@ describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1
       })
       try {
         expect(diametre(apercu)).toBe(CAHIER_DONUT_DIAMETERS[height])
-        expect(px(diametre(apercu))).toBeCloseTo(CAHIER_SCATTER_HEIGHTS[height] * CAHIER_DONUT_ECHELLE_FIGURE, 1)
+        expect(px(diametre(apercu))).toBeCloseTo(hauteurDessinFigurePx(height) * CAHIER_DONUT_ECHELLE_FIGURE, 1)
       } finally {
         apercu.unmount()
       }
@@ -550,7 +551,7 @@ describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1
         for (let i = 0; i < 3; i++) await nextTick()
         await new Promise((resolve) => setTimeout(resolve, 0))
         expect(diametre(editeur)).toBe(CAHIER_DONUT_DIAMETERS[height])
-        expect(px(diametre(editeur))).toBeCloseTo(CAHIER_SCATTER_HEIGHTS[height] * CAHIER_DONUT_ECHELLE_FIGURE, 1)
+        expect(px(diametre(editeur))).toBeCloseTo(hauteurDessinFigurePx(height) * CAHIER_DONUT_ECHELLE_FIGURE, 1)
       } finally {
         editeur.unmount()
       }
@@ -749,6 +750,17 @@ describe('Anneau — Total d’un indicateur de bout en bout (#1581)', () => {
 })
 
 describe('AnneauCanvas — groupes, unité par anneau et sélection (#1575, #1581)', () => {
+  it('figure réduite : seul le dessin est disposé à la taille réelle puis réduit (#1663 revue round 11)', () => {
+    const spec = specAnneau({ groupes: [groupe([ring('r1', [part(cellA)])], 'g1')] })
+    const { w } = monterToile(spec, {
+      figure: { largeurFigurePx: 1010, echelleFigure: 0.5, largeurFigureReduitePx: 505, hauteurFigureReduitePx: 170 },
+    })
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('width: 1010px')
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('transform: scale(0.5)')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('width: 505px')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('height: 170px')
+  })
+
   it('un groupe plein (3 anneaux) offre un nouveau groupe au lieu d’un quatrième anneau', () => {
     const spec = specAnneau({
       groupes: [groupe([

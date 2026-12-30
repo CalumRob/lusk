@@ -28,9 +28,9 @@ import type { FigureCourbeModel, FigureCourbeSpec } from '../courbe/types'
 import { idSerie } from '../courbe/types'
 import {
   anneauxPlats, clePartAnneau, definirAlphaPart, definirTerritoirePart, developperPartAnneau,
-  parserClePartAnneau, replierPartAnneau,
+  replierPartAnneau,
 } from '../anneau/brouillon'
-import type { FigureAnneauModel, FigureAnneauSpec } from '../anneau/types'
+import type { FigureAnneauSpec } from '../anneau/types'
 import type { FigureLevel } from '../types'
 import type { CohortIndexMap } from './cohortes'
 import type { FiltreExpression, FiltreSpecData } from './filtre'
@@ -264,65 +264,6 @@ export function selectionModeleDepuisSegments(
     if (rang < 0) continue
     const barre = modele.bars.find((candidate) => candidate.id === cible.barId)
     if (barre && rang < barre.segments.length) ajoute(cleCibleSegment(barre.id ?? barre.key, rang))
-  }
-  return selection
-}
-
-/** La part écrite désignée par un clic sur le dessin Anneau (clé d'occurrence). */
-export function cibleAnneauDepuisModele(
-  modele: FigureAnneauModel | null | undefined,
-  occurrenceKey: string,
-): CiblePartAnneau | null {
-  if (!modele) return null
-  for (const ring of modele.rings) {
-    const part = ring.parts.find((candidate) => candidate.occurrenceKey === occurrenceKey)
-    if (!part) continue
-    return parserClePartAnneau(part.sourceKey)
-  }
-  return null
-}
-
-/** Les clés d'occurrence du modèle Anneau à surligner pour les parts écrites choisies. */
-export function selectionModeleDepuisAnneau(
-  modele: FigureAnneauModel | null | undefined,
-  cibles: readonly CiblePartAnneau[],
-): string[] {
-  if (!modele) return []
-  const choisies = new Set(cibles.map((cible) => cible.key))
-  return modele.rings
-    .flatMap((ring) => ring.parts)
-    .filter((part) => choisies.has(part.sourceKey))
-    .map((part) => part.occurrenceKey)
-}
-
-/** La série écrite désignée par un clic sur le dessin d'une Courbe. */
-export function cibleSerieDepuisModele(
-  modele: FigureCourbeModel | null | undefined,
-  modelSerieId: string,
-): string | null {
-  if (!modele?.series.some((candidate) => candidate.id === modelSerieId)) return null
-  return idParentModele(modele.series, modelSerieId)
-}
-
-/** Les ids de séries du modèle à surligner pour les séries écrites choisies. */
-export function selectionModeleDepuisSeries(
-  spec: FigureCourbeSpec,
-  modele: FigureCourbeModel | null | undefined,
-  serieIds: readonly string[],
-): string[] {
-  if (!modele) return []
-  const selection: string[] = []
-  const ajoute = (id: string): void => { if (!selection.includes(id)) selection.push(id) }
-  for (const id of serieIds) {
-    const serie = spec.series.find((candidate, index) => idSerie(candidate, index) === id)
-    if (!serie) continue
-    if (serie.territory.kind === 'generator') {
-      for (const modeleSerie of modele.series) {
-        if (modeleSerie.generatedBy === id) ajoute(modeleSerie.id)
-      }
-    } else if (modele.series.some((modeleSerie) => modeleSerie.id === id)) {
-      ajoute(id)
-    }
   }
   return selection
 }

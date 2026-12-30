@@ -18,7 +18,6 @@ import {
 } from '@/cahier/content'
 import type { HauteurFigure } from '@/cahier/document'
 import type { FigureSpacing } from '@/cahier/figure/types'
-import { ecartHauteurDessinFigure } from '@/cahier/figure/espacement'
 import type {
   FigureAnneauModel, FigureAnneauPartModel, FigureAnneauRingModel,
 } from './types'
@@ -53,7 +52,7 @@ const props = withDefaults(defineProps<{
 })
 
 const diametre = computed(() => props.size
-  ?? diametreAnneauAvecEcart(props.height, ecartHauteurDessinFigure(props.espacement)))
+  ?? diametreAnneauAvecEcart(props.height, props.espacement))
 
 const emit = defineEmits<{
   selectSegment: [key: string, modifs: { ctrl: boolean; shift: boolean }]

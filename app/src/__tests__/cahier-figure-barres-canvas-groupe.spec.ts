@@ -4,7 +4,7 @@
  * du créneau, ajout dans le groupe, hors du groupe) — une écriture par dépôt.
  */
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import BarresCanvas from '@/cahier/figure/barres/BarresCanvas.vue'
 import type {
@@ -269,24 +269,25 @@ describe('toile de Barres groupées (#1452)', () => {
     const wrapper = monter(spec, { ...modele([groupeModele('g1', [membre])]), sharedName: 'Indicateur' })
     await wrapper.find('[data-barre-id="b1::22001"]').trigger('click')
     const bouton = () => wrapper.find('[data-afficher-nom-barre]')
-    expect(bouton().attributes('aria-pressed')).toBe('true')
-    await bouton().trigger('click')
+    const cochee = () => (bouton().element as HTMLInputElement).checked
+    expect(cochee()).toBe(true)
+    await bouton().trigger('change')
     const masque = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
     expect(masque.bars[0]!.barres[0]!.showName).toBe(false)
     await wrapper.setProps({ spec: masque })
-    expect(bouton().attributes('aria-pressed')).toBe('false')
-    await bouton().trigger('click')
+    expect(cochee()).toBe(false)
+    await bouton().trigger('change')
     const visible = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
     expect(visible.bars[0]!.barres[0]!.showName).toBe(true)
     await wrapper.setProps({ spec: visible })
-    expect(bouton().attributes('aria-pressed')).toBe('true')
+    expect(cochee()).toBe(true)
   })
 
   it('le panneau règle l’affichage du nom de la barre et du libellé du créneau (#1564)', async () => {
     const wrapper = monter(specSimple(), modeleSimple())
     await wrapper.find('[data-barre-id="a"]').trigger('click')
-    expect(wrapper.find('[data-afficher-nom-barre]').attributes('aria-pressed')).toBe('true')
-    await wrapper.find('[data-afficher-nom-barre]').trigger('click')
+    expect((wrapper.find('[data-afficher-nom-barre]').element as HTMLInputElement).checked).toBe(true)
+    await wrapper.find('[data-afficher-nom-barre]').trigger('change')
     const apresBarre = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
     expect(apresBarre.bars[0]!.barres[0]!.showName).toBe(false)
     expect(apresBarre.bars[1]!.barres[0]!.showName).toBeUndefined()
@@ -302,8 +303,8 @@ describe('toile de Barres groupées (#1452)', () => {
     await groupe.find('[data-barre-id="a"]').trigger('click')
     // Dans un créneau multiple, le dessin trace le libellé du créneau : pas de bascule par barre.
     expect(groupe.find('[data-afficher-nom-barre]').exists()).toBe(false)
-    expect(groupe.find('[data-afficher-nom-groupe]').attributes('aria-pressed')).toBe('true')
-    await groupe.find('[data-afficher-nom-groupe]').trigger('click')
+    expect((groupe.find('[data-afficher-nom-groupe]').element as HTMLInputElement).checked).toBe(true)
+    await groupe.find('[data-afficher-nom-groupe]').trigger('change')
     const apresGroupe = groupe.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
     expect(apresGroupe.bars[0]!.showName).toBe(false)
     // La surcharge du créneau prime sur celle de ses barres.
@@ -316,8 +317,8 @@ describe('toile de Barres groupées (#1452)', () => {
     }
     const precedent = monter(avecPrecedence, modele([groupeModele('ga', [sousBarreModele('a', 50, 'ga'), sousBarreModele('b', 20, 'ga')])]))
     await precedent.find('[data-barre-id="a"]').trigger('click')
-    expect(precedent.find('[data-afficher-nom-groupe]').attributes('aria-pressed')).toBe('false')
-    await precedent.find('[data-afficher-nom-groupe]').trigger('click')
+    expect((precedent.find('[data-afficher-nom-groupe]').element as HTMLInputElement).checked).toBe(false)
+    await precedent.find('[data-afficher-nom-groupe]').trigger('change')
     expect((precedent.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec).bars[0]!.showName).toBe(true)
   })
 
@@ -382,6 +383,52 @@ describe('toile de Barres groupées (#1452)', () => {
     await wrapper.find('[data-barre-id="a"]').trigger('click')
     expect(wrapper.find('[data-panneau]').exists()).toBe(true)
     expect(wrapper.find('[data-panneau]').attributes('aria-label')).toBe('Barre 1')
+  })
+
+  it('la capture du pointeur ne s’arme qu’au seuil de glisser : un appui simple reste un clic sur le segment (#1663 revue round 8)', async () => {
+    const wrapper = monter(specSimple(), modeleSimple())
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    svg.getBoundingClientRect = () => domRect({ width: 640, height: 340 })
+    const groupe = wrapper.find('[data-barre-id="a"]').element as unknown as Element & { setPointerCapture?: (id: number) => void }
+    const capture = vi.fn()
+    groupe.setPointerCapture = capture
+    // Appui simple, sans déplacement : aucune capture — le clic qui suit vise
+    // encore le rectangle du segment (sinon le navigateur reciblerait le clic
+    // sur le <g> et la sélection de segment ne se ferait jamais au pointeur réel).
+    await wrapper.find('[data-barre-id="a"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 7, clientX: 200, clientY: 100 })
+    expect(capture).not.toHaveBeenCalled()
+    // Au-delà du seuil de 4 px, le glisser s’arme et la capture suit le geste.
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { pointerId: 7, clientX: 320, clientY: 100 })
+    expect(capture).toHaveBeenCalledWith(7)
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup', { clientX: 320, clientY: 100 })
+  })
+
+  it('appui puis sortie du dessin avant le seuil : le geste est abandonné, aucun glisser fantôme au retour (#1663 revue round 9)', async () => {
+    const wrapper = monter(specSimple(), modeleSimple())
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    svg.getBoundingClientRect = () => domRect({ width: 640, height: 340 })
+    const groupe = wrapper.find('[data-barre-id="a"]').element as unknown as Element & { setPointerCapture?: (id: number) => void }
+    const capture = vi.fn()
+    groupe.setPointerCapture = capture
+    // Appui, sortie du SVG avant tout déplacement, puis retour avec un
+    // déplacement franc : sans chemin de réinitialisation, l'appui abandonné
+    // armerait un glisser fantôme au simple survol.
+    await wrapper.find('[data-barre-id="a"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 9, clientX: 200, clientY: 100 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointerleave', { pointerId: 9, clientX: 200, clientY: 100 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { pointerId: 9, clientX: 420, clientY: 100 })
+    expect(capture).not.toHaveBeenCalled()
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup', { pointerId: 9, clientX: 420, clientY: 100 })
+    expect(wrapper.emitted('update:spec')).toBeUndefined()
+  })
+
+  it('figure réduite : seul le dessin est disposé à la taille réelle puis réduit (#1663 revue round 11)', () => {
+    const w = monter(specSimple(), modeleSimple(), {
+      largeurFigurePx: 1010, echelleFigure: 0.5, largeurFigureReduitePx: 505, hauteurFigureReduitePx: 170,
+    })
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('width: 1010px')
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('transform: scale(0.5)')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('width: 505px')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('height: 170px')
   })
 
   it('un petit déplacement au clic ne réordonne rien dans la spec (#1452 revue)', async () => {

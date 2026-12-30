@@ -22,7 +22,6 @@ import {
   FIGURE_TERRITOIRE_ALPHA_UNITE_LABEL,
   FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT,
   FIGURE_TERRITOIRE_AVERTISSEMENT_CRENEAU_TEXT,
-  FIGURE_TERRITOIRE_CANVAS_AIDE_TEXT,
   FIGURE_TERRITOIRE_CHOISIR_LABEL,
   FIGURE_TERRITOIRE_CONFIRMER_LABEL,
   FIGURE_TERRITOIRE_DEVELOPPER_INDISPONIBLE_TEXT,
@@ -76,9 +75,6 @@ import {
   assignerTerritoireAnneau,
   assignerTerritoireSegments,
   assignerTerritoireSeries,
-  cibleAnneauDepuisModele,
-  cibleModeleDepuisSegment,
-  cibleSerieDepuisModele,
   compterNiveauGenerateur,
   developperPartsAnneau,
   developperSegments,
@@ -95,9 +91,6 @@ import {
   replierPartsAnneau,
   replierSegments,
   replierSeries,
-  selectionModeleDepuisAnneau,
-  selectionModeleDepuisSegments,
-  selectionModeleDepuisSeries,
   sourceResolueAuDessusCommune,
   niveauxSousSource,
   type CiblePartAnneau,
@@ -130,9 +123,6 @@ import LigneTerritoire from './LigneTerritoire.vue'
 import ControlesCercleComplet from '../anneau/ControlesCercleComplet.vue'
 import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
 import FiltreEditor from '@/cahier/figure/filtre/FiltreEditor.vue'
-import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
-import CahierLineChart from '@/cahier/figure/marks/CahierLineChart.vue'
-import CahierAnneauChart from '@/cahier/figure/anneau/CahierAnneauChart.vue'
 import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
 
 const props = withDefaults(defineProps<{
@@ -176,8 +166,15 @@ const props = withDefaults(defineProps<{
   loading: boolean
   /** La Cellule de l'indicateur choisi dans le catalogue, pour « Utiliser l'indicateur choisi ». */
   celluleCourante?: FigureCell | null
+  /**
+   * Les cibles choisies depuis la toile unique de gauche (#1663 revue round 4),
+   * quand le panneau les expose (`selectionCiblesDepuisToile`) : elles
+   * synchronisent la sélection des lignes. Absent = sélection interne seule.
+   */
+  selectionExterne?: readonly string[]
 }>(), {
   celluleCourante: null,
+  selectionExterne: undefined,
 })
 
 const emit = defineEmits<{
@@ -200,6 +197,21 @@ const cibles = computed<CibleTerritoire[]>(() => {
 })
 
 const selection = ref<string[]>([])
+
+// La sélection portée par la toile de gauche (#1663 revue round 4) : même jeu
+// de clés que les clics de lignes — quand elle change depuis la toile, les
+// lignes la reflètent (garde d'égalité d'ensemble : pas de boucle avec
+// `maj-portee-filtre`, qui renvoie les mêmes clés au contrôleur).
+watch(
+  () => props.selectionExterne,
+  (cles) => {
+    if (!cles) return
+    const actuel = new Set(selection.value)
+    if (cles.length === actuel.size && cles.every((cle) => actuel.has(cle))) return
+    selection.value = [...cles]
+  },
+  { immediate: true },
+)
 
 function basculerCible(cle: string): void {
   const ensemble = new Set(selection.value)
@@ -538,9 +550,8 @@ function replierLigne(ligne: LigneTerritoireVue): void {
   adaptateur.value.replierLigne(ligne)
 }
 
-/** Les unités choisies (segments de Barres ou parts Anneau), clés écrites, dans l'ordre écrit. */
+/** Les unités choisies (segments de Barres, parts Anneau ou séries Courbe), clés écrites, dans l'ordre écrit. */
 const segmentsSelectionnes = computed<string[]>(() => {
-  if (props.mode === 'courbe') return []
   const choisies = new Set(selection.value)
   return cibles.value.map((cible) => cible.key).filter((cle) => choisies.has(cle))
 })
@@ -575,25 +586,6 @@ function majFiltre(expression: string): void {
 }
 function majConditions(liste: ListeConditionsCahier): void {
   emit('maj-conditions', liste)
-}
-
-const selectionModeleBarres = computed(() => selectionModeleDepuisSegments(props.bars, props.modeleBarres, ciblesSegmentsChoisies.value))
-const selectionModeleSeries = computed(() => selectionModeleDepuisSeries(props.courbe, props.modeleCourbe, selection.value))
-const selectionModeleAnneau = computed(() => selectionModeleDepuisAnneau(props.modeleAnneau, ciblesAnneauChoisies.value))
-
-function surSegmentModele(modelBarId: string, modelSegmentIndex: number): void {
-  const cible = cibleModeleDepuisSegment(props.bars, props.modeleBarres, modelBarId, modelSegmentIndex)
-  if (cible) basculerCible(cible.key)
-}
-
-function surSerieModele(modelSerieId: string): void {
-  const cle = cibleSerieDepuisModele(props.modeleCourbe, modelSerieId)
-  if (cle) basculerCible(cle)
-}
-
-function surPartModele(occurrenceKey: string): void {
-  const cible = cibleAnneauDepuisModele(props.modeleAnneau, occurrenceKey)
-  if (cible) basculerCible(cible.key)
 }
 
 /* --------------------------------------------------- assignation collective */
@@ -957,46 +949,9 @@ function confirmerDialogue(): void {
 
 <template>
   <div class="onglet-territoire" data-onglet-territoire :data-mode="mode">
-    <p class="toile-aide">{{ FIGURE_TERRITOIRE_CANVAS_AIDE_TEXT }}</p>
-
-    <div class="onglet-territoire__toile toile-cadre" data-territoire-canvas contenteditable="false">
-      <CahierBarChart
-        v-if="mode === 'barres' && modeleBarres"
-        :bars="modeleBarres"
-        height="normal"
-        :height-px="170"
-        mode="lecteur"
-        interactive
-        selection-seule
-        selection-segments
-        :selected-segments="selectionModeleBarres"
-        :loading="loading"
-        toile
-        @select-segment="surSegmentModele"
-      />
-      <CahierLineChart
-        v-else-if="mode === 'courbe' && modeleCourbe"
-        :courbe="modeleCourbe"
-        height="normal"
-        :height-px="170"
-        mode="lecteur"
-        interactive
-        selection-seule
-        :selected-series="selectionModeleSeries"
-        :loading="loading"
-        toile
-        @select-serie="surSerieModele"
-      />
-      <CahierAnneauChart
-        v-else-if="mode === 'anneau' && modeleAnneau"
-        :anneau="modeleAnneau"
-        :selected-keys="selectionModeleAnneau"
-        :loading="loading"
-        selectable
-        @select-segment="(key: string) => surPartModele(key)"
-        @touche-segment="(key: string) => surPartModele(key)"
-      />
-    </div>
+    <!-- Pas de dessin inline (#1663 revue round 4) : la toile unique de gauche
+         porte le dessin vivant et, pour Barres, le choix de segment ; ici les
+         lignes restent le mécanisme de sélection des cibles. -->
 
     <div
       v-if="cibles.length"

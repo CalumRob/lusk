@@ -875,7 +875,7 @@ async function attendreApercu(): Promise<void> {
   await attendreAcquisitions()
 }
 
-const barreCanva = (w: any, id: string) => w.find(`[data-canvas-portee] [data-barre-id="${id}"]`)
+const barreCanva = (w: any, id: string) => w.find(`[data-barres-canvas] [data-barre-id="${id}"]`)
 const segmentCanva = (w: any, id: string, index = 0) =>
   barreCanva(w, id).find(`.cahier-barres__segment[data-segment-index="${index}"]`)
 
@@ -902,7 +902,7 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     expect(toggle.exists()).toBe(true)
     expect(toggle.text()).toContain('Figure entière')
     expect(toggle.attributes('aria-pressed')).toBe('true')
-    expect(w.find('[data-canvas-portee]').exists()).toBe(true)
+    expect(w.find('[data-barres-canvas]').exists()).toBe(true)
     expect(barreCanva(w, 'b1').exists()).toBe(true)
     expect(barreCanva(w, 'b2').exists()).toBe(true)
     expect(w.findAll('.cahier-barres__segment--choisi')).toHaveLength(0)
@@ -1223,7 +1223,9 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     expect(boutonParTexte(w, 'Valider').attributes('disabled')).toBeDefined()
     // Passer à b1 seule (vraie barre filtrante, valeur absente ici) charge le
     // brouillon valide de b1 : l'erreur stockée de b2 (non éditée) ne s'affiche plus.
-    await choisirViaTerritoire(w, ['b1::0'])
+    // (La sélection précédente est restaurée à la réouverture #1663 revue round 4 :
+    // on la retire d'abord, puis on choisit b1.)
+    await choisirViaTerritoire(w, ['b2::0', 'b1::0'])
     expect(w.find('[data-filtre-erreur]').exists()).toBe(false)
     await attendreApercu()
     const apercu = w.find('[data-filtre-apercu]')
@@ -1269,7 +1271,7 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     let apercu = w.find('[data-filtre-apercu]')
     expect(apercu.text()).toContain('2 communes retenues sur 3')
     expect(apercu.text()).not.toContain('1 commune retenue')
-    await choisirViaTerritoire(w, ['b1::1'])
+    await choisirViaTerritoire(w, ['b1::0', 'b1::1'])
     await attendreApercu()
     apercu = w.find('[data-filtre-apercu]')
     expect(apercu.text()).toContain('1 commune retenue sur 3')
@@ -1296,7 +1298,7 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     await choisirViaTerritoire(w, ['b1::0'])
     expect(w.find('[data-filtre-erreur]').text()).toContain('Z')
     expect(boutonParTexte(w, 'Valider').attributes('disabled')).toBeDefined()
-    await choisirViaTerritoire(w, ['b1::1'])
+    await choisirViaTerritoire(w, ['b1::0', 'b1::1'])
     expect(w.find('[data-filtre-erreur]').exists()).toBe(false)
     await attendreApercu()
     const apercu = w.find('[data-filtre-apercu]')
@@ -1763,5 +1765,178 @@ describe('rangée Données — Retirer ne retire que le filtre de figure (#1453)
     expect(specFigure().filtre).toBeUndefined()
     expect(specFigure().bars!.bars[0]!.barres[0]!.segments[0]!.filtre).toBe('B')
     expect(specFigure().bars!.bars[0]!.barres[1]!.segments[0]!.filtre).toBe('A')
+  })
+})
+
+describe('téléphone — l’éditeur par ligne reste dans le flux sous la figure épinglée (#1663 revue round 12)', () => {
+  it('ouverture directe en largeur téléphone : les éditeurs sont rendus sous le wrapper épinglable (outils + figure), jamais téléportés', async () => {
+    const originale = window.matchMedia
+    window.matchMedia = ((requete: string) => ({
+      matches: requete.includes('760'),
+      media: requete,
+      onchange: null,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent() { return false },
+    })) as typeof window.matchMedia
+    try {
+      const w = monterChoix(specUI({ groupes: [groupePop('g1', 'Créneau', [barrePopUI('b1', littoralC)])] }))
+      await attendreAcquisitions()
+      await w.find('[data-barre-id="b1"]').trigger('click')
+      const epingle = w.find('.canvas-epingle')
+      expect(epingle.exists()).toBe(true)
+      expect(epingle.find('[data-figure-outils]').exists()).toBe(true)
+      expect(epingle.find('[data-figure-contenu]').exists()).toBe(true)
+      const panneau = w.find('[data-barres-canvas] [data-panneau]')
+      expect(panneau.exists()).toBe(true)
+      expect(epingle.element.contains(panneau.element)).toBe(false)
+    } finally {
+      window.matchMedia = originale
+    }
+  })
+
+  it('le premier tiroir reste le premier enfant de la colonne des sections (bordure haute restaurée)', () => {
+    const w = monterChoix(specUI({ groupes: [groupePop('g1', 'Créneau', [barrePopUI('b1', littoralC)])] }))
+    const colonne = w.find('.choix-donnees__sections-colonne')
+    expect(colonne.exists()).toBe(true)
+    expect(colonne.element.firstElementChild?.classList.contains('choix-donnees__section')).toBe(true)
+  })
+})
+
+describe('téléphone — la portée du filtre recalcule l’échelle dans le budget épinglable (#1663 revue round 14)', () => {
+  it('ouverture de Population : la barre de portée apparaît, l’observateur de l’ensemble épinglable remesure et resserre la figure', async () => {
+    const proto = HTMLElement.prototype
+    const restaures: Array<() => void> = []
+    const stubAccesseur = (prop: string, get: (el: HTMLElement) => number) => {
+      const ancienne = Object.getOwnPropertyDescriptor(proto, prop)
+      Object.defineProperty(proto, prop, { configurable: true, get() { return get(this as HTMLElement) } })
+      restaures.push(() => {
+        Reflect.deleteProperty(proto, prop)
+        if (ancienne) Object.defineProperty(proto, prop, ancienne)
+      })
+    }
+    stubAccesseur('clientWidth', (el) => el.classList.contains('choix-donnees__toile-gauche') ? 334 : el.classList.contains('choix-donnees__corps--sections') ? 334 : 0)
+    stubAccesseur('clientHeight', (el) => el.classList.contains('choix-donnees__corps--sections') ? 660 : el.classList.contains('choix-donnees__toile-gauche') ? 500 : 0)
+    stubAccesseur('offsetHeight', (el) => el.hasAttribute('data-figure-contenu') ? 340 : 0)
+    const protoElement = Element.prototype
+    const ancienneRect = Object.getOwnPropertyDescriptor(protoElement, 'getBoundingClientRect')
+    Object.defineProperty(protoElement, 'getBoundingClientRect', {
+      configurable: true,
+      value: function (this: Element) {
+        // Montage détaché (hors document) : la portée se cherche dans l'ensemble épinglé de la boîte.
+        const portee = this.closest?.('.canvas-epingle')?.querySelector('[data-portee-figure]')
+        const sommet = this.classList?.contains('canvas-figure') ? (portee ? 110 : 40) : 0
+        return { x: 0, y: sommet, top: sommet, left: 0, bottom: sommet, right: 0, width: 0, height: 0, toJSON: () => ({}) } as DOMRect
+      },
+    })
+    restaures.push(() => {
+      Reflect.deleteProperty(protoElement, 'getBoundingClientRect')
+      if (ancienneRect) Object.defineProperty(protoElement, 'getBoundingClientRect', ancienneRect)
+    })
+    const originaleMQ = window.matchMedia
+    window.matchMedia = ((requete: string) => ({
+      matches: requete.includes('760'),
+      media: requete,
+      onchange: null,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent() { return false },
+    })) as typeof window.matchMedia
+    const observateurs: Array<{ cb: () => void; els: Set<Element> }> = []
+    const ancienRO = (globalThis as Record<string, unknown>).ResizeObserver
+    ;(globalThis as Record<string, unknown>).ResizeObserver = class {
+      cb: () => void
+      els = new Set<Element>()
+      constructor(cb: () => void) { this.cb = cb; observateurs.push(this) }
+      observe(el: Element) { this.els.add(el) }
+      unobserve(el: Element) { this.els.delete(el) }
+      disconnect() { this.els.clear() }
+    }
+    try {
+      const convertie = specStockeeAvecListeDepuisResolue(specUI({ groupes: [groupePop('g1', 'Créneau', [barrePopUI('b1', littoralC)])] }))
+      const w = mount(DataChooser, {
+        props: {
+          open: true, discovery, loading: false, error: null,
+          level: 'commune', spec: convertie.spec,
+          conditionsDuCahier: convertie.liste,
+          prereglages: FIGURE_PREREGLAGES, reference: referenceUI, territoire: referenceUI[5]!,
+        },
+      })
+      montages.push(w)
+      await attendreAcquisitions()
+      await nextTick()
+      // Budget téléphone : plafond 257 (39 % de 660) − outils 40 → figure 217 de haut
+      // (boîte arrondie au-dessus : tout le dessin réduit, libellés compris).
+      expect(w.find('.canvas-figure').attributes('style')).toContain('height: 217px')
+      await w.find('[data-onglet="filtre"]').trigger('click')
+      await nextTick()
+      expect(w.find('[data-portee-figure]').exists()).toBe(true)
+      // La barre de portée a grandi l'ensemble épinglé : son observateur remesure.
+      const epingle = w.find('.canvas-epingle').element as Element
+      observateurs.filter((o) => o.els.has(epingle)).forEach((o) => o.cb())
+      await nextTick()
+      // Outils 110 (portée comprise) → figure resserrée à 147, ensemble dans le budget.
+      expect(w.find('.canvas-figure').attributes('style')).toContain('height: 147px')
+      expect(w.find('[data-figure-contenu]').attributes('style')).toContain('transform: scale(0.4323529411764706)')
+    } finally {
+      restaures.forEach((r) => r())
+      window.matchMedia = originaleMQ
+      ;(globalThis as Record<string, unknown>).ResizeObserver = ancienRO
+    }
+  })
+})
+
+describe('toile — la figure réduite traverse hôte → panneau → toile (#1663 revue round 11)', () => {
+  it('les props atteignent le dessin rendu et la hauteur d’outils (marges comprises) est retranchée de la hauteur utile', async () => {
+    // Tailles simulées : colonne 2000×300, boîte de figure à 40 px du haut du
+    // contenu (outils + interstices), contenu de figure 340. L'échelle attendue
+    // est donc (300-40)/340 — sans la soustraction elle vaudrait 300/340.
+    const proto = HTMLElement.prototype
+    const restaurations: Array<() => void> = []
+    const stub = (prop: 'clientWidth' | 'clientHeight' | 'offsetHeight' | 'offsetTop', get: (el: HTMLElement) => number) => {
+      const ancienne = Object.getOwnPropertyDescriptor(proto, prop)
+      Object.defineProperty(proto, prop, { configurable: true, get() { return get(this as HTMLElement) } })
+      restaurations.push(() => {
+        Reflect.deleteProperty(proto, prop)
+        if (ancienne) Object.defineProperty(proto, prop, ancienne)
+      })
+    }
+    stub('clientWidth', (el) => el.classList.contains('choix-donnees__toile-gauche') ? 2000 : el.classList.contains('choix-donnees__corps--sections') ? 2400 : 0)
+    stub('clientHeight', (el) => el.classList.contains('choix-donnees__toile-gauche') ? 300 : 0)
+    stub('offsetHeight', (el) => el.hasAttribute('data-figure-contenu') ? 340 : 0)
+    // La mesure d'outils lit les rect.top (boîte de figure à 40 sous l'ensemble épinglable).
+    const protoElement = Element.prototype
+    const ancienneRect = Object.getOwnPropertyDescriptor(protoElement, 'getBoundingClientRect')
+    Object.defineProperty(protoElement, 'getBoundingClientRect', {
+      configurable: true,
+      value: function (this: Element) {
+        const sommet = this.classList.contains('canvas-figure') ? 40 : 0
+        return { x: 0, y: sommet, top: sommet, left: 0, bottom: sommet, right: 0, width: 0, height: 0, toJSON: () => ({}) } as DOMRect
+      },
+    })
+    restaurations.push(() => {
+      Reflect.deleteProperty(protoElement, 'getBoundingClientRect')
+      if (ancienneRect) Object.defineProperty(protoElement, 'getBoundingClientRect', ancienneRect)
+    })
+    const ancienRO = (globalThis as Record<string, unknown>).ResizeObserver
+    ;(globalThis as Record<string, unknown>).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }
+    try {
+      const w = monterChoix(specUI({ groupes: [groupePop('g1', 'Créneau', [barrePopUI('b1', littoralC)])] }))
+      await nextTick()
+      const contenu = w.find('[data-figure-contenu]')
+      expect(contenu.exists()).toBe(true)
+      expect(contenu.attributes('style')).toContain('width: 1010px')
+      expect(contenu.attributes('style')).toContain('transform: scale(0.7647058823529411)')
+      const boite = w.find('.canvas-figure')
+      expect(boite.attributes('style')).toContain('width: 772px')
+      expect(boite.attributes('style')).toContain('height: 260px')
+    } finally {
+      restaurations.forEach((r) => r())
+      ;(globalThis as Record<string, unknown>).ResizeObserver = ancienRO
+    }
   })
 })

@@ -12,7 +12,8 @@
  */
 import { computed, watch } from 'vue'
 import type { Component } from 'vue'
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, GripVertical } from 'lucide-vue-next'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, GripVertical, Trash2 } from 'lucide-vue-next'
+import AppIcon from '@/components/AppIcon.vue'
 
 import '../toile/toile.css'
 
@@ -47,7 +48,9 @@ import {
   type FigureAnneauSpec, type FigureAnneauTourComplet,
 } from './types'
 import type { FigureSort } from '../core/tri'
-import type { FigureCell } from '../types'
+import type { FigureCell, FigureSpacing } from '../types'
+import { stylesFigureReduite } from '../dialogue/toile'
+import type { HauteurFigure } from '@/cahier/document'
 import { libelleTerritoireBinding } from '../core/generateur'
 import { verbaliserFiltre } from '../core/filtre'
 import { resoudreFiltreDepuisListe, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
@@ -70,6 +73,19 @@ const props = withDefaults(defineProps<{
   cible: CibleAnneau
   celluleCourante?: FigureCell | null
   loading?: boolean
+  /** Le palier de hauteur de la Figure éditée (#1663 revue round 5) : il règle le diamètre, comme en page (défaut Normal). */
+  hauteurFigure?: HauteurFigure
+  /** La densité résolue de la Figure éditée : son écart s'ajoute au palier, comme en page. */
+  espacement?: FigureSpacing
+  /**
+   * La figure réduite (#1663 revue round 10) : SEUL le dessin est disposé à la
+   * largeur réelle puis réduit (`data-figure-contenu`, mesuré par l'hôte) ;
+   * barre d'outils et groupes restent à 1:1 hors du transform.
+   */
+  largeurFigurePx?: number
+  echelleFigure?: number
+  largeurFigureReduitePx?: number
+  hauteurFigureReduitePx?: number
 }>(), {
   discovery: () => [],
   celluleCourante: null,
@@ -84,6 +100,13 @@ const emit = defineEmits<{
   selection: [cles: string[]]
   ajouter: []
 }>()
+
+const stylesFigure = computed(() => stylesFigureReduite({
+  largeurReellePx: props.largeurFigurePx ?? 0,
+  largeurReduitePx: props.largeurFigureReduitePx ?? 0,
+  hauteurReduitePx: props.hauteurFigureReduitePx ?? 0,
+  echelle: props.echelleFigure ?? 1,
+}))
 
 const optionsTri: ReadonlyArray<{ valeur: FigureSort; label: string; icone: Component }> = [
   { valeur: 'descendant', label: FIGURE_BARRES_TRI_DESCENDANT_LABEL, icone: ArrowDownWideNarrow },
@@ -259,7 +282,9 @@ function nomGroupeAffiche(groupe: FigureAnneauSpec['groupes'][number], groupeId:
 
 <template>
   <div class="anneau-canvas toile-canvas" data-anneau-canvas>
-    <div class="anneau-canvas__entete">
+    <!-- Épinglable sur téléphone (#1663 revue round 12) : barre d'outils + figure en tête ; groupes défilent dessous. -->
+    <div class="canvas-epingle">
+    <div class="anneau-canvas__entete" data-figure-outils>
       <GroupeControles :label="FIGURE_ANNEAU_ECHELLE_LABEL">
         <BoutonToile
           data-echelle-anneau="chacun-le-sien"
@@ -288,9 +313,14 @@ function nomGroupeAffiche(groupe: FigureAnneauSpec['groupes'][number], groupeId:
       </GroupeControles>
     </div>
 
-    <div v-if="props.modele" class="anneau-canvas__dessin" data-dessin contenteditable="false">
+    <!-- Seul ce dessin entre dans le transform de réduction (#1663 revue round 10). -->
+    <div class="canvas-figure" :style="stylesFigure.boite">
+      <div class="canvas-figure__contenu" data-figure-contenu :style="stylesFigure.contenu">
+        <div v-if="props.modele" class="anneau-canvas__dessin" data-dessin contenteditable="false">
       <CahierAnneauChart
         :anneau="props.modele"
+        :height="props.hauteurFigure ?? 'normal'"
+        :espacement="props.espacement"
         :title="props.modele ? '' : FIGURE_ANNEAU_LABEL"
         selectable
         :selected-keys="selection.cles"
@@ -299,8 +329,11 @@ function nomGroupeAffiche(groupe: FigureAnneauSpec['groupes'][number], groupeId:
         @touche-segment="surToucheSegment"
         @clic-ailleurs="surClicAilleurs"
       />
+        </div>
+      </div>
     </div>
-    <p v-else class="toile-aide">{{ props.loading ? '…' : FIGURE_ANNEAU_HINT_TEXT }}</p>
+    </div>
+    <p v-if="!props.modele" class="toile-aide">{{ props.loading ? '…' : FIGURE_ANNEAU_HINT_TEXT }}</p>
 
     <section
       v-for="groupeEcrit in groupesEcrits"
@@ -365,11 +398,11 @@ function nomGroupeAffiche(groupe: FigureAnneauSpec['groupes'][number], groupeId:
           >{{ FIGURE_TOILE_EMPILER_LABEL }}</BoutonToile>
           <button
             type="button"
-            class="toile-bouton"
+            class="toile-bouton toile-bouton--danger"
             data-retirer-anneau
             :aria-label="`${FIGURE_ANNEAU_RETIRER_ANNEAU_LABEL} — ${ringModele(ringEcrit.id)?.label ?? figureAnneauLabel(ringEcrit.index + 1)}`"
             @click="surRetirerAnneau(ringEcrit.id)"
-          >{{ FIGURE_ANNEAU_RETIRER_ANNEAU_LABEL }}</button>
+          ><AppIcon :icone="Trash2" :taille="14" />{{ FIGURE_ANNEAU_RETIRER_ANNEAU_LABEL }}</button>
         </header>
 
         <ControlesCercleComplet
@@ -423,10 +456,10 @@ function nomGroupeAffiche(groupe: FigureAnneauSpec['groupes'][number], groupeId:
 .anneau-canvas__entete { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .anneau-canvas__dessin { min-width: 0; }
 .anneau-canvas__groupe { min-width: 0; display: grid; gap: 6px; }
-.anneau-canvas__groupe-entete { gap: 6px; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); }
+.anneau-canvas__groupe-entete { gap: 6px; padding: 0.35rem 0.25rem; border-bottom: 1px solid var(--red-soft); }
 .anneau-canvas__nom-groupe, .anneau-canvas__nom-anneau { flex: 1 1 12rem; }
 .anneau-canvas__nom-groupe input, .anneau-canvas__nom-anneau input { flex: 1 1 8rem; }
 .anneau-canvas__anneau { gap: 6px; }
 .anneau-canvas__anneau-entete { gap: 6px; }
-.anneau-canvas__parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; min-width: 0; }
+.anneau-canvas__parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; min-width: 0; }
 </style>

@@ -8,7 +8,8 @@
  */
 import type { HauteurFigure } from '@/cahier/document'
 import type { CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
-import { CAHIER_SCATTER_HEIGHTS } from './cahierScatterGeometry'
+import type { FigureSpacing } from '../types'
+import { hauteurDessinFigurePx } from './cahierScatterGeometry'
 
 /**
  * La valeur d'atténuation du dessin : l'opacité d'une part non survolée (ou
@@ -19,7 +20,7 @@ export const CAHIER_DONUT_DIM_OPACITY = 0.55
 /**
  * L'unique multiplicateur du diamètre d'un anneau sur la hauteur de figure
  * partagée (#1598, #1600) : la Hauteur (Compacte / Normale / Haute) donne le
- * diamètre par `CAHIER_SCATTER_HEIGHTS[height] × ce multiplicateur`, en pixels
+ * diamètre par la hauteur de dessin partagée × ce multiplicateur, en pixels
  * CSS. Une seule échelle règle les trois hauteurs ; à 0,5 elle donne 120 / 170
  * / 240 px. Le SVG reste borné par `min(size, 100 %)` : un anneau Haute ne
  * déborde jamais de sa colonne.
@@ -32,15 +33,15 @@ function diametrePourHauteur(valeurHauteur: number): string {
 }
 
 function diametreAnneau(height: HauteurFigure): string {
-  return diametrePourHauteur(CAHIER_SCATTER_HEIGHTS[height])
+  return diametrePourHauteur(hauteurDessinFigurePx(height))
 }
 
 /**
- * Le diamètre avec le respir du dessin de l'Espacement (#1613) : même écart
- * en unités viewBox que les autres marques, appliqué à la même base partagée.
+ * Le diamètre avec le respir du dessin de l'Espacement (#1613) : la hauteur de
+ * dessin partagée de toutes les marques, par la loi unique.
  */
-export function diametreAnneauAvecEcart(height: HauteurFigure, ecart: number): string {
-  return diametrePourHauteur(CAHIER_SCATTER_HEIGHTS[height] + ecart)
+export function diametreAnneauAvecEcart(height: HauteurFigure, espacement: FigureSpacing): string {
+  return diametrePourHauteur(hauteurDessinFigurePx(height, espacement))
 }
 
 /** Le diamètre maximal d'un anneau par Hauteur de Figure, dérivé de la base partagée. */
