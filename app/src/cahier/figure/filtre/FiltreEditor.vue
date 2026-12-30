@@ -49,7 +49,10 @@ import {
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
 } from '@/cahier/content'
 import type { Territoire } from '@/payload/types'
-import { bornesDepuisCondition, conditionDepuisBornes, etatLibre } from '@/cahier/conditions/bornes'
+import {
+  basculerModeJugeCondition, bornesDepuisCondition, conditionDepuisBornes, etatLibre,
+  type ModeJugeCondition,
+} from '@/cahier/conditions/bornes'
 import { coordonneesManquantes } from '@/cahier/conditions/celluleIncomplet'
 import CartesConditions from '@/cahier/conditions/CartesConditions.vue'
 import EditeurRang from '@/cahier/conditions/EditeurRang.vue'
@@ -67,8 +70,8 @@ import {
   ajouterLettreExpression, lettresReferenceesExpression, renommerLettresExpression,
   retirerLettreExpression,
 } from '../core/filtreNotions'
-import { CONDITION_KINDS, type ConditionRegleEntree } from '@/cahier/regles/types'
-import { descripteurCondition, verbaliserCondition } from '@/cahier/regles/registreConditions'
+import type { ConditionRegleEntree } from '@/cahier/regles/types'
+import { verbaliserCondition } from '@/cahier/regles/registreConditions'
 
 import type { FigureDiscoveryResource } from '../discovery'
 import { cleIndexCohorte, indexCohorts } from '../core/cohortes'
@@ -212,7 +215,7 @@ function lignePourLettre(lettre: string): string {
   // Le suffixe « mesurée sur » n'appartient qu'aux Conditions convertibles en
   // prédicat de filtre : un Rang nomme déjà son niveau mesuré dans sa
   // verbalisation du registre (#1656) — ne pas l'ajouter deux fois.
-  const suffixeNiveau = convertie && 'niveauMesure' in entree.condition
+  const suffixeNiveau = convertie && entree.condition.kind !== 'rang' && 'niveauMesure' in entree.condition
     ? ` — mesurée sur ${FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE[entree.condition.niveauMesure]}`
     : ''
   const base = entree.condition.kind === 'niveau' || !convertie
@@ -438,9 +441,17 @@ function revenirAuDetail(): void {
  * remplacement le test de la Condition choisie (partagé partout, nom gardé).
  */
 function commettreVariable(entree: FiltreConditionEntree): void {
-  const test = testDepuisEntreeFiltre(entree)
+  const testBrut = testDepuisEntreeFiltre(entree)
   const cible = selecteurOuvert.value
-  if (!test || !cible) return
+  if (!testBrut || !cible) return
+  // Remplacement de l'indicateur d'un Rang via la carte : le mode Rang est
+  // conservé, seul l'indicateur (et son niveau) change (#1656 décision UX).
+  const existante = cible.mode === 'remplacement'
+    ? props.conditions.entrees[cible.lettre]?.condition
+    : undefined
+  const test = existante?.kind === 'rang' && testBrut.kind === 'valeur'
+    ? { ...existante, cellule: testBrut.cellule, niveauMesure: testBrut.niveauMesure }
+    : testBrut
   let lettre: string
   if (cible.mode === 'remplacement') {
     lettre = cible.lettre
@@ -478,39 +489,17 @@ function onChoisirCellule(ressource: FigureDiscoveryResource, coordinates: Recor
   commettreVariable({ source, ...etatLibre() })
 }
 
-/**
- * Les kinds sans variable publiée offerts dans le sélecteur partagé de cette
- * portée, dérivés du registre (`offrirDansFiltre`, comme le panneau dérive
- * les siens de `entreeSelecteur`) — jamais un identifiant codé en dur ici.
- * Un kind créé rejoint l'expression comme les autres (`commettreVariable`) ;
- * Valider attend qu'il soit complet (loi unique des incomplets).
- */
-const kindsSupplementaires = computed(() =>
-  CONDITION_KINDS.flatMap((kind) => {
-    const descripteur = descripteurCondition(kind)
-    return descripteur?.editeur.offrirDansFiltre
-      ? [{ id: kind, label: descripteur.libelleKind }]
-      : []
-  }))
-function choisirKind(id: string): void {
-  const descripteur = descripteurCondition(id)
-  const cible = selecteurOuvert.value
-  if (!descripteur || !cible) return
-  const condition = descripteur.editeur.defaut()
-  let lettre: string
-  if (cible.mode === 'remplacement') {
-    lettre = cible.lettre
-    emit('update:conditions', modifierConditionDuCahier(props.conditions, lettre, { condition }))
-  } else {
-    const ajout = ajouterCondition(props.conditions, condition)
-    lettre = ajout.lettre
-    emit('update:conditions', ajout.liste)
-    emit('update:modelValue', ajouterLettreExpression(props.modelValue, lettre))
-  }
-  lettreSelectionnee.value = lettre
-  selecteurOuvert.value = null
-  vueListeOuverte.value = false
-  revenirAuDetail()
+/** Le jugement courant de la sélection d'indicateur (décision UX #1656) : Valeur, Rang, ou aucun choix. */
+const modeJugeSelection = computed<ModeJugeCondition | null>(() => {
+  const kind = selectionnee.value?.entree.condition.kind
+  return kind === 'valeur' ? 'valeur' : kind === 'rang' ? 'rang' : null
+})
+/** Bascule Valeur ↔ Rang : indicateur conservé, reste réinitialisé, même lettre (un pas). */
+function surBasculerModeJuge(mode: ModeJugeCondition): void {
+  const sel = selectionnee.value
+  if (!sel) return
+  const convertie = basculerModeJugeCondition(sel.entree.condition, mode)
+  if (convertie) replaceTest(sel.lettre, convertie)
 }
 
 /* ---------------------------------------------------------- valeurs candidates et étendue observée */
@@ -838,6 +827,8 @@ function basculerCategorie(cle: string, coche: boolean): void {
             :lettre="selectionnee.lettre"
             :titre-ligne="lignePourLettre(selectionnee.lettre)"
             :mode-detail="selectionnee.entree.condition.kind === 'attribut' ? 'categories' : selectionnee.entree.condition.kind === 'valeur' ? 'numerique' : 'personnalise'"
+            :mode-juge="modeJugeSelection"
+            :avec-niveau="modeJugeSelection !== null"
             :niveau="selectionnee.entree.condition.kind === 'niveau' ? undefined : selectionnee.entree.condition.niveauMesure"
             :niveaux-options="entreeFiltreSelection ? niveauxOptions(entreeFiltreSelection) : []"
             :attribut-key="selectionnee.entree.condition.kind === 'attribut' ? selectionnee.entree.condition.attribut : null"
@@ -852,6 +843,7 @@ function basculerCategorie(cle: string, coche: boolean): void {
             @niveau-change="surNiveau"
             @basculer-categorie="basculerCategorie"
             @commit-bornes="appliquerBornes"
+            @basculer-mode-juge="surBasculerModeJuge"
           >
             <template #effet>{{ phraseEffet }}</template>
             <template #extra>
@@ -894,10 +886,8 @@ function basculerCategorie(cle: string, coche: boolean): void {
               integre
               :discovery="discovery"
               :reference="reference"
-              :kinds-supplementaires="kindsSupplementaires"
               @choisir-reference="choisirReference"
               @choisir-cellule="onChoisirCellule"
-              @choisir-kind="choisirKind"
             />
             <div class="filtre-editeur__liste-pied">
               <button type="button" class="filtre-editeur__liste-bouton" data-filtre-selecteur-annuler @click="selecteurOuvert = null">{{ ANNULER_LABEL }}</button>

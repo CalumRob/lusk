@@ -827,15 +827,14 @@ export const REGLE_CONDITION_NIVEAU_LABEL = 'Niveau'
 export const REGLE_CONDITION_ATTRIBUT_LABEL = 'Attribut'
 export const REGLE_CONDITION_VALEUR_LABEL = 'Valeur'
 export const REGLE_CONDITION_RANG_LABEL = 'Rang'
+/** Le libellé du groupe de la bascule Valeur | Rang du détail d'une Condition d'indicateur (#1656). */
+export const REGLE_MODE_JUGE_LABEL = 'Valeur ou rang'
 
 /* --------------------------------------- Condition Rang (#1656, ADR-0060 décision 5) */
 
-/** Les trois étapes de l'éditeur du Rang, dans l'ordre où l'auteur les remplit. */
-export const REGLE_RANG_INDICATEUR_LABEL = 'Indicateur'
+/** Les étapes du mode Rang dans l'éditeur (l'indicateur est l'étape partagée amont, jamais un second sélecteur). */
 export const REGLE_RANG_PARMI_LABEL = 'Parmi'
 export const REGLE_RANG_COMPARAISON_LABEL = 'Comparaison'
-export const REGLE_RANG_CHOISIR_INDICATEUR_LABEL = 'Choisir l’indicateur'
-export const REGLE_RANG_CHANGER_INDICATEUR_LABEL = 'Choisir un autre indicateur'
 export const REGLE_RANG_TOP_POURCENT_LABEL = 'N % premiers'
 export const REGLE_RANG_BOTTOM_POURCENT_LABEL = 'N % derniers'
 export const REGLE_RANG_MAX_LABEL = 'N premiers'

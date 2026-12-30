@@ -1,11 +1,11 @@
 /**
- * Condition Rang — l'éditeur au clic et à la frappe (#1656, leçon #1654 :
- * les tests par programme ne voient pas l'interface cassée). Un nouvel
- * utilisateur crée un Rang depuis le sélecteur partagé, trouve dans l'ordre
- * Indicateur → Parmi → Comparaison, lit le résumé du groupe et « rang n sur
- * m », et voit Appliquer / Valider désactivés AVEC RAISON tant qu'un champ
- * manque ou que le « Parmi » ne s'analyse pas — dans le panneau de Règle de
- * Page comme dans l'éditeur de filtre de figure.
+ * Condition Rang — l'éditeur au clic et à la frappe (#1656, leçon #1654 ;
+ * décision UX propriétaire round 5) : le Rang n'est PAS un kind du sélecteur,
+ * c'est l'alternative aux bornes d'une Condition d'indicateur. Parcours :
+ * choisir l'indicateur (façon Valeur), basculer **Valeur | Rang**, puis —
+ * en mode Rang — Parmi + Comparaison remplacent les glissières. Le retour
+ * en mode Valeur repart de zéro (bornes/comparaison réinitialisées, même
+ * lettre). Un Rang stocké s'ouvre en mode Rang.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -95,40 +95,66 @@ function monterPanneau(conditionsDuCahier: ListeConditionsCahier = listeAvecA) {
   })
 }
 
-/** Les trois étapes du Rang dans l'ordre du DOM : l'auteur les trouve dans cet ordre. */
+/** Les étapes du mode Rang dans l'ordre du DOM (l'indicateur est l'étape partagée amont). */
 function etapesRang(w: {
   findAll: (s: string) => Array<{ text: () => string; attributes: (name: string) => string | undefined }>
 }): string[] {
   return w.findAll('[data-rang-etape]').map((n) => n.attributes('data-rang-etape')!)
 }
 
+/** Crée une Condition Valeur population depuis le sélecteur partagé (étape indicateur commune). */
+async function creerValeurPopulation(w: {
+  get: (s: string) => { trigger: (e: string) => Promise<unknown> }
+  find: (s: string) => { exists: () => boolean }
+}): Promise<void> {
+  await w.get('[data-filtre-ajouter-condition]').trigger('click')
+  await w.get('[data-filtre-choix-cellule="population"]').trigger('click')
+  await attendre()
+}
+/** Bascule le jugement de la Condition sélectionnée vers le mode Rang. */
+async function basculerEnRang(w: {
+  get: (s: string) => { trigger: (e: string) => Promise<unknown> }
+}): Promise<void> {
+  await w.get('[data-mode-juge="rang"]').trigger('click')
+  await attendre()
+}
+
 describe('Condition Rang — panneau des Conditions de la Page, au clic (#1656)', () => {
-  it('créer un Rang : Indicateur → Parmi → Comparaison, Appliquer désactivé avec raison tant qu’il manque un champ', async () => {
+  it('indicateur puis bascule Rang : Parmi + Comparaison remplacent les bornes, Appliquer désactivé avec raison', async () => {
     const w = monterPanneau()
     await w.get('[data-conditions-page-ouvrir]').trigger('click')
+    // Le Rang n'est PAS une entrée du sélecteur de kind.
     await w.get('[data-filtre-ajouter-condition]').trigger('click')
-    await w.get('[data-condition-kind="rang"]').trigger('click')
+    expect(w.find('[data-condition-kind="rang"]').exists()).toBe(false)
+    await w.get('[data-filtre-choix-cellule="population"]').trigger('click')
     await attendre()
-    // Les trois étapes, dans l'ordre, visibles dans le détail.
-    expect(etapesRang(w)).toEqual(['indicateur', 'parmi', 'comparaison'])
+    // Mode Valeur par défaut : bornes présentes, bascule visible, Valeur active.
+    expect(w.find('[data-filtre-borne-min]').exists()).toBe(true)
+    expect(w.get('[data-mode-juge="valeur"]').attributes('aria-pressed')).toBe('true')
+    expect(w.get('[data-mode-juge="rang"]').attributes('aria-pressed')).toBe('false')
+    // Une borne posée : la Condition Valeur est complète.
+    const champMin = w.get('[data-filtre-borne-min]')
+    ;(champMin.element as HTMLInputElement).value = '60'
+    await champMin.trigger('change')
+    await attendre()
+    expect(boutonAppliquerDesactive(w)).toBe(false)
+
+    // Bascule Rang : l'indicateur est gardé, les bornes disparaissent.
+    await basculerEnRang(w)
+    expect(w.get('[data-mode-juge="rang"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-filtre-borne-min]').exists()).toBe(false)
+    expect(etapesRang(w)).toEqual(['parmi', 'comparaison'])
     const texteDetail = w.get('[data-regle-detail]').text()
-    expect(texteDetail.indexOf('Indicateur')).toBeLessThan(texteDetail.indexOf('Parmi'))
+    expect(texteDetail).toContain('Population')
+    expect(texteDetail.indexOf('Mesurée sur')).toBeGreaterThan(-1)
     expect(texteDetail.indexOf('Parmi')).toBeLessThan(texteDetail.indexOf('Comparaison'))
-    // Frais : indicateur manquant → carte « Rang incomplet », raison nommée, Appliquer désactivé.
+    // Parmi manquant : raison nommée, Appliquer désactivé.
     expect(w.text()).toContain('Rang incomplet')
-    expect(w.get('.regle-panneau__erreurs').text()).toContain('Choisissez un indicateur pour le rang B')
+    expect(w.get('.regle-panneau__erreurs').text()).toContain('Écrivez « Parmi » pour le rang B')
     expect(boutonAppliquerDesactive(w)).toBe(true)
     expect(w.emitted('appliquer')).toBeUndefined()
 
-    // 1. L'indicateur, dans le sélecteur partagé.
-    await w.get('[data-rang-choisir-indicateur]').trigger('click')
-    await w.get('[data-filtre-choix-cellule="population"]').trigger('click')
-    await attendre()
-    expect(w.get('[data-rang-indicateur]').text()).toContain('Population')
-    expect(w.get('.regle-panneau__erreurs').text()).toContain('Écrivez « Parmi » pour le rang B')
-    expect(boutonAppliquerDesactive(w)).toBe(true)
-
-    // 2. Le « Parmi » : une expression sur les lettres du Cahier (« A »).
+    // Le « Parmi » : une expression sur les lettres du Cahier (« A »).
     const champParmi = w.get('[data-rang-etape="parmi"] input[data-filtre-expression]')
     ;(champParmi.element as HTMLInputElement).value = 'A'
     await champParmi.trigger('input')
@@ -142,7 +168,7 @@ describe('Condition Rang — panneau des Conditions de la Page, au clic (#1656)'
     expect(w.get('[data-rang-lecture]').text()).toContain('rang 1 sur 4')
     expect(w.text()).not.toContain('Rang incomplet')
 
-    // 3. La comparaison : top 10 % par défaut (rang ≤ 0,4 : non) → 25 % (rang ≤ 1 : oui).
+    // La comparaison : top 10 % par défaut (rang ≤ 0,4 : non) → 25 % (rang ≤ 1 : oui).
     const champValeur = w.get('[data-rang-comparaison-valeur]')
     ;(champValeur.element as HTMLInputElement).value = '25'
     await champValeur.trigger('input')
@@ -160,14 +186,57 @@ describe('Condition Rang — panneau des Conditions de la Page, au clic (#1656)'
     w.unmount()
   })
 
+  it('retour en mode Valeur : tout est réinitialisé (bornes libres, comparaison perdue), même lettre', async () => {
+    const w = monterPanneau()
+    await w.get('[data-conditions-page-ouvrir]').trigger('click')
+    await creerValeurPopulation(w)
+    await basculerEnRang(w)
+    const champParmi = w.get('[data-rang-etape="parmi"] input[data-filtre-expression]')
+    ;(champParmi.element as HTMLInputElement).value = 'A'
+    await champParmi.trigger('input')
+    await attendre()
+    expect(boutonAppliquerDesactive(w)).toBe(false)
+    // Retour Valeur : les bornes reviennent libres (aucun seuil conservé).
+    await w.get('[data-mode-juge="valeur"]').trigger('click')
+    await attendre()
+    expect(w.find('[data-rang-etape="parmi"]').exists()).toBe(false)
+    expect(w.find('[data-filtre-borne-min]').exists()).toBe(true)
+    expect(w.text()).toContain('Choisissez un seuil')
+    expect(w.get('.regle-panneau__erreurs').text()).toContain('Posez une borne pour B')
+    expect(boutonAppliquerDesactive(w)).toBe(true)
+    w.unmount()
+  })
+
+  it('un Rang stocké s\'ouvre en mode Rang (Parmi et comparaison présents, aucune borne)', async () => {
+    const listeAvecRang: ListeConditionsCahier = {
+      entrees: {
+        ...listeAvecA.entrees,
+        C: {
+          condition: {
+            kind: 'rang', cellule: { resource: 'population', coordinates: {} },
+            niveauMesure: 'commune', parmi: 'A',
+            comparaison: { kind: 'top-pourcent', pourcentage: 25 },
+          },
+        },
+      },
+      allouees: 3,
+    }
+    const w = monterPanneau(listeAvecRang)
+    await w.get('[data-conditions-page-ouvrir]').trigger('click')
+    await w.get('[data-filtre-condition-lettre="C"]').trigger('click')
+    await attendre()
+    expect(w.get('[data-mode-juge="rang"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-filtre-borne-min]').exists()).toBe(false)
+    expect((w.get('[data-rang-etape="parmi"] input[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
+    expect(w.get('[data-rang-resume-groupe]').text()).toContain('4')
+    w.unmount()
+  })
+
   it('un « Parmi » qui ne s’analyse pas, ou qui renvoie au Rang lui-même : erreur visible, Appliquer désactivé', async () => {
     const w = monterPanneau()
     await w.get('[data-conditions-page-ouvrir]').trigger('click')
-    await w.get('[data-filtre-ajouter-condition]').trigger('click')
-    await w.get('[data-condition-kind="rang"]').trigger('click')
-    await w.get('[data-rang-choisir-indicateur]').trigger('click')
-    await w.get('[data-filtre-choix-cellule="population"]').trigger('click')
-    await attendre()
+    await creerValeurPopulation(w)
+    await basculerEnRang(w)
     const champParmi = w.get('[data-rang-etape="parmi"] input[data-filtre-expression]')
     ;(champParmi.element as HTMLInputElement).value = 'A ET'
     await champParmi.trigger('input')
@@ -200,9 +269,8 @@ describe('Condition Rang — panneau des Conditions de la Page, au clic (#1656)'
       },
     })
     await w.get('[data-conditions-page-ouvrir]').trigger('click')
-    await w.get('[data-filtre-ajouter-condition]').trigger('click')
-    await w.get('[data-condition-kind="rang"]').trigger('click')
-    await attendre()
+    await creerValeurPopulation(w)
+    await basculerEnRang(w)
     expect(w.get('[data-rang-resume-groupe]').text()).toContain('Lecture en cours')
     expect(w.get('[data-rang-resume-groupe]').text()).not.toContain('retenue')
     expect(w.get('[data-rang-lecture]').text()).toContain('Lecture en cours')
@@ -241,20 +309,28 @@ function monterFiltreEditor() {
 }
 
 describe('Condition Rang — éditeur de filtre de figure, au clic (#1656)', () => {
-  it('créer le Rang dans le filtre : l’indicateur, le « Parmi » et la comparaison se règlent dans cet ordre ; le Rang rejoint l’expression', async () => {
+  it('indicateur dans le filtre, bascule Rang : « Parmi » et comparaison remplacent les bornes ; la lettre rejoint l’expression', async () => {
     const { w, appliquerEmis, listeCourante, expressionCourante } = monterFiltreEditor()
+    // Le sélecteur ne propose pas de kind Rang.
     await w.get('[data-filtre-ajouter-condition]').trigger('click')
-    await w.get('[data-condition-kind="rang"]').trigger('click')
-    await appliquerEmis()
-    expect(etapesRang(w as never)).toEqual(['indicateur', 'parmi', 'comparaison'])
-    // Créé dans la liste, INcomplet : la raison de la loi unique le nomme.
-    expect(conditionsIncompletes(listeCourante()).map((i) => [i.lettre, i.motif])).toEqual([['B', 'indicateur']])
-    expect(w.get('[data-filtre-detail]').text()).toContain('Choisissez un indicateur pour le rang B')
-
-    await w.get('[data-rang-choisir-indicateur]').trigger('click')
+    expect(w.find('[data-condition-kind="rang"]').exists()).toBe(false)
     await w.get('[data-filtre-choix-cellule="population"]').trigger('click')
     await appliquerEmis()
-    expect(w.get('[data-rang-indicateur]').text()).toContain('Population')
+    // Valeur libre fraîche : bornes présentes, bascule sur Valeur.
+    expect(w.find('[data-filtre-borne-min]').exists()).toBe(true)
+    expect(w.get('[data-mode-juge="valeur"]').attributes('aria-pressed')).toBe('true')
+    expect(expressionCourante()).toBe('B')
+
+    await basculerEnRang(w)
+    await appliquerEmis()
+    expect(etapesRang(w as never)).toEqual(['parmi', 'comparaison'])
+    expect(w.find('[data-filtre-borne-min]').exists()).toBe(false)
+    expect(w.get('[data-mode-juge="rang"]').attributes('aria-pressed')).toBe('true')
+    // L'indicateur est conservé par la bascule ; incomplet par le « Parmi ».
+    expect(conditionsIncompletes(listeCourante()).map((i) => [i.lettre, i.motif])).toEqual([['B', 'parmi-vide']])
+    expect(listeCourante().entrees.B!.condition).toMatchObject({
+      kind: 'rang', cellule: { resource: 'population' }, niveauMesure: 'commune',
+    })
 
     const champParmi = w.get('[data-rang-etape="parmi"] input[data-filtre-expression]')
     ;(champParmi.element as HTMLInputElement).value = 'A'
@@ -338,19 +414,17 @@ describe('Condition Rang — dialogue de données : Valider désactivé avec rai
   it('créer un Rang depuis le filtre de figure : Valider bloqué avec raison, puis la figure trace exactement les communes du rang', async () => {
     const w = monterDataChooser(listeAvecA)
     await attendre()
-    // Créer le Rang depuis l'éditeur de filtre (le sélecteur partagé).
-    await w.get('[data-filtre-ajouter-condition]').trigger('click')
-    await w.get('[data-condition-kind="rang"]').trigger('click')
-    await attendre()
-    expect(etapesRang(w as never)).toEqual(['indicateur', 'parmi', 'comparaison'])
+    // Indicateur d'abord (façon Valeur), puis bascule Rang.
+    await creerValeurPopulation(w)
     expect((boutonValider(w).element as HTMLButtonElement).disabled).toBe(true)
-    expect(raisonValider(w)).toBe('Choisissez un indicateur pour le rang B, ou retirez-le.')
+    expect(raisonValider(w)).toBe('Posez une borne pour B, ou retirez-la.')
     expect(w.emitted('save')).toBeUndefined()
-    // Régler l'indicateur et le « Parmi » : la raison avance champ par champ.
-    await w.get('[data-rang-choisir-indicateur]').trigger('click')
-    await w.get('[data-filtre-choix-cellule="population"]').trigger('click')
-    await attendre()
+    await basculerEnRang(w)
+    expect(etapesRang(w as never)).toEqual(['parmi', 'comparaison'])
     expect(raisonValider(w)).toBe('Écrivez « Parmi » pour le rang B, ou retirez-le.')
+    // La carte du Rang nomme son niveau mesuré UNE fois (verbalisation du
+    // registre) : jamais « mesurée sur le territoire — mesurée sur les communes ».
+    expect(w.text()).not.toContain('mesurée sur le territoire — mesurée sur')
     const champParmi = w.get('[data-rang-etape="parmi"] input[data-filtre-expression]')
     ;(champParmi.element as HTMLInputElement).value = 'A'
     await champParmi.trigger('input')

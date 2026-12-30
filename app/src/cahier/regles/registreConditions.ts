@@ -57,10 +57,12 @@ export interface EditeurCondition<C extends ConditionRegleStockee> {
   /** L'entrée du sélecteur de variable partagé par laquelle ce kind se choisit. */
   entreeSelecteur: EntreeSelecteurCondition
   /**
-   * Vrai quand ce kind se crée depuis le sélecteur du Filtre de population
-   * (le Rang, #1656 portée propriétaire) ; absent = kinds des Règles seuls.
+   * Faux = ce kind ne s'offre PAS dans le sélecteur de kind du panneau (le
+   * Rang, #1656 décision UX : il se choisit par la bascule Valeur | Rang du
+   * détail, jamais comme entrée propre). Absent = offert selon
+   * `entreeSelecteur`.
    */
-  offrirDansFiltre?: boolean
+  offrirDansSelecteur?: boolean
   /**
    * La valeur lue sur le territoire mesuré, pour le panneau (« Commune »,
    * « Rural dispersé », « 5 000 hab. ») ; null quand rien n'a pu être lu —
@@ -761,7 +763,7 @@ const entreeRang: EntreeRegistreCondition<ConditionRang> = {
       comparaison: { kind: 'top-pourcent', pourcentage: 10 },
     }),
     entreeSelecteur: 'kind',
-    offrirDansFiltre: true,
+    offrirDansSelecteur: false,
     valeurLue: (condition, territoire, ctx, liste) => {
       const lecture = rangDuTerritoire(condition, territoire, ctx, liste)
       return lecture ? regleRangSurLabel(lecture.rang, lecture.total) : null

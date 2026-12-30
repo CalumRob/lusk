@@ -28,7 +28,10 @@ import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 
 import type { AdmittedCohort } from '@/atelier/types'
 import type { CelluleRefRead } from '@/cellules'
-import { bornesDepuisCondition, conditionDepuisBornes, etatLibre } from '../conditions/bornes'
+import {
+  basculerModeJugeCondition, bornesDepuisCondition, conditionDepuisBornes, etatLibre,
+  type ModeJugeCondition,
+} from '../conditions/bornes'
 import { coordonneesManquantes } from '../conditions/celluleIncomplet'
 import CartesConditions, { type CarteCondition } from '../conditions/CartesConditions.vue'
 import EditeurRang from '../conditions/EditeurRang.vue'
@@ -213,6 +216,19 @@ function surConditionRang(nouvelle: ConditionRegleStockee): void {
   const sel = selectionnee.value
   if (sel) remplacerCondition(sel.lettre, nouvelle)
 }
+
+/** Le jugement courant de la sélection (décision UX #1656) : Valeur, Rang, ou aucun choix. */
+const modeJugeSelection = computed<ModeJugeCondition | null>(() => {
+  const kind = selectionnee.value?.entree.condition.kind
+  return kind === 'valeur' ? 'valeur' : kind === 'rang' ? 'rang' : null
+})
+/** Bascule Valeur ↔ Rang : indicateur conservé, reste réinitialisé, même lettre (un pas). */
+function surBasculerModeJuge(mode: ModeJugeCondition): void {
+  const sel = selectionnee.value
+  if (!sel) return
+  const convertie = basculerModeJugeCondition(sel.entree.condition, mode)
+  if (convertie) remplacerCondition(sel.lettre, convertie)
+}
 function fixerNom(lettre: string, nom: string): void {
   brouillonListe.value = modifierConditionDuCahier(brouillonListe.value, lettre, { nom: nom.trim() || null })
 }
@@ -290,20 +306,34 @@ function onChoisirCellule(ressource: FigureDiscoveryResource, coordinates: Recor
   const publies = niveauxPublies(ressource)
   const typeTerritoire = props.territoire?.type as FigureLevel | undefined
   const niveauMesure = (typeTerritoire && publies.includes(typeTerritoire) ? typeTerritoire : publies[0]) ?? 'commune'
+  const cellule = { resource: ressource.resource_id, coordinates: { ...coordinates } }
+  // Remplacement d'un Rang via la carte : l'indicateur change, le mode Rang
+  // (Parmi + Comparaison) est conservé (#1656 décision UX).
+  const cible = selecteurOuvert.value
+  const existante = cible?.mode === 'remplacement'
+    ? brouillonListe.value.entrees[cible.lettre]?.condition
+    : undefined
+  if (existante?.kind === 'rang') {
+    commettreCondition({ ...existante, cellule, niveauMesure })
+    return
+  }
   commettreCondition({
     kind: 'valeur',
-    cellule: { resource: ressource.resource_id, coordinates: { ...coordinates } },
+    cellule,
     niveauMesure,
     // Valeur neuve = libre (aucun seuil encore posé), comme une condition
     // fraîche du Filtre — l'état partagé du helper seul.
     ...etatLibre(),
   })
 }
-/** Les kinds sans variable publiée, offerts dans le sélecteur partagé (source : le registre). */
+/** Les kinds sans variable publiée offerts dans le sélecteur partagé (source : le registre, hors kinds masqués du sélecteur). */
 const kindsSupplementaires = computed<KindSupplementaire[]>(() =>
-  CONDITION_KINDS
-    .filter((kind) => descripteurCondition(kind)?.editeur.entreeSelecteur === 'kind')
-    .map((kind) => ({ id: kind, label: descripteurCondition(kind)!.libelleKind })))
+  CONDITION_KINDS.flatMap((kind) => {
+    const descripteur = descripteurCondition(kind)
+    return descripteur?.editeur.entreeSelecteur === 'kind' && descripteur.editeur.offrirDansSelecteur !== false
+      ? [{ id: kind, label: descripteur.libelleKind }]
+      : []
+  }))
 
 /* ------------------------------------------------------------ détail */
 
@@ -572,6 +602,8 @@ function retirerRegle(): void {
               :lettre="selectionnee.lettre"
               :titre-ligne="ligneCondition(selectionnee.lettre).ligne"
               :mode-detail="modeDetail"
+              :mode-juge="modeJugeSelection"
+              :avec-niveau="modeJugeSelection !== null"
               :niveau="selectionnee.entree.condition.kind === 'niveau' ? undefined : selectionnee.entree.condition.niveauMesure"
               :niveaux-options="niveauxOptions(selectionnee.entree.condition)"
               :libelles-niveaux="REGLE_NIVEAU_MESURE_ARTICULE"
@@ -587,6 +619,7 @@ function retirerRegle(): void {
               @niveau-change="surNiveau"
               @basculer-categorie="basculerCategorie"
               @commit-bornes="appliquerBornes"
+              @basculer-mode-juge="surBasculerModeJuge"
             >
               <template #extra>
                 <label class="regle-panneau__nom">

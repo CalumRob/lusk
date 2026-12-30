@@ -1,29 +1,24 @@
 <script setup lang="ts">
 /**
- * L'éditeur du détail d'une Condition Rang (#1656, ADR-0060 décision 5),
- * PARTAGÉ entre le Filtre de population et le panneau de Règle de Page
- * (comme `DetailCondition`, dont il occupe le slot `personnalise`) : les
- * trois étapes dans l'ordre où l'auteur les remplit — **Indicateur** (la
- * Cellule classée, choisie dans le sélecteur partagé), **Parmi** (une
- * expression sur les lettres de la liste du Cahier, évaluée relativement
- * au territoire du Modèle), **Comparaison** (N premiers / N % premiers /
- * N derniers / N % derniers). Sous le « Parmi », le résumé du groupe —
- * « en cours » tant que les données manquent, jamais un compte faux ;
- * sous la Comparaison, la lecture « rang n sur m » (Inconnu affiché comme
- * tel). Le groupe et le rang viennent de l'UNIQUE résolution du registre
+ * Le détail du mode Rang d'une Condition d'indicateur (#1656) : **Parmi**
+ * (une expression sur les lettres de la liste du Cahier, évaluée
+ * relativement au territoire du Modèle) puis **Comparaison** (N premiers /
+ * N % premiers / N derniers / N % derniers), sous le résumé du groupe —
+ * « en cours » tant que les données manquent, jamais un compte faux — et
+ * la lecture « rang n sur m » (Inconnu affiché comme tel). L'indicateur et
+ * son niveau mesuré sont l'étape PARTAGÉE amont (`DetailCondition` : titre,
+ * « Mesurée sur », bascule Valeur | Rang) — aucun second sélecteur ici.
+ * Le groupe et le rang viennent de l'UNIQUE résolution du registre
  * (`resoudreGroupeRang`, `rangDuTerritoire`) — jamais un second calcul.
  */
 import { computed, ref, useId, watch } from 'vue'
 
-import { celluleTexte, resourceForCell } from '@/atelier/celluleLabels'
 import type { AdmittedCohort } from '@/atelier/types'
 import {
   FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES, FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS,
   FIGURE_FILTRE_EXPRESSION_MAX_LENGTH, FIGURE_FILTRE_LECTURE_EN_COURS_TEXT,
-  FIGURE_FILTRE_MESUREE_SUR_LABEL, FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE,
   REGLE_INCONNU_LABEL, REGLE_RANG_BAS_MAX_LABEL, REGLE_RANG_BOTTOM_POURCENT_LABEL,
-  REGLE_RANG_CHANGER_INDICATEUR_LABEL, REGLE_RANG_CHOISIR_INDICATEUR_LABEL,
-  REGLE_RANG_COMPARAISON_LABEL, REGLE_RANG_INDICATEUR_LABEL, REGLE_RANG_LECTURE_LABEL,
+  REGLE_RANG_COMPARAISON_LABEL, REGLE_RANG_LECTURE_LABEL,
   REGLE_RANG_MAX_LABEL, REGLE_RANG_PARMI_LABEL, REGLE_RANG_POURCENTAGE_LABEL,
   REGLE_RANG_TOP_POURCENT_LABEL, REGLE_RANG_VALEUR_LABEL,
   figureFiltreRetientLabel, regleRangSurLabel,
@@ -32,10 +27,7 @@ import type { Territoire } from '@/payload/types'
 
 import type { FigureDiscoveryResource } from '../figure/discovery'
 import { cleIndexCohorte, indexCohorts } from '../figure/core/cohortes'
-import { FIGURE_LEVELS, type FigureLevel } from '../figure/types'
 import ChampExpression from './ChampExpression.vue'
-import { niveauxPublies } from './niveauxPublies'
-import SelecteurVariableCondition from './SelecteurVariableCondition.vue'
 import type { ListeConditionsCahier } from './listeCahier'
 import {
   cellulesLuesCondition, rangDuTerritoire, resoudreGroupeRang,
@@ -66,43 +58,6 @@ const ctxFiltre = computed(() => ({
   territoireFocal: props.territoire,
   conditionsCahier: props.liste,
 }))
-
-/* ------------------------------------------------------------ Indicateur */
-
-const selecteurOuvert = ref(false)
-const ressourceChoisie = computed(() =>
-  props.condition.cellule.resource
-    ? resourceForCell(props.discovery, props.condition.cellule.resource) ?? null
-    : null)
-const nomIndicateur = computed(() => {
-  if (!props.condition.cellule.resource) return null
-  const ressource = ressourceChoisie.value
-  return (ressource ? celluleTexte(ressource, props.condition.cellule) : '')
-    || ressource?.label?.trim()
-    || props.condition.cellule.resource
-})
-const niveauxOptions = computed<FigureLevel[]>(() => {
-  const ressource = ressourceChoisie.value
-  const options = ressource ? niveauxPublies(ressource) : [...FIGURE_LEVELS]
-  return options.includes(props.condition.niveauMesure)
-    ? options
-    : [props.condition.niveauMesure, ...options]
-})
-function surIndicateur(ressource: FigureDiscoveryResource, coordinates: Record<string, string>): void {
-  const publies = niveauxPublies(ressource)
-  const niveauMesure = publies.includes(props.condition.niveauMesure)
-    ? props.condition.niveauMesure
-    : publies[0] ?? 'commune'
-  selecteurOuvert.value = false
-  emit('update:condition', {
-    ...props.condition,
-    cellule: { resource: ressource.resource_id, coordinates: { ...coordinates } },
-    niveauMesure,
-  })
-}
-function surNiveau(niveau: FigureLevel): void {
-  emit('update:condition', { ...props.condition, niveauMesure: niveau })
-}
 
 /* ------------------------------------------------------------ Parmi + résumé */
 
@@ -186,45 +141,10 @@ function surComparaisonValeur(texte: string): void {
     comparaison: comparaisonAvec(props.condition.comparaison.kind, valeur),
   })
 }
-// Un changement d'indicateur ou de niveau rend le résumé à recalculer : rien
-// d'autre à faire — le groupe et la lecture sont dérivés, jamais stockés.
-watch(() => [props.condition.cellule.resource, props.condition.niveauMesure], () => {
-  selecteurOuvert.value = false
-})
 </script>
 
 <template>
   <div class="rang-editeur">
-    <section class="rang-editeur__etape" data-rang-etape="indicateur">
-      <p class="rang-editeur__etape-titre">{{ REGLE_RANG_INDICATEUR_LABEL }}</p>
-      <p v-if="nomIndicateur" class="rang-editeur__indicateur" data-rang-indicateur>{{ nomIndicateur }}</p>
-      <button
-        type="button"
-        class="rang-editeur__bouton"
-        data-rang-choisir-indicateur
-        @click="selecteurOuvert = !selecteurOuvert"
-      >{{ nomIndicateur ? REGLE_RANG_CHANGER_INDICATEUR_LABEL : REGLE_RANG_CHOISIR_INDICATEUR_LABEL }}</button>
-      <SelecteurVariableCondition
-        v-if="selecteurOuvert"
-        integre
-        :discovery="discovery"
-        :reference="reference"
-        @choisir-cellule="surIndicateur"
-      />
-      <label v-if="nomIndicateur" class="rang-editeur__champ">
-        <span>{{ FIGURE_FILTRE_MESUREE_SUR_LABEL }}</span>
-        <select
-          class="rang-editeur__input" data-rang-niveau
-          :value="condition.niveauMesure"
-          @change="surNiveau(($event.target as HTMLSelectElement).value as FigureLevel)"
-        >
-          <option v-for="option in niveauxOptions" :key="option" :value="option">
-            {{ FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE[option] }}
-          </option>
-        </select>
-      </label>
-    </section>
-
     <section class="rang-editeur__etape" data-rang-etape="parmi">
       <ChampExpression
         :label="REGLE_RANG_PARMI_LABEL"
@@ -274,11 +194,6 @@ watch(() => [props.condition.cellule.resource, props.condition.niveauMesure], ()
 <style scoped>
 .rang-editeur { display: grid; gap: var(--space-3); min-width: 0; }
 .rang-editeur__etape { display: grid; gap: 6px; min-width: 0; }
-.rang-editeur__etape-titre { display: block; margin: 0; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); }
-.rang-editeur__indicateur { margin: 0; font: 600 0.95rem/1.4 var(--font-body); overflow-wrap: anywhere; }
-.rang-editeur__bouton { justify-self: start; min-height: 2.2rem; padding: 0.35rem 0.8rem; border: 1px solid var(--red); background: transparent; color: var(--red); font: 600 0.9rem/1.3 var(--font-body); cursor: pointer; }
-.rang-editeur__bouton:hover { font-weight: 700; }
-.rang-editeur__bouton:focus-visible { outline: var(--focus-ring); outline-offset: 2px; font-weight: 700; }
 .rang-editeur__champ { display: grid; gap: 2px; font: var(--type-figure-label); color: var(--text-secondary); min-width: 0; }
 .rang-editeur__input { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 2.2rem; padding: 0.4rem 0.55rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 400 0.95rem/1.35 var(--font-body); }
 .rang-editeur__resume { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
