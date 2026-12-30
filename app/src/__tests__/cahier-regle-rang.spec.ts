@@ -20,8 +20,8 @@ import { lecturesRegleModele } from '@/atelier/acquisition'
 import type { Cahier } from '../cahier/cahier'
 import { REGLE_CONDITION_RELATIVE_EXCLUE_TEXT } from '../cahier/content'
 import {
-  cellulesLuesCondition, conditionRelativeAuTerritoire, descripteurCondition, evaluerCondition, rangDuTerritoire,
-  resoudreGroupeRang, valeurLueCondition, validerCondition, verbaliserCondition,
+  cellulesLuesCondition, conditionRelativeAuTerritoire, descripteurCondition, evaluerCondition, rangAvecNiveau,
+  rangDuTerritoire, resoudreGroupeRang, valeurLueCondition, validerCondition, verbaliserCondition,
 } from '../cahier/regles/registreConditions'
 import { evaluerChoix, evaluerRegle } from '../cahier/regles/evaluer'
 import { regleSpecInvalidePath } from '../cahier/regles/validation'
@@ -281,6 +281,37 @@ describe('Condition Rang — Parmi territorial : validation fermée des catégor
     expect(validerCondition({ ...base, parmi: ['epci', 'departement'] }, listeVide)).toEqual([])
   })
 
+  it('catégorie inapplicable au niveau mesuré → refusée par le validateur (loi statique, sans référence)', () => {
+    // classe-densite ne s’applique qu’aux communes : mesurée sur les EPCI, elle est refusée.
+    const condEpci: ConditionRang = { ...rangBase({ kind: 'rang-max', rang: 1 }), niveauMesure: 'epci', parmi: ['classe-densite'] }
+    expect(validerCondition(condEpci, listeVide).length).toBeGreaterThan(0)
+    const condEpciDept: ConditionRang = { ...condEpci, parmi: ['departement'] }
+    expect(validerCondition(condEpciDept, listeVide)).toEqual([])
+  })
+
+  it('catégorie inconnue ou inapplicable à l’évaluation → Inconnu, jamais élargi à la France', () => {
+    const inconnu = rangBase({ kind: 'rang-max', rang: 1 }, ['inconnu'])
+    expect(evaluerCondition(inconnu, sur('22001'), ctxListe, listeVide)).toBe('inconnu')
+    expect(rangDuTerritoire(inconnu, sur('22001'), ctxListe)).toBeNull()
+    // Inapplicable mais résoluble : des EPCI portant un code de classe de densité.
+    const refClasse: Territoire[] = reference.map((t) => t.type === 'epci'
+      ? { ...t, classe_densite_code: t.territoire === '200000001' ? '1' : '2', classe_densite_libelle_public: 'X' }
+      : t)
+    const c = {
+      reference: refClasse, cohorts: baseCohorts, discovery, territoireFocal: null,
+    }
+    const condEpci: ConditionRang = { ...rangBase({ kind: 'rang-max', rang: 1 }), niveauMesure: 'epci', parmi: ['classe-densite'] }
+    expect(evaluerCondition(condEpci, sur('22001'), c, listeVide)).toBe('inconnu')
+    expect(resoudreGroupeRang(condEpci, c, sur('200000001'))).toMatchObject({ passants: [], complet: false })
+  })
+
+  it('rangAvecNiveau : les catégories inapplicables au nouveau niveau tombent, les autres restent', () => {
+    const cond = rangBase({ kind: 'rang-max', rang: 1 }, ['epci', 'departement'])
+    expect(rangAvecNiveau(cond, 'epci')).toMatchObject({ niveauMesure: 'epci', parmi: ['departement'] })
+    expect(rangAvecNiveau(cond, 'region').parmi).toEqual([])
+    expect(rangAvecNiveau(cond, 'commune').parmi).toEqual(['epci', 'departement'])
+  })
+
   it('la liste des Conditions n’intervient plus : même résultat liste vide ou non', () => {
     const cond = rangBase({ kind: 'rang-max', rang: 1 })
     expect(evaluerCondition(cond, sur('22001'), ctx, { entrees: {}, allouees: 0 })).toBe('oui')
@@ -326,7 +357,7 @@ describe('Condition Rang — registre : kind, validation, cellules, verbalisatio
 
   it('verbalisation : indicateur, comparaison, portée territoriale et niveau mesuré nommés', () => {
     const cond = rangBase({ kind: 'top-pourcent', pourcentage: 10 }, ['epci', 'departement'])
-    const texte = verbaliserCondition(cond, { discovery, reference, conditionsCahier: listeVide })
+    const texte = verbaliserCondition(cond, { discovery, reference })
     expect(texte).toContain('Population')
     expect(texte).toContain('10')
     expect(texte).toContain('parmi les communes de même EPCI et de même département')
@@ -508,9 +539,8 @@ describe('Condition Rang — intégration #1675/#1677 : jamais relatif, Règle d
       cohorte(population, 'commune', [['22001', 100], ['22002', 100], ['22003', 50], ['22004', 10], ['29001', 5], ['29002', 1]]),
     ]
     const contexte = contexteEvaluationRegles({
-      reference, cohorts: cohortsModele, discovery, territoire: sur('22001'), conditions: listeModele,
+      reference, cohorts: cohortsModele, discovery, territoire: sur('22001'),
     })
-    expect(contexte.conditionsCahier).toBe(listeModele)
     expect(contexte.territoireFocal).toEqual(sur('22001'))
     // Partition EPCI X : 100, 100, 50, 10 ; top 25 % ⇒ rang ≤ 1.
     expect(evaluerRegle('B', listeModele, sur('22001'), contexte)).toMatchObject({ valeur: 'oui', correspond: true })

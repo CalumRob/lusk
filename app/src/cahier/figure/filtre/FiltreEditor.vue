@@ -72,7 +72,7 @@ import {
   retirerLettreExpression,
 } from '../core/filtreNotions'
 import type { ConditionRegleEntree, ConditionRegleStockee, TerritoireChoisi } from '@/cahier/regles/types'
-import { descripteurCondition, kindsOffertsDansSelecteur, verbaliserCondition } from '@/cahier/regles/registreConditions'
+import { descripteurCondition, kindsOffertsDansSelecteur, rangAvecNiveau, verbaliserCondition } from '@/cahier/regles/registreConditions'
 
 import type { FigureDiscoveryResource } from '../discovery'
 import { cleIndexCohorte, indexCohorts } from '../core/cohortes'
@@ -143,7 +143,7 @@ const racine = ref<HTMLElement | null>(null)
 const commises = computed(() => props.lettresCommises ?? props.conditions.allouees)
 
 const ctxVerbalisation = computed(() => ({
-  discovery: props.discovery, reference: props.reference, conditionsCahier: props.conditions,
+  discovery: props.discovery, reference: props.reference,
 }))
 const lettresListe = computed(() => lettresDeLaListe(props.conditions))
 const lettresReferenceesCourantes = computed(() =>
@@ -689,7 +689,7 @@ const texteRetenuSelection = computed<string | null>(() => {
   const candidats = props.reference.filter((t) => ids.has(t.territoire))
   const compte = compterRetenusCondition(entree, candidats, {
     reference: props.reference, cohorts: indexCohortes.value, discovery: props.discovery,
-    territoireFocal: props.territoire, conditionsCahier: props.conditions,
+    territoireFocal: props.territoire,
   })
   return compte ? figureFiltreRetientLabel(compte.retenus, compte.total, source.niveau) : null
 })
@@ -758,6 +758,11 @@ function surNiveau(niveau: FigureLevel): void {
       niveauMesure: niveau,
       valeurs: test.valeurs.filter((v) => v === VALEUR_RELATIVE_TERRITOIRE || cles.has(v)),
     })
+    return
+  }
+  // Rang : les catégories inapplicables au nouveau niveau tombent (revue round 12).
+  if (test.kind === 'rang') {
+    replaceTest(sel.lettre, rangAvecNiveau(test, niveau))
     return
   }
   replaceTest(sel.lettre, { ...test, niveauMesure: niveau })

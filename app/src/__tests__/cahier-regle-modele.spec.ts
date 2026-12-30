@@ -135,7 +135,6 @@ describe('règle de Modèle — évaluation (useRegleModele)', () => {
       territoire: () => territoire,
       contexte: () => contexteEvaluationRegles({
         reference: atelierReferenceFixture, cohorts: [], discovery: atelierDiscoveryFixture, territoire,
-        conditions: LISTE_NIVEAU_REGION,
       }),
       conditions: () => LISTE_NIVEAU_REGION,
       enAttente: () => enAttente,

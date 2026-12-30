@@ -74,8 +74,8 @@ export function resoudreRegle(
 
 /**
  * La valeur (Oui / Non / Inconnu) de chaque Condition lettrée sur ce territoire.
- * `liste` est REQUISE (#1656 revue 4) : elle résout le « Parmi » des Rang —
- * une seule liste threadée, jamais synthétisée depuis le record.
+ * `liste` est la liste du Cahier, threadée telle quelle au registre — jamais
+ * synthétisée depuis le record.
  */
 export function evaluerConditions(
   conditions: Record<string, ConditionRegleEntree>,
@@ -84,10 +84,9 @@ export function evaluerConditions(
   liste: ListeConditionsCahier,
   registre?: RegistreConditions,
 ): Record<string, ValeurTriFiltre> {
-  const ctxEffectif = ctx.conditionsCahier === liste ? ctx : { ...ctx, conditionsCahier: liste }
   const valeurs: Record<string, ValeurTriFiltre> = {}
   for (const lettre of Object.keys(conditions).sort()) {
-    valeurs[lettre] = evaluerCondition(conditions[lettre]!.condition, territoire, ctxEffectif, liste, registre, lettre)
+    valeurs[lettre] = evaluerCondition(conditions[lettre]!.condition, territoire, ctx, liste, registre, lettre)
   }
   return valeurs
 }

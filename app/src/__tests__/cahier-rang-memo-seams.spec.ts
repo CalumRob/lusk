@@ -140,7 +140,7 @@ describe('mémo du Rang aux coutures réelles — groupe résolu une fois par pa
       filtreFigure: { conditions: {}, expression: '', auto: true },
       contexteFiltre: {
         reference, cohorts: cohortsComptees, discovery,
-        territoireFocal: premiereCommune, conditionsCahier: liste,
+        territoireFocal: premiereCommune,
       },
       sources: [],
       sourcesVues: new Set(),
@@ -160,7 +160,7 @@ describe('mémo du Rang aux coutures réelles — groupe résolu une fois par pa
     if (!entreeRang) throw new Error('La Condition Rang C doit se convertir en entrée de filtre')
     const compte = compterRetenusCondition(entreeRang, reference.filter((t) => t.type === 'commune'), {
       reference, cohorts: cohortsComptees, discovery,
-      territoireFocal: premiereCommune, conditionsCahier: liste,
+      territoireFocal: premiereCommune,
     })
     expect(compte).toEqual({ retenus: 300, total: NB })
     expect(cohortsComptees.lectures).toBe(1)

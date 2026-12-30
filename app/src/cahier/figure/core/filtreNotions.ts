@@ -582,14 +582,6 @@ export interface ContexteFiltre {
    * sur le candidat.
    */
   territoireFocal: Territoire | null
-  /**
-   * La liste des Conditions du Cahier (#1656) : le « Parmi » d'une Condition
-   * Rang est une expression sur ses lettres, résolue par l'évaluateur du
-   * registre — threadé explicitement par le seul constructeur des contextes
-   * de Règles (`contexteEvaluationRegles`). Absent = un Rang à Parmi non vide
-   * est Inconnu, jamais résolu contre une autre liste.
-   */
-  conditionsCahier?: import('../../conditions/listeCahier').ListeConditionsCahier
 }
 
 /**
@@ -965,8 +957,6 @@ export function recalculerValeurSurPassants(
 export interface ContexteVerbalisationFiltre {
   discovery: readonly FigureDiscoveryResource[]
   reference: readonly Territoire[]
-  /** La liste des Conditions du Cahier (#1656) : la verbalisation du « Parmi » d'un Rang nomme ses Conditions. */
-  conditionsCahier?: import('../../conditions/listeCahier').ListeConditionsCahier
 }
 
 const FORMAT_NOMBRE = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })

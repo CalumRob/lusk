@@ -203,7 +203,6 @@ describe('règle de Page — visibilité par Format (une seule évaluation)', ()
     // à l'évaluation, mais la Page est en attente — jamais retirée puis réapparue.
     const enAttente = contexteEvaluationRegles({
       reference: atelierReferenceFixture, cohorts: [], discovery: atelierDiscoveryFixture, territoire: territoireCommune,
-      conditions: listeValeur,
     })
     const faitsNonRegles = { referenceReglee: true, celluleReglee: () => false }
     expect(pageRegleEnAttente(pageValeur, faitsNonRegles, listeValeur)).toBe(true)
@@ -223,7 +222,6 @@ describe('règle de Page — visibilité par Format (une seule évaluation)', ()
     }] as never
     const chargee = contexteEvaluationRegles({
       reference: atelierReferenceFixture, cohorts: cohorteLue, discovery: atelierDiscoveryFixture, territoire: territoireCommune,
-      conditions: listeValeur,
     })
     expect(pageRegleEnAttente(pageValeur, faitsReglesSansDonnee, listeValeur)).toBe(false)
     expect(pagesPourFormat([pageValeur], territoireCommune, chargee, listeValeur, (p) => pageRegleEnAttente(p, faitsReglesSansDonnee, listeValeur))).toEqual([])

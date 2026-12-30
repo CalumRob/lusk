@@ -31,7 +31,7 @@ import { cleIndexCohorte, indexCohorts } from '../figure/core/cohortes'
 import { attributsDisponibles } from '../figure/referencesCouleur'
 import type { ListeConditionsCahier } from './listeCahier'
 import {
-  cellulesLuesCondition, rangDuTerritoire, resoudreGroupeRang,
+  categorieParmiApplicable, cellulesLuesCondition, rangDuTerritoire, resoudreGroupeRang,
 } from '../regles/registreConditions'
 import type { ConditionComparaisonRang, ConditionRang } from '../regles/types'
 
@@ -56,13 +56,17 @@ const ctxFiltre = computed(() => ({
   cohorts: indexCohorts(props.cohorts),
   discovery: props.discovery,
   territoireFocal: props.territoire,
-  conditionsCahier: props.liste,
 }))
 
 /* ------------------------------------------------------------ Parmi + résumé */
 
-/** Les catégories offertes au niveau mesuré : celles que la référence publie réellement pour lui. */
-const categoriesParmi = computed(() => attributsDisponibles(props.reference, props.condition.niveauMesure))
+/**
+ * Les catégories offertes au niveau mesuré : la loi statique du registre
+ * (`categorieParmiApplicable`), filtrée en présentation par ce que la
+ * référence chargée porte réellement (`attributsDisponibles`).
+ */
+const categoriesParmi = computed(() => attributsDisponibles(props.reference, props.condition.niveauMesure)
+  .filter((attribut) => categorieParmiApplicable(attribut.key, props.condition.niveauMesure)))
 function surCategorie(cle: string, coche: boolean): void {
   const choisies = new Set(props.condition.parmi)
   if (coche) choisies.add(cle)

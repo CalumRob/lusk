@@ -225,6 +225,34 @@ describe('Condition Rang — panneau des Conditions de la Page, au clic (#1656)'
     w.unmount()
   })
 
+  it('changer « Mesurée sur » sur un Rang : les catégories inapplicables au nouveau niveau tombent, celles qui restent ne se perdent pas', async () => {
+    const w = monterPanneau()
+    await w.get('[data-conditions-page-ouvrir]').trigger('click')
+    await creerValeurPopulation(w)
+    await basculerEnRang(w)
+    await basculerCategorieParmi(w, 'epci', true)
+    // Mesurée sur les EPCI : la catégorie EPCI ne s’y applique plus — elle tombe.
+    await w.get('[data-filtre-niveau]').setValue('epci')
+    await attendre()
+    expect(w.find('[data-rang-categorie="epci"]').exists()).toBe(false)
+    expect(w.find('[data-rang-categorie="departement"]').exists()).toBe(true)
+    // Cocher Département (applicable aux deux niveaux) puis revenir aux communes :
+    // département survit au retour, EPCI ne ressuscite pas silencieusement.
+    await basculerCategorieParmi(w, 'departement', true)
+    await w.get('[data-filtre-niveau]').setValue('commune')
+    await attendre()
+    expect((w.get('[data-rang-categorie="departement"]').element as HTMLInputElement).checked).toBe(true)
+    expect((w.get('[data-rang-categorie="epci"]').element as HTMLInputElement).checked).toBe(false)
+    await w.get('[data-conditions-page-appliquer]').trigger('click')
+    const appliqueeBrute = w.emitted('appliquer')?.[0]?.[0]
+    if (!appliqueeBrute) throw new Error('Appliquer doit émettre la liste commise')
+    const appliquee = appliqueeBrute as { liste: ListeConditionsCahier }
+    expect(conditionDeLettre(appliquee.liste, 'B')).toMatchObject({
+      kind: 'rang', niveauMesure: 'commune', parmi: ['departement'],
+    })
+    w.unmount()
+  })
+
   it('un Rang stocké s\'ouvre en mode Rang (Parmi et comparaison présents, aucune borne)', async () => {
     const listeAvecRang: ListeConditionsCahier = {
       entrees: {
@@ -375,6 +403,25 @@ describe('Condition Rang — éditeur de filtre de figure, au clic (#1656)', () 
     })
     // Le Rang rejoint l'expression du filtre comme les autres kinds (#1656 portée).
     expect(expressionCourante()).toBe('B')
+    w.unmount()
+  })
+
+  it('changer « Mesurée sur » dans le Filtre : la catégorie inapplicable tombe de la liste stockée', async () => {
+    const { w, appliquerEmis, listeCourante } = monterFiltreEditor()
+    await creerValeurPopulation(w)
+    await appliquerEmis()
+    await basculerEnRang(w)
+    await appliquerEmis()
+    await basculerCategorieParmi(w, 'epci', true)
+    await appliquerEmis()
+    expect(conditionDeLettre(listeCourante(), 'B')).toMatchObject({ kind: 'rang', parmi: ['epci'] })
+    await w.get('[data-filtre-niveau]').setValue('epci')
+    await appliquerEmis()
+    expect(conditionDeLettre(listeCourante(), 'B')).toMatchObject({ kind: 'rang', niveauMesure: 'epci', parmi: [] })
+    expect(w.find('[data-rang-categorie="epci"]').exists()).toBe(false)
+    await basculerCategorieParmi(w, 'departement', true)
+    await appliquerEmis()
+    expect(conditionDeLettre(listeCourante(), 'B')).toMatchObject({ kind: 'rang', parmi: ['departement'] })
     w.unmount()
   })
 })

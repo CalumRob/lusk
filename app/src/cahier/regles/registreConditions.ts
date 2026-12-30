@@ -69,7 +69,7 @@ export interface EditeurCondition<C extends ConditionRegleStockee> {
    * La valeur lue sur le territoire mesuré, pour le panneau (« Commune »,
    * « Rural dispersé », « 5 000 hab. ») ; null quand rien n'a pu être lu —
    * le panneau montre alors Oui/Non/Inconnu sans valeur inventée. `liste`
-   * (requise, #1656 revue 4) résout les références internes (Parmi d'un Rang).
+   * est la liste du Cahier du contrat générique, threadée telle quelle.
    */
   valeurLue: (condition: C, territoire: Territoire, ctx: ContexteFiltre, liste: ListeConditionsCahier) => string | null
 }
@@ -89,16 +89,16 @@ export interface EntreeRegistreCondition<C extends ConditionRegleStockee = Condi
   editeur: EditeurCondition<C>
   /** Les seules clés de la forme stockée fermée (ADR-0052, validateur #1631). */
   clesAutorisees: readonly string[]
-  /** Erreurs de forme de la Condition stockée ; liste vide = valide. `liste` (requise) résout les références internes (Parmi d'un Rang). */
+  /** Erreurs de forme de la Condition stockée ; liste vide = valide. `liste` est celle du contrat générique. */
   valider: (condition: C, liste: ListeConditionsCahier) => string[]
   /**
    * Oui / Non / Inconnu de la Condition sur ce territoire — jamais un quatrième état.
-   * `liste` (requise, #1656 revue 4) résout les références internes pour les
-   * kinds qui lisent d'autres Conditions (Parmi d'un Rang) ; `lettrePropre`
-   * nomme la Condition évaluée quand elle est connue (détection de cycle).
+   * `liste` est la liste du Cahier, threadée par le contrat générique (les
+   * Branches d'un Choix la résolvent en amont, dans `evaluer.ts`) ; `lettrePropre`
+   * nomme la Condition évaluée quand elle est connue.
    */
   evaluer: (condition: C, territoire: Territoire, ctx: ContexteFiltre, registre: RegistreConditions, liste: ListeConditionsCahier, lettrePropre?: string) => ValeurTriFiltre
-  /** Les Cellules publiées lues par la Condition, avec leur niveau mesuré. `liste` (requise) résout les références internes (Parmi d'un Rang). */
+  /** Les Cellules publiées lues par la Condition, avec leur niveau mesuré. `liste` est celle du contrat générique. */
   cellulesLues: (condition: C, liste: ListeConditionsCahier) => Array<{ cell: FigureCell; level: FigureLevel }>
   /** La verbalisation de la Condition pour l'auteur. */
   verbaliser: (condition: C, ctx: ContexteVerbalisationFiltre) => string
@@ -329,18 +329,46 @@ const entreeValeur: EntreeRegistreCondition<ConditionValeur> = {
 /* ------------------------------------------------------------ Rang (#1656, Parmi territorial revue round 11) */
 
 /**
- * Les Attributs de référence nommés par le « Parmi » d'un Rang : les ids
- * stockés résolus dans le registre publié de la référence (`attributReference`)
- * — jamais une liste codée ici. Un id inconnu ou non textuel est ignoré à
- * l'évaluation (forme hostile tolérée) : le validateur fermé le refuse au
- * stockage.
+ * LA loi statique des catégories du « Parmi » (revue round 12, sans référence
+ * chargée) : l'Attribut existe dans le registre publié de la référence ET
+ * s'applique au niveau mesuré. Le validateur, l'évaluateur et l'éditeur la
+ * partagent ; l'éditeur peut en plus masquer ce que la donnée chargée ne
+ * porte pas (filtre de présentation, jamais une seconde loi).
+ */
+export function categorieParmiApplicable(id: string, niveau: FigureLevel): boolean {
+  const attribut = attributReference(id)
+  return !!attribut && attribut.niveaux.includes(niveau)
+}
+
+/**
+ * Les Attributs de référence nommés par le « Parmi » d'un Rang, ou `null` si
+ * l'un d'eux est inconnu ou inapplicable au niveau mesuré : l'évaluation est
+ * alors Inconnu partout — jamais silencieusement élargie à la France.
  */
 function attributsDuParmi(condition: ConditionRang) {
   const ids = Array.isArray(condition.parmi) ? condition.parmi : []
-  return ids.flatMap((id) => {
-    const attribut = typeof id === 'string' ? attributReference(id) : undefined
-    return attribut ? [attribut] : []
-  })
+  const attributs: NonNullable<ReturnType<typeof attributReference>>[] = []
+  for (const id of ids) {
+    if (typeof id !== 'string' || !categorieParmiApplicable(id, condition.niveauMesure)) return null
+    const attribut = attributReference(id)
+    if (!attribut) return null
+    attributs.push(attribut)
+  }
+  return attributs
+}
+
+/**
+ * Un Rang dont le niveau mesuré change (revue round 12) : les catégories du
+ * « Parmi » inapplicables au nouveau niveau tombent — jamais conservées en
+ * silence vers un stockage que le validateur refuserait.
+ */
+export function rangAvecNiveau(condition: ConditionRang, niveau: FigureLevel): ConditionRang {
+  return {
+    ...condition,
+    niveauMesure: niveau,
+    parmi: (Array.isArray(condition.parmi) ? condition.parmi : []).filter((id) =>
+      typeof id === 'string' && categorieParmiApplicable(id, niveau)),
+  }
 }
 
 /**
@@ -352,7 +380,7 @@ function attributsDuParmi(condition: ConditionRang) {
  */
 function cleParmi(
   territoire: Territoire,
-  attributs: ReturnType<typeof attributsDuParmi>,
+  attributs: readonly NonNullable<ReturnType<typeof attributReference>>[],
   parId: ReadonlyMap<string, Territoire>,
 ): string | null {
   const parties: string[] = []
@@ -446,7 +474,7 @@ function memoRang(condition: ConditionRang, ctx: ContexteFiltre): MemoRang {
   const cleParTerritoire = new Map<string, string | null>()
   const partitions = new Map<string, Territoire[]>()
   for (const candidat of candidats) {
-    const cle = cleParmi(candidat, attributs, parId)
+    const cle = attributs === null ? null : cleParmi(candidat, attributs, parId)
     cleParTerritoire.set(candidat.territoire, cle)
     if (cle === null) continue
     const membres = partitions.get(cle) ?? []
@@ -508,8 +536,10 @@ export function resoudreGroupeRang(
   const vise = territoire ?? ctx.territoireFocal
   if (!vise) return { candidats: memo.candidats, passants: [], complet: false }
   const mesure = territoireMesure(vise, condition.niveauMesure, ctx) ?? vise
+  const attributs = attributsDuParmi(condition)
+  if (attributs === null) return { candidats: memo.candidats, passants: [], complet: false }
   const cle = memo.cleParTerritoire.get(mesure.territoire)
-    ?? cleParmi(mesure, attributsDuParmi(condition), indexReference(ctx.reference))
+    ?? cleParmi(mesure, attributs, indexReference(ctx.reference))
   if (cle === null) return { candidats: memo.candidats, passants: [], complet: false }
   return { candidats: memo.candidats, passants: memo.partitions.get(cle) ?? [], complet: true }
 }
@@ -596,8 +626,8 @@ function validerRang(condition: ConditionRang): string[] {
   } else {
     const vus = new Set<string>()
     for (const id of parmi) {
-      if (typeof id !== 'string' || !attributReference(id)) {
-        erreurs.push(`Catégorie de « Parmi » inconnue : « ${String(id)} ».`)
+      if (typeof id !== 'string' || !categorieParmiApplicable(id, condition.niveauMesure)) {
+        erreurs.push(`Catégorie de « Parmi » inconnue ou inapplicable à ce niveau : « ${String(id)} ».`)
       } else if (vus.has(id)) {
         erreurs.push('Le « Parmi » d’une Condition Rang ne répète aucune catégorie.')
       }
@@ -641,7 +671,7 @@ function minusculeFragment(texte: string): string {
  */
 function verbaliserParmi(condition: ConditionRang): string {
   const pluriel = FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE[condition.niveauMesure]
-  const categories = attributsDuParmi(condition).map((attribut) => minusculeFragment(attribut.label))
+  const categories = (attributsDuParmi(condition) ?? []).map((attribut) => minusculeFragment(attribut.label))
   return categories.length
     ? `parmi ${pluriel} de même ${categories.join(' et de même ')}`
     : `parmi ${pluriel}`
@@ -825,9 +855,8 @@ export function kindsOffertsDansSelecteur(
 
 /**
  * Oui / Non / Inconnu d'une Condition stockée sur un territoire ; kind inconnu = Inconnu, jamais Oui.
- * `liste` est REQUISE (#1656 revue 4) : elle résout les références internes —
- * le « Parmi » d'un Rang — jamais synthétisée en silence. `lettrePropre`
- * nomme la Condition quand l'appelant la connaît (cycle du graphe de lettres).
+ * `liste` est la liste du Cahier, threadée telle quelle (jamais synthétisée).
+ * `lettrePropre` nomme la Condition quand l'appelant la connaît.
  */
 export function evaluerCondition(
   condition: ConditionRegleStockee,
@@ -914,8 +943,7 @@ export function conditionRelativeAuTerritoire(
 
 /**
  * Les Cellules lues par les Conditions d'une Règle, sans doublon, par lettre.
- * `liste` est REQUISE (#1656 revue 4) : elle résout le « Parmi » des Rang —
- * ses Conditions référencées sont lues aussi, jamais sous-lues en silence.
+ * `liste` est la liste du Cahier du contrat générique, threadée telle quelle.
  */
 export function cellulesLuesConditions(
   conditions: Record<string, ConditionRegleEntree>,

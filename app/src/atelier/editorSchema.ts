@@ -554,7 +554,7 @@ function refConditionsDepuisHtml(el: HTMLElement): unknown {
   if (typeof cahierId !== 'string' || !cahierId || !isRecord(entrees)) return null
   // Forme fermée (même loi que le fichier du Cahier) : une seule entrée
   // invalide refuse toute la charge, jamais une liste partielle. Le contexte
-  // est la référence copiée entière : un « Parmi » y nomme ses lettres (#1656).
+  // est la référence copiée entière, passée au validateur de chaque entrée.
   // Le compteur couvre les lettres présentes (jamais réattribuée en dessous).
   const listeRef: ListeConditionsCahier = {
     entrees: entrees as ListeConditionsCahier['entrees'],

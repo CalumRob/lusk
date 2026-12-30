@@ -86,7 +86,7 @@ import {
 import { lettresReferenceesExpression } from '../figure/core/filtreNotions'
 import {
   cellulesLuesConditions, conditionRelativeAuTerritoire, descripteurCondition, kindsOffertsDansSelecteur,
-  validerCondition, valeurLueCondition, verbaliserCondition,
+  rangAvecNiveau, validerCondition, valeurLueCondition, verbaliserCondition,
 } from './registreConditions'
 import { contexteEvaluationRegles, lettresInutiliseesRegle, verbaliserRegle } from './visibilitePage'
 import type { ApplicationReglePage, ConditionRegleStockee, TerritoireChoisi } from './types'
@@ -172,10 +172,9 @@ const ctxFiltre = computed(() => contexteEvaluationRegles({
   cohorts: props.cohorts,
   discovery: props.discovery,
   territoire: props.territoire,
-  conditions: brouillonListe.value,
 }))
 const ctxVerbalisation = computed(() => ({
-  discovery: props.discovery, reference: props.reference, conditionsCahier: brouillonListe.value,
+  discovery: props.discovery, reference: props.reference,
 }))
 
 const selectionnee = computed(() => {
@@ -410,6 +409,11 @@ function surNiveau(niveau: FigureLevel): void {
       niveauMesure: niveau,
       valeurs: condition.valeurs.filter((v) => v === VALEUR_RELATIVE_TERRITOIRE || cles.has(v)),
     })
+    return
+  }
+  // Rang : les catégories inapplicables au nouveau niveau tombent (revue round 12).
+  if (condition.kind === 'rang') {
+    remplacerCondition(sel.lettre, rangAvecNiveau(condition, niveau))
     return
   }
   remplacerCondition(sel.lettre, { ...condition, niveauMesure: niveau })
