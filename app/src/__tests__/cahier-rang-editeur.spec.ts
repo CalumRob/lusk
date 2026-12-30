@@ -18,7 +18,7 @@ import FiltreEditor from '@/cahier/figure/filtre/FiltreEditor.vue'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import PanneauConditionsPage from '@/cahier/regles/PanneauConditionsPage.vue'
 import {
-  conditionsIncompletes, LISTE_CONDITIONS_VIDE,
+  conditionsIncompletes,
   type ListeConditionsCahier,
 } from '@/cahier/conditions/listeCahier'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
