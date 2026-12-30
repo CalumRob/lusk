@@ -8,7 +8,7 @@ import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { idBarre, sousBarres, cleCibleSegment } from '@/cahier/figure/barres/types'
 import type { CahierFigureSpec, FigureCell } from '@/cahier/figure/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
-import type { FiltreSpecData, FiltreConditionEntree } from '@/cahier/figure/core/filtre'
+import type { ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
@@ -26,9 +26,9 @@ const discovery = [
 ] as unknown as FigureDiscoveryResource[]
 const territoire = { territoire: 'FR', type: 'pays', nom: 'France', departement: null, epci: null }
 
-function filtreInvalide(): FiltreSpecData {
-  const node: FiltreConditionEntree = { source: { kind: 'cellule', cellule: cell, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 } }
-  return { conditions: { A: node }, expression: '(A', auto: false }
+const LISTE_A: ListeConditionsCahier = {
+  entrees: { A: { condition: { kind: 'valeur', cellule: cell, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } } },
+  allouees: 1,
 }
 
 function specNuage(): CahierFigureSpec {
@@ -113,7 +113,8 @@ async function poserFiltreSegmentInvalide(wrapper: ReturnType<typeof mount>) {
   await wrapper.vm.$nextTick()
   const editor = wrapper.findComponent(FiltreEditor)
   expect(editor.exists(), 'FiltreEditor').toBe(true)
-  editor.vm.$emit('update:modelValue', filtreInvalide())
+  editor.vm.$emit('update:modelValue', '(A')
+  editor.vm.$emit('update:conditions', LISTE_A)
   await wrapper.vm.$nextTick()
   await wrapper.vm.$nextTick()
   const validerBarres = wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!

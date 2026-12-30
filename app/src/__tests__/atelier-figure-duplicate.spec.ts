@@ -20,16 +20,19 @@ import DocumentEditor from '../atelier/DocumentEditor.vue'
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
 import { dupliquerFigureJson } from '../atelier/figureDuplication'
 import { documentInvalidPath } from '@/cahier/document'
+import type { ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
 
 const cell = (resource: string) => ({ resource, coordinates: {} })
 
-const filtre = {
-  conditions: {
-    A: { source: { kind: 'cellule' as const, cellule: cell('population'), niveau: 'commune' as const }, condition: { kind: 'au-moins' as const, valeur: 20_000 } },
-    B: { source: { kind: 'reference' as const, attribut: 'classe-densite', niveau: 'commune' as const }, condition: { kind: 'dans' as const, valeurs: ['7', '1'] } },
+/** Le filtre stocké (#1654) : expression seule ; les Conditions vivent dans la liste du Cahier. */
+const filtre = 'A ET B'
+
+const LISTE_DUP: ListeConditionsCahier = {
+  entrees: {
+    A: { condition: { kind: 'valeur', cellule: cell('population'), niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
+    B: { condition: { kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: ['7', '1'] } },
   },
-  expression: 'A ET B',
-  auto: false,
+  allouees: 2,
 }
 
 const SPEC_NUAGE = {
@@ -149,7 +152,7 @@ const montages: Array<{ unmount: () => void }> = []
 afterEach(() => { montages.splice(0).forEach((w) => w.unmount()) })
 
 async function monter(content: unknown[]) {
-  const ctx = { reference: ref<any>([]), cohorts: ref<any[]>([]), discovery: ref<any>([]), loading: ref(false), erreur: ref<string | null>(null), editable: ref(true) }
+  const ctx = { reference: ref<any>([]), cohorts: ref<any[]>([]), discovery: ref<any>([]), loading: ref(false), erreur: ref<string | null>(null), editable: ref(true), conditionsDuCahier: ref(LISTE_DUP) }
   const doc = ref({ type: 'doc', content } as any)
   const Harness = defineComponent({
     components: { DocumentEditor },
@@ -195,8 +198,6 @@ describe('Dupliquer une figure de Nuage (#1448)', () => {
     // Spec profonde égale, aucun partage par référence.
     expect(copie!.node.attrs.spec).toEqual(originale!.node.attrs.spec)
     expect(copie!.node.attrs.spec).not.toBe(originale!.node.attrs.spec)
-    expect(copie!.node.attrs.spec.filtre).not.toBe(originale!.node.attrs.spec.filtre)
-    expect(copie!.node.attrs.spec.filtre.conditions.A).not.toBe(originale!.node.attrs.spec.filtre.conditions.A)
     expect(copie!.node.attrs.spec.encodings.x).not.toBe(originale!.node.attrs.spec.encodings.x)
     expect(copie!.node.attrs.spec.colours).not.toBe(originale!.node.attrs.spec.colours)
     expect(copie!.node.attrs.spec.reperes.x).not.toBe(originale!.node.attrs.spec.reperes.x)
@@ -382,16 +383,14 @@ describe('Dupliquer une figure de Barres (#1448)', () => {
     const filtreOriginal = originale!.node.attrs.spec.bars.bars[0].barres[0].segments[0].filtre
     const filtreCopie = copie!.node.attrs.spec.bars.bars[0].barres[0].segments[0].filtre
     expect(filtreCopie).toEqual(filtre)
-    expect(filtreCopie).not.toBe(filtreOriginal)
-    expect(filtreCopie.conditions).not.toBe(filtreOriginal.conditions)
-    expect(filtreCopie.conditions.A).not.toBe(filtreOriginal.conditions.A)
+    expect(filtreCopie).toBe(filtreOriginal)
+    // Les segments eux-mêmes sont des copies profondes (l'expression, chaîne, va avec).
+    expect(copie!.node.attrs.spec.bars.bars[0].barres[0].segments[0]).not.toBe(originale!.node.attrs.spec.bars.bars[0].barres[0].segments[0])
     expect(copie!.node.attrs.spec.bars.bars[1].barres[0].segments[0].filtre).toBeUndefined()
     expect(documentInvalidPath(doc.value)).toBeNull()
 
-    // Muter le filtre de segment de la copie ne fuit jamais dans l'original.
-    filtreCopie.conditions.A.condition.valeur = 1
-    expect(filtreOriginal.conditions.A.condition.valeur).toBe(20_000)
-    expect(filtre.conditions.A!.condition).toMatchObject({ valeur: 20_000 })
+    // L'expression de segment est une chaîne : aucune mutation partagée possible.
+    expect(filtreOriginal).toBe('A ET B')
   })
 
   it('changer les options de Barres de la copie ne touche pas l’original', async () => {
@@ -435,9 +434,10 @@ describe('copie JSON d’une figure (#1448)', () => {
     expect(copie.attrs.spec).not.toBe(source.attrs.spec)
 
     // Muter la copie ne fuit jamais dans la source.
-    copie.attrs.spec.filtre.conditions.A.condition.valeur = 1
+    copie.attrs.spec.encodings.x.resource = 'modifie'
     copie.content[0].content[0].text = 'Modifié'
-    expect(source.attrs.spec.filtre.conditions.A.condition.valeur).toBe(20_000)
+    expect(source.attrs.spec.encodings.x.resource).toBe('ind_x')
+    expect(source.attrs.spec.filtre).toBe('A ET B')
     expect(source.content[0].content[0].text).toBe('T')
   })
 
@@ -467,7 +467,6 @@ describe('Dupliquer une figure Courbe (#1448, #1471)', () => {
     expect(specCopie.courbe.reperes.y).toEqual({ value: 42, axis: 'y', label: 'Repère courbe' })
     expect(specCopie.courbe.series[0]!.alpha).toBe(45)
     expect(specCopie.filtre).toEqual(filtre)
-    expect(specCopie.filtre).not.toBe(originale!.node.attrs.spec.filtre)
 
     expect(ed.state.selection).toBeInstanceOf(NodeSelection)
     expect((ed.state.selection as NodeSelection).node.attrs.id).toBe(copie!.node.attrs.id)
