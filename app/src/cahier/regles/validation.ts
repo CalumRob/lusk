@@ -5,7 +5,7 @@ import { indiceLettre } from '../conditions/listeCahier'
 import { VALEUR_RELATIVE_TERRITOIRE } from '../figure/referencesCouleur'
 import { entreesReferenceesRegle, resoudreRegle } from './evaluer'
 import {
-  conditionRelativeAuTerritoire, descripteurCondition, parmiRenvoieALaCondition, validerCondition,
+  conditionRelativeAuTerritoire, descripteurCondition, validerCondition,
 } from './registreConditions'
 import type { ConditionRegleStockee } from './types'
 import type { ListeConditionsCahier } from '../conditions/listeCahier'
@@ -97,26 +97,15 @@ export function listeConditionsInvalidePath(value: unknown, path: string): strin
   if (typeof value.allouees !== 'number' || !Number.isInteger(value.allouees) || value.allouees < 0) {
     return `${path}.allouees`
   }
-  // La liste brute sert de contexte aux références internes (le « Parmi »
-  // d'un Rang se résout sur ses lettres, #1656). DEUX passes (revue 2) :
-  // d'abord la forme fermée de CHAQUE entrée (gardes de type partout —
-  // une forme hostile refuse le fichier, jamais une exception), ensuite
-  // un seul passage de cycle sur des entrées déjà saines.
+  // La liste brute sert de contexte aux références internes ; la forme
+  // fermée de CHAQUE entrée est vérifiée (gardes de type partout — une forme
+  // hostile refuse le fichier, jamais une exception).
   const listeBrute = { entrees: value.entrees as ListeConditionsCahier['entrees'], allouees: value.allouees }
   const lettres = Object.keys(value.entrees).sort()
   for (const lettre of lettres) {
     const entreeErr = entreeListeInvalidePath(lettre, value.entrees[lettre], path, listeBrute)
     if (entreeErr) return entreeErr
     if (value.allouees <= indiceLettre(lettre)) return `${path}.allouees`
-  }
-  for (const lettre of lettres) {
-    // Un « Parmi » qui renvoie à sa propre Condition (directement ou par une
-    // chaîne de Rang) refuse le fichier (#1656) : il ne s'évaluerait jamais.
-    const condition = (value.entrees[lettre] as { condition?: { kind?: unknown; parmi?: unknown } }).condition
-    if (condition?.kind === 'rang' && typeof condition.parmi === 'string'
-      && parmiRenvoieALaCondition(listeBrute, lettre)) {
-      return `${path}.entrees.${lettre}.parmi`
-    }
   }
   return null
 }
@@ -154,7 +143,7 @@ export function regleSpecInvalidePath(
     // (#1655 revue, ADR-0060 décision 3) : le fichier stocké est refusé ici,
     // pas seulement l’éditeur dev — même prédicat partout.
     const relativeCite = Object.values(entreesReferenceesRegle(value, liste))
-      .some((entree) => conditionRelativeAuTerritoire(entree.condition, liste))
+      .some((entree) => conditionRelativeAuTerritoire(entree.condition))
     if (relativeCite) return `${path} « ${REGLE_CONDITION_RELATIVE_EXCLUE_TEXT} »`
   }
   return null

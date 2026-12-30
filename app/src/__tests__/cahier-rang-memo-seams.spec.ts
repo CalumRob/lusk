@@ -55,7 +55,7 @@ const discovery: FigureDiscoveryResource[] = [{
 }]
 
 const rangC: ConditionRang = {
-  kind: 'rang', cellule: population, niveauMesure: 'commune', parmi: 'A',
+  kind: 'rang', cellule: population, niveauMesure: 'commune', parmi: ['epci'],
   comparaison: { kind: 'top-pourcent', pourcentage: 10 },
 }
 const liste: ListeConditionsCahier = {

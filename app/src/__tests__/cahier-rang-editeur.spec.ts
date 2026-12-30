@@ -39,6 +39,8 @@ const reference = [
   { territoire: '29002', type: 'commune', nom: 'Commune F', epci: '200000002', departement: '29' },
   { territoire: '200000001', type: 'epci', nom: 'EPCI X', epci: null, departement: '22' },
   { territoire: '200000002', type: 'epci', nom: 'EPCI Y', epci: null, departement: '29' },
+  { territoire: '22', type: 'departement', nom: 'Côtes-d’Armor', epci: null, departement: null },
+  { territoire: '29', type: 'departement', nom: 'Finistère', epci: null, departement: null },
   { territoire: '53', type: 'region', nom: 'Bretagne', epci: null, departement: null },
 ] as Territoire[]
 const premiereReference = reference[0]
@@ -131,8 +133,16 @@ async function basculerEnRang(w: {
   await attendre()
 }
 
+/** Coche (ou décoche) une catégorie territoriale du « Parmi » (revue round 11). */
+async function basculerCategorieParmi(w: {
+  get: (s: string) => { setValue: (v: boolean) => Promise<void> }
+}, cle: string, coche: boolean): Promise<void> {
+  await w.get(`[data-rang-categorie="${cle}"]`).setValue(coche)
+  await attendre()
+}
+
 describe('Condition Rang — panneau des Conditions de la Page, au clic (#1656)', () => {
-  it('indicateur puis bascule Rang : Parmi + Comparaison remplacent les bornes, Appliquer désactivé avec raison', async () => {
+  it('indicateur puis bascule Rang : Parmi territorial + Comparaison remplacent les bornes (vide = France, complète)', async () => {
     const w = monterPanneau()
     await w.get('[data-conditions-page-ouvrir]').trigger('click')
     // Le Rang n'est PAS une entrée du sélecteur de kind.
@@ -160,17 +170,14 @@ describe('Condition Rang — panneau des Conditions de la Page, au clic (#1656)'
     expect(texteDetail).toContain('Population')
     expect(texteDetail.indexOf('Mesurée sur')).toBeGreaterThan(-1)
     expect(texteDetail.indexOf('Parmi')).toBeLessThan(texteDetail.indexOf('Comparaison'))
-    // Parmi manquant : raison nommée, Appliquer désactivé.
-    expect(w.text()).toContain('Rang incomplet')
-    expect(w.get('.regle-panneau__erreurs').text()).toContain('Écrivez « Parmi » pour le rang B')
-    expect(boutonAppliquerDesactive(w)).toBe(true)
-    expect(w.emitted('appliquer')).toBeUndefined()
+    // Aucune catégorie cochée = France entière : déjà complète (plus d’incomplétude de Parmi).
+    expect(w.text()).not.toContain('Rang incomplet')
+    expect(boutonAppliquerDesactive(w)).toBe(false)
+    expect(w.get('[data-rang-resume-groupe]').text()).toContain('6')
+    expect(w.get('[data-rang-lecture]').text()).toContain('rang 1 sur 6')
 
-    // Le « Parmi » : une expression sur les lettres du Cahier (« A »).
-    const champParmi = w.get('[data-rang-etape="parmi"] input[data-filtre-expression]')
-    ;(champParmi.element as HTMLInputElement).value = 'A'
-    await champParmi.trigger('input')
-    await attendre()
+    // Le « Parmi » territorial : même EPCI que le focal (22001) → 4 communes sur 6.
+    await basculerCategorieParmi(w, 'epci', true)
     // Résumé du groupe : 4 retenues sur 6 candidates — jamais « en cours » quand les données sont là.
     const resume = w.get('[data-rang-resume-groupe]').text()
     expect(resume).not.toContain('Lecture en cours')
@@ -194,7 +201,7 @@ describe('Condition Rang — panneau des Conditions de la Page, au clic (#1656)'
       kind: 'rang',
       cellule: { resource: 'population', coordinates: {} },
       niveauMesure: 'commune',
-      parmi: 'A',
+      parmi: ['epci'],
       comparaison: { kind: 'top-pourcent', pourcentage: 25 },
     })
     w.unmount()
@@ -205,10 +212,7 @@ describe('Condition Rang — panneau des Conditions de la Page, au clic (#1656)'
     await w.get('[data-conditions-page-ouvrir]').trigger('click')
     await creerValeurPopulation(w)
     await basculerEnRang(w)
-    const champParmi = w.get('[data-rang-etape="parmi"] input[data-filtre-expression]')
-    ;(champParmi.element as HTMLInputElement).value = 'A'
-    await champParmi.trigger('input')
-    await attendre()
+    await basculerCategorieParmi(w, 'epci', true)
     expect(boutonAppliquerDesactive(w)).toBe(false)
     // Retour Valeur : les bornes reviennent libres (aucun seuil conservé).
     await w.get('[data-mode-juge="valeur"]').trigger('click')
@@ -228,7 +232,7 @@ describe('Condition Rang — panneau des Conditions de la Page, au clic (#1656)'
         C: {
           condition: {
             kind: 'rang', cellule: { resource: 'population', coordinates: {} },
-            niveauMesure: 'commune', parmi: 'A',
+            niveauMesure: 'commune', parmi: ['epci'],
             comparaison: { kind: 'top-pourcent', pourcentage: 25 },
           },
         },
@@ -241,7 +245,7 @@ describe('Condition Rang — panneau des Conditions de la Page, au clic (#1656)'
     await attendre()
     expect(w.get('[data-mode-juge="rang"]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-filtre-borne-min]').exists()).toBe(false)
-    expect((w.get('[data-rang-etape="parmi"] input[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
+    expect((w.get('[data-rang-categorie="epci"]').element as HTMLInputElement).checked).toBe(true)
     expect(w.get('[data-rang-resume-groupe]').text()).toContain('4')
     w.unmount()
   })
@@ -259,25 +263,20 @@ describe('Condition Rang — panneau des Conditions de la Page, au clic (#1656)'
     w.unmount()
   })
 
-  it('un « Parmi » qui ne s’analyse pas, ou qui renvoie au Rang lui-même : erreur visible, Appliquer désactivé', async () => {
+  it('aucune catégorie cochée = France entière : complète, applicable, résumé complet', async () => {
     const w = monterPanneau()
     await w.get('[data-conditions-page-ouvrir]').trigger('click')
     await creerValeurPopulation(w)
     await basculerEnRang(w)
-    const champParmi = w.get('[data-rang-etape="parmi"] input[data-filtre-expression]')
-    ;(champParmi.element as HTMLInputElement).value = 'A ET'
-    await champParmi.trigger('input')
-    await attendre()
-    expect(w.get('[data-rang-etape="parmi"]').text()).toContain('incomplète')
-    expect(boutonAppliquerDesactive(w)).toBe(true)
-    expect(w.get('.regle-panneau__erreurs').text()).toMatch(/Parmi » du rang B ne se lit pas/)
-    // Cycle direct : le Rang B se nomme lui-même dans son « Parmi ».
-    ;(champParmi.element as HTMLInputElement).value = 'B'
-    await champParmi.trigger('input')
-    await attendre()
-    expect(w.get('[data-rang-etape="parmi"]').text()).toMatch(/elle-même|lui-même/)
-    expect(boutonAppliquerDesactive(w)).toBe(true)
-    expect(w.emitted('appliquer')).toBeUndefined()
+    // Rien n’est coché : le groupe est le niveau mesuré entier (6 communes).
+    expect(w.get('[data-rang-resume-groupe]').text()).toContain('6')
+    expect(boutonAppliquerDesactive(w)).toBe(false)
+    // Cocher puis décocher department/epci ramène à la France entière, toujours complète.
+    await basculerCategorieParmi(w, 'epci', true)
+    expect(w.get('[data-rang-resume-groupe]').text()).toContain('4')
+    await basculerCategorieParmi(w, 'epci', false)
+    expect(w.get('[data-rang-resume-groupe]').text()).toContain('6')
+    expect(boutonAppliquerDesactive(w)).toBe(false)
     w.unmount()
   })
 
@@ -355,15 +354,13 @@ describe('Condition Rang — éditeur de filtre de figure, au clic (#1656)', () 
     expect(etapesRang(w as never)).toEqual(['parmi', 'comparaison'])
     expect(w.find('[data-filtre-borne-min]').exists()).toBe(false)
     expect(w.get('[data-mode-juge="rang"]').attributes('aria-pressed')).toBe('true')
-    // L'indicateur est conservé par la bascule ; incomplet par le « Parmi ».
-    expect(conditionsIncompletes(listeCourante()).map((i) => [i.lettre, i.motif])).toEqual([['B', 'parmi-vide']])
+    // L'indicateur est conservé par la bascule ; « Parmi » vide = France, déjà complet.
+    expect(conditionsIncompletes(listeCourante())).toEqual([])
     expect(conditionDeLettre(listeCourante(), 'B')).toMatchObject({
-      kind: 'rang', cellule: { resource: 'population' }, niveauMesure: 'commune',
+      kind: 'rang', cellule: { resource: 'population' }, niveauMesure: 'commune', parmi: [],
     })
 
-    const champParmi = w.get('[data-rang-etape="parmi"] input[data-filtre-expression]')
-    ;(champParmi.element as HTMLInputElement).value = 'A'
-    await champParmi.trigger('input')
+    await basculerCategorieParmi(w, 'epci', true)
     await appliquerEmis()
     expect(w.get('[data-rang-resume-groupe]').text()).toContain('4')
     expect(w.get('[data-rang-lecture]').text()).toContain('rang 1 sur 4')
@@ -374,7 +371,7 @@ describe('Condition Rang — éditeur de filtre de figure, au clic (#1656)', () 
     await appliquerEmis()
     expect(conditionsIncompletes(listeCourante())).toEqual([])
     expect(conditionDeLettre(listeCourante(), 'B')).toMatchObject({
-      kind: 'rang', parmi: 'A', comparaison: { kind: 'top-pourcent', pourcentage: 25 },
+      kind: 'rang', parmi: ['epci'], comparaison: { kind: 'top-pourcent', pourcentage: 25 },
     })
     // Le Rang rejoint l'expression du filtre comme les autres kinds (#1656 portée).
     expect(expressionCourante()).toBe('B')
@@ -453,14 +450,12 @@ describe('Condition Rang — dialogue de données : Valider désactivé avec rai
     expect(w.emitted('save')).toBeUndefined()
     await basculerEnRang(w)
     expect(etapesRang(w as never)).toEqual(['parmi', 'comparaison'])
-    expect(raisonValider(w)).toBe('Écrivez « Parmi » pour le rang B, ou retirez-le.')
+    // « Parmi » vide = France entière : déjà complet, plus de raison à nommer.
+    expect(raisonValider(w)).toBe('')
     // La carte du Rang nomme son niveau mesuré UNE fois (verbalisation du
     // registre) : jamais « mesurée sur le territoire — mesurée sur les communes ».
     expect(w.text()).not.toContain('mesurée sur le territoire — mesurée sur')
-    const champParmi = w.get('[data-rang-etape="parmi"] input[data-filtre-expression]')
-    ;(champParmi.element as HTMLInputElement).value = 'A'
-    await champParmi.trigger('input')
-    await attendre()
+    await basculerCategorieParmi(w, 'epci', true)
     // Le résumé du groupe se calcule dans le dialogue de figure (les Cellules
     // du Rang entrent dans le plan de lecture) : 4 retenues sur 6 candidates.
     expect(w.get('[data-rang-resume-groupe]').text()).not.toContain('Lecture en cours')
@@ -488,11 +483,11 @@ describe('Condition Rang — dialogue de données : Valider désactivé avec rai
     expect(specComise.filtre).toBe('B')
     const listeComise = sauveBrut[2] as ListeConditionsCahier
     expect(conditionDeLettre(listeComise, 'B')).toMatchObject({
-      kind: 'rang', parmi: 'A', comparaison: { kind: 'top-pourcent', pourcentage: 25 },
+      kind: 'rang', parmi: ['epci'], comparaison: { kind: 'top-pourcent', pourcentage: 25 },
     })
     // QUELLES communes la figure trace : la spec commise, résolue sur sa liste
     // et analysée par le moteur (même chemin que l'aperçu du dialogue), retient
-    // exactement les deux ex æquo à 100 de l'EPCI du « Parmi ».
+    // exactement les deux ex æquo à 100 de l'EPCI du focal.
     const resolue = resoudreSpecFigure(specComise, listeComise)
     const { arbre } = resoudreFiltre(resolue.filtre)
     const ctxTrace = {
@@ -506,32 +501,22 @@ describe('Condition Rang — dialogue de données : Valider désactivé avec rai
     expect(tracees).toEqual(['22001', '22002'])
   })
 
-  it('un Rang dont le « Parmi » cite une Condition relative est accepté dans le filtre de figure (Valider, tracé) — refusé en Règle', async () => {
-    // Même lettre A, mais relative (« même EPCI que le territoire ») : légitime
-    // dans un Filtre (le focal est le territoire du Cahier, les candidats
-    // varient) — le validateur fermé la refuserait dans une Règle (revue round 8).
-    const listeRelative: ListeConditionsCahier = {
-      entrees: {
-        A: {
-          condition: {
-            kind: 'attribut', attribut: 'epci', niveauMesure: 'commune', valeurs: ['@territoire'],
-          },
-        },
-      },
-      allouees: 1,
-    }
-    const w = monterDataChooser(listeRelative)
+  it('« top 1 » par département : chaque commune est classée dans SON département, la figure trace les têtes exactes', async () => {
+    // Parmi territorial [departement] + rang au plus 1 : dept 22 → 22001 et 22002
+    // ex æquo à 100 (rang 1 des deux) ; dept 29 → 29001 (5 devant 1).
+    const w = monterDataChooser({ entrees: {}, allouees: 0 })
     await attendre()
     await creerValeurPopulation(w)
     await basculerEnRang(w)
-    const champParmi = w.get('[data-rang-etape="parmi"] input[data-filtre-expression]')
-    ;(champParmi.element as HTMLInputElement).value = 'A'
-    await champParmi.trigger('input')
-    await attendre()
-    // Le groupe relatif se résout sur le focal (22001, EPCI X) : 4 communes.
+    await basculerCategorieParmi(w, 'departement', true)
+    // Le résumé suit le focal (22001, département 22) : 4 communes.
     expect(w.get('[data-rang-resume-groupe]').text()).toContain('4')
+    const champKind = w.get('[data-rang-comparaison-kind]')
+    ;(champKind.element as HTMLSelectElement).value = 'rang-max'
+    await champKind.trigger('change')
+    await attendre()
     const champValeur = w.get('[data-rang-comparaison-valeur]')
-    ;(champValeur.element as HTMLInputElement).value = '25'
+    ;(champValeur.element as HTMLInputElement).value = '1'
     await champValeur.trigger('input')
     await attendre()
     expect((boutonValider(w).element as HTMLButtonElement).disabled).toBe(false)
@@ -541,7 +526,9 @@ describe('Condition Rang — dialogue de données : Valider désactivé avec rai
     if (!sauveBrut) throw new Error('Valider doit émettre la spec et la liste commises')
     const specComise = sauveBrut[0] as CahierFigureSpec
     const listeComise = sauveBrut[2] as ListeConditionsCahier
-    expect(conditionDeLettre(listeComise, 'B')).toMatchObject({ kind: 'rang', parmi: 'A' })
+    expect(conditionDeLettre(listeComise, 'A')).toMatchObject({
+      kind: 'rang', parmi: ['departement'], comparaison: { kind: 'rang-max', rang: 1 },
+    })
     const resolue = resoudreSpecFigure(specComise, listeComise)
     const { arbre } = resoudreFiltre(resolue.filtre)
     const ctxTrace = {
@@ -552,7 +539,7 @@ describe('Condition Rang — dialogue de données : Valider désactivé avec rai
       .filter((ligne) => analyserFiltrePourCible(arbre, ligne, 'nuage', ctxTrace)
         .passants.some((t) => t.territoire === ligne.territoire))
       .map((t) => t.territoire)
-    expect(tracees).toEqual(['22001', '22002'])
+    expect(tracees).toEqual(['22001', '22002', '29001'])
   })
 
   it('une Condition Territoire sans territoire choisi bloque Valider avec sa raison (motif territoire-manquant)', async () => {

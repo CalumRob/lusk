@@ -1,15 +1,15 @@
 import { celluleTexte, celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
 import {
-  evaluerFiltre as evaluerKleene, rangs,
+  rangs,
   type ExpressionKleene, type FiltreCondition, type ValeurTriFiltre, type ValeursAlignees,
 } from '@/comparaison/loi'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 
 import {
-  NIVEAU_SINGULIER_LABELS,
+  FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE, NIVEAU_SINGULIER_LABELS,
   REGLE_CONDITION_ATTRIBUT_LABEL, REGLE_CONDITION_NIVEAU_LABEL, REGLE_CONDITION_RANG_LABEL, REGLE_CONDITION_TERRITOIRE_LABEL, REGLE_CONDITION_VALEUR_LABEL,
   REGLE_NIVEAU_MESURE_ARTICULE, REGLE_VALEUR_LIBRE_LABEL,
-  rangIncompletLabel, regleRangComparaisonLabel, regleRangSurLabel, type MotifIncompletRang,
+  regleRangComparaisonLabel, regleRangSurLabel, type MotifIncompletRang,
 } from '../content'
 import { etatLibre } from '../conditions/bornes'
 import type { ListeConditionsCahier } from '../conditions/listeCahier'
@@ -22,11 +22,12 @@ import type {
 
 import type { ContexteVerbalisationFiltre } from '../figure/core/filtreNotions'
 import {
-  contrepartieAuNiveau, indexDe, lettresReferenceesExpression, libelleConditionFiltre, parserExpressionLettres, resoudrePredicatSurTerritoire,
+  contrepartieAuNiveau, indexDe, libelleConditionFiltre, resoudrePredicatSurTerritoire,
   type ContexteFiltre, type FiltrePredicat,
 } from '../figure/core/filtreNotions'
 import { cleIndexCohorte, resolveCohortValue } from '../figure/core/cohortes'
-import { attributReference, parTypeEtId, VALEUR_RELATIVE_TERRITOIRE } from '../figure/referencesCouleur'
+import { attributReference, indexReference, parTypeEtId, VALEUR_RELATIVE_TERRITOIRE } from '../figure/referencesCouleur'
+import type { FeuilleExpressionRegle } from './evaluer'
 
 export type { ContexteFiltre, ContexteVerbalisationFiltre }
 export type { ValeurTriFiltre }
@@ -325,55 +326,42 @@ const entreeValeur: EntreeRegistreCondition<ConditionValeur> = {
   },
 }
 
-/* ------------------------------------------------------------ Rang (#1656) */
+/* ------------------------------------------------------------ Rang (#1656, Parmi territorial revue round 11) */
 
-/** La feuille d'une expression de « Parmi » : une lettre de la liste du Cahier. */
-export interface FeuilleParmiRang {
-  kind: 'predicat'
-  lettre: string
-  neg?: boolean
+/**
+ * Les Attributs de référence nommés par le « Parmi » d'un Rang : les ids
+ * stockés résolus dans le registre publié de la référence (`attributReference`)
+ * — jamais une liste codée ici. Un id inconnu ou non textuel est ignoré à
+ * l'évaluation (forme hostile tolérée) : le validateur fermé le refuse au
+ * stockage.
+ */
+function attributsDuParmi(condition: ConditionRang) {
+  const ids = Array.isArray(condition.parmi) ? condition.parmi : []
+  return ids.flatMap((id) => {
+    const attribut = typeof id === 'string' ? attributReference(id) : undefined
+    return attribut ? [attribut] : []
+  })
 }
 
 /**
- * Vrai quand le « Parmi » de la Condition `lettrePropre` la renvoie à
- * elle-même, directement ou par une chaîne de Conditions Rang (#1656) :
- * la marche ne suit que les Rang (les autres kinds sont des feuilles) et
- * mémorise les lettres visitées — un cycle est atteint, jamais bouclé.
+ * La clé de partition d'un territoire pour un « Parmi » : ses valeurs résolues
+ * (clés de catégories) jointes dans l'ordre choisi ; `null` si une valeur
+ * manque — le territoire n'a alors pas de groupe (Inconnu, jamais un compte
+ * élargi à un autre groupe). Sans catégorie : la clé vide, une seule
+ * partition = le niveau entier.
  */
-/**
- * La marche UNIQUE des « Parmi » (revue round 9) : visite, cycle-safe (lettres
- * mémorisées), chaque lettre atteignable depuis les expressions données, en
- * suivant les « Parmi » des Rang imbriqués — les autres kinds sont des
- * feuilles. Le visiteur reçoit la lettre et sa Condition (undefined si la
- * lettre est absente de la liste) ; s'il rend `true`, la marche s'arrête.
- * Une forme hostile (validateur sur entrées brutes, revue 2) : un « Parmi »
- * non textuel ne se parcourt jamais — la forme est refusée ailleurs.
- */
-function parcourirParmi(
-  liste: ListeConditionsCahier,
-  expressionsParmi: readonly string[],
-  visite: (lettre: string, condition: ConditionRegleStockee | undefined) => boolean,
-): boolean {
-  const visitees = new Set<string>()
-  const aParcourir = [...expressionsParmi]
-  while (aParcourir.length) {
-    const texte = aParcourir.pop()
-    if (texte === undefined) break
-    for (const lettre of lettresReferenceesExpression(texte)) {
-      if (visitees.has(lettre)) continue
-      visitees.add(lettre)
-      const condition = liste.entrees[lettre]?.condition
-      if (visite(lettre, condition)) return true
-      if (condition?.kind === 'rang' && typeof condition.parmi === 'string') aParcourir.push(condition.parmi)
-    }
+function cleParmi(
+  territoire: Territoire,
+  attributs: ReturnType<typeof attributsDuParmi>,
+  parId: ReadonlyMap<string, Territoire>,
+): string | null {
+  const parties: string[] = []
+  for (const attribut of attributs) {
+    const resolue = attribut.resolve(territoire, parId)
+    if (!resolue) return null
+    parties.push(resolue.key)
   }
-  return false
-}
-
-export function parmiRenvoieALaCondition(liste: ListeConditionsCahier, lettrePropre: string): boolean {
-  const propre = liste.entrees[lettrePropre]?.condition
-  if (!propre || propre.kind !== 'rang' || typeof propre.parmi !== 'string') return false
-  return parcourirParmi(liste, [propre.parmi], (lettre) => lettre === lettrePropre)
+  return parties.join('|')
 }
 
 /** Les erreurs d'une comparaison de Rang fermée (kind + son seul nombre). */
@@ -402,198 +390,128 @@ function erreursComparaisonRang(comparaison: unknown): string[] {
 
 /**
  * Le premier champ manquant d'un Rang en brouillon, dans l'ordre de
- * l'éditeur (Indicateur → Parmi → Comparaison) — la MÊME loi que la borne
- * manquante d'une Valeur (`conditionsIncompletes` la consomme, #1656).
- * La `liste` (requise) résout le « Parmi » : analyse et cycle y sont vérifiés.
+ * l'éditeur (Indicateur → Comparaison) — la MÊME loi que la borne manquante
+ * d'une Valeur (`conditionsIncompletes` la consomme, #1656). Le « Parmi »
+ * territorial n'a pas d'état incomplet : vide = le niveau entier.
  */
 export function motifIncompletRang(
   condition: ConditionRang,
-  liste: ListeConditionsCahier,
-  lettrePropre?: string,
-): { motif: MotifIncompletRang; message?: string } | null {
+): { motif: MotifIncompletRang } | null {
   const cellule = condition.cellule as { resource?: unknown } | undefined
   if (!cellule || typeof cellule.resource !== 'string' || !cellule.resource) return { motif: 'indicateur' }
-  const parmi = typeof condition.parmi === 'string' ? condition.parmi : ''
-  if (!parmi.trim()) return { motif: 'parmi-vide' }
-  const resolu = parserExpressionLettres<ConditionRegleEntree, FeuilleParmiRang>(
-    parmi, liste.entrees, (lettre) => ({ kind: 'predicat', lettre }), { exigerToutesLesLettres: false },
-  )
-  if (!resolu.ok) return { motif: 'parmi-illisible', message: resolu.erreur.message }
-  if (lettrePropre && parmiRenvoieALaCondition(liste, lettrePropre)) return { motif: 'parmi-cycle' }
   if (erreursComparaisonRang(condition.comparaison).length) return { motif: 'comparaison' }
   return null
 }
 
-/** Le groupe d'un Rang résolu : candidats au niveau mesuré, passants du « Parmi », erreur nommée. */
+/** Le groupe d'un Rang résolu : candidats au niveau mesuré et partition du territoire visé. */
 export interface GroupeRangResolu {
   candidats: Territoire[]
   passants: Territoire[]
-  /** L'erreur du parseur partagé (ou du cycle) si le « Parmi » est refusé, sinon null. */
-  erreur: { message: string; position: number } | null
+  /** Le territoire visé a-t-il une partition complète (toutes ses valeurs de catégories résolues) ? */
+  complet: boolean
 }
 
-export interface OptionsGroupeRang {
-  /** La lettre de la Condition Rang elle-même : un « Parmi » qui y renvoie (directement ou par chaîne) est refusé. */
-  lettrePropre?: string
-  /** Le territoire du Modèle auquel le « Parmi » est évalué (défaut : celui du contexte). */
-  territoireFocal?: Territoire | null
-  registre?: RegistreConditions
+interface RangClasse {
+  position: number
+  exAequo: number
 }
 
 /**
- * L'UNIQUE résolution du groupe d'un Rang (#1656, reprise nommée de
- * `resoudreGroupeRang` #1638 adaptée au format ADR-0060) : les candidats
- * (tous les territoires au niveau mesuré) filtrés par le « Parmi » — une
- * expression sur les lettres de la liste du Cahier, évaluée pour chaque
- * candidat sur le territoire focal du Modèle par l'évaluateur du registre
- * (jamais une seconde grammaire ni un second évaluateur). « Parmi » vide,
- * illisible, lettre absente ou cyclique = erreur nommée et aucun passant,
- * jamais le niveau entier élargi (revue 5 : vide est incomplet partout).
- * L'unique détection de cycle est le graphe de lettres
- * (`parmiRenvoieALaCondition`), partagée par validation, évaluation et
- * verbalisation (revue 3).
- */
-function resoudreGroupeRangBrut(
-  condition: ConditionRang,
-  liste: ListeConditionsCahier,
-  ctx: ContexteFiltre,
-  options: OptionsGroupeRang,
-): GroupeRangResolu {
-  const candidats = ctx.reference.filter((t) => t.type === condition.niveauMesure)
-  const texte = typeof condition.parmi === 'string' ? condition.parmi : ''
-  if (!texte.trim()) {
-    return {
-      candidats, passants: [],
-      erreur: {
-        message: options.lettrePropre
-          ? rangIncompletLabel(options.lettrePropre, 'parmi-vide')
-          : 'Écrivez « Parmi » pour ce rang.',
-        position: 0,
-      },
-    }
-  }
-  if (options.lettrePropre && parmiRenvoieALaCondition(liste, options.lettrePropre)) {
-    const position = Math.max(0, texte.toUpperCase().indexOf(options.lettrePropre))
-    return {
-      candidats, passants: [],
-      erreur: { message: rangIncompletLabel(options.lettrePropre, 'parmi-cycle'), position },
-    }
-  }
-  const resolu = parserExpressionLettres<ConditionRegleEntree, FeuilleParmiRang>(
-    texte, liste.entrees, (lettre) => ({ kind: 'predicat', lettre }), { exigerToutesLesLettres: false },
-  )
-  if (!resolu.ok) return { candidats, passants: [], erreur: resolu.erreur }
-  const registre = options.registre ?? REGISTRE_CONDITIONS
-  const ctxCandidat: ContexteFiltre = {
-    ...ctx,
-    // Focal explicite (y compris null, revue 3) prime sur celui du contexte.
-    territoireFocal: options.territoireFocal !== undefined ? options.territoireFocal : ctx.territoireFocal,
-    conditionsCahier: liste,
-  }
-  const passants = candidats.filter((candidat) => evaluerKleene<FeuilleParmiRang>(
-    resolu.arbre,
-    (feuille) => {
-      const entree = liste.entrees[feuille.lettre]
-      // La lettre de la feuille est son `lettrePropre` : un Rang imbriqué y
-      // vérifie son propre cycle sur le graphe de lettres (revue 3).
-      return entree ? evaluerCondition(entree.condition, candidat, ctxCandidat, liste, registre, feuille.lettre) : 'inconnu'
-    },
-  ) === 'oui')
-  return { candidats, passants, erreur: null }
-}
-
-/**
- * Le mémo d'un groupe de Rang classé (revue bloquant O(n²)) : groupe résolu
- * et classement ENTIER calculés une fois par passe d'évaluation — les
- * candidats suivants répondent par lookup. Portée = l'objet contexte de la
- * passe (revue round 3) : WeakMaps enracinés sur LUI (liste → registre →
- * Condition), libérés avec la passe ; une Condition éditée est un nouvel
- * objet (nouvelle clé), des données rechargées donnent un nouveau contexte.
+ * Le mémo des partitions d'un Rang (revue O(n²), adaptée round 11) : les
+ * candidats du niveau sont partitionnés UNE fois par passe selon leurs
+ * valeurs des catégories choisies, et chaque partition est classée une fois
+ * (loi ADR-0053, haut + bas) — les suivants répondent par lookup dans LEUR
+ * partition. Portée = l'objet contexte de la passe : WeakMaps enracinés sur
+ * LUI (puis la Condition), libérés avec la passe ; une Condition éditée est
+ * un nouvel objet (nouvelle clé), des données rechargées un nouveau contexte.
  */
 interface MemoRang {
-  groupe: GroupeRangResolu
-  /** Les passants avec une valeur classée (loi ADR-0053). */
-  eligibles: number
-  /** Rang haut/bas par territoire classé (absent = hors groupe ou sans valeur). */
-  parTerritoire: ReadonlyMap<string, {
-    haut: { position: number; exAequo: number }
-    bas: { position: number; exAequo: number }
-  }>
+  candidats: Territoire[]
+  partitions: ReadonlyMap<string, Territoire[]>
+  cleParTerritoire: ReadonlyMap<string, string | null>
+  parTerritoire: ReadonlyMap<string, { haut: RangClasse; bas: RangClasse; eligibles: number }>
 }
 
-type MemoRangNiveau = Map<string, MemoRang>
-const MEMOS_RANG: WeakMap<object, WeakMap<object, WeakMap<object, MemoRangNiveau>>> = new WeakMap()
+const MEMOS_RANG: WeakMap<object, WeakMap<object, MemoRang>> = new WeakMap()
 
-function memoRang(
-  condition: ConditionRang,
-  liste: ListeConditionsCahier,
-  ctx: ContexteFiltre,
-  registre: RegistreConditions,
-  focal: Territoire | null,
-  lettrePropre?: string,
-): MemoRang {
-  const cle = `${lettrePropre ?? ''}|${focal ? `${focal.type}:${focal.territoire}` : 'sans-focal'}`
-  let parListe = MEMOS_RANG.get(ctx as object)
-  if (!parListe) { parListe = new WeakMap(); MEMOS_RANG.set(ctx as object, parListe) }
-  let parRegistre = parListe.get(liste as object)
-  if (!parRegistre) { parRegistre = new WeakMap(); parListe.set(liste as object, parRegistre) }
-  let parCondition = parRegistre.get(condition as object)
-  if (!parCondition) { parCondition = new Map(); parRegistre.set(condition as object, parCondition) }
-  const existant = parCondition.get(cle)
+function memoRang(condition: ConditionRang, ctx: ContexteFiltre): MemoRang {
+  let parCondition = MEMOS_RANG.get(ctx as object)
+  if (!parCondition) { parCondition = new WeakMap(); MEMOS_RANG.set(ctx as object, parCondition) }
+  const existant = parCondition.get(condition as object)
   if (existant) return existant
 
-  const groupe = resoudreGroupeRangBrut(condition, liste, ctx, { territoireFocal: focal, registre, lettrePropre })
-  const parTerritoire = new Map<string, MemoRang['parTerritoire'] extends ReadonlyMap<string, infer V> ? V : never>()
-  let eligibles = 0
-  if (!groupe.erreur && groupe.passants.length) {
-    const cohort = ctx.cohorts.get(cleIndexCohorte(condition.cellule, condition.niveauMesure))
+  const candidats = ctx.reference.filter((t) => t.type === condition.niveauMesure)
+  const attributs = attributsDuParmi(condition)
+  const parId = indexReference(ctx.reference)
+  const cleParTerritoire = new Map<string, string | null>()
+  const partitions = new Map<string, Territoire[]>()
+  for (const candidat of candidats) {
+    const cle = cleParmi(candidat, attributs, parId)
+    cleParTerritoire.set(candidat.territoire, cle)
+    if (cle === null) continue
+    const membres = partitions.get(cle) ?? []
+    membres.push(candidat)
+    partitions.set(cle, membres)
+  }
+  const parTerritoire = new Map<string, { haut: RangClasse; bas: RangClasse; eligibles: number }>()
+  const cohort = condition.cellule?.resource
+    ? ctx.cohorts.get(cleIndexCohorte(condition.cellule, condition.niveauMesure))
+    : undefined
+  for (const membres of partitions.values()) {
     const valeurs: (number | null)[] = []
     const statuts: ValeursAlignees['statuts'][number][] = []
-    for (const t of groupe.passants) {
+    for (const t of membres) {
       const row = cohort?.rows.get(t.territoire)
       valeurs.push(row?.value ?? null)
       statuts.push(row?.status ?? 'not_available')
     }
-    // Le classement du groupe entier, une fois (loi ADR-0053 : `rangs`) — le
-    // bas est le même classement sur les valeurs négées (ordre inversé,
+    // Le classement de la partition entière, une fois (loi ADR-0053 : `rangs`) —
+    // le bas est le même classement sur les valeurs négées (ordre inversé,
     // ex æquo préservés), jamais un second calcul par membre.
-    const groupeIndex = groupe.passants.map((_, i) => i)
+    const groupeIndex = membres.map((_, i) => i)
     const alignees = { valeurs, statuts }
     const haut = rangs(alignees, groupeIndex)
     const bas = rangs(
       { valeurs: valeurs.map((v) => (v === null ? null : -v)), statuts },
       groupeIndex,
     )
-    eligibles = haut.eligibles
-    groupe.passants.forEach((t, i) => {
+    membres.forEach((t, i) => {
       const h = haut.rangs[i]
       const b = bas.rangs[i]
       if (h && b && h.position !== null && b.position !== null) {
         parTerritoire.set(t.territoire, {
           haut: { position: h.position, exAequo: h.exAequo ?? 1 },
           bas: { position: b.position, exAequo: b.exAequo ?? 1 },
+          eligibles: haut.eligibles,
         })
       }
     })
   }
-  const memo: MemoRang = { groupe, eligibles, parTerritoire }
-  parCondition.set(cle, memo)
+  const memo: MemoRang = { candidats, partitions, cleParTerritoire, parTerritoire }
+  parCondition.set(condition as object, memo)
   return memo
 }
 
 /**
- * La résolution publique du groupe d'un Rang : même loi que l'évaluateur,
- * servie par le mémo de la passe (éditeur, résumé de groupe).
+ * L'UNIQUE résolution du groupe d'un Rang (#1656, Parmi territorial round 11) :
+ * la partition du territoire visé (fourni, sinon le focal du contexte) parmi
+ * les candidats du niveau mesuré — servie par le mémo de la passe (éditeur,
+ * résumé de groupe). Sans territoire visé ou avec une valeur de catégorie
+ * manquante : aucun passant et `complet: false`, jamais le niveau élargi.
  */
 export function resoudreGroupeRang(
   condition: ConditionRang,
-  liste: ListeConditionsCahier,
   ctx: ContexteFiltre,
-  options: OptionsGroupeRang = {},
+  territoire?: Territoire | null,
 ): GroupeRangResolu {
-  const registre = options.registre ?? REGISTRE_CONDITIONS
-  const focal = options.territoireFocal !== undefined ? options.territoireFocal : ctx.territoireFocal
-  return memoRang(condition, liste, ctx, registre, focal, options.lettrePropre).groupe
+  const memo = memoRang(condition, ctx)
+  const vise = territoire ?? ctx.territoireFocal
+  if (!vise) return { candidats: memo.candidats, passants: [], complet: false }
+  const mesure = territoireMesure(vise, condition.niveauMesure, ctx) ?? vise
+  const cle = memo.cleParTerritoire.get(mesure.territoire)
+    ?? cleParmi(mesure, attributsDuParmi(condition), indexReference(ctx.reference))
+  if (cle === null) return { candidats: memo.candidats, passants: [], complet: false }
+  return { candidats: memo.candidats, passants: memo.partitions.get(cle) ?? [], complet: true }
 }
 
 interface InfoRang {
@@ -609,42 +527,35 @@ function infoRang(
   condition: ConditionRang,
   territoire: Territoire,
   ctx: ContexteFiltre,
-  registre: RegistreConditions,
-  liste: ListeConditionsCahier,
-  lettrePropre?: string,
 ): InfoRang | null {
   const mesure = territoireMesure(territoire, condition.niveauMesure, ctx)
   if (!mesure) return null
-  // Le focal du « Parmi » (revue round 3) : TOUJOURS celui du contexte —
-  // territoire explicite, ou null explicite (Cahier sans territoire : le
-  // relatif est Inconnu, jamais « chaque candidat son propre focal »).
-  // Aucun repli silencieux sur le territoire évalué.
-  const focal: Territoire | null = ctx.territoireFocal
-  const memo = memoRang(condition, liste, ctx, registre, focal, lettrePropre)
-  if (memo.groupe.erreur) return null
+  // La partition est celle du territoire CLASSÉ lui-même (revue round 11) :
+  // jamais le focal du contexte — en Filtre, chaque candidat a la sienne.
+  const memo = memoRang(condition, ctx)
   const classe = memo.parTerritoire.get(mesure.territoire)
+  const cle = memo.cleParTerritoire.get(mesure.territoire) ?? null
   return {
     mesure,
-    passants: memo.groupe.passants,
-    rangHaut: classe ? { ...classe.haut, eligibles: memo.eligibles } : null,
-    rangBas: classe ? { ...classe.bas, eligibles: memo.eligibles } : null,
+    passants: cle === null ? [] : memo.partitions.get(cle) ?? [],
+    rangHaut: classe ? { ...classe.haut, eligibles: classe.eligibles } : null,
+    rangBas: classe ? { ...classe.bas, eligibles: classe.eligibles } : null,
   }
 }
 
 /**
  * La lecture publique du rang d'un territoire (« rang n sur m » de l'éditeur
- * et de la carte de Condition) : null = Inconnu — pas de mesure, groupe
- * refusé, territoire absent du groupe, sans valeur, ou moins de 2 valeurs
- * classées (loi ADR-0053, jamais « rang 1 sur 1 »).
+ * et de la carte de Condition) : null = Inconnu — pas de mesure, valeur de
+ * catégorie manquante, sans valeur, ou moins de 2 valeurs classées dans sa
+ * partition (loi ADR-0053, jamais « rang 1 sur 1 »).
  */
 export function rangDuTerritoire(
   condition: ConditionRang,
   territoire: Territoire,
   ctx: ContexteFiltre,
-  liste: ListeConditionsCahier,
 ): { rang: number; total: number } | null {
   if (!condition.cellule?.resource) return null
-  const info = infoRang(condition, territoire, ctx, REGISTRE_CONDITIONS, liste)
+  const info = infoRang(condition, territoire, ctx)
   if (!info?.rangHaut || info.rangHaut.eligibles < 2) return null
   return { rang: info.rangHaut.position, total: info.rangHaut.eligibles }
 }
@@ -662,7 +573,7 @@ function comparaisonRangOk(
   return false
 }
 
-function validerRang(condition: ConditionRang, liste: ListeConditionsCahier): string[] {
+function validerRang(condition: ConditionRang): string[] {
   const erreurs: string[] = []
   const cellule = condition.cellule as { resource?: unknown; coordinates?: unknown } | undefined
   if (!cellule || typeof cellule.resource !== 'string' || !cellule.resource) {
@@ -676,25 +587,30 @@ function validerRang(condition: ConditionRang, liste: ListeConditionsCahier): st
   if (!estNiveauTerritorial(condition.niveauMesure)) {
     erreurs.push(`Niveau mesuré inconnu : « ${String(condition.niveauMesure)} ».`)
   }
+  // « Parmi » territorial (revue round 11) : une liste d'ids d'Attributs de
+  // référence publiés, sans doublon — vide = le niveau entier. Forme fermée :
+  // tout autre chose (texte hérité, id inconnu, doublon) refuse le fichier.
   const parmi = condition.parmi
-  if (typeof parmi !== 'string' || !parmi.trim()) {
-    erreurs.push('Une Condition Rang écrit son groupe « Parmi ».')
+  if (!Array.isArray(parmi)) {
+    erreurs.push('Le « Parmi » d’une Condition Rang est une liste de catégories territoriales.')
   } else {
-    // Même refus que l'expression d'une Règle : un « Parmi » illisible ou
-    // nommant une lettre absente ne se stocke jamais — le parseur partagé
-    // tranche, jamais un second parseur.
-    const resolu = parserExpressionLettres<ConditionRegleEntree, FeuilleParmiRang>(
-      parmi, liste.entrees, (lettre) => ({ kind: 'predicat', lettre }), { exigerToutesLesLettres: false },
-    )
-    if (!resolu.ok) erreurs.push(resolu.erreur.message)
+    const vus = new Set<string>()
+    for (const id of parmi) {
+      if (typeof id !== 'string' || !attributReference(id)) {
+        erreurs.push(`Catégorie de « Parmi » inconnue : « ${String(id)} ».`)
+      } else if (vus.has(id)) {
+        erreurs.push('Le « Parmi » d’une Condition Rang ne répète aucune catégorie.')
+      }
+      vus.add(String(id))
+    }
   }
   erreurs.push(...erreursComparaisonRang(condition.comparaison))
   return erreurs
 }
 
-/** La verbalisation d'un arbre de lettres (Règle, « Parmi ») : les feuilles par le fournisseur, ET/OU/NON en français. */
+/** La verbalisation d'un arbre de lettres (Règle) : les feuilles par le fournisseur, ET/OU/NON en français. */
 export function verbaliserArbreLettres(
-  expr: ExpressionKleene<FeuilleParmiRang>,
+  expr: ExpressionKleene<FeuilleExpressionRegle>,
   feuilleTexte: (lettre: string) => string,
   imbrique = false,
 ): string {
@@ -718,54 +634,27 @@ function minusculeFragment(texte: string): string {
   return texte.charAt(0).toLocaleLowerCase('fr-FR') + texte.slice(1)
 }
 
-function verbaliserParmi(parmi: string, ctx: ContexteVerbalisationFiltre): string {
-  const liste = ctx.conditionsCahier
-  if (!liste || !parmi?.trim()) return ''
-  const resolu = parserExpressionLettres<ConditionRegleEntree, FeuilleParmiRang>(
-    parmi, liste.entrees, (lettre) => ({ kind: 'predicat', lettre }), { exigerToutesLesLettres: false },
-  )
-  if (!resolu.ok) return ''
-  return verbaliserArbreLettres(resolu.arbre, (lettre) => {
-    const entree = liste.entrees[lettre]
-    if (!entree) return lettre
-    const nom = entree.nom?.trim()
-    if (nom) return `${lettre} · ${nom}`
-    // Un Rang cyclique ne se développe pas : sa lettre suffit — l'unique
-    // détection est le graphe de lettres (revue 3), jamais un ensemble local.
-    if (entree.condition.kind === 'rang' && parmiRenvoieALaCondition(liste, lettre)) return lettre
-    return verbaliserCondition(entree.condition, ctx) || lettre
-  })
+/**
+ * La portée territoriale verbalisée (revue round 11) : « parmi les communes de
+ * même EPCI et de même département » ; sans catégorie, le niveau entier —
+ * « parmi les communes ».
+ */
+function verbaliserParmi(condition: ConditionRang): string {
+  const pluriel = FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE[condition.niveauMesure]
+  const categories = attributsDuParmi(condition).map((attribut) => minusculeFragment(attribut.label))
+  return categories.length
+    ? `parmi ${pluriel} de même ${categories.join(' et de même ')}`
+    : `parmi ${pluriel}`
 }
 
 function cellulesLuesRang(
   condition: ConditionRang,
-  liste: ListeConditionsCahier,
-  visitees: Set<ConditionRang>,
 ): Array<{ cell: FigureCell; level: FigureLevel }> {
-  if (visitees.has(condition)) return []
-  visitees.add(condition)
-  const out: Array<{ cell: FigureCell; level: FigureLevel }> = []
-  const vues = new Set<string>()
-  const pousse = (lecture: { cell: FigureCell; level: FigureLevel }): void => {
-    const cle = cleIndexCohorte(lecture.cell, lecture.level)
-    if (vues.has(cle)) return
-    vues.add(cle)
-    out.push(lecture)
-  }
-  if (condition.cellule?.resource) pousse({ cell: condition.cellule, level: condition.niveauMesure })
-  if (typeof condition.parmi === 'string') {
-    for (const lettre of lettresReferenceesExpression(condition.parmi)) {
-      const entree = liste.entrees[lettre]
-      if (!entree) continue
-      if (entree.condition.kind === 'rang') {
-        for (const lecture of cellulesLuesRang(entree.condition, liste, visitees)) pousse(lecture)
-      } else {
-        const descripteur = entreePour(entree.condition, REGISTRE_CONDITIONS)
-        for (const lecture of descripteur?.cellulesLues(entree.condition, liste) ?? []) pousse(lecture)
-      }
-    }
-  }
-  return out
+  // Le « Parmi » territorial ne lit que la référence (déjà au contexte) :
+  // seule la Cellule classée entre dans le plan de lecture.
+  return condition.cellule?.resource
+    ? [{ cell: condition.cellule, level: condition.niveauMesure }]
+    : []
 }
 
 const entreeRang: EntreeRegistreCondition<ConditionRang> = {
@@ -776,26 +665,26 @@ const entreeRang: EntreeRegistreCondition<ConditionRang> = {
       kind: 'rang',
       cellule: { resource: '', coordinates: {} },
       niveauMesure: 'commune',
-      parmi: '',
+      parmi: [],
       comparaison: { kind: 'top-pourcent', pourcentage: 10 },
     }),
     entreeSelecteur: 'kind',
     offrirDansSelecteur: false,
-    valeurLue: (condition, territoire, ctx, liste) => {
-      const lecture = rangDuTerritoire(condition, territoire, ctx, liste)
+    valeurLue: (condition, territoire, ctx) => {
+      const lecture = rangDuTerritoire(condition, territoire, ctx)
       return lecture ? regleRangSurLabel(lecture.rang, lecture.total) : null
     },
   },
   clesAutorisees: ['kind', 'cellule', 'niveauMesure', 'parmi', 'comparaison'],
   valider: validerRang,
-  evaluer: (condition, territoire, ctx, registre, liste, lettrePropre) => {
+  evaluer: (condition, territoire, ctx) => {
     if (!condition.cellule?.resource) return 'inconnu'
-    const info = infoRang(condition, territoire, ctx, registre, liste, lettrePropre)
+    const info = infoRang(condition, territoire, ctx)
     // Même seuil que la lecture : moins de 2 valeurs classées = Inconnu.
     if (!info?.rangHaut || info.rangHaut.eligibles < 2) return 'inconnu'
     return comparaisonRangOk(condition.comparaison, info.rangHaut, info.rangBas) ? 'oui' : 'non'
   },
-  cellulesLues: (condition, liste) => cellulesLuesRang(condition, liste, new Set()),
+  cellulesLues: (condition) => cellulesLuesRang(condition),
   verbaliser: (condition, ctx) => {
     const ressource = resourceForCell(ctx.discovery, condition.cellule?.resource ?? '')
     const nom = (ressource ? celluleTexte(ressource, condition.cellule) : '')
@@ -804,13 +693,11 @@ const entreeRang: EntreeRegistreCondition<ConditionRang> = {
       ? regleRangComparaisonLabel(condition.comparaison as ConditionComparaisonRang)
       : ''
     const tete = nom ? (comparaison ? `${nom} : ${comparaison}` : nom) : comparaison
-    // Le groupe (« Parmi ») et le niveau mesuré sont nommés, comme les autres
-    // kinds nomment leur variable et leur seuil — sans eux, « dans les
-    // 10 premiers % » ne dit ni de qui ni mesuré où (ADR-0057 : aucun groupe de Page).
-    const groupeTexte = verbaliserParmi(condition.parmi, ctx)
-    const avecGroupe = groupeTexte
-      ? (tete ? `${tete} parmi ${minusculeFragment(groupeTexte)}` : minusculeFragment(groupeTexte))
-      : tete
+    // La portée (« Parmi » territorial) et le niveau mesuré sont nommés, comme
+    // les autres kinds nomment leur variable et leur seuil — sans eux, « dans
+    // les 10 premiers % » ne dit ni de qui ni mesuré où (ADR-0057).
+    const groupeTexte = verbaliserParmi(condition)
+    const avecGroupe = tete ? `${tete} ${groupeTexte}` : groupeTexte
     if (!avecGroupe) return ''
     const articule = REGLE_NIVEAU_MESURE_ARTICULE[condition.niveauMesure]
     return articule ? `${avecGroupe} — mesurée sur ${articule}` : avecGroupe
@@ -1015,21 +902,14 @@ export function conditionDependDeLaReference(condition: ConditionRegleStockee): 
  * pas dans une Règle, et le détail partagé ne rend son entrée relative que
  * pour les portées qui la proposent (Filtre).
  *
- * Un Rang compte comme relatif quand son « Parmi » cite — directement ou par
- * une chaîne de Rang — une Condition relative (#1656/#1655) : la Règle le
- * ferait entrer par la bande, ce que la décision 3 refuse (« une Condition
- * relative n'entre jamais dans une Règle »). La marche du « Parmi » exige la
- * liste (`liste`, passée par le validateur et le panneau) ; sans elle, seul
- * le cas Attribut direct — le seul que le détail partagé teste — est décidé.
+ * Un Rang n'est JAMAIS relatif (revue round 11) : son « Parmi » territorial
+ * ne cite plus de Conditions — la portée est résolue sur le territoire classé
+ * lui-même, en Règle comme en Filtre.
  */
 export function conditionRelativeAuTerritoire(
   condition: ConditionRegleStockee,
-  liste?: ListeConditionsCahier,
 ): boolean {
-  if (condition.kind === 'attribut') return condition.valeurs.includes(VALEUR_RELATIVE_TERRITOIRE)
-  if (condition.kind !== 'rang' || !liste || typeof condition.parmi !== 'string') return false
-  return parcourirParmi(liste, [condition.parmi], (_lettre, cible) =>
-    cible?.kind === 'attribut' && cible.valeurs.includes(VALEUR_RELATIVE_TERRITOIRE))
+  return condition.kind === 'attribut' && condition.valeurs.includes(VALEUR_RELATIVE_TERRITOIRE)
 }
 
 /**

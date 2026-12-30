@@ -410,16 +410,8 @@ function modifierDepuisListe(lettre: string): void {
 function supprimerDepuisListe(lettre: string): void {
   const usages: string[] = []
   if (lettresReferenceesExpression(props.modelValue).includes(lettre)) usages.push(FIGURE_FILTRE_EN_COURS_LABEL)
-  // Un « Parmi » de Rang est un usage stocké de la lettre (#1656).
-  for (const autre of lettresDeLaListe(props.conditions)) {
-    if (autre === lettre) continue
-    const entreeAutre = props.conditions.entrees[autre]
-    if (!entreeAutre) continue
-    const conditionAutre = entreeAutre.condition
-    if (conditionAutre.kind === 'rang' && lettresReferenceesExpression(conditionAutre.parmi).includes(lettre)) {
-      usages.push(`« Parmi » de ${lignePourLettre(autre)}`)
-    }
-  }
+  // Le « Parmi » territorial ne cite plus de lettres (revue round 11) : seul
+  // l'usage par une expression compte ici.
   for (const libelle of libellesUtilisation(lettre)) {
     if (!usages.includes(libelle)) usages.push(libelle)
   }
@@ -916,7 +908,6 @@ function basculerCategorie(cle: string, coche: boolean): void {
               <EditeurRang
                 v-if="selectionnee.entree.condition.kind === 'rang'"
                 :condition="selectionnee.entree.condition"
-                :lettre="selectionnee.lettre"
                 :liste="conditions"
                 :territoire="territoire"
                 :reference="reference"

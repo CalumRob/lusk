@@ -865,13 +865,10 @@ export function regleRangComparaisonLabel(comparaison: import('./regles/types').
  * (#1656, même loi que la borne manquante d'une Valeur) : un motif par champ
  * manquant, le message nomme la lettre.
  */
-export type MotifIncompletRang = 'indicateur' | 'parmi-vide' | 'parmi-illisible' | 'parmi-cycle' | 'comparaison'
-export function rangIncompletLabel(lettre: string, motif: MotifIncompletRang, message?: string): string {
+export type MotifIncompletRang = 'indicateur' | 'comparaison'
+export function rangIncompletLabel(lettre: string, motif: MotifIncompletRang): string {
   if (motif === 'indicateur') return `Choisissez un indicateur pour le rang ${lettre}, ou retirez-le.`
-  if (motif === 'parmi-vide') return `Écrivez « Parmi » pour le rang ${lettre}, ou retirez-le.`
-  if (motif === 'parmi-cycle') return `Le « Parmi » du rang ${lettre} renvoie au rang ${lettre} lui-même : choisissez un autre groupe.`
-  if (motif === 'comparaison') return `Complétez la comparaison du rang ${lettre}, ou retirez-le.`
-  return `Le « Parmi » du rang ${lettre} ne se lit pas${message ? ` : ${message}` : ''}.`
+  return `Complétez la comparaison du rang ${lettre}, ou retirez-le.`
 }
 
 export const REGLE_CONDITION_TERRITOIRE_LABEL = 'Territoire'

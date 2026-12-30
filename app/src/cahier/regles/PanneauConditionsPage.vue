@@ -278,16 +278,8 @@ function fixerNom(lettre: string, nom: string): void {
 function retirerCondition(lettre: string): void {
   const usages: string[] = []
   if (lettresReferenceesExpression(brouillonExpression.value).includes(lettre)) usages.push(utilisationLabel.value)
-  // Un « Parmi » de Rang nommant cette lettre est un usage à part entière (#1656).
-  for (const autre of lettresDeLaListe(brouillonListe.value)) {
-    if (autre === lettre) continue
-    const entreeAutre = brouillonListe.value.entrees[autre]
-    if (!entreeAutre) continue
-    const conditionAutre = entreeAutre.condition
-    if (conditionAutre.kind === 'rang' && lettresReferenceesExpression(conditionAutre.parmi).includes(lettre)) {
-      usages.push(`« Parmi » de ${ligneCondition(autre).ligne}`)
-    }
-  }
+  // Le « Parmi » territorial ne cite plus de lettres (revue round 11) : seul
+  // l'usage par une expression compte ici.
   for (const usage of props.utilisations[lettre] ?? []) {
     if (usage.clef === props.clefRegle) continue
     if (!usages.includes(usage.libelle)) usages.push(usage.libelle)
@@ -593,7 +585,7 @@ const erreurs = computed<string[]>(() => {
     const relativeCite = lettresReferenceesExpression(brouillonExpression.value)
       .some((lettre) => {
         const test = brouillonListe.value.entrees[lettre]?.condition
-        return test ? conditionRelativeAuTerritoire(test, brouillonListe.value) : false
+        return test ? conditionRelativeAuTerritoire(test) : false
       })
     if (relativeCite) liste.push(REGLE_CONDITION_RELATIVE_EXCLUE_TEXT)
   }
@@ -706,7 +698,6 @@ function retirerRegle(): void {
                 <EditeurRang
                   v-if="selectionnee.entree.condition.kind === 'rang'"
                   :condition="selectionnee.entree.condition"
-                  :lettre="selectionnee.lettre"
                   :liste="brouillonListe"
                   :territoire="territoire"
                   :reference="reference"

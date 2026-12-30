@@ -79,7 +79,6 @@ export type FiltreSource =
   | {
     kind: 'rang'
     rang: import('../../regles/types').ConditionRang
-    lettre: string
     niveau: FigureLevel
     liste: import('../../conditions/listeCahier').ListeConditionsCahier
   }
@@ -760,7 +759,7 @@ export function resoudrePredicatSurTerritoire(
     // Un Rang se juge par l'évaluateur du registre (même loi que les Règles) :
     // le territoire passé est déjà la mesure (soi-même ou l'ancêtre résolu par
     // l'appelant), le focal reste celui du contexte — le territoire du Cahier.
-    return evaluerCondition(source.rang, territoire, ctx, source.liste, REGISTRE_CONDITIONS, source.lettre)
+    return evaluerCondition(source.rang, territoire, ctx, source.liste, REGISTRE_CONDITIONS)
   }
   if (source.kind === 'territoire') {
     // Condition Territoire (#1665) : identité propre du territoire. Identité
@@ -978,7 +977,7 @@ function libellePredicatFiltre(predicat: FiltrePredicat, ctx: ContexteVerbalisat
   if (source.kind === 'rang') {
     // La verbalisation du registre (indicateur, comparaison, « Parmi »),
     // en fragment minuscule comme les autres prédicats du Filtre.
-    return minuscule(verbaliserConditionRang(source.rang, { ...ctx, conditionsCahier: source.liste }))
+    return minuscule(verbaliserConditionRang(source.rang, ctx))
   }
   if (source.kind === 'territoire') {
     // Condition Territoire (#1665) : les noms choisis, résolus dans la

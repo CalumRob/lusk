@@ -75,20 +75,21 @@ export type ConditionComparaisonRang =
   | { kind: 'rang-min'; rang: number }
 
 /**
- * Condition Rang (#1656, ADR-0060 décision 5) : le rang du territoire mesuré
- * (lui-même ou un ancêtre, à `niveauMesure`) pour la Cellule classée
- * (`cellule`, l'« Indicateur » de l'éditeur), au sein du groupe `parmi` — une
- * EXPRESSION sur les lettres de la liste des Conditions du Cahier, évaluée
- * pour chaque candidat relativement au territoire du Modèle (le focal).
- * `parmi` est un texte verbatim : vide = groupe incomplet en brouillon
- * (jamais stocké), illisible ou cyclique (renvoyant à cette Condition,
- * directement ou par une chaîne de Rang) = refusé avec raison.
+ * Condition Rang (#1656, ADR-0060 décision 5, Parmi territorial revue round 11) :
+ * le rang du territoire mesuré (lui-même ou un ancêtre, à `niveauMesure`) pour
+ * la Cellule classée (`cellule`, l'« Indicateur » de l'éditeur), au sein du
+ * groupe `parmi` — les territoires DU MÊME NIVEAU MESURÉ qui partagent les
+ * valeurs du territoire classé pour chacune des catégories `parmi` (ids des
+ * Attributs de référence publiés) : vide = le niveau entier (toute la France).
+ * Le groupe se définit donc PAR RAPPORT au territoire classé lui-même, jamais
+ * par une expression sur les lettres ; un territoire sans valeur pour une
+ * catégorie choisie est Inconnu.
  */
 export interface ConditionRang {
   kind: 'rang'
   cellule: FigureCell
   niveauMesure: FigureLevel
-  parmi: string
+  parmi: string[]
   comparaison: ConditionComparaisonRang
 }
 

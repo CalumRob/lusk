@@ -107,8 +107,8 @@ export function conditionsIncompletes(liste: ListeConditionsCahier): ConditionIn
     } else if (test.kind === 'territoire' && (!Array.isArray(test.territoires) || test.territoires.length === 0)) {
       out.push({ lettre, motif: 'territoire-manquant', message: territoireManquantLabel([lettre]) })
     } else if (test.kind === 'rang') {
-      const motif = motifIncompletRang(test, liste, lettre)
-      if (motif) out.push({ lettre, motif: motif.motif, message: rangIncompletLabel(lettre, motif.motif, motif.message) })
+      const motif = motifIncompletRang(test)
+      if (motif) out.push({ lettre, motif: motif.motif, message: rangIncompletLabel(lettre, motif.motif) })
     }
   }
   return out
@@ -344,10 +344,10 @@ export function entreeFiltreDepuisTest(
   }
   if (test.kind === 'rang') {
     if (!contexte) return null
-    const incomplet = motifIncompletRang(test, contexte.liste, contexte.lettre) !== null
+    const incomplet = motifIncompletRang(test) !== null
     return {
       source: {
-        kind: 'rang', rang: test, lettre: contexte.lettre,
+        kind: 'rang', rang: test,
         niveau: test.niveauMesure, liste: contexte.liste,
       },
       // Le seuil factice n'est jamais lu : la branche Rang du moteur juge le

@@ -1,33 +1,34 @@
 <script setup lang="ts">
 /**
  * Le détail du mode Rang d'une Condition d'indicateur (#1656) : **Parmi**
- * (une expression sur les lettres de la liste du Cahier, évaluée
- * relativement au territoire du Modèle) puis **Comparaison** (N premiers /
- * N % premiers / N derniers / N % derniers), sous le résumé du groupe —
- * « en cours » tant que les données manquent, jamais un compte faux — et
- * la lecture « rang n sur m » (Inconnu affiché comme tel). L'indicateur et
- * son niveau mesuré sont l'étape PARTAGÉE amont (`DetailCondition` : titre,
- * « Mesurée sur », bascule Valeur | Rang) — aucun second sélecteur ici.
- * Le groupe et le rang viennent de l'UNIQUE résolution du registre
- * (`resoudreGroupeRang`, `rangDuTerritoire`) — jamais un second calcul.
+ * territorial (revue round 11) — zéro, une ou plusieurs catégories de
+ * référence partagées avec le territoire classé (cases dérivées du contrat
+ * publié de la référence, jamais une liste codée ici ; vide = le niveau
+ * entier) — puis **Comparaison** (N premiers / N % premiers / N derniers /
+ * N % derniers), sous le résumé du groupe du territoire courant (« en
+ * cours » tant que les données manquent, « Sans territoire » sans focal,
+ * jamais un compte faux) et la lecture « rang n sur m » (Inconnu affiché
+ * comme tel). L'indicateur et son niveau mesuré sont l'étape PARTAGÉE
+ * amont (`DetailCondition` : titre, « Mesurée sur », bascule Valeur | Rang)
+ * — aucun second sélecteur ici. Le groupe et le rang viennent de l'UNIQUE
+ * résolution du registre (`resoudreGroupeRang`, `rangDuTerritoire`).
  */
 import { computed, ref, useId, watch } from 'vue'
 
 import type { AdmittedCohort } from '@/atelier/types'
 import {
-  FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES, FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS,
-  FIGURE_FILTRE_EXPRESSION_MAX_LENGTH, FIGURE_FILTRE_LECTURE_EN_COURS_TEXT,
+  FIGURE_FILTRE_LECTURE_EN_COURS_TEXT,
   REGLE_INCONNU_LABEL, REGLE_RANG_BAS_MAX_LABEL, REGLE_RANG_BOTTOM_POURCENT_LABEL,
   REGLE_RANG_COMPARAISON_LABEL, REGLE_RANG_LECTURE_LABEL,
   REGLE_RANG_MAX_LABEL, REGLE_RANG_PARMI_LABEL, REGLE_RANG_POURCENTAGE_LABEL,
-  REGLE_RANG_TOP_POURCENT_LABEL, REGLE_RANG_VALEUR_LABEL,
+  REGLE_RANG_TOP_POURCENT_LABEL, REGLE_RANG_VALEUR_LABEL, REGLE_SANS_TERRITOIRE_LABEL,
   figureFiltreRetientLabel, regleRangSurLabel,
 } from '@/cahier/content'
 import type { Territoire } from '@/payload/types'
 
 import type { FigureDiscoveryResource } from '../figure/discovery'
 import { cleIndexCohorte, indexCohorts } from '../figure/core/cohortes'
-import ChampExpression from './ChampExpression.vue'
+import { attributsDisponibles } from '../figure/referencesCouleur'
 import type { ListeConditionsCahier } from './listeCahier'
 import {
   cellulesLuesCondition, rangDuTerritoire, resoudreGroupeRang,
@@ -36,7 +37,6 @@ import type { ConditionComparaisonRang, ConditionRang } from '../regles/types'
 
 const props = withDefaults(defineProps<{
   condition: ConditionRang
-  lettre: string
   liste: ListeConditionsCahier
   territoire: Territoire | null
   reference: readonly Territoire[]
@@ -61,14 +61,18 @@ const ctxFiltre = computed(() => ({
 
 /* ------------------------------------------------------------ Parmi + résumé */
 
-const groupe = computed(() => resoudreGroupeRang(props.condition, props.liste, ctxFiltre.value, {
-  lettrePropre: props.lettre,
-  territoireFocal: props.territoire,
-}))
-const erreurParmi = computed(() => {
-  if (!props.condition.parmi?.trim()) return null
-  return groupe.value.erreur
-})
+/** Les catégories offertes au niveau mesuré : celles que la référence publie réellement pour lui. */
+const categoriesParmi = computed(() => attributsDisponibles(props.reference, props.condition.niveauMesure))
+function surCategorie(cle: string, coche: boolean): void {
+  const choisies = new Set(props.condition.parmi)
+  if (coche) choisies.add(cle)
+  else choisies.delete(cle)
+  // Ordre du registre publié (attributsDisponibles suit ATTRIBUTS_REFERENCE).
+  const parmi = categoriesParmi.value.map((attribut) => attribut.key).filter((id) => choisies.has(id))
+  emit('update:condition', { ...props.condition, parmi })
+}
+
+const groupe = computed(() => resoudreGroupeRang(props.condition, ctxFiltre.value, props.territoire))
 /** Toutes les Cellules du Rang (indicateur + Parmi) sont-elles lues ? Sinon le résumé dit l'attente. */
 const donneesPresentes = computed(() => {
   const requises = cellulesLuesCondition(props.condition, props.liste)
@@ -79,19 +83,17 @@ const donneesPresentes = computed(() => {
 const enAttente = computed(() => props.chargement || !donneesPresentes.value)
 const resumeGroupe = computed(() => {
   if (enAttente.value) return FIGURE_FILTRE_LECTURE_EN_COURS_TEXT
-  if (groupe.value.erreur) return groupe.value.erreur.message
+  if (!props.territoire) return REGLE_SANS_TERRITOIRE_LABEL
+  if (!groupe.value.complet) return REGLE_INCONNU_LABEL
   return figureFiltreRetientLabel(groupe.value.passants.length, groupe.value.candidats.length, props.condition.niveauMesure)
 })
-function surParmi(texte: string): void {
-  emit('update:condition', { ...props.condition, parmi: texte })
-}
 
 /* ------------------------------------------------------------ lecture du territoire */
 
 const lectureRang = computed(() => {
   if (enAttente.value) return FIGURE_FILTRE_LECTURE_EN_COURS_TEXT
   if (!props.territoire) return REGLE_INCONNU_LABEL
-  const lecture = rangDuTerritoire(props.condition, props.territoire, ctxFiltre.value, props.liste)
+  const lecture = rangDuTerritoire(props.condition, props.territoire, ctxFiltre.value)
   return lecture ? regleRangSurLabel(lecture.rang, lecture.total) : REGLE_INCONNU_LABEL
 })
 
@@ -146,15 +148,18 @@ function surComparaisonValeur(texte: string): void {
 <template>
   <div class="rang-editeur">
     <section class="rang-editeur__etape" data-rang-etape="parmi">
-      <ChampExpression
-        :label="REGLE_RANG_PARMI_LABEL"
-        :texte="condition.parmi"
-        :erreur="erreurParmi"
-        :aide-operateurs="FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS"
-        :aide-exemples="FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES"
-        :maxlength="FIGURE_FILTRE_EXPRESSION_MAX_LENGTH"
-        @update:texte="surParmi"
-      />
+      <p class="rang-editeur__etape-titre">{{ REGLE_RANG_PARMI_LABEL }}</p>
+      <div class="rang-editeur__categories" role="group" :aria-label="REGLE_RANG_PARMI_LABEL">
+        <label v-for="attribut in categoriesParmi" :key="attribut.key" class="rang-editeur__categorie">
+          <input
+            type="checkbox"
+            :data-rang-categorie="attribut.key"
+            :checked="condition.parmi.includes(attribut.key)"
+            @change="surCategorie(attribut.key, ($event.target as HTMLInputElement).checked)"
+          />
+          <span>{{ attribut.label }}</span>
+        </label>
+      </div>
       <p class="rang-editeur__resume" data-rang-resume-groupe role="status">{{ resumeGroupe }}</p>
     </section>
 
@@ -197,4 +202,7 @@ function surComparaisonValeur(texte: string): void {
 .rang-editeur__champ { display: grid; gap: 2px; font: var(--type-figure-label); color: var(--text-secondary); min-width: 0; }
 .rang-editeur__input { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 2.2rem; padding: 0.4rem 0.55rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 400 0.95rem/1.35 var(--font-body); }
 .rang-editeur__resume { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.rang-editeur__etape-titre { display: block; margin: 0; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); }
+.rang-editeur__categories { display: grid; gap: 4px; }
+.rang-editeur__categorie { display: flex; align-items: center; gap: 8px; font: 400 0.9rem/1.35 var(--font-body); cursor: pointer; }
 </style>

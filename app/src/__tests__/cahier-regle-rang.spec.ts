@@ -1,11 +1,12 @@
 /**
  * Condition Rang (#1656, ADR-0060 décision 5 ; loi ADR-0053 inchangée) :
- * Indicateur → Parmi (expression sur les Conditions du Cahier, évaluée
- * relativement au territoire du Modèle) → Comparaison. Cas calculés à la
- * main via l'interface publique (`evaluerCondition`, `evaluerRegle`,
- * `resoudreGroupeRang`, `rangDuTerritoire`) : ex æquo au meilleur rang,
- * N % premiers (rang ≤ N % × effectif), N derniers depuis le bas, Inconnu
- * sous 2 valeurs classées, Parmi illisible ou cyclique refusé.
+ * Indicateur → bascule Valeur | Rang → **Parmi** territorial (catégories de
+ * référence partagées avec le territoire classé lui-même ; vide = France
+ * entière) → Comparaison. Cas calculés à la main via l'interface publique
+ * (`evaluerCondition`, `evaluerRegle`, `resoudreGroupeRang`,
+ * `rangDuTerritoire`) : ex æquo au meilleur rang, N % premiers (rang ≤ N % ×
+ * effectif), N derniers depuis le bas, deux catégories combinées, valeur de
+ * catégorie manquante ⇒ Inconnu, sous 2 valeurs classées ⇒ Inconnu.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -68,27 +69,11 @@ const baseCohorts = indexCohorts([
 const ctx = { reference, cohorts: baseCohorts, discovery, territoireFocal: null }
 const sur = (id: string): Territoire => reference.find((t) => t.territoire === id)!
 
-/** A = « même EPCI que le territoire » (attribut relatif) ; B = population ≥ 50. */
-const listeParmi: ListeConditionsCahier = {
-  entrees: {
-    A: {
-      condition: {
-        kind: 'attribut', attribut: 'epci', niveauMesure: 'commune',
-        valeurs: ['@territoire'],
-      },
-    },
-    B: {
-      condition: {
-        kind: 'valeur', cellule: population, niveauMesure: 'commune',
-        condition: { kind: 'au-moins', valeur: 50 },
-      },
-    },
-  },
-  allouees: 2,
-}
-const ctxListe = { ...ctx, conditionsCahier: listeParmi }
+/** Liste passée aux signatures génériques : le Rang ne lit plus aucune Condition (Parmi territorial). */
+const listeVide: ListeConditionsCahier = { entrees: {}, allouees: 0 }
+const ctxListe = ctx
 
-const rangBase = (comparaison: ConditionComparaisonRang, parmi = 'A'): ConditionRang => ({
+const rangBase = (comparaison: ConditionComparaisonRang, parmi: string[] = ['epci']): ConditionRang => ({
   kind: 'rang',
   cellule: population,
   niveauMesure: 'commune',
@@ -108,81 +93,82 @@ describe('Condition Rang — la loi ADR-0053 inchangée (rangMembre / rangs)', (
   })
 })
 
-describe('Condition Rang — Parmi sur les Conditions du Cahier, relatif au territoire', () => {
-  it('Parmi « A » (même EPCI que le territoire) : le rang se calcule dans l’EPCI du focal', () => {
+describe('Condition Rang — Parmi territorial : partition par catégories partagées du territoire classé', () => {
+  it('parmi [epci] : chaque commune est classée dans SON EPCI', () => {
     // EPCI X : 100, 100, 50, 10 → rangs 1, 1, 3, 4. Top 25 % = rang ≤ 1 (25 % × 4).
     const cond = rangBase({ kind: 'top-pourcent', pourcentage: 25 })
-    expect(evaluerCondition(cond, sur('22001'), { ...ctxListe, territoireFocal: sur('22001') }, listeParmi)).toBe('oui')
-    expect(evaluerCondition(cond, sur('22003'), { ...ctxListe, territoireFocal: sur('22003') }, listeParmi)).toBe('non')
-    // EPCI Y : 5, 1 → top 50 % = rang ≤ 1 (50 % × 2).
+    expect(evaluerCondition(cond, sur('22001'), ctxListe, listeVide)).toBe('oui')
+    expect(evaluerCondition(cond, sur('22003'), ctxListe, listeVide)).toBe('non')
+    // EPCI Y : 5, 1 → top 50 % = rang ≤ 1 (50 % × 2) — la partition suit le candidat.
     const cond50 = rangBase({ kind: 'top-pourcent', pourcentage: 50 })
-    expect(evaluerCondition(cond50, sur('29001'), { ...ctxListe, territoireFocal: sur('29001') }, listeParmi)).toBe('oui')
-    expect(rangDuTerritoire(cond, sur('22003'), { ...ctxListe, territoireFocal: sur('22003') }, listeParmi)).toEqual({ rang: 3, total: 4 })
-  })
-
-  it('Parmi « B » (population ≥ 50, absolu) : le groupe est le même pour tous les territoires', () => {
-    // Passants : 22001 (100), 22002 (100), 22003 (50) → rangs 1, 1, 3 sur 3.
-    const cond = rangBase({ kind: 'rang-max', rang: 1 }, 'B')
-    expect(evaluerCondition(cond, sur('22001'), { ...ctxListe, territoireFocal: sur('22001') }, listeParmi)).toBe('oui')
-    expect(evaluerCondition(cond, sur('22003'), { ...ctxListe, territoireFocal: sur('22003') }, listeParmi)).toBe('non')
-    // 22004 n’a pas la valeur requise pour être du groupe : Inconnu, jamais Non inventé.
-    expect(evaluerCondition(cond, sur('22004'), { ...ctxListe, territoireFocal: sur('22004') }, listeParmi)).toBe('inconnu')
-    expect(rangDuTerritoire(cond, sur('22001'), { ...ctxListe, territoireFocal: sur('22001') }, listeParmi)).toEqual({ rang: 1, total: 3 })
-    expect(valeurLueCondition(cond, sur('22001'), { ...ctxListe, territoireFocal: sur('22001') }, listeParmi)).toBe('rang 1 sur 3')
-  })
-
-  it('Parmi composé « A ET B » : intersection des deux Conditions', () => {
-    // Dans EPCI X et ≥ 50 : 22001, 22002, 22003 → même calcul que « B » ci-dessus.
-    const cond = rangBase({ kind: 'rang-max', rang: 3 }, 'A ET B')
-    expect(evaluerCondition(cond, sur('22003'), { ...ctxListe, territoireFocal: sur('22003') }, listeParmi)).toBe('oui')
-    expect(rangDuTerritoire(cond, sur('22003'), { ...ctxListe, territoireFocal: sur('22003') }, listeParmi)).toEqual({ rang: 3, total: 3 })
-    const groupe = resoudreGroupeRang(cond, listeParmi, { ...ctxListe, territoireFocal: sur('22001') })
-    expect(groupe.erreur).toBeNull()
-    expect(groupe.passants.map((t) => t.territoire)).toEqual(['22001', '22002', '22003'])
+    expect(evaluerCondition(cond50, sur('29001'), ctxListe, listeVide)).toBe('oui')
+    expect(evaluerCondition(cond50, sur('29002'), ctxListe, listeVide)).toBe('non')
+    expect(rangDuTerritoire(cond, sur('22003'), ctxListe)).toEqual({ rang: 3, total: 4 })
+    const groupe = resoudreGroupeRang(cond, ctxListe, sur('22001'))
+    expect(groupe.passants.map((t) => t.territoire)).toEqual(['22001', '22002', '22003', '22004'])
     expect(groupe.candidats).toHaveLength(6)
+    expect(groupe.complet).toBe(true)
   })
 
-  it('mesuré sur un ancêtre : le rang de l’EPCI du territoire dans le groupe des EPCI', () => {
-    // B2 = population de l’EPCI ≥ 50, mesurée au niveau EPCI : dans le groupe
-    // des EPCI, seul EPCI X (260) passe — EPCI Y (6) est hors groupe.
-    const listeEpci: ListeConditionsCahier = {
-      entrees: {
-        B: {
-          condition: {
-            kind: 'valeur', cellule: population, niveauMesure: 'epci',
-            condition: { kind: 'au-moins', valeur: 50 },
-          },
-        },
-      },
-      allouees: 1,
+  it('parmi [] : France entière — toutes les communes au niveau mesuré', () => {
+    // 100, 100, 50, 10, 5, 1 → rangs 1, 1, 3, 4, 5, 6 sur 6.
+    const cond = rangBase({ kind: 'rang-max', rang: 1 }, [])
+    expect(evaluerCondition(cond, sur('22001'), ctxListe, listeVide)).toBe('oui')
+    expect(evaluerCondition(cond, sur('22002'), ctxListe, listeVide)).toBe('oui')
+    expect(evaluerCondition(cond, sur('22003'), ctxListe, listeVide)).toBe('non')
+    expect(rangDuTerritoire(cond, sur('22001'), ctxListe)).toEqual({ rang: 1, total: 6 })
+    expect(valeurLueCondition(cond, sur('22001'), ctxListe, listeVide)).toBe('rang 1 sur 6')
+    expect(resoudreGroupeRang(cond, ctxListe, sur('29001')).passants).toHaveLength(6)
+  })
+
+  it('deux catégories combinées (epci ET département) : intersection des partages', () => {
+    // 29003 : même EPCI X que 22001-22004, mais département 29 → partition propre.
+    const ref: Territoire[] = [
+      ...reference,
+      { territoire: '29003', type: 'commune', nom: 'G', epci: '200000001', departement: '29' } as Territoire,
+    ]
+    const c = {
+      reference: ref,
+      cohorts: indexCohorts([cohorte(population, 'commune', [['22001', 100], ['22002', 100], ['22003', 50], ['22004', 10], ['29001', 5], ['29002', 1], ['29003', 80]])]),
+      discovery, territoireFocal: null,
     }
-    const c = { ...ctx, conditionsCahier: listeEpci }
-    const cond: ConditionRang = {
-      kind: 'rang', cellule: population, niveauMesure: 'epci', parmi: 'B',
+    const cond = rangBase({ kind: 'rang-max', rang: 3 }, ['epci', 'departement'])
+    expect(evaluerCondition(cond, sur('22003'), c, listeVide)).toBe('oui')
+    expect(rangDuTerritoire(cond, sur('22003'), c)).toEqual({ rang: 3, total: 4 })
+    expect(resoudreGroupeRang(cond, c, sur('22001')).passants.map((t) => t.territoire))
+      .toEqual(['22001', '22002', '22003', '22004'])
+    // 29003 est seule dans (EPCI X, 29) : une seule valeur classée → Inconnu.
+    expect(evaluerCondition(cond, ref.find((t) => t.territoire === '29003')!, c, listeVide)).toBe('inconnu')
+  })
+
+  it('mesuré sur un ancêtre : le rang de l’EPCI parmi les EPCI (parmi [departement] partitionne aussi)', () => {
+    const condFrance: ConditionRang = {
+      kind: 'rang', cellule: population, niveauMesure: 'epci', parmi: [],
       comparaison: { kind: 'rang-max', rang: 1 },
     }
-    const groupe = resoudreGroupeRang(cond, listeEpci, c)
-    expect(groupe.passants.map((t) => t.territoire)).toEqual(['200000001'])
-    // Un seul passant donc une seule valeur classée → Inconnu (jamais « rang 1 sur 1 »).
-    expect(evaluerCondition(cond, sur('22001'), c, listeEpci)).toBe('inconnu')
-    expect(rangDuTerritoire(cond, sur('22001'), c, listeEpci)).toBeNull()
+    // 260 (X) devant 6 (Y) : X rang 1 sur 2.
+    expect(evaluerCondition(condFrance, sur('22001'), ctx, listeVide)).toBe('oui')
+    expect(rangDuTerritoire(condFrance, sur('22001'), ctx)).toEqual({ rang: 1, total: 2 })
+    // Par département, chaque EPCI est seul dans sa partition → Inconnu.
+    const condDept: ConditionRang = { ...condFrance, parmi: ['departement'] }
+    expect(evaluerCondition(condDept, sur('22001'), ctx, listeVide)).toBe('inconnu')
   })
 })
 
 describe('Condition Rang — comparaisons (N premiers, N %, N derniers, N % derniers)', () => {
   it('ex æquo : « rang au plus 1 » inclut les deux premiers ex æquo, pas le rang 3', () => {
     const cond = rangBase({ kind: 'rang-max', rang: 1 })
-    expect(evaluerCondition(cond, sur('22001'), { ...ctxListe, territoireFocal: sur('22001') }, listeParmi)).toBe('oui')
-    expect(evaluerCondition(cond, sur('22002'), { ...ctxListe, territoireFocal: sur('22002') }, listeParmi)).toBe('oui')
-    expect(evaluerCondition(cond, sur('22003'), { ...ctxListe, territoireFocal: sur('22003') }, listeParmi)).toBe('non') // rang 3
-    expect(evaluerCondition(rangBase({ kind: 'rang-max', rang: 3 }), sur('22003'), { ...ctxListe, territoireFocal: sur('22003') }, listeParmi)).toBe('oui')
+    expect(evaluerCondition(cond, sur('22001'), ctxListe, listeVide)).toBe('oui')
+    expect(evaluerCondition(cond, sur('22002'), ctxListe, listeVide)).toBe('oui')
+    expect(evaluerCondition(cond, sur('22003'), ctxListe, listeVide)).toBe('non') // rang 3
+    expect(evaluerCondition(rangBase({ kind: 'rang-max', rang: 3 }), sur('22003'), ctxListe, listeVide)).toBe('oui')
   })
 
   it('« N derniers » compte depuis la plus basse valeur : 10 est le dernier des 4 de l’EPCI X', () => {
     const cond = rangBase({ kind: 'rang-bas-max', rang: 1 })
-    expect(evaluerCondition(cond, sur('22004'), { ...ctxListe, territoireFocal: sur('22004') }, listeParmi)).toBe('oui') // 10, dernier
-    expect(evaluerCondition(cond, sur('22003'), { ...ctxListe, territoireFocal: sur('22003') }, listeParmi)).toBe('non') // 50, avant-dernier
-    expect(evaluerCondition(rangBase({ kind: 'rang-bas-max', rang: 2 }), sur('22003'), { ...ctxListe, territoireFocal: sur('22003') }, listeParmi)).toBe('oui')
+    expect(evaluerCondition(cond, sur('22004'), ctxListe, listeVide)).toBe('oui') // 10, dernier
+    expect(evaluerCondition(cond, sur('22003'), ctxListe, listeVide)).toBe('non') // 50, avant-dernier
+    expect(evaluerCondition(rangBase({ kind: 'rang-bas-max', rang: 2 }), sur('22003'), ctxListe, listeVide)).toBe('oui')
   })
 
   it('N % premiers sur 43 éligibles : seuil 4,3 → rangs 1 à 4', () => {
@@ -202,7 +188,7 @@ describe('Condition Rang — comparaisons (N premiers, N %, N derniers, N % dern
       allouees: 1,
     }
     const c = { reference: ref, cohorts: indexCohorts([cohorte(population, 'commune', rows)]), discovery, conditionsCahier: liste, territoireFocal: null }
-    const cond = rangBase({ kind: 'top-pourcent', pourcentage: 10 })
+    const cond = rangBase({ kind: 'top-pourcent', pourcentage: 10 }, [])
     expect(evaluerCondition(cond, ref[3]!, c, liste)).toBe('oui') // rang 4
     expect(evaluerCondition(cond, ref[4]!, c, liste)).toBe('non') // rang 5
   })
@@ -224,7 +210,7 @@ describe('Condition Rang — comparaisons (N premiers, N %, N derniers, N % dern
     }
     const c = { reference: ref, cohorts: indexCohorts([cohorte(population, 'commune', [['a', 10], ['b', 5], ['c', 1], ['d', 1]])]), discovery, conditionsCahier: liste, territoireFocal: null }
     // Rangs depuis le bas : 1, 1, 3, 4 → bottom 50 % = rangBas ≤ 2 → les deux « 1 ».
-    const cond = rangBase({ kind: 'bottom-pourcent', pourcentage: 50 })
+    const cond = rangBase({ kind: 'bottom-pourcent', pourcentage: 50 }, [])
     expect(evaluerCondition(cond, ref[2]!, c, liste)).toBe('oui')
     expect(evaluerCondition(cond, ref[3]!, c, liste)).toBe('oui')
     expect(evaluerCondition(cond, ref[1]!, c, liste)).toBe('non')
@@ -237,85 +223,68 @@ describe('Condition Rang — Inconnu', () => {
       ...ctxListe,
       cohorts: indexCohorts([cohorte(population, 'commune', [['22001', null], ['22002', 100], ['22003', 50]])]),
     }
-    expect(evaluerCondition(rangBase({ kind: 'rang-max', rang: 1 }), sur('22001'), c, listeParmi)).toBe('inconnu')
-    expect(rangDuTerritoire(rangBase({ kind: 'rang-max', rang: 1 }), sur('22001'), c, listeParmi)).toBeNull()
+    expect(evaluerCondition(rangBase({ kind: 'rang-max', rang: 1 }), sur('22001'), c, listeVide)).toBe('inconnu')
+    expect(rangDuTerritoire(rangBase({ kind: 'rang-max', rang: 1 }), sur('22001'), c)).toBeNull()
   })
 
-  it('moins de 2 valeurs classées dans le groupe → Inconnu, jamais « rang 1 sur 1 »', () => {
+  it('moins de 2 valeurs classées dans la partition → Inconnu, jamais « rang 1 sur 1 »', () => {
     const c = {
       ...ctxListe,
       cohorts: indexCohorts([cohorte(population, 'commune', [['22001', 100], ['22002', null], ['22003', null], ['22004', null]])]),
     }
     const cond = rangBase({ kind: 'rang-max', rang: 1 })
-    expect(evaluerCondition(cond, sur('22001'), c, listeParmi)).toBe('inconnu')
-    expect(valeurLueCondition(cond, sur('22001'), c, listeParmi)).toBeNull()
+    expect(evaluerCondition(cond, sur('22001'), c, listeVide)).toBe('inconnu')
+    expect(valeurLueCondition(cond, sur('22001'), c, listeVide)).toBeNull()
+  })
+
+  it('valeur de catégorie manquante pour le territoire classé → Inconnu, jamais un compte faux', () => {
+    // 99998 n’a pas d’EPCI : parmi [epci], elle n’a pas de partition.
+    const sansEpci = { territoire: '99998', type: 'commune', nom: 'Sans EPCI', epci: null, departement: '22' } as Territoire
+    const c = {
+      reference: [...reference, sansEpci],
+      cohorts: indexCohorts([cohorte(population, 'commune', [['22001', 100], ['22002', 100], ['22003', 50], ['22004', 10], ['29001', 5], ['29002', 1], ['99998', 500]])]),
+      discovery, territoireFocal: null,
+    }
+    const cond = rangBase({ kind: 'rang-max', rang: 1 })
+    expect(evaluerCondition(cond, sansEpci, c, listeVide)).toBe('inconnu')
+    expect(rangDuTerritoire(cond, sansEpci, c)).toBeNull()
+    expect(resoudreGroupeRang(cond, c, sansEpci)).toMatchObject({ passants: [], complet: false })
+    // Sans catégorie choisie (France), la même commune est classée normalement (500 = rang 1).
+    expect(evaluerCondition(rangBase({ kind: 'rang-max', rang: 1 }, []), sansEpci, c, listeVide)).toBe('oui')
   })
 
   it('cellule sans ressource (brouillon frais) → Inconnu', () => {
     const cond = { ...rangBase({ kind: 'rang-max', rang: 1 }), cellule: { resource: '', coordinates: {} } }
-    expect(evaluerCondition(cond, sur('22001'), { ...ctxListe, territoireFocal: sur('22001') }, listeParmi)).toBe('inconnu')
+    expect(evaluerCondition(cond, sur('22001'), ctxListe, listeVide)).toBe('inconnu')
   })
 
   it('ancêtre introuvable → Inconnu', () => {
     const orphelin = { territoire: '99999', type: 'commune', nom: 'X', epci: 'introuvable', departement: null } as Territoire
     const c = { ...ctxListe, reference: [...reference, orphelin] }
     const cond: ConditionRang = {
-      kind: 'rang', cellule: population, niveauMesure: 'epci', parmi: 'B',
+      kind: 'rang', cellule: population, niveauMesure: 'epci', parmi: [],
       comparaison: { kind: 'rang-max', rang: 1 },
     }
-    expect(evaluerCondition(cond, orphelin, c, listeParmi)).toBe('inconnu')
+    expect(evaluerCondition(cond, orphelin, c, listeVide)).toBe('inconnu')
   })
 })
 
-describe('Condition Rang — Parmi refusé : illisible, lettre absente, cycle', () => {
-  it('expression qui ne s’analyse pas → erreur nommée, aucun passant, évaluation Inconnu', () => {
-    const cond = rangBase({ kind: 'rang-max', rang: 1 }, 'A ET')
-    const groupe = resoudreGroupeRang(cond, listeParmi, { ...ctxListe, territoireFocal: sur('22001') })
-    expect(groupe.erreur?.message.length).toBeGreaterThan(0)
-    expect(groupe.passants).toEqual([])
-    expect(evaluerCondition(cond, sur('22001'), { ...ctxListe, territoireFocal: sur('22001') }, listeParmi)).toBe('inconnu')
+describe('Condition Rang — Parmi territorial : validation fermée des catégories', () => {
+  it('catégorie inconnue, doublon ou forme non-liste → refus du validateur, sans jamais lancer', () => {
+    const base = rangBase({ kind: 'rang-max', rang: 1 })
+    expect(validerCondition({ ...base, parmi: ['inconnu'] }, listeVide).length).toBeGreaterThan(0)
+    expect(validerCondition({ ...base, parmi: ['epci', 'epci'] }, listeVide).length).toBeGreaterThan(0)
+    expect(validerCondition({ ...base, parmi: 'epci' as never }, listeVide).length).toBeGreaterThan(0)
+    expect(validerCondition({ ...base, parmi: [42] as never }, listeVide).length).toBeGreaterThan(0)
+    expect(() => validerCondition({ ...base, parmi: null as never }, listeVide)).not.toThrow()
+    expect(validerCondition({ ...base, parmi: [] }, listeVide)).toEqual([])
+    expect(validerCondition({ ...base, parmi: ['epci', 'departement'] }, listeVide)).toEqual([])
   })
 
-  it('lettre absente de la liste → refus nommé', () => {
-    const cond = rangBase({ kind: 'rang-max', rang: 1 }, 'Z')
-    const groupe = resoudreGroupeRang(cond, listeParmi, ctxListe)
-    expect(groupe.erreur?.message).toContain('Z')
-    expect(evaluerCondition(cond, sur('22001'), { ...ctxListe, territoireFocal: sur('22001') }, listeParmi)).toBe('inconnu')
-  })
-
-  it('Parmi qui nomme la Condition Rang elle-même → refusé avec raison (direct)', () => {
-    const liste: ListeConditionsCahier = {
-      entrees: {
-        A: listeParmi.entrees.A!,
-        C: { condition: rangBase({ kind: 'rang-max', rang: 1 }, 'C') },
-      },
-      allouees: 3,
-    }
-    const c = { ...ctx, conditionsCahier: liste, territoireFocal: null }
-    const groupe = resoudreGroupeRang(liste.entrees.C!.condition as ConditionRang, liste, c, { lettrePropre: 'C', territoireFocal: sur('22001') })
-    expect(groupe.erreur?.message).toMatch(/elle-même|lui-même|renvoie/)
-    expect(evaluerCondition(liste.entrees.C!.condition as ConditionRang, sur('22001'), c, liste)).toBe('inconnu')
-  })
-
-  it('cycle indirect (C parmi D, D parmi C) → refusé avec raison', () => {
-    const liste: ListeConditionsCahier = {
-      entrees: {
-        A: listeParmi.entrees.A!,
-        C: { condition: rangBase({ kind: 'rang-max', rang: 1 }, 'D') },
-        D: { condition: rangBase({ kind: 'rang-max', rang: 1 }, 'C') },
-      },
-      allouees: 4,
-    }
-    const c = { ...ctx, conditionsCahier: liste, territoireFocal: null }
-    const groupe = resoudreGroupeRang(liste.entrees.C!.condition as ConditionRang, liste, c, { lettrePropre: 'C', territoireFocal: sur('22001') })
-    expect(groupe.erreur?.message).toMatch(/elle-même|lui-même|renvoie/)
-    // Via une Règle publique, le cycle rend Inconnu — jamais une boucle ni un Oui.
-    const res = evaluerRegle('C', liste, sur('22001'), c)
-    expect(res).toMatchObject({ kind: 'evaluee', valeur: 'inconnu', correspond: false })
-  })
-
-  it('liste vide fournie : le « Parmi » nomme une lettre absente → Inconnu (la liste est requise, revue 4)', () => {
-    expect(evaluerCondition(rangBase({ kind: 'rang-max', rang: 1 }), sur('22001'), ctx, { entrees: {}, allouees: 0 })).toBe('inconnu')
+  it('la liste des Conditions n’intervient plus : même résultat liste vide ou non', () => {
+    const cond = rangBase({ kind: 'rang-max', rang: 1 })
+    expect(evaluerCondition(cond, sur('22001'), ctx, { entrees: {}, allouees: 0 })).toBe('oui')
+    expect(evaluerCondition(cond, sur('22001'), ctx, listeVide)).toBe('oui')
   })
 })
 
@@ -328,60 +297,48 @@ describe('Condition Rang — registre : kind, validation, cellules, verbalisatio
     expect(desc?.editeur.entreeSelecteur).toBe('kind')
     expect(desc?.editeur.offrirDansSelecteur).toBe(false)
     expect(desc?.clesAutorisees).toEqual(['kind', 'cellule', 'niveauMesure', 'parmi', 'comparaison'])
-    expect(desc?.editeur.defaut()).toMatchObject({ kind: 'rang', parmi: '', comparaison: { kind: 'top-pourcent', pourcentage: 10 } })
+    expect(desc?.editeur.defaut()).toMatchObject({ kind: 'rang', parmi: [], comparaison: { kind: 'top-pourcent', pourcentage: 10 } })
   })
 
   it('validation fermée : formes saines acceptées, formes cassées refusées sans throw', () => {
-    expect(validerCondition(rangBase({ kind: 'top-pourcent', pourcentage: 10 }), listeParmi)).toEqual([])
-    expect(validerCondition(rangBase({ kind: 'rang-bas-max', rang: 2 }), listeParmi)).toEqual([])
-    expect(validerCondition(rangBase({ kind: 'top-pourcent', pourcentage: 0 }), listeParmi).length).toBeGreaterThan(0)
-    expect(validerCondition(rangBase({ kind: 'top-pourcent', pourcentage: 101 }), listeParmi).length).toBeGreaterThan(0)
-    expect(validerCondition(rangBase({ kind: 'rang-max', rang: 0 }), listeParmi).length).toBeGreaterThan(0)
-    expect(validerCondition(rangBase({ kind: 'rang-max', rang: 1.5 }), listeParmi).length).toBeGreaterThan(0)
-    expect(validerCondition({ ...rangBase({ kind: 'rang-max', rang: 1 }), parmi: '' }, listeParmi).length).toBeGreaterThan(0)
-    expect(validerCondition({ ...rangBase({ kind: 'rang-max', rang: 1 }), parmi: 'A ET' }, listeParmi).length).toBeGreaterThan(0)
-    expect(validerCondition({ ...rangBase({ kind: 'rang-max', rang: 1 }), cellule: undefined as never }, listeParmi).length).toBeGreaterThan(0)
-    expect(() => validerCondition({ ...rangBase({ kind: 'rang-max', rang: 1 }), cellule: null as never }, listeParmi)).not.toThrow()
-    expect(validerCondition({ ...rangBase({ kind: 'rang-max', rang: 1 }), niveauMesure: 'arrondissement' as never }, listeParmi).length).toBeGreaterThan(0)
+    expect(validerCondition(rangBase({ kind: 'top-pourcent', pourcentage: 10 }), listeVide)).toEqual([])
+    expect(validerCondition(rangBase({ kind: 'rang-bas-max', rang: 2 }), listeVide)).toEqual([])
+    expect(validerCondition(rangBase({ kind: 'top-pourcent', pourcentage: 10 }, []), listeVide)).toEqual([])
+    expect(validerCondition(rangBase({ kind: 'top-pourcent', pourcentage: 0 }), listeVide).length).toBeGreaterThan(0)
+    expect(validerCondition(rangBase({ kind: 'top-pourcent', pourcentage: 101 }), listeVide).length).toBeGreaterThan(0)
+    expect(validerCondition(rangBase({ kind: 'rang-max', rang: 0 }), listeVide).length).toBeGreaterThan(0)
+    expect(validerCondition(rangBase({ kind: 'rang-max', rang: 1.5 }), listeVide).length).toBeGreaterThan(0)
+    expect(validerCondition({ ...rangBase({ kind: 'rang-max', rang: 1 }), cellule: undefined as never }, listeVide).length).toBeGreaterThan(0)
+    expect(() => validerCondition({ ...rangBase({ kind: 'rang-max', rang: 1 }), cellule: null as never }, listeVide)).not.toThrow()
+    expect(validerCondition({ ...rangBase({ kind: 'rang-max', rang: 1 }), niveauMesure: 'arrondissement' as never }, listeVide).length).toBeGreaterThan(0)
   })
 
-  it('cellules lues : l’indicateur ET une Cellule DISTINCTE du Parmi sont collectées (via la liste)', () => {
-    // D = densité ≥ 10 (autre ressource que l'indicateur population) : le plan
-    // de lecture doit porter les DEUX Cellules, pas seulement l'indicateur.
-    const densite = { resource: 'densite', coordinates: {} }
-    const listeDistincte: ListeConditionsCahier = {
-      entrees: {
-        ...listeParmi.entrees,
-        D: {
-          condition: {
-            kind: 'valeur', cellule: densite, niveauMesure: 'commune',
-            condition: { kind: 'au-moins', valeur: 10 },
-          },
-        },
-      },
-      allouees: 4,
-    }
-    const cond = rangBase({ kind: 'rang-max', rang: 1 }, 'D')
-    expect(cellulesLuesCondition(cond, listeDistincte)).toEqual([
+  it('cellules lues : seul l’indicateur (le Parmi territorial ne lit plus aucune Cellule)', () => {
+    const cond = rangBase({ kind: 'rang-max', rang: 1 }, ['epci', 'departement'])
+    expect(cellulesLuesCondition(cond, listeVide)).toEqual([
       { cell: population, level: 'commune' },
-      { cell: densite, level: 'commune' },
     ])
-    const frais = descripteurCondition('rang')!.editeur.defaut() as ConditionRang
-    expect(cellulesLuesCondition(frais, listeDistincte)).toEqual([])
+    const fraisDesc = descripteurCondition('rang')
+    if (!fraisDesc) throw new Error('descripteur rang attendu')
+    const frais = fraisDesc.editeur.defaut() as ConditionRang
+    expect(cellulesLuesCondition(frais, listeVide)).toEqual([])
   })
 
-  it('verbalisation : indicateur, comparaison, Parmi et niveau mesuré nommés', () => {
-    const cond = rangBase({ kind: 'top-pourcent', pourcentage: 10 }, 'A')
-    const texte = verbaliserCondition(cond, { discovery, reference, conditionsCahier: listeParmi })
+  it('verbalisation : indicateur, comparaison, portée territoriale et niveau mesuré nommés', () => {
+    const cond = rangBase({ kind: 'top-pourcent', pourcentage: 10 }, ['epci', 'departement'])
+    const texte = verbaliserCondition(cond, { discovery, reference, conditionsCahier: listeVide })
     expect(texte).toContain('Population')
     expect(texte).toContain('10')
-    expect(texte.toLowerCase()).toContain('parmi')
+    expect(texte).toContain('parmi les communes de même EPCI et de même département')
     expect(texte).toContain('mesurée sur')
+    const france = verbaliserCondition(rangBase({ kind: 'rang-max', rang: 1 }, []), { discovery, reference })
+    expect(france).toContain('parmi les communes')
+    expect(france).not.toContain('de même')
   })
 
   it('via une Règle de Page publique : « C » Oui seulement si le rang tient', () => {
     const liste: ListeConditionsCahier = {
-      entrees: { ...listeParmi.entrees, C: { condition: rangBase({ kind: 'top-pourcent', pourcentage: 25 }) } },
+      entrees: { C: { condition: rangBase({ kind: 'top-pourcent', pourcentage: 25 }) } },
       allouees: 3,
     }
     const c = { ...ctx, territoireFocal: sur('22001'), conditionsCahier: liste }
@@ -390,42 +347,7 @@ describe('Condition Rang — registre : kind, validation, cellules, verbalisatio
   })
 })
 
-describe('Condition Rang — Rang imbriqué : le focal gouverne chaque « Parmi » (revue bloquant 1)', () => {
-  it('C parmi B, B parmi A (@territoire) : le groupe de B suit le territoire focal, pas le candidat', () => {
-    // A = même EPCI que le territoire (relatif) ; B = rang 1 parmi A ;
-    // C = rang 1 parmi B. Focal = 22001 (EPCI X) : B ne retient que les
-    // communes de l'EPCI X au rang 1 (22001, 22002 ex æquo à 100).
-    const listeImbriquee: ListeConditionsCahier = {
-      entrees: {
-        A: {
-          condition: {
-            kind: 'attribut', attribut: 'epci', niveauMesure: 'commune', valeurs: ['@territoire'],
-          },
-        },
-        B: { condition: rangBase({ kind: 'rang-max', rang: 1 }, 'A') },
-        C: { condition: rangBase({ kind: 'rang-max', rang: 1 }, 'B') },
-      },
-      allouees: 3,
-    }
-    const c = { ...ctx, territoireFocal: sur('22001'), conditionsCahier: listeImbriquee }
-    const condC = listeImbriquee.entrees.C!.condition as ConditionRang
-    const groupeC = resoudreGroupeRang(condC, listeImbriquee, c, { lettrePropre: 'C' })
-    expect(groupeC.erreur).toBeNull()
-    expect(groupeC.passants.map((t) => t.territoire)).toEqual(['22001', '22002'])
-    expect(evaluerCondition(condC, sur('22001'), c, listeImbriquee)).toBe('oui')
-    expect(rangDuTerritoire(condC, sur('22001'), c, listeImbriquee)).toEqual({ rang: 1, total: 2 })
-    // 29001 (EPCI Y) : hors du groupe de C car B se résout sur le focal (EPCI X).
-    expect(evaluerCondition(condC, sur('29001'), c, listeImbriquee)).toBe('inconnu')
-  })
-
-  it('« Parmi » vide : erreur nommée et aucun passant — jamais « aucun filtre » (revue 5)', () => {
-    const cond = rangBase({ kind: 'rang-max', rang: 1 }, '')
-    const groupe = resoudreGroupeRang(cond, listeParmi, ctxListe)
-    expect(groupe.erreur?.message.length).toBeGreaterThan(0)
-    expect(groupe.passants).toEqual([])
-    expect(evaluerCondition(cond, sur('22001'), { ...ctxListe, territoireFocal: sur('22001') }, listeParmi)).toBe('inconnu')
-  })
-
+describe('Condition Rang — seuils non entiers', () => {
   it('N % derniers non entier : 10 % de 43 = seuil 4,3 depuis le bas (revue nit)', () => {
     const ref: Territoire[] = Array.from({ length: 43 }, (_, i) => ({
       territoire: String(100 + i), type: 'commune', nom: `c${i}`, epci: null, departement: null,
@@ -443,7 +365,7 @@ describe('Condition Rang — Rang imbriqué : le focal gouverne chaque « Parmi 
       allouees: 1,
     }
     const c = { reference: ref, cohorts: indexCohorts([cohorte(population, 'commune', rows)]), discovery, conditionsCahier: liste, territoireFocal: null }
-    const cond = rangBase({ kind: 'bottom-pourcent', pourcentage: 10 })
+    const cond = rangBase({ kind: 'bottom-pourcent', pourcentage: 10 }, [])
     // Valeurs 43…1 : les 4 plus basses (1, 2, 3, 4) ont rangBas ≤ 4,3 ; la suivante (5) est rangBas 5.
     expect(evaluerCondition(cond, ref[42]!, c, liste)).toBe('oui') // valeur 1, rangBas 1
     expect(evaluerCondition(cond, ref[39]!, c, liste)).toBe('oui') // valeur 4, rangBas 4
@@ -451,46 +373,13 @@ describe('Condition Rang — Rang imbriqué : le focal gouverne chaque « Parmi 
   })
 })
 
-describe('Condition Rang — focal null explicite vs absent (revue 3)', () => {
-  const listeRelatif: ListeConditionsCahier = {
-    entrees: {
-      A: {
-        condition: {
-          kind: 'attribut', attribut: 'epci', niveauMesure: 'commune', valeurs: ['@territoire'],
-        },
-      },
-      B: { condition: rangBase({ kind: 'rang-max', rang: 1 }, 'A') },
-    },
-    allouees: 2,
-  }
-  const condB = listeRelatif.entrees.B!.condition as ConditionRang
-
-  it('focal explicite = territoire évalué : le relatif se résout sur lui', () => {
-    const focalA = { reference, cohorts: baseCohorts, discovery, territoireFocal: sur('22001'), conditionsCahier: listeRelatif }
-    const focalE = { reference, cohorts: baseCohorts, discovery, territoireFocal: sur('29001'), conditionsCahier: listeRelatif }
-    expect(evaluerCondition(condB, sur('22001'), focalA, listeRelatif)).toBe('oui')
-    expect(evaluerCondition(condB, sur('29001'), focalE, listeRelatif)).toBe('oui')
-  })
-
-  it('focal null explicite (Cahier sans territoire) : le relatif du « Parmi » est Inconnu, jamais son propre focal', () => {
-    const focalNull = { ...ctx, territoireFocal: null, conditionsCahier: listeRelatif }
-    // Sans territoire du Cahier, « même EPCI que le territoire » ne se résout
-    // pour personne (comme un prédicat relatif ordinaire) : groupe vide, Inconnu.
-    expect(evaluerCondition(condB, sur('22001'), focalNull, listeRelatif)).toBe('inconnu')
-    expect(rangDuTerritoire(condB, sur('22001'), focalNull, listeRelatif)).toBeNull()
-    const groupe = resoudreGroupeRang(condB, listeRelatif, focalNull, { lettrePropre: 'B', territoireFocal: null })
-    expect(groupe.passants).toEqual([])
-  })
-})
-
 describe('Condition Rang — Choix sur la vraie liste du Cahier (revue 2)', () => {
-  it('un Rang de Branche résout son « Parmi » contre la liste du Cahier (une seule liste, revue round 3)', () => {
+  it('un Rang de Branche s’évalue sur la vraie liste du Cahier (son Parmi est territorial, pas une expression)', () => {
     // C (le Rang) vit dans la liste du Cahier comme les autres Conditions ;
     // le Choix n'est qu'un jeu de Branches sur ses lettres.
     const listeChoix: ListeConditionsCahier = {
       entrees: {
-        ...listeParmi.entrees,
-        C: { condition: rangBase({ kind: 'top-pourcent', pourcentage: 25 }, 'A') },
+        C: { condition: rangBase({ kind: 'top-pourcent', pourcentage: 25 }) },
       },
       allouees: 3,
     }
@@ -501,7 +390,7 @@ describe('Condition Rang — Choix sur la vraie liste du Cahier (revue 2)', () =
 
   it('une Branche citant une lettre absente de la liste du Cahier est refusée, jamais résolue localement', () => {
     const choix = { branches: [{ expression: 'Z' }, {}] }
-    const res = evaluerChoix(choix, sur('22001'), ctxListe, listeParmi, undefined)
+    const res = evaluerChoix(choix, sur('22001'), ctxListe, listeVide, undefined)
     expect(res).toMatchObject({ kind: 'evaluee', brancheIndex: 1 })
     if (res.kind === 'evaluee') {
       expect(res.branches).toEqual(['inconnu'])
@@ -524,10 +413,10 @@ describe('Condition Rang — mémoïsation du groupe (revue bloquant O(n²))', (
       cohorte(population, 'commune', [['22001', 100], ['22002', 100], ['22003', 50], ['22004', 10], ['29001', 5], ['29002', 1]]),
     ]).entries())
     // UN seul objet contexte pour toute la passe (comme les compositions réelles).
-    const c = { reference, cohorts: cohortsComptees, discovery, territoireFocal: sur('22001'), conditionsCahier: listeParmi }
-    const cond = rangBase({ kind: 'top-pourcent', pourcentage: 25 }, 'A')
+    const c = { reference, cohorts: cohortsComptees, discovery, territoireFocal: sur('22001'), conditionsCahier: listeVide }
+    const cond = rangBase({ kind: 'top-pourcent', pourcentage: 25 })
     for (const t of reference.filter((x) => x.type === 'commune')) {
-      evaluerCondition(cond, t, c, listeParmi)
+      evaluerCondition(cond, t, c, listeVide)
     }
     // Sans mémo : une lecture de cohorte par candidat (6) + un re-filtrage du
     // groupe à chaque fois. Avec mémo : exactement une résolution du groupe.
@@ -560,7 +449,7 @@ describe('Condition Rang — mémoïsation du groupe (revue bloquant O(n²))', (
       territoireFocal: ref35k[0]!,
       conditionsCahier: liste35k,
     }
-    const cond = rangBase({ kind: 'top-pourcent', pourcentage: 10 }, 'A')
+    const cond = rangBase({ kind: 'top-pourcent', pourcentage: 10 })
     const debut = performance.now()
     let oui = 0
     for (const t of ref35k) {
@@ -574,11 +463,10 @@ describe('Condition Rang — mémoïsation du groupe (revue bloquant O(n²))', (
   }, 30_000)
 })
 
-describe('Condition Rang — intégration #1675/#1677 : Parmi relatif refusé en Règle, Règle de Modèle threadée', () => {
-  // ADR-0060 décision 3 : une Condition relative n'entre jamais dans une Règle
-  // (Page ou Modèle). Un Rang dont le « Parmi » cite une relative — directement
-  // ou par une chaîne de Rang — compte donc comme relatif, par l'UNIQUE
-  // prédicat `conditionRelativeAuTerritoire` (validateur fermé et panneau).
+describe('Condition Rang — intégration #1675/#1677 : jamais relatif, Règle de Modèle threadée (revue round 11)', () => {
+  // Le « Parmi » territorial ne cite plus de Conditions : un Rang n'est jamais
+  // relatif au sens d'ADR-0060 décision 3 — légal en Règle comme en Filtre.
+  // La relative directe (Attribut @territoire) reste refusée en Règle.
   const listeRelative: ListeConditionsCahier = {
     entrees: {
       A: {
@@ -586,82 +474,50 @@ describe('Condition Rang — intégration #1675/#1677 : Parmi relatif refusé en
           kind: 'attribut', attribut: 'epci', niveauMesure: 'commune', valeurs: ['@territoire'],
         },
       },
-      B: { condition: rangBase({ kind: 'rang-max', rang: 1 }, 'A') },
-      C: { condition: rangBase({ kind: 'rang-max', rang: 1 }, 'B') },
-      D: {
-        condition: {
-          kind: 'attribut', attribut: 'epci', niveauMesure: 'commune', valeurs: ['200000001'],
-        },
-      },
-      E: { condition: rangBase({ kind: 'rang-max', rang: 1 }, 'D') },
+      B: { condition: rangBase({ kind: 'rang-max', rang: 1 }) },
     },
-    allouees: 5,
+    allouees: 2,
   }
   const conditionDe = (liste: ListeConditionsCahier, lettre: string) => {
     const condition = liste.entrees[lettre]?.condition
-    if (!condition) throw new Error(`Condition ${lettre} absente de la liste relative`)
-    return condition
-  }
-  const condDe = (lettre: string): ConditionRang => {
-    const condition = conditionDe(listeRelative, lettre)
-    if (condition.kind !== 'rang') throw new Error(`Condition Rang ${lettre} attendue, reçu ${condition.kind}`)
+    if (!condition) throw new Error(`Condition ${lettre} absente de la liste`)
     return condition
   }
 
-  it('prédicat unique : direct, transitif via un Rang imbriqué, absolu, et cycle qui termine', () => {
+  it('prédicat unique : un Rang n’est jamais relatif ; l’Attribut relatif direct l’est toujours', () => {
     expect(conditionRelativeAuTerritoire(conditionDe(listeRelative, 'A'))).toBe(true)
-    expect(conditionRelativeAuTerritoire(condDe('B'), listeRelative)).toBe(true)
-    expect(conditionRelativeAuTerritoire(condDe('C'), listeRelative)).toBe(true)
-    expect(conditionRelativeAuTerritoire(condDe('E'), listeRelative)).toBe(false)
-    expect(conditionRelativeAuTerritoire(condDe('B'))).toBe(false)
-    const listeCycle: ListeConditionsCahier = {
-      entrees: { B: { condition: rangBase({ kind: 'rang-max', rang: 1 }, 'B') } },
-      allouees: 1,
-    }
-    const conditionCycle = conditionDe(listeCycle, 'B')
-    if (conditionCycle.kind !== 'rang') throw new Error('Condition Rang B attendue dans la liste cyclique')
-    expect(conditionRelativeAuTerritoire(conditionCycle, listeCycle)).toBe(false)
+    const rang = conditionDe(listeRelative, 'B')
+    if (rang.kind !== 'rang') throw new Error('Condition Rang B attendue')
+    expect(conditionRelativeAuTerritoire(rang)).toBe(false)
+    expect(conditionRelativeAuTerritoire(rangBase({ kind: 'rang-max', rang: 1 }, []))).toBe(false)
   })
 
-  it('validateur fermé : une Règle citant un Rang à « Parmi » relatif est refusée au stockage', () => {
-    expect(regleSpecInvalidePath('B', 'regle', listeRelative)).toContain(REGLE_CONDITION_RELATIVE_EXCLUE_TEXT)
-    expect(regleSpecInvalidePath('C', 'regle', listeRelative)).toContain(REGLE_CONDITION_RELATIVE_EXCLUE_TEXT)
-    expect(regleSpecInvalidePath('E', 'regle', listeRelative)).toBeNull()
-    expect(regleSpecInvalidePath('D', 'regle', listeRelative)).toBeNull()
+  it('validateur fermé : une Règle citant le Rang passe ; citant la relative directe, refusée', () => {
+    expect(regleSpecInvalidePath('B', 'regle', listeRelative)).toBeNull()
+    expect(regleSpecInvalidePath('A', 'regle', listeRelative)).toContain(REGLE_CONDITION_RELATIVE_EXCLUE_TEXT)
   })
 
-  it('Règle de Modèle : contexteEvaluationRegles threade liste et focal — le Rang y évalue, ses Cellules sont lues', () => {
-    const densite = { resource: 'densite', coordinates: {} }
+  it('Règle de Modèle : contexteEvaluationRegles threade liste et focal — le Rang y évalue, seul l’indicateur est lu', () => {
     const listeModele: ListeConditionsCahier = {
       entrees: {
-        A: {
-          condition: {
-            kind: 'valeur', cellule: densite, niveauMesure: 'commune',
-            condition: { kind: 'au-moins', valeur: 50 },
-          },
-        },
-        B: { condition: rangBase({ kind: 'top-pourcent', pourcentage: 25 }, 'A') },
+        B: { condition: rangBase({ kind: 'top-pourcent', pourcentage: 25 }, ['epci']) },
       },
       allouees: 2,
     }
     const cohortsModele = [
       cohorte(population, 'commune', [['22001', 100], ['22002', 100], ['22003', 50], ['22004', 10], ['29001', 5], ['29002', 1]]),
-      cohorte(densite, 'commune', [['22001', 80], ['22002', 80], ['22003', 80], ['22004', 80], ['29001', 5], ['29002', 1]]),
     ]
     const contexte = contexteEvaluationRegles({
       reference, cohorts: cohortsModele, discovery, territoire: sur('22001'), conditions: listeModele,
     })
     expect(contexte.conditionsCahier).toBe(listeModele)
     expect(contexte.territoireFocal).toEqual(sur('22001'))
-    // Groupe = densite ≥ 50 : 22001-22004 (100, 100, 50, 10) ; top 25 % ⇒ rang ≤ 1.
+    // Partition EPCI X : 100, 100, 50, 10 ; top 25 % ⇒ rang ≤ 1.
     expect(evaluerRegle('B', listeModele, sur('22001'), contexte)).toMatchObject({ valeur: 'oui', correspond: true })
     expect(evaluerRegle('B', listeModele, sur('22003'), contexte)).toMatchObject({ valeur: 'non', correspond: false })
     const cahierModele = { regle: 'B', conditions: listeModele } as unknown as Cahier
-    const lectures = lecturesRegleModele(cahierModele, listeModele)
-    expect(lectures).toHaveLength(2)
-    expect(lectures).toEqual(expect.arrayContaining([
+    expect(lecturesRegleModele(cahierModele, listeModele)).toEqual([
       { cell: population, level: 'commune' },
-      { cell: densite, level: 'commune' },
-    ]))
+    ])
   })
 })

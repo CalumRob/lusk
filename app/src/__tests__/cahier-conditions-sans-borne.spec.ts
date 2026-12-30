@@ -59,7 +59,7 @@ describe('la couture d\u2019écriture de la liste de session', () => {
 
   it('une Condition Rang incomplète refuse la liste, avec sa raison nommée (#1656)', () => {
     const rangFrais: Test = {
-      kind: 'rang', cellule: { resource: '', coordinates: {} }, niveauMesure: 'commune', parmi: '',
+      kind: 'rang', cellule: { resource: '', coordinates: {} }, niveauMesure: 'commune', parmi: [],
       comparaison: { kind: 'top-pourcent', pourcentage: 10 },
     }
     const avecRang: ListeConditionsCahier = { entrees: { A: { condition: posee }, B: { condition: rangFrais } }, allouees: 2 }
@@ -75,30 +75,28 @@ describe('la couture d\u2019écriture de la liste de session', () => {
     expect(lettresSansBorne(mixte)).toEqual(['B'])
   })
 
-  it('un Rang cyclique est incomplet avec sa raison, et le validateur fermé refuse le fichier (#1656)', () => {
-    const cyclique: Test = {
-      kind: 'rang', cellule, niveauMesure: 'commune', parmi: 'B',
+  it('un Rang à « Parmi » vide (France) et Catégories connues est complet ; inconnu/dupliqué refuse le fichier (#1656, revue round 11)', () => {
+    const france: Test = {
+      kind: 'rang', cellule, niveauMesure: 'commune', parmi: [],
       comparaison: { kind: 'rang-max', rang: 1 },
     }
-    const listeCyclique: ListeConditionsCahier = {
-      entrees: { A: { condition: posee }, B: { condition: cyclique } },
+    const listeFrance: ListeConditionsCahier = {
+      entrees: { A: { condition: posee }, B: { condition: france } },
       allouees: 2,
     }
-    expect(conditionsIncompletes(listeCyclique)).toEqual([
-      { lettre: 'B', motif: 'parmi-cycle', message: 'Le « Parmi » du rang B renvoie au rang B lui-même : choisissez un autre groupe.' },
-    ])
-    expect(listeConditionsInvalidePath(listeCyclique, 'conditions')).toContain('parmi')
-    // Un « Parmi » illisible est incomplet aussi (motif parmi-illisible).
-    const illisible: Test = { ...cyclique, parmi: 'A ET' }
-    const listeIllisible: ListeConditionsCahier = { entrees: { A: { condition: posee }, B: { condition: illisible } }, allouees: 2 }
-    expect(conditionsIncompletes(listeIllisible)[0]!.motif).toBe('parmi-illisible')
-    expect(listeConditionsInvalidePath(listeIllisible, 'conditions')).not.toBeNull()
+    expect(conditionsIncompletes(listeFrance)).toEqual([])
+    expect(listeConditionsInvalidePath(listeFrance, 'conditions')).toBeNull()
+    const inconnu: Test = { ...france, parmi: ['inconnu'] }
+    const listeInconnue: ListeConditionsCahier = { entrees: { A: { condition: posee }, B: { condition: inconnu } }, allouees: 2 }
+    expect(listeConditionsInvalidePath(listeInconnue, 'conditions')).not.toBeNull()
+    const doublon: Test = { ...france, parmi: ['epci', 'epci'] }
+    const listeDoublon: ListeConditionsCahier = { entrees: { A: { condition: posee }, B: { condition: doublon } }, allouees: 2 }
+    expect(listeConditionsInvalidePath(listeDoublon, 'conditions')).not.toBeNull()
   })
 
-  it('validateur fermé hostile : un « Parmi » non textuel refuse le fichier sans jamais lancer (revue 2)', () => {
-    // A parmi B (cycle en formation), B avec un « parmi » tableau (hostile) :
-    // la validation forme d'abord TOUTES les entrées, puis un seul passage de
-    // cycle — jamais d'exception remontée au chargeur.
+  it('validateur fermé hostile : un « Parmi » non-liste refuse le fichier sans jamais lancer (revue 2)', () => {
+    // A avec un « parmi » textuel (ancienne forme, hostile), B avec une
+    // catégorie inconnue (« A ») : ni l'un ni l'autre ne doit lancer.
     const brute = {
       entrees: {
         A: {
