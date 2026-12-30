@@ -94,7 +94,7 @@ export interface ConditionRegleEntree {
   condition: ConditionRegleStockee
 }
 
-/** Ce que le panneau des Conditions de la Page rend à son application (#1654) : l'expression de la Page et la liste éditée. */
+/** Ce que l’éditeur de Règle « S’applique si… » rend à son application (#1654, #1655) : l’expression (Page ou Modèle) et la liste éditée. */
 export interface ApplicationReglePage {
   expression: string | undefined
   liste: ListeConditionsCahier

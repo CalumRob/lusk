@@ -1,9 +1,10 @@
 import { isRecord } from '@/payload/semanticRows'
 
+import { REGLE_CONDITION_RELATIVE_EXCLUE_TEXT } from '../content'
 import { indiceLettre } from '../conditions/listeCahier'
 import { VALEUR_RELATIVE_TERRITOIRE } from '../figure/referencesCouleur'
-import { resoudreRegle } from './evaluer'
-import { descripteurCondition, validerCondition } from './registreConditions'
+import { entreesReferenceesRegle, resoudreRegle } from './evaluer'
+import { conditionRelativeAuTerritoire, descripteurCondition, validerCondition } from './registreConditions'
 import type { ConditionRegleStockee } from './types'
 import type { ListeConditionsCahier } from '../conditions/listeCahier'
 
@@ -131,6 +132,12 @@ export function regleSpecInvalidePath(
   if (value.trim()) {
     const { erreur } = resoudreRegle(value, liste)
     if (erreur) return `${path} « ${erreur.message} »`
+    // Une Condition relative au territoire n’entre jamais dans une Règle
+    // (#1655 revue, ADR-0060 décision 3) : le fichier stocké est refusé ici,
+    // pas seulement l’éditeur dev — même prédicat partout.
+    const relativeCite = Object.values(entreesReferenceesRegle(value, liste))
+      .some((entree) => conditionRelativeAuTerritoire(entree.condition))
+    if (relativeCite) return `${path} « ${REGLE_CONDITION_RELATIVE_EXCLUE_TEXT} »`
   }
   return null
 }

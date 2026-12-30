@@ -30,9 +30,10 @@ import { chargerCahierPublie, copieReferencePublie, estIdentiteContenu, texteRai
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
 import { useEvaluationCahier } from '@/cahier/evaluation/useEvaluationCahier'
 import { useReglesPages } from '@/cahier/regles/useReglesPages'
+import { useRegleModele } from '@/cahier/regles/useRegleModele'
 import {
-  CAHIER_PUBLIE_CHARGEMENT_TEXT, FIGURE_RETENTER_LABEL, OUVRIR_DANS_ATELIER_LABEL,
-  PUBLIE_ILLISIBLE_TEXT, REGLE_AUCUNE_PAGE_TEXT, SOURCES_LABEL,
+  CAHIER_PUBLIE_CHARGEMENT_TEXT, EVALUATION_CHARGEMENT_LABEL, FIGURE_RETENTER_LABEL, OUVRIR_DANS_ATELIER_LABEL,
+  PUBLIE_ILLISIBLE_TEXT, REGLE_AUCUNE_PAGE_TEXT, REGLE_MODELE_PUBLIE_TEXT, SOURCES_LABEL,
 } from '@/cahier/content'
 import { cahierSources as sourcesDesFigures } from '@/cahier/figure/grammar'
 import type { Territoire } from '@/payload/types'
@@ -94,6 +95,25 @@ const reglesPages = useReglesPages({
   pageEnAttente: (page) => evaluation.pageEnAttente(page),
 })
 const pagesVisibles = reglesPages.pagesVisibles
+
+/**
+ * Règle de Modèle (#1655) : le Cahier publié ouvert directement pour un
+ * territoire où elle n’est pas Oui dit qu’il ne s’y applique pas — réglée
+ * seulement ; en attente, les Pages gardent leur place (ADR-0060 §8).
+ */
+const regleModele = useRegleModele({
+  regle: () => cahier.value?.regle,
+  territoire: () => territoire.value,
+  contexte: () => contexteEvaluationRegles({
+    reference: reference.value ?? [],
+    cohorts: cohorts.value,
+    discovery: discovery.value ?? [],
+    territoire: territoire.value,
+  }),
+  conditions: () => cahier.value?.conditions ?? LISTE_CONDITIONS_VIDE,
+  enAttente: () => evaluation.regleModeleEnAttente(),
+  enEchec: () => evaluation.regleModeleEnEchec.value,
+})
 const sourcesCahier = computed(() =>
   cahier.value ? sourcesDesFigures(pagesVisibles.value.flatMap((page) => pageFigures(page, cahier.value?.conditions ?? LISTE_CONDITIONS_VIDE)), cohorts.value, discovery.value ?? []) : [],
 )
@@ -164,6 +184,17 @@ onUnmounted(() => { detruit = true; jetonFichier = null })
       <div class="cahier-reader cahier-reader--seule">
         <div class="cahier-main">
           <div class="cahier-pages">
+          <!-- Règle de Modèle (#1655) : l’échec de lecture prime sur le verdict
+               (ADR-0060 §8 — jamais « ne s’applique pas » sur une donnée
+               manquante) ; réglée et non Oui, le message dit l’inapplicabilité
+               au lieu des Pages. En attente, rien n’est décidé. -->
+          <div v-if="regleModele.enEchec.value" class="cahier-publie-etat" role="alert">
+            <p>{{ erreurLectures }}</p>
+            <button type="button" class="bouton-reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
+          </div>
+          <p v-else-if="regleModele.nonAppliquee.value" class="cahier-publie-etat" role="status">{{ REGLE_MODELE_PUBLIE_TEXT }}</p>
+          <template v-else>
+          <p v-if="regleModele.enAttente.value" class="cahier-publie-etat" role="status">{{ EVALUATION_CHARGEMENT_LABEL }}</p>
           <div v-if="pagesVisibles.length === 0 && erreurLectures" class="cahier-publie-etat" role="alert">
             <p>{{ erreurLectures }}</p>
             <button type="button" class="bouton-reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
@@ -199,6 +230,7 @@ onUnmounted(() => { detruit = true; jetonFichier = null })
               </li>
             </ul>
           </section>
+          </template>
           </div>
         </div>
       </div>

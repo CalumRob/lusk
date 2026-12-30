@@ -79,6 +79,16 @@ export function lecturesReglePage(page: CahierPage, liste: ListeConditionsCahier
   return cellulesLuesConditions(entreesReferenceesRegle(page.regle, liste)).map((lecture) => ({ cell: lecture.cell, level: lecture.level }))
 }
 
+/**
+ * Les Cellules lues par la Règle de Modèle (#1655) : même plan que les
+ * Règles de Page — l’Évaluation du Cahier les lit d’emblée, sinon le bandeau
+ * et le message jugeraient sans données.
+ */
+export function lecturesRegleModele(cahier: Cahier, liste: ListeConditionsCahier): CelluleRefRead[] {
+  if (!cahier.regle?.trim()) return []
+  return cellulesLuesConditions(entreesReferenceesRegle(cahier.regle, liste)).map((lecture) => ({ cell: lecture.cell, level: lecture.level }))
+}
+
 export function planifierLecturesPage(
   page: CahierPage,
   cohorts: readonly AdmittedCohort[],
@@ -135,7 +145,7 @@ export function planifierLecturesCritiques(
     }
   }
   // Lectures supplémentaires du MÊME plan (revue round 9) : les Cellules des
-  // Conditions en brouillon dans le panneau des Conditions de la Page, pas
+  // Conditions en brouillon dans l’éditeur de Règle « S’applique si », pas
   // encore dans une Page stockée — dédupliquées contre les cohortes acquises
   // et entre elles exactement comme les lectures critiques.
   ajoute(lecturesSupplementaires)
