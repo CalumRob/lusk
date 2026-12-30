@@ -11,6 +11,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { ArrowDown, ArrowUp, Repeat, Trash2 } from 'lucide-vue-next'
+import AppIcon from '@/components/AppIcon.vue'
 
 import {
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
@@ -32,6 +33,7 @@ import type { FigureCourbeModel, FigureCourbeSerieModel, FigureCourbeSpec } from
 import { idSerie } from '@/cahier/figure/courbe/types'
 import type { FigureTerritoryBinding } from '@/cahier/figure/barres/types'
 import { hauteurDessinFigurePx } from '@/cahier/figure/marks/cahierScatterGeometry'
+import { stylesFigureReduite } from '@/cahier/figure/dialogue/toile'
 import { HAUTEUR_FIGURE_DEFAUT, type HauteurFigure } from '@/cahier/document'
 import type { FigureSpacing } from '@/cahier/figure/types'
 import { idParentModele, libelleTerritoireBinding } from '@/cahier/figure/core/generateur'
@@ -52,6 +54,15 @@ const props = defineProps<{
   hauteurFigure?: HauteurFigure
   /** La densité résolue de la Figure éditée : son écart s'ajoute au palier, comme en page. */
   espacement?: FigureSpacing
+  /**
+   * La figure réduite (#1663 revue round 10) : SEUL le dessin est disposé à la
+   * largeur réelle puis réduit (`data-figure-contenu`, mesuré par l'hôte) ;
+   * en-tête et panneau restent à 1:1 hors du transform.
+   */
+  largeurFigurePx?: number
+  echelleFigure?: number
+  largeurFigureReduitePx?: number
+  hauteurFigureReduitePx?: number
 }>()
 
 const emit = defineEmits<{
@@ -66,6 +77,13 @@ const emit = defineEmits<{
    */
   selection: [serieId: string]
 }>()
+
+const stylesFigure = computed(() => stylesFigureReduite({
+  largeurReellePx: props.largeurFigurePx ?? 0,
+  largeurReduitePx: props.largeurFigureReduitePx ?? 0,
+  hauteurReduitePx: props.hauteurFigureReduitePx ?? 0,
+  echelle: props.echelleFigure ?? 1,
+}))
 
 const MODELE_VIDE: FigureCourbeModel = {
   axe: null, axeLabel: null, axeUnit: null, axisValues: [], axisLabels: [], axisAutoLabels: [], inclineLabels: false,
@@ -189,15 +207,18 @@ const noteCible = computed(() => {
 
 <template>
   <div class="courbe-canvas" data-courbe-canvas>
-    <div class="courbe-canvas__entete">
+    <div class="courbe-canvas__entete" data-figure-outils>
       <span class="courbe-canvas__axe" data-axe>
         {{ axeLibelle ? figureCourbeAxeLabel(axeLibelle) : FIGURE_COURBE_LABEL }}
       </span>
       <p class="courbe-canvas__unite" data-unite>{{ figureUniteLabel(unite) }}</p>
     </div>
 
-    <!-- Même frontière que la page : le dessin est un objet, jamais un lieu de caret. -->
-    <div class="courbe-canvas__dessin" data-dessin contenteditable="false">
+    <!-- Même frontière que la page : le dessin est un objet, jamais un lieu de caret.
+         Seul ce dessin entre dans le transform de réduction (#1663 revue round 10). -->
+    <div class="canvas-figure" :style="stylesFigure.boite">
+      <div class="canvas-figure__contenu" data-figure-contenu :style="stylesFigure.contenu">
+        <div class="courbe-canvas__dessin" data-dessin contenteditable="false">
       <CahierLineChart
         :courbe="modeleAffiche"
         :height="props.hauteurFigure ?? HAUTEUR_FIGURE_DEFAUT"
@@ -210,6 +231,8 @@ const noteCible = computed(() => {
         @select-serie="surSelectionDessin"
         @add-serie="emit('ajouter')"
       />
+        </div>
+      </div>
     </div>
 
     <ul v-if="spec.series.length" class="courbe-canvas__liste" data-liste-series>
@@ -282,7 +305,7 @@ const noteCible = computed(() => {
       </span>
       <div class="courbe-canvas__actions">
         <button type="button" class="courbe-canvas__action" data-changer-cellule @click="emit('changerCellule', selection)">
-          <Repeat :size="14" aria-hidden="true" />{{ FIGURE_COURBE_CHANGER_CELLULE_LABEL }}
+          <AppIcon :icone="Repeat" :taille="14" />{{ FIGURE_COURBE_CHANGER_CELLULE_LABEL }}
         </button>
         <button
           type="button"
@@ -291,7 +314,7 @@ const noteCible = computed(() => {
           :disabled="indexChoisi <= 0"
           :aria-label="FIGURE_COURBE_MONTER_LABEL"
           @click="surDeplacer(-1)"
-        ><ArrowUp :size="14" aria-hidden="true" />{{ FIGURE_COURBE_MONTER_LABEL }}</button>
+        ><AppIcon :icone="ArrowUp" :taille="14" />{{ FIGURE_COURBE_MONTER_LABEL }}</button>
         <button
           type="button"
           class="courbe-canvas__action"
@@ -299,14 +322,14 @@ const noteCible = computed(() => {
           :disabled="indexChoisi >= spec.series.length - 1"
           :aria-label="FIGURE_COURBE_DESCENDRE_LABEL"
           @click="surDeplacer(1)"
-        ><ArrowDown :size="14" aria-hidden="true" />{{ FIGURE_COURBE_DESCENDRE_LABEL }}</button>
+        ><AppIcon :icone="ArrowDown" :taille="14" />{{ FIGURE_COURBE_DESCENDRE_LABEL }}</button>
         <button
           type="button"
           class="courbe-canvas__action courbe-canvas__action--danger"
           :data-retirer-serie="selection"
           :aria-label="`${FIGURE_BARRES_RETIRER_LABEL} ${nomChoisi.nom}`"
           @click="surRetirer"
-        ><Trash2 :size="14" aria-hidden="true" />{{ FIGURE_BARRES_RETIRER_LABEL }}</button>
+        ><AppIcon :icone="Trash2" :taille="14" />{{ FIGURE_BARRES_RETIRER_LABEL }}</button>
       </div>
     </section>
     <p v-else class="courbe-canvas__hint">{{ FIGURE_COURBE_HINT_TEXT }}</p>

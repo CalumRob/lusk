@@ -44,6 +44,38 @@ export function largeurColonneToileFigure(corpsPx: number, largeurReduitePx: num
   return Math.max(LARGEUR_MIN_COLONNE_TOILE_PX, Math.min(largeurReduitePx, Math.floor(corpsPx / 2)))
 }
 
+export interface StylesFigureReduite {
+  /** La boîte extérieure : la place exacte de la figure réduite dans la colonne. */
+  boite: Record<string, string> | undefined
+  /** Le contenu disposé à la taille réelle, réduit par transform s'il ne tient pas. */
+  contenu: Record<string, string> | undefined
+}
+
+/**
+ * Les styles de la figure réduite (#1663 revue round 10) : SEULE la figure (le
+ * dessin de la marque) est disposée à taille réelle puis réduite uniformément ;
+ * la barre d'outils au-dessus et les éditeurs par ligne au-dessous restent hors
+ * du transform, à taille 1:1 dans la colonne. Sans taille réelle mesurée
+ * (montages isolés, tests), aucun style : le dessin prend la largeur du conteneur.
+ */
+export function stylesFigureReduite(entree: {
+  largeurReellePx: number
+  largeurReduitePx: number
+  hauteurReduitePx: number
+  echelle: number
+}): StylesFigureReduite {
+  const { largeurReellePx, largeurReduitePx, hauteurReduitePx, echelle } = entree
+  if (!(largeurReellePx > 0) || !(largeurReduitePx > 0)) return { boite: undefined, contenu: undefined }
+  const boite: Record<string, string> = { width: `${largeurReduitePx}px` }
+  if (hauteurReduitePx > 0) boite.height = `${hauteurReduitePx}px`
+  const contenu: Record<string, string> = { width: `${largeurReellePx}px` }
+  if (echelle < 1) {
+    contenu.transform = `scale(${echelle})`
+    contenu.transformOrigin = 'top left'
+  }
+  return { boite, contenu }
+}
+
 export function echellePourTenir(
   colonnePx: number,
   hauteurPx: number,

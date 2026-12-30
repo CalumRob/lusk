@@ -709,7 +709,7 @@ const libellesPartages = computed(() => {
     <!-- La portée du filtre se choisit sur la toile unique (#1663 revue round 4) :
          la barre d'outils reste au-dessus, les clics de segments dessinent la
          portée via `segmentsPortee` — plus de miniature dupliquée. -->
-    <section v-if="props.onglet === 'filtre'" class="choix-donnees__portee" :aria-label="FIGURE_FILTRE_PORTEE_LABEL">
+    <section v-if="props.onglet === 'filtre'" class="choix-donnees__portee" data-figure-outils :aria-label="FIGURE_FILTRE_PORTEE_LABEL">
       <div class="choix-donnees__portee-entete">
         <span class="choix-donnees__label">{{ FIGURE_FILTRE_PORTEE_LABEL }}</span>
         <button
@@ -737,6 +737,10 @@ const libellesPartages = computed(() => {
       :cible="ctl.cibleBarre"
       :hauteur-figure="props.hauteurFigure"
       :espacement="espacementFigure"
+      :largeur-figure-px="props.largeurFigurePx"
+      :echelle-figure="props.echelleFigure"
+      :largeur-figure-reduite-px="props.largeurFigureReduitePx"
+      :hauteur-figure-reduite-px="props.hauteurFigureReduitePx"
       :segments-portee="(props.onglet === 'filtre' || props.onglet === 'territoire') ? ctl.segmentsFiltreChoisis : undefined"
       @segment-portee="(barId: string, index: number) => ctl.basculerSegmentModeleFiltre(barId, index, props.modele?.bars ?? null)"
       @update:spec="ctl.surPartieBars($event)"

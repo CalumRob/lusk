@@ -1277,18 +1277,20 @@ const sectionsPourSquelette = computed(() =>
  */
 const sansToile = computed(() => props.mode === 'variable')
 
-/* La taille de la toile (#1663 revue round 6, ADR-0062 §5) : la figure est
-   DISPOSÉE à sa taille réelle dans le Format courant (`largeurReelleFigure` :
-   fraction de la colonne du Format), puis réduite uniformément
-   (`echellePourTenir`) pour tenir dans la colonne de gauche — jamais reflowée
-   à la colonne, jamais rognée ni déformée. On observe et on mesure le PARENT
-   (la colonne de gauche du squelette), pas la toile elle-même : sinon la
-   croissance de la colonne ne serait jamais vue. Sans ResizeObserver
-   (tests), l'échelle vaut 1 et la toile prend sa largeur réelle. */
+/* La taille de la figure dans la toile (#1663 revue round 10, ADR-0062 §5) :
+   SEULE la figure (le dessin de la marque, `data-figure-contenu`) est disposée
+   à sa taille réelle dans le Format courant puis réduite uniformément
+   (`echellePourTenir`) pour tenir dans la hauteur restant après la barre
+   d'outils (`data-figure-outils`, à 1:1) — jamais reflowée, jamais rognée.
+   Les éditeurs par ligne sous la figure restent à 1:1 et défilent avec la
+   colonne. On observe et on mesure le PARENT (la colonne de gauche) et le
+   CORPS, pas la toile elle-même. Sans ResizeObserver (tests), l'échelle vaut
+   1 et la figure prend sa largeur réelle. */
 const zoneToile = ref<HTMLElement | null>(null)
 const contenuToile = ref<HTMLElement | null>(null)
 const tailleZoneToile = ref<{ largeur: number; hauteur: number; largeurCorps: number }>({ largeur: 0, hauteur: 0, largeurCorps: 0 })
-const hauteurContenuToile = ref(0)
+const hauteurFigureToile = ref(0)
+const hauteurOutilsToile = ref(0)
 let observateurZone: ResizeObserver | null = null
 let observateurCorps: ResizeObserver | null = null
 let observateurContenu: ResizeObserver | null = null
@@ -1302,7 +1304,13 @@ function mesurerZoneToile(): void {
 }
 function mesurerContenuToile(): void {
   // offsetHeight = la hauteur de disposition, insensible au transform d'échelle.
-  hauteurContenuToile.value = contenuToile.value?.offsetHeight ?? 0
+  // La barre d'outils (1:1, au-dessus de la figure) se somme sur ses blocs
+  // marqués ; la figure se mesure sur son contenu à taille réelle.
+  const racine = contenuToile.value
+  let outils = 0
+  racine?.querySelectorAll<HTMLElement>('[data-figure-outils]').forEach((el) => { outils += el.offsetHeight })
+  hauteurOutilsToile.value = outils
+  hauteurFigureToile.value = racine?.querySelector<HTMLElement>('[data-figure-contenu]')?.offsetHeight ?? 0
 }
 onMounted(() => {
   if (typeof ResizeObserver === 'undefined') return
@@ -1329,22 +1337,17 @@ onBeforeUnmount(() => {
 })
 /** La largeur de disposition : la taille réelle de la Figure dans le Format courant. */
 const largeurReellePx = computed(() => largeurReelleFigure(props.largeurFigure))
-/** L'échelle uniforme de tenue dans la zone (largeur ET hauteur ; 1 quand elle tient). */
+/** L'échelle uniforme de tenue de la FIGURE dans la zone restante (après la barre d'outils). */
 const echelleToile = computed(() => echellePourTenir(
   tailleZoneToile.value.largeur,
-  tailleZoneToile.value.hauteur,
+  Math.max(0, tailleZoneToile.value.hauteur - hauteurOutilsToile.value),
   largeurReellePx.value,
-  hauteurContenuToile.value,
+  hauteurFigureToile.value,
 ))
-/** La boîte extérieure : la place exacte de la toile réduite, alignée en haut. */
-const styleCanvas = computed<Record<string, string> | undefined>(() => {
-  const px = largeurReellePx.value
-  if (px <= 0) return undefined
-  const echelle = echelleToile.value
-  const style: Record<string, string> = { width: `${Math.floor(px * echelle)}px` }
-  if (hauteurContenuToile.value > 0 && echelle < 1) style.height = `${Math.floor(hauteurContenuToile.value * echelle)}px`
-  return style
-})
+/** La place exacte de la figure réduite dans la colonne (largeur × échelle). */
+const largeurFigureReduitePx = computed(() => Math.floor(largeurReellePx.value * echelleToile.value))
+/** La place exacte de la figure réduite dans la colonne (hauteur × échelle). */
+const hauteurFigureReduitePx = computed(() => Math.floor(hauteurFigureToile.value * echelleToile.value))
 /**
  * La largeur de la colonne de toile (#1663 revue round 9) : la loi unique
  * `largeurColonneToileFigure`, appliquée à la largeur RÉDUITE de la figure
@@ -1357,18 +1360,6 @@ const styleCorpsToile = computed<Record<string, string> | undefined>(() => {
   const px = largeurColonneToileFigure(tailleZoneToile.value.largeurCorps, reduite)
   return px > 0 ? { '--choix-toile-largeur': `${px}px` } : undefined
 })
-/** Le contenu disposé à la taille réelle, réduit par transform s'il ne tient pas. */
-const styleContenuToile = computed<Record<string, string> | undefined>(() => {
-  const style: Record<string, string> = {}
-  if (largeurReellePx.value > 0) style.width = `${largeurReellePx.value}px`
-  const echelle = echelleToile.value
-  if (echelle < 1) {
-    style.transform = `scale(${echelle})`
-    style.transformOrigin = 'top left'
-  }
-  return Object.keys(style).length ? style : undefined
-})
-
 /** Le corps d'une section est-il le catalogue partagé ? */
 function estSectionCatalogue(id: string): boolean { return SECTIONS_CATALOGUE.has(id) }
 
@@ -1664,14 +1655,18 @@ watch(() => props.open, (open) => {
     </template>
 
     <template #toile>
-      <div ref="zoneToile" class="choix-donnees__canvas" :style="styleCanvas">
-        <div ref="contenuToile" class="choix-donnees__canvas-contenu" :style="styleContenuToile">
+      <div ref="zoneToile" class="choix-donnees__canvas">
+        <div ref="contenuToile" class="choix-donnees__canvas-contenu">
         <component
           :is="panneauComposantActif"
           :controleur="controleurActif"
           :brouillon="brouillonLecture"
           :spec-resolue="specResolueBrouillon"
           :hauteur-figure="hauteurFigure"
+          :largeur-figure-px="largeurReellePx"
+          :echelle-figure="echelleToile"
+          :largeur-figure-reduite-px="largeurFigureReduitePx"
+          :hauteur-figure-reduite-px="hauteurFigureReduitePx"
           :modele="modeleBrouillon"
           :discovery="props.discovery"
           :reference="props.reference"

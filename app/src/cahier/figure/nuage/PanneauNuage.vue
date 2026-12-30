@@ -171,6 +171,7 @@ import { APERCU_LABEL, FIGURE_AUCUN_POINT_TEXT, figurePlotLabel } from '@/cahier
 import { HAUTEUR_FIGURE_DEFAUT } from '@/cahier/document'
 import { resoudreEspacementFigure } from '../espacement'
 import type { PropsPanneau } from '../panneaux'
+import { stylesFigureReduite } from '../dialogue/toile'
 import { construireNuage } from './points'
 import { renduNuage } from './rendu'
 
@@ -178,6 +179,14 @@ const props = defineProps<PropsPanneau>()
 
 // Points et infobulle : le constructeur unique partagé avec la page
 // (#1663 revue round 5) — la carte des territoires y est construite une fois.
+// La figure réduite (#1663 revue round 10) : le dessin seul est disposé à la
+// taille réelle puis réduit ; aucun outil au-dessus à réserver.
+const stylesFigure = computed(() => stylesFigureReduite({
+  largeurReellePx: props.largeurFigurePx ?? 0,
+  largeurReduitePx: props.largeurFigureReduitePx ?? 0,
+  hauteurReduitePx: props.hauteurFigureReduitePx ?? 0,
+  echelle: props.echelleFigure ?? 1,
+}))
 const nuage = computed(() => construireNuage(props.modele, props.brouillon))
 const scatterPoints = computed(() => nuage.value.points)
 const propsNuage = computed<Record<string, unknown> | null>(() => {
@@ -208,8 +217,12 @@ const propsNuage = computed<Record<string, unknown> | null>(() => {
 <template>
   <div class="panneau-marque" data-panneau-marque="nuage">
     <section class="nuage-toile" data-nuage-canvas :aria-label="APERCU_LABEL">
-      <component :is="renduNuage.composant" v-if="propsNuage" v-bind="propsNuage" />
-      <p v-else class="nuage-toile__vide">{{ FIGURE_AUCUN_POINT_TEXT }}</p>
+      <div class="canvas-figure" :style="stylesFigure.boite">
+        <div class="canvas-figure__contenu" data-figure-contenu :style="stylesFigure.contenu">
+          <component :is="renduNuage.composant" v-if="propsNuage" v-bind="propsNuage" />
+          <p v-else class="nuage-toile__vide">{{ FIGURE_AUCUN_POINT_TEXT }}</p>
+        </div>
+      </div>
     </section>
   </div>
 </template>

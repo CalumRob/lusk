@@ -274,6 +274,18 @@ export interface PropsPanneau {
   specResolue?: CahierFigureSpecResolu | null
   /** La catégorie de hauteur de la Figure éditée, pour la toile (défaut `normal`). */
   hauteurFigure?: HauteurFigure
+  /**
+   * La taille RÉELLE de la Figure dans le Format courant, en px (#1663 revue
+   * round 10) : seule la figure est disposée à cette largeur puis réduite
+   * (`echelleFigure`) ; barre d'outils et éditeurs par ligne restent à 1:1.
+   */
+  largeurFigurePx?: number
+  /** Le facteur de réduction uniforme de la figure pour tenir dans la zone. */
+  echelleFigure?: number
+  /** La largeur réduite de la figure (place exacte dans la colonne). */
+  largeurFigureReduitePx?: number
+  /** La hauteur réduite de la figure (place exacte dans la colonne). */
+  hauteurFigureReduitePx?: number
   modele: FigureModel | null
   discovery: readonly FigureDiscoveryResource[]
   reference: readonly Territoire[]
