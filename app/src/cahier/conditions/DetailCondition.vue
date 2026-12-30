@@ -384,11 +384,11 @@ function surGlissiereChangement(ev: Event, borne: 'minimum' | 'maximum'): void {
 .filtre-editeur__detail-titre { display: flex; align-items: flex-start; gap: 8px; margin: 0; font: 600 0.95rem/1.4 var(--font-body); min-width: 0; overflow-wrap: anywhere; }
 /* Bascule Valeur | Rang : même motif que le commutateur de mode de l'atelier (`.atelier-format__choix`). */
 .filtre-editeur__mode-juge { display: inline-flex; align-items: stretch; flex-wrap: wrap; }
-.filtre-editeur__mode-choix { display: inline-flex; align-items: center; justify-content: center; height: 2.2rem; min-height: 2.2rem; margin-left: -1px; padding: 0 var(--space-3); border: 1px solid var(--editorial-page-border-color, #ddd); border-radius: 0; background: transparent; color: var(--text-secondary); font: var(--type-figure-label); line-height: 1; cursor: pointer; }
+.filtre-editeur__mode-choix { display: inline-flex; align-items: center; justify-content: center; height: 2.2rem; min-height: 2.2rem; margin-left: -1px; padding: 0 var(--space-3); border: 1px solid var(--editorial-page-border-color); border-radius: 0; background: transparent; color: var(--text-secondary); font: var(--type-figure-label); line-height: 1; cursor: pointer; }
 .filtre-editeur__mode-choix:first-of-type { margin-left: 0; }
-.filtre-editeur__mode-choix:hover { background: var(--editorial-paper-deep, #e6e1d7); }
+.filtre-editeur__mode-choix:hover { background: var(--editorial-paper-deep); }
 .filtre-editeur__mode-choix:focus-visible { position: relative; outline: 2px solid var(--accent-primary); outline-offset: 2px; }
-.filtre-editeur__mode-choix--actif { background: var(--editorial-paper, #fffdf8); color: var(--ink, #1b1b1b); font-weight: 600; }
+.filtre-editeur__mode-choix--actif { background: var(--editorial-paper); color: var(--ink); font-weight: 600; }
 .filtre-editeur__lettre { flex: 0 0 auto; font: 700 0.95rem/1.2 var(--font-body); color: var(--red); }
 .filtre-editeur__effet { margin: 0; color: var(--text-secondary); font: italic 400 0.88rem/1.4 var(--font-body); }
 .filtre-editeur__categories { display: grid; gap: 2px; }

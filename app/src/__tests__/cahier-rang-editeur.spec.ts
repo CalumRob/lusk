@@ -41,7 +41,16 @@ const reference = [
   { territoire: '200000002', type: 'epci', nom: 'EPCI Y', epci: null, departement: '29' },
   { territoire: '53', type: 'region', nom: 'Bretagne', epci: null, departement: null },
 ] as Territoire[]
-const territoireFocal = reference[0]!
+const premiereReference = reference[0]
+if (!premiereReference) throw new Error('La référence de fixture doit contenir au moins un territoire')
+const territoireFocal = premiereReference
+
+/** La Condition d'une lettre dans une liste de fixture : garde nommée, jamais un `!`. */
+function conditionDeLettre(liste: ListeConditionsCahier, lettre: string): ListeConditionsCahier['entrees'][string]['condition'] {
+  const entree = liste.entrees[lettre]
+  if (!entree) throw new Error(`Condition ${lettre} absente de la liste de fixture`)
+  return entree.condition
+}
 
 const discovery: FigureDiscoveryResource[] = [
   {
@@ -99,7 +108,10 @@ function monterPanneau(conditionsDuCahier: ListeConditionsCahier = listeAvecA) {
 function etapesRang(w: {
   findAll: (s: string) => Array<{ text: () => string; attributes: (name: string) => string | undefined }>
 }): string[] {
-  return w.findAll('[data-rang-etape]').map((n) => n.attributes('data-rang-etape')!)
+  return w.findAll('[data-rang-etape]').flatMap((n) => {
+    const etape = n.attributes('data-rang-etape')
+    return etape ? [etape] : []
+  })
 }
 
 /** Crée une Condition Valeur population depuis le sélecteur partagé (étape indicateur commune). */
@@ -175,8 +187,10 @@ describe('Condition Rang — panneau des Conditions de la Page, au clic (#1656)'
     await attendre()
     expect(boutonAppliquerDesactive(w)).toBe(false)
     await w.get('[data-conditions-page-appliquer]').trigger('click')
-    const appliquee = w.emitted('appliquer')![0]![0] as { liste: ListeConditionsCahier }
-    expect(appliquee.liste.entrees.B!.condition).toEqual({
+    const appliqueeBrute = w.emitted('appliquer')?.[0]?.[0]
+    if (!appliqueeBrute) throw new Error('Appliquer doit émettre la liste commise')
+    const appliquee = appliqueeBrute as { liste: ListeConditionsCahier }
+    expect(conditionDeLettre(appliquee.liste, 'B')).toEqual({
       kind: 'rang',
       cellule: { resource: 'population', coordinates: {} },
       niveauMesure: 'commune',
@@ -299,9 +313,11 @@ function monterFiltreEditor() {
   })
   const appliquerEmis = async (): Promise<void> => {
     const emissionsConditions = w.emitted('update:conditions')
-    if (emissionsConditions?.length) liste = emissionsConditions.at(-1)![0] as ListeConditionsCahier
+    const derniereListe = emissionsConditions?.at(-1)?.[0]
+    if (derniereListe !== undefined) liste = derniereListe as ListeConditionsCahier
     const emissionsExpression = w.emitted('update:modelValue')
-    if (emissionsExpression?.length) expression = emissionsExpression.at(-1)![0] as string
+    const derniereExpression = emissionsExpression?.at(-1)?.[0]
+    if (derniereExpression !== undefined) expression = derniereExpression as string
     await w.setProps({ conditions: liste, modelValue: expression })
     await attendre()
   }
@@ -328,7 +344,7 @@ describe('Condition Rang — éditeur de filtre de figure, au clic (#1656)', () 
     expect(w.get('[data-mode-juge="rang"]').attributes('aria-pressed')).toBe('true')
     // L'indicateur est conservé par la bascule ; incomplet par le « Parmi ».
     expect(conditionsIncompletes(listeCourante()).map((i) => [i.lettre, i.motif])).toEqual([['B', 'parmi-vide']])
-    expect(listeCourante().entrees.B!.condition).toMatchObject({
+    expect(conditionDeLettre(listeCourante(), 'B')).toMatchObject({
       kind: 'rang', cellule: { resource: 'population' }, niveauMesure: 'commune',
     })
 
@@ -344,7 +360,7 @@ describe('Condition Rang — éditeur de filtre de figure, au clic (#1656)', () 
     await champValeur.trigger('input')
     await appliquerEmis()
     expect(conditionsIncompletes(listeCourante())).toEqual([])
-    expect(listeCourante().entrees.B!.condition).toMatchObject({
+    expect(conditionDeLettre(listeCourante(), 'B')).toMatchObject({
       kind: 'rang', parmi: 'A', comparaison: { kind: 'top-pourcent', pourcentage: 25 },
     })
     // Le Rang rejoint l'expression du filtre comme les autres kinds (#1656 portée).
@@ -392,8 +408,11 @@ function monterDataChooser(conditionsDuCahier: ListeConditionsCahier) {
   montages.push(w)
   return w
 }
-const boutonValider = (w: ReturnType<typeof monterDataChooser>) =>
-  w.findAll('button').find((b) => b.text() === 'Valider')!
+const boutonValider = (w: ReturnType<typeof monterDataChooser>) => {
+  const bouton = w.findAll('button').find((b) => b.text() === 'Valider')
+  if (!bouton) throw new Error('Le bouton Valider du dialogue doit exister')
+  return bouton
+}
 const raisonValider = (w: ReturnType<typeof monterDataChooser>): string =>
   w.find('.choix-donnees__raison').exists() ? w.get('.choix-donnees__raison').text() : ''
 
@@ -450,10 +469,12 @@ describe('Condition Rang — dialogue de données : Valider désactivé avec rai
     expect(w.get('[data-filtre-apercu]').text()).toMatch(/2 communes/)
     await boutonValider(w).trigger('click')
     await attendre()
-    const specComise = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const sauveBrut = w.emitted('save')?.at(-1)
+    if (!sauveBrut) throw new Error('Valider doit émettre la spec et la liste commises')
+    const specComise = sauveBrut[0] as CahierFigureSpec
     expect(specComise.filtre).toBe('B')
-    const listeComise = w.emitted('save')!.at(-1)![2] as ListeConditionsCahier
-    expect(listeComise.entrees.B!.condition).toMatchObject({
+    const listeComise = sauveBrut[2] as ListeConditionsCahier
+    expect(conditionDeLettre(listeComise, 'B')).toMatchObject({
       kind: 'rang', parmi: 'A', comparaison: { kind: 'top-pourcent', pourcentage: 25 },
     })
     // QUELLES communes la figure trace : la spec commise, résolue sur sa liste

@@ -1,6 +1,7 @@
 import type { FiltreCondition } from '@/comparaison/loi'
 
-import type { ConditionRang, ConditionRegleStockee, ConditionValeur } from '../regles/types'
+import { descripteurCondition } from '../regles/registreConditions'
+import type { ConditionRegleStockee, ConditionValeur } from '../regles/types'
 
 /**
  * La conversion bornes ↔ seuil, UNE seule pour les deux éditeurs de
@@ -89,7 +90,7 @@ export type ModeJugeCondition = 'valeur' | 'rang'
  * reste est RÉINITIALISÉ (aucune borne ni comparaison cachée ne survit au
  * switch) — même lettre, un seul pas d'édition chez l'hôte. Vers Valeur :
  * seuil libre (`etatLibre()`, incomplet tant qu'aucune borne n'est posée).
- * Vers Rang : « Parmi » vide et comparaison par défaut (top 10 %).
+ * Vers Rang : le défaut frais du registre (Parmi vide, comparaison par défaut).
  * Null si la Condition n'est pas un jugement d'indicateur (mode déjà actif,
  * ou kind sans Cellule).
  */
@@ -98,14 +99,12 @@ export function basculerModeJugeCondition(
   mode: ModeJugeCondition,
 ): ConditionRegleStockee | null {
   if (mode === 'rang' && condition.kind === 'valeur') {
-    const rang: ConditionRang = {
-      kind: 'rang',
-      cellule: condition.cellule,
-      niveauMesure: condition.niveauMesure,
-      parmi: '',
-      comparaison: { kind: 'top-pourcent', pourcentage: 10 },
-    }
-    return rang
+    // Source unique du Rang frais (Parmi vide, comparaison par défaut) : le
+    // défaut du registre — jamais une seconde copie ici. Seuls l'indicateur
+    // et son niveau mesuré viennent de la Condition courante.
+    const defaut = descripteurCondition('rang')?.editeur.defaut()
+    if (!defaut || defaut.kind !== 'rang') return null
+    return { ...defaut, cellule: condition.cellule, niveauMesure: condition.niveauMesure }
   }
   if (mode === 'valeur' && condition.kind === 'rang') {
     const valeur: ConditionValeur = {
