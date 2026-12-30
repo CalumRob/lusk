@@ -1,0 +1,291 @@
+/**
+ * Choix — nœud du document, Branches ordonnées, projection (#1657,
+ * ADR-0060 décision 6, ADR-0059 décisions 5, 8, 9) : une Branche porte une
+ * expression sur les Conditions DU CAHIER (vide = incomplète, jamais Oui,
+ * sauf « Sinon ») ; la dernière est « Sinon », toujours présente, pouvant
+ * être vide ; jamais de Choix dans un Choix ni dans une cellule de tableau.
+ * Aperçu et publié ne montrent que la Branche qui s'applique ; sans
+ * territoire, « Sinon » ; branche vide = rien.
+ */
+import { describe, expect, it } from 'vitest'
+
+import { cellKey } from '@/atelier/state'
+import type { AdmittedCohort } from '@/atelier/types'
+import type { Territoire } from '@/payload/types'
+import { CAHIER_SCHEMA_VERSION, parseCahier, type Cahier } from '../cahier/cahier'
+import type { ListeConditionsCahier } from '../cahier/conditions/listeCahier'
+import { documentInvalidPath, type CahierDocument } from '../cahier/document'
+import { indexCohorts } from '../cahier/figure/core/cohortes'
+import {
+  evaluerNoeudChoix, lecturesConditionsChoixDoc, nouveauChoixDoc,
+  projeterDocumentChoix, specChoixDuNoeud,
+} from '../cahier/regles/projectionChoix'
+import { contexteEvaluationRegles, type FaitsRegles } from '../cahier/regles/visibilitePage'
+
+const reference: Territoire[] = [
+  { territoire: '22001', type: 'commune', nom: 'Commune A', epci: '200000001', departement: '22', classe_densite_code: '7', classe_densite_libelle_public: 'Rural dispersé', littoral_code: 'NC' },
+  { territoire: '22002', type: 'commune', nom: 'Commune B', epci: '200000001', departement: '22', classe_densite_code: '1', classe_densite_libelle_public: 'Grande ville', littoral_code: 'C' },
+  { territoire: '200000001', type: 'epci', nom: 'EPCI X', epci: null, departement: '22' },
+  { territoire: '53', type: 'region', nom: 'Bretagne', epci: null, departement: null },
+] as Territoire[]
+const sur = (id: string): Territoire => reference.find((t) => t.territoire === id)!
+const commune = sur('22001')
+const epci = sur('200000001')
+
+const population = { resource: 'population', coordinates: {} }
+const LISTE: ListeConditionsCahier = {
+  entrees: {
+    A: { condition: { kind: 'niveau', niveaux: ['commune'] } },
+    B: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
+  },
+  allouees: 2,
+}
+
+function cohorte(cell: { resource: string; coordinates: Record<string, string> }, level: string, rows: Array<[string, number | null]>): AdmittedCohort {
+  return {
+    key: `${cellKey(cell)}|${level}`,
+    cell, level: level as AdmittedCohort['level'],
+    availability: { status: 'available' },
+    values: rows.map(([territory, value]) => ({
+      territory, type: level, nom: territory, value,
+      status: value === null ? 'not_available' : 'measured', sources: [],
+    })),
+  } as unknown as AdmittedCohort
+}
+// 22001 : 5 000 hab. (B = Non) ; 22002 : 30 000 (B = Oui).
+const cohorts = [cohorte(population, 'commune', [['22001', 5_000], ['22002', 30_000]])]
+const ctx = contexteEvaluationRegles({ reference, cohorts, discovery: [], territoire: commune })
+const faitsRegles: FaitsRegles = { referenceReglee: true, celluleReglee: () => true }
+
+const texte = (t: string) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] })
+const docAvecChoix = (branches: unknown[]): CahierDocument => ({
+  type: 'doc',
+  content: [texte('Avant'), { type: 'choix', content: branches }, texte('Après')],
+}) as CahierDocument
+const branche = (attrs: Record<string, unknown> | undefined, content: unknown[] = [texte('Branche')]) => ({
+  type: 'branche',
+  ...(attrs ? { attrs } : {}),
+  content,
+})
+
+describe('Choix — validateur du document (structure fermée)', () => {
+  it('un Choix à deux Branches puis « Sinon » vide est valide, attributs absents ou null', () => {
+    expect(documentInvalidPath(docAvecChoix([
+      branche({ expression: 'A' }),
+      branche(undefined, []),
+    ]))).toBeNull()
+    expect(documentInvalidPath(docAvecChoix([
+      branche({ nom: null, expression: null }),
+      branche({ nom: 'Sinon', expression: null }, []),
+    ]))).toBeNull()
+  })
+
+  it('une seule Branche (pas de « Sinon ») est refusée ; aucune aussi', () => {
+    expect(documentInvalidPath(docAvecChoix([branche({ expression: 'A' })]))).not.toBeNull()
+    expect(documentInvalidPath(docAvecChoix([]))).not.toBeNull()
+  })
+
+  it('« Sinon » avec une expression présente est refusée, vide comprise', () => {
+    expect(documentInvalidPath(docAvecChoix([
+      branche({ expression: 'A' }),
+      branche({ expression: 'B' }),
+    ]))).not.toBeNull()
+    expect(documentInvalidPath(docAvecChoix([
+      branche({ expression: 'A' }),
+      branche({ expression: '' }),
+    ]))).not.toBeNull()
+  })
+
+  it('une Branche hors « Sinon » sans expression (incomplète) est structurellement lisible', () => {
+    expect(documentInvalidPath(docAvecChoix([
+      branche({ expression: null }),
+      branche(undefined, []),
+    ]))).toBeNull()
+  })
+
+  it('un Choix dans un Choix est refusé ; une Branche hors Choix aussi', () => {
+    const imbrique = docAvecChoix([
+      branche({ expression: 'A' }, [{ type: 'choix', content: [branche({ expression: 'A' }), branche(undefined, [])] }]),
+      branche(undefined, []),
+    ])
+    expect(documentInvalidPath(imbrique)).not.toBeNull()
+    expect(documentInvalidPath({ type: 'doc', content: [branche({ expression: 'A' })] } as unknown as CahierDocument)).not.toBeNull()
+  })
+
+  it('un Choix dans une cellule de tableau est refusé', () => {
+    const doc: CahierDocument = {
+      type: 'doc',
+      content: [{
+        type: 'table',
+        content: [{
+          type: 'tableRow',
+          content: [{
+            type: 'tableCell',
+            content: [{ type: 'choix', content: [branche({ expression: 'A' }), branche(undefined, [])] }],
+          }],
+        }],
+      }],
+    } as unknown as CahierDocument
+    expect(documentInvalidPath(doc)).not.toBeNull()
+  })
+
+  it('un tableau DANS une Branche reste valide (une Branche tient ce qu’une Page tient, sans Choix)', () => {
+    const doc = docAvecChoix([
+      branche({ expression: 'A' }, [{
+        type: 'table',
+        content: [{
+          type: 'tableRow',
+          content: [{ type: 'tableCell', content: [texte('Cellule')] }],
+        }],
+      }]),
+      branche(undefined, []),
+    ])
+    expect(documentInvalidPath(doc)).toBeNull()
+  })
+
+  it('attributs fermés : nom trop long, expression trop longue ou clé inconnue refusés', () => {
+    expect(documentInvalidPath(docAvecChoix([
+      branche({ nom: 'x'.repeat(121), expression: 'A' }),
+      branche(undefined, []),
+    ]))).not.toBeNull()
+    expect(documentInvalidPath(docAvecChoix([
+      branche({ nom: 3, expression: 'A' }),
+      branche(undefined, []),
+    ]))).not.toBeNull()
+    expect(documentInvalidPath(docAvecChoix([
+      branche({ expression: 'A', conditions: {} }),
+      branche(undefined, []),
+    ]))).not.toBeNull()
+    expect(documentInvalidPath({
+      type: 'doc',
+      content: [{ type: 'choix', attrs: { conditions: {} }, content: [branche({ expression: 'A' }), branche(undefined, [])] }],
+    } as unknown as CahierDocument)).not.toBeNull()
+  })
+})
+
+describe('Choix — stockage (parseCahier, aller-retour identique)', () => {
+  const cahierAvec = (doc: CahierDocument, conditions: ListeConditionsCahier = LISTE): Cahier => ({
+    schemaVersion: CAHIER_SCHEMA_VERSION,
+    id: 'cahier-choix',
+    title: 'Cahier',
+    conditions,
+    pages: [{ id: 'page-1', title: 'Page', document: doc }],
+  })
+
+  it('un Cahier porteur d’un Choix se relit et se réécrit à l’identique', () => {
+    const cahier = cahierAvec(docAvecChoix([
+      branche({ expression: 'A ET B' }, [texte('Cas A et B')]),
+      branche({ nom: 'Communes', expression: 'A' }, [texte('Communes')]),
+      branche(undefined, []),
+    ]))
+    const relu = parseCahier(JSON.parse(JSON.stringify(cahier)))
+    expect(relu.ok).toBe(true)
+    if (!relu.ok) return
+    expect(relu.cahier).toEqual(cahier)
+    const reluBis = parseCahier(JSON.parse(JSON.stringify(relu.cahier)))
+    expect(reluBis.ok && reluBis.cahier).toEqual(cahier)
+  })
+
+  it('une expression de Branche illisible, lettre absente ou Condition relative refuse le fichier', () => {
+    for (const expression of ['A ET', 'Z', 'C']) {
+      const liste: ListeConditionsCahier = expression === 'C'
+        ? { entrees: { ...LISTE.entrees, C: { condition: { kind: 'attribut', attribut: 'epci', niveauMesure: 'commune', valeurs: ['@territoire'] } } }, allouees: 3 }
+        : LISTE
+      const relu = parseCahier(cahierAvec(docAvecChoix([
+        branche({ expression }),
+        branche(undefined, []),
+      ]), liste))
+      expect(relu.ok).toBe(false)
+    }
+  })
+
+  it('une Branche incomplète (expression vide) se stocke : elle ne s’appliquera jamais', () => {
+    const relu = parseCahier(cahierAvec(docAvecChoix([
+      branche({ expression: '' }),
+      branche(undefined, []),
+    ])))
+    expect(relu.ok).toBe(true)
+  })
+})
+
+describe('Choix — projection pour l’Aperçu et le publié', () => {
+  const doc = docAvecChoix([
+    branche({ expression: 'B' }, [texte('Grosse commune')]),
+    branche({ expression: 'A' }, [texte('Commune')]),
+    branche(undefined, [texte('Autre cas')]),
+  ])
+
+  it('specChoixDuNoeud lit nom et expression des Branches, sans Conditions locales', () => {
+    const noeud = (doc.content![1]!) as never
+    expect(specChoixDuNoeud(noeud)).toEqual({
+      branches: [
+        { expression: 'B' },
+        { expression: 'A' },
+        {},
+      ],
+    })
+  })
+
+  it('la première Branche Oui gagne ; le document projeté ne porte plus aucun Choix', () => {
+    const projete = projeterDocumentChoix(doc, commune, ctx, LISTE, faitsRegles)
+    expect(JSON.stringify(projete)).not.toContain('"choix"')
+    expect(JSON.stringify(projete)).toContain('Commune')
+    expect(JSON.stringify(projete)).not.toContain('Grosse commune')
+    expect(JSON.stringify(projete)).not.toContain('Autre cas')
+    // Le document d'origine n'est jamais muté.
+    expect(JSON.stringify(doc)).toContain('"choix"')
+  })
+
+  it('un territoire où B est Oui voit la première Branche', () => {
+    const communeB = sur('22002')
+    const ctxB = contexteEvaluationRegles({ reference, cohorts, discovery: [], territoire: communeB })
+    const projete = projeterDocumentChoix(doc, communeB, ctxB, LISTE, faitsRegles)
+    expect(JSON.stringify(projete)).toContain('Grosse commune')
+  })
+
+  it('aucune Branche Oui : « Sinon » ; sans territoire : « Sinon » aussi', () => {
+    const ctxEpci = contexteEvaluationRegles({ reference, cohorts, discovery: [], territoire: epci })
+    expect(JSON.stringify(projeterDocumentChoix(doc, epci, ctxEpci, LISTE, faitsRegles))).toContain('Autre cas')
+    const ctxSans = contexteEvaluationRegles({ reference: [], cohorts: [], discovery: [], territoire: null })
+    expect(JSON.stringify(projeterDocumentChoix(doc, null, ctxSans, LISTE))).toContain('Autre cas')
+  })
+
+  it('Branche « Sinon » vide : rien ne paraît à sa place', () => {
+    const docVide = docAvecChoix([
+      branche({ expression: 'A' }, [texte('Commune')]),
+      branche(undefined, []),
+    ])
+    const projete = projeterDocumentChoix(docVide, epci, contexteEvaluationRegles({ reference, cohorts, discovery: [], territoire: epci }), LISTE, faitsRegles)
+    expect(projete.content?.map((n) => n.type)).toEqual(['paragraph', 'paragraph'])
+  })
+
+  it('faits des Conditions pas encore réglés : rien n’est décidé (ni Branche, ni « Sinon »)', () => {
+    const faitsEnCours: FaitsRegles = { referenceReglee: true, celluleReglee: () => false }
+    const projete = projeterDocumentChoix(doc, commune, ctx, LISTE, faitsEnCours)
+    expect(projete.content?.map((n) => n.type)).toEqual(['paragraph', 'paragraph'])
+    const noeud = doc.content![1]! as never
+    expect(evaluerNoeudChoix(noeud, commune, ctx, LISTE, faitsEnCours)).toMatchObject({ enAttente: true, indexChoisie: null })
+  })
+
+  it('une Branche incomplète (expression vide) ne gagne jamais, même « Sinon » renommée ne s’évalue pas', () => {
+    const docIncomplet = docAvecChoix([
+      branche({}, [texte('Jamais')]),
+      branche({ nom: 'Repli', expression: 'A' }, [texte('Repli')]),
+    ])
+    const projete = projeterDocumentChoix(docIncomplet, commune, ctx, LISTE, faitsRegles)
+    expect(JSON.stringify(projete)).toContain('Repli')
+    expect(JSON.stringify(projete)).not.toContain('Jamais')
+  })
+
+  it('les lectures des Conditions d’un document couvrent toutes les Branches hors « Sinon »', () => {
+    const lectures = lecturesConditionsChoixDoc(doc, LISTE)
+    expect(lectures).toEqual([{ cell: population, level: 'commune' }])
+  })
+
+  it('nouveauChoixDoc : deux Branches, la seconde « Sinon » vide, document valide', () => {
+    const noeud = nouveauChoixDoc([texte('Texte sous condition')])
+    const docNeuf: CahierDocument = { type: 'doc', content: [noeud] }
+    expect(documentInvalidPath(docNeuf)).toBeNull()
+    expect(specChoixDuNoeud(noeud)).toEqual({ branches: [{}, {}] })
+  })
+})

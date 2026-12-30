@@ -95,7 +95,11 @@ export function contenuTexteFigureInitialJson(
   return out
 }
 const ATTRS_NOM_GROUPE_FIGURE = ['groupeId', 'auto'] as const
-export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure', 'image', ...NOMS_NOEUDS_TEXTE_FIGURE, NOM_NOEUD_ENTREE_LEGENDE, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE] as const
+export const NOM_NOEUD_CHOIX = 'choix' as const
+export const NOM_NOEUD_BRANCHE = 'branche' as const
+/** Le nom d'une Branche de Choix (#1657) : borne partagée validateur et schéma éditeur. */
+export const BRANCHE_NOM_LONGUEUR_MAX = 120
+export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure', 'image', NOM_NOEUD_CHOIX, NOM_NOEUD_BRANCHE, ...NOMS_NOEUDS_TEXTE_FIGURE, NOM_NOEUD_ENTREE_LEGENDE, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE] as const
 export const NOMS_MARQUES = ['bold', 'italic', 'underline', 'textStyle', 'highlight', 'figureLegendTitle', 'link'] as const
 export const NIVEAUX_TITRE = [2, 3] as const
 export const PADDINGS_CELLULE = ['none', 'small', 'normal'] as const
@@ -771,6 +775,92 @@ function validateTable(node: Record<string, unknown>, path: string): string | nu
   return null
 }
 
+/**
+ * Un bloc du document (#1657) : `allowChoix` n'est vrai qu'au niveau racine
+ * d'une Page — un Choix ne vit jamais dans une Branche (un niveau), ni dans
+ * une cellule de tableau (`validateCellBlock` ne le connaît pas), ni dans un
+ * item de liste (`validateListItem` ne connaît que paragraphes et listes).
+ */
+function validateDocBlock(node: Record<string, unknown>, path: string, allowChoix: boolean): string | null {
+  switch (node.type) {
+    case 'paragraph': return validateParagraph(node, path)
+    case 'heading': return validateHeading(node, path)
+    case 'bulletList':
+    case 'orderedList': return validateList(node, path)
+    case 'table': return validateTable(node, path)
+    case 'figure': return validateFigureNode(node, path)
+    case 'image': return validateImageNode(node, path)
+    case NOM_NOEUD_CHOIX: return allowChoix ? validateChoixNode(node, path) : invalid(`${path}.type`)
+    default: return invalid(`${path}.type`)
+  }
+}
+
+/**
+ * Une Branche de Choix (#1657, ADR-0059 décision 5, ADR-0060 décisions 1–2) :
+ * attributs fermés `nom` (optionnel) et `expression` sur les lettres de la
+ * liste du Cahier — absent ≡ `null` (l'éditeur matérialise les défauts).
+ * Hors « Sinon », expression absente ou vide = Branche incomplète, jamais
+ * Oui (licite ici ; `parseCahier` la lit sur la liste). « Sinon » (dernière)
+ * ne porte aucune expression, même vide. Le contenu peut être vide — toute
+ * Branche peut l'être — ou absent ; sinon, des blocs de Page sans Choix.
+ * La lisibilité de l'expression sur la liste se juge au niveau du Cahier
+ * (`regles/validation.ts`, même loi que la Règle de Page).
+ */
+function validateBrancheNode(
+  node: Record<string, unknown>,
+  path: string,
+  options: { sinon: boolean },
+): string | null {
+  if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
+  if (node.attrs !== undefined) {
+    if (!isRecord(node.attrs) || !hasOnlyKeys(node.attrs, ['nom', 'expression'])) return invalid(`${path}.attrs`)
+    const nom = node.attrs.nom
+    if (nom !== undefined && nom !== null && (typeof nom !== 'string' || nom.length > BRANCHE_NOM_LONGUEUR_MAX)) {
+      return invalid(`${path}.attrs.nom`)
+    }
+    const expression = node.attrs.expression
+    if (options.sinon) {
+      if (expression !== undefined && expression !== null) return invalid(`${path}.attrs.expression`)
+    } else if (expression !== undefined && expression !== null
+      && (typeof expression !== 'string' || expression.length > 500)) {
+      return invalid(`${path}.attrs.expression`)
+    }
+  }
+  if (node.content === undefined) return null
+  if (!Array.isArray(node.content)) return invalid(`${path}.content`)
+  for (let i = 0; i < node.content.length; i++) {
+    const child = node.content[i]
+    const p = `${path}.content[${i}]`
+    if (!isRecord(child) || typeof child.type !== 'string') return invalid(p)
+    const err = validateDocBlock(child, p, false)
+    if (err) return err
+  }
+  return null
+}
+
+/**
+ * Un Choix (#1657) : Branches ordonnées, au moins deux (la dernière est
+ * « Sinon »). Aucun attribut stocké ne voyage sur le nœud : les expressions
+ * se lisent sur la liste des Conditions du Cahier, et la référence de
+ * presse-papiers (`conditionsRef`) n'existe que sur le fragment sérialisé
+ * au presse-papiers, jamais dans le document stocké (retirée à l'émission).
+ */
+function validateChoixNode(node: Record<string, unknown>, path: string): string | null {
+  if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
+  if (node.attrs !== undefined) {
+    if (!isRecord(node.attrs) || !hasOnlyKeys(node.attrs, [])) return invalid(`${path}.attrs`)
+  }
+  if (!Array.isArray(node.content) || node.content.length < 2) return invalid(`${path}.content`)
+  for (let i = 0; i < node.content.length; i++) {
+    const child = node.content[i]
+    const p = `${path}.content[${i}]`
+    if (!isRecord(child) || child.type !== NOM_NOEUD_BRANCHE) return invalid(p)
+    const err = validateBrancheNode(child, p, { sinon: i === node.content.length - 1 })
+    if (err) return err
+  }
+  return null
+}
+
 export function documentInvalidPath(value: unknown): string | null {
   if (!isRecord(value)) return 'document'
   if (value.type !== 'doc') return 'document.type'
@@ -782,16 +872,8 @@ export function documentInvalidPath(value: unknown): string | null {
     const node = content[i]
     const p = `document.content[${i}]`
     if (!isRecord(node) || typeof node.type !== 'string') return invalid(p)
-    switch (node.type) {
-      case 'paragraph': { const err = validateParagraph(node, p); if (err) return err; break }
-      case 'heading': { const err = validateHeading(node, p); if (err) return err; break }
-      case 'bulletList':
-      case 'orderedList': { const err = validateList(node, p); if (err) return err; break }
-      case 'table': { const err = validateTable(node, p); if (err) return err; break }
-      case 'figure': { const err = validateFigureNode(node, p); if (err) return err; break }
-      case 'image': { const err = validateImageNode(node, p); if (err) return err; break }
-      default: return invalid(`${p}.type`)
-    }
+    const err = validateDocBlock(node, p, true)
+    if (err) return err
   }
   return null
 }

@@ -15,7 +15,7 @@ import { isRecord } from '@/payload/semanticRows'
 import { lireSelectionCanonique, type SelectionComparaison } from '@/fiche/comparisonContext'
 import { randomUuid } from '@/uuid'
 
-import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, figureDeLaPageLabel, regleDeLaPageLabel, regleDuModeleLabel } from './content'
+import { choixDeLaPageLabel, DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, figureDeLaPageLabel, regleDeLaPageLabel, regleDuModeleLabel } from './content'
 import { CAHIER_SCHEMA_VERSION, documentHasSources, documentFigures, documentInvalidPath, emptyDocument, type CahierDocument } from './document'
 import { convertLegacyCahier, parseLegacyV1V2, upgradeV3FigureNodes } from './conversion'
 import type { CahierFigureSpec, CahierFigureSpecResolu } from './figure/types'
@@ -128,6 +128,45 @@ const invalid = (detail: string): CahierValidation => ({ ok: false, rejection: '
 const isId = (value: unknown): value is string => typeof value === 'string' && value.length > 0
 
 /**
+ * Le chemin fautif d'une expression de Branche d'un document (#1657), ou
+ * null : chaque Branche hors « Sinon » passe par `regleSpecInvalidePath` sur
+ * la liste du Cahier — une seule loi d'expression de Règle, jamais une
+ * seconde lecture. Le document a déjà passé `documentInvalidPath` : ici ne
+ * vivent que les lettres, absentes ou relatives au territoire.
+ */
+function expressionsBranchesInvalidePath(
+  doc: CahierDocument,
+  pagePath: string,
+  liste: ListeConditionsCahier,
+): string | null {
+  let rangChoix = -1
+  const visite = (noeud: unknown): string | null => {
+    if (!isRecord(noeud)) return null
+    if (noeud.type === 'choix' && Array.isArray(noeud.content)) {
+      rangChoix += 1
+      const rang = rangChoix
+      for (let i = 0; i < noeud.content.length - 1; i += 1) {
+        const branche = noeud.content[i]
+        if (!isRecord(branche)) continue
+        const expression = isRecord(branche.attrs) ? branche.attrs.expression : undefined
+        if (typeof expression !== 'string') continue
+        const err = regleSpecInvalidePath(expression, `${pagePath}.document.choix[${rang}].content[${i}].attrs.expression`, liste)
+        if (err) return err
+      }
+      return null
+    }
+    if (Array.isArray(noeud.content)) {
+      for (const enfant of noeud.content) {
+        const err = visite(enfant)
+        if (err) return err
+      }
+    }
+    return null
+  }
+  return visite(doc)
+}
+
+/**
  * Valide un Cahier venu de l'appareil, d'un fragment ou d'un fichier.
  *
  * - Les versions 1 et 2 sont converties vers la forme courante (v3) avant
@@ -195,6 +234,12 @@ export function parseCahier(valeur: unknown): CahierValidation {
     const migratedDoc = upgradeV3FigureNodes(rawPage.document as CahierDocument)
     const docErr = documentInvalidPath(migratedDoc)
     if (docErr) return invalid(`${pagePath}.${docErr}`)
+    // Les expressions des Branches (#1657) se lisent sur la même liste, avec
+    // la même loi que la Règle de Page (`regleSpecInvalidePath`) : illisible,
+    // lettre absente ou Condition relative = fichier refusé ; vide =
+    // Branche incomplète, jamais Oui, licite et signalée en « Modifier ».
+    const branchesErr = expressionsBranchesInvalidePath(migratedDoc, pagePath, conditions ?? LISTE_CONDITIONS_VIDE)
+    if (branchesErr) return invalid(branchesErr)
     let regle: string | undefined
     if (rawPage.regle !== undefined) {
       const regleErr = regleSpecInvalidePath(rawPage.regle, `${pagePath}.regle`, conditions ?? LISTE_CONDITIONS_VIDE)
@@ -291,6 +336,30 @@ export function expressionsDuCahier(cahier: Cahier): SourceUtilisationCondition[
     if (page.regle?.trim()) {
       out.push({ clef: `${page.id}:regle`, libelle: regleDeLaPageLabel(page.title), expression: page.regle })
     }
+    // Les expressions des Branches des Choix (#1657) : mêmes usages, mêmes
+    // refus de suppression — la clef nomme la Branche dans sa Page.
+    let rangChoix = -1
+    const visiteChoix = (noeud: unknown): void => {
+      if (!isRecord(noeud)) return
+      if (noeud.type === 'choix' && Array.isArray(noeud.content)) {
+        rangChoix += 1
+        const rang = rangChoix
+        noeud.content.forEach((branche, rangBranche) => {
+          if (rangBranche >= noeud.content!.length - 1 || !isRecord(branche)) return
+          const expression = isRecord(branche.attrs) ? branche.attrs.expression : undefined
+          if (typeof expression === 'string' && expression.trim()) {
+            out.push({
+              clef: `${page.id}:choix:${rang}:${rangBranche}`,
+              libelle: choixDeLaPageLabel(page.title),
+              expression,
+            })
+          }
+        })
+        return
+      }
+      if (Array.isArray(noeud.content)) noeud.content.forEach(visiteChoix)
+    }
+    visiteChoix(page.document)
     for (const { id: figureId, spec } of figuresAvecIds(page.document)) {
       const clefFigure = `${page.id}:${figureId}`
       if (spec.filtre?.trim()) out.push({ clef: clefFigure, libelle: libelleFigure, expression: spec.filtre })

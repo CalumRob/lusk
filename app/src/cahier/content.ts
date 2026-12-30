@@ -738,6 +738,10 @@ export function figureDeLaPageLabel(titrePage: string): string {
 export function regleDeLaPageLabel(titrePage: string): string {
   return `Règle de la page « ${titrePage} »`
 }
+/** Le libellé « utilisée par… » d'un Choix (#1657), titre de sa Page. */
+export function choixDeLaPageLabel(titrePage: string): string {
+  return `Choix de la page « ${titrePage} »`
+}
 export const FIGURE_FILTRE_CONDITIONS_LABEL = 'Conditions'
 export const FIGURE_FILTRE_EXPRESSION_LABEL = 'Expression'
 export const FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS = 'ET/OU/NON ou AND/OR/NOT. Parenthèses acceptées.'
