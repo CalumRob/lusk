@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { pourcentageLargeurFigure } from '@/cahier/document'
-import { echellePourTenir, largeurColonneToileFigure, largeurReelleFigure, stylesFigureReduite } from '@/cahier/figure/dialogue/toile'
+import { echellePourTenir, largeurColonneToileFigure, largeurDispositionFigure, largeurReelleFigure, stylesFigureReduite } from '@/cahier/figure/dialogue/toile'
 
 describe('largeurReelleFigure (#1667 absorbé dans #1663, revue round 6)', () => {
   it('la fraction de la colonne du Format courant (Web), sans réduction', () => {
@@ -16,6 +16,21 @@ describe('largeurReelleFigure (#1667 absorbé dans #1663, revue round 6)', () =>
     expect(largeurReelleFigure('two-thirds')).toBe(674)
     expect(largeurReelleFigure('half')).toBe(505)
     expect(largeurReelleFigure('third')).toBe(337)
+  })
+})
+
+describe('largeurDispositionFigure (#1663 revue round 12, décision propriétaire téléphone)', () => {
+  it('bureau : la taille réelle du Format, la colonne disponible n’y change rien', () => {
+    expect(largeurDispositionFigure(false, 358, 'full')).toBe(1010)
+    expect(largeurDispositionFigure(false, 358, 'half')).toBe(505)
+    expect(largeurDispositionFigure(false, 0, 'full')).toBe(1010)
+  })
+
+  it('téléphone : la colonne disponible appliquée à la fraction — comme la page sur téléphone, pas de miniature au tiers', () => {
+    expect(largeurDispositionFigure(true, 358, 'full')).toBe(358)
+    expect(largeurDispositionFigure(true, 358, 'half')).toBe(179)
+    expect(largeurDispositionFigure(true, 358, 'third')).toBe(119)
+    expect(largeurDispositionFigure(true, 0, 'full')).toBe(0)
   })
 })
 
