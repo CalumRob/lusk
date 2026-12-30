@@ -112,17 +112,17 @@ export interface ApplicationReglePage {
 
 /**
  * Une Branche d'un Choix (#1630, évaluation seule — le contenu relève du
- * document, #1632) : nom optionnel et expression sur les Conditions
- * partagées du Choix. La dernière Branche est « Sinon » : son expression
- * n'est jamais évaluée.
+ * document, #1632) : nom optionnel et expression sur les lettres de la liste
+ * des Conditions DU CAHIER (ADR-0060 décisions 1–2 — une seule liste, revue
+ * round 3 : plus de Conditions locales au Choix). La dernière Branche est
+ * « Sinon » : son expression n'est jamais évaluée.
  */
 export interface BrancheChoixSpec {
   nom?: string
   expression?: string
 }
 
-/** Un Choix : ses Conditions définies une fois et ses Branches ordonnées. */
+/** Un Choix : ses Branches ordonnées, expressions sur la liste du Cahier. */
 export interface ChoixSpecData {
-  conditions: Record<string, ConditionRegleEntree>
   branches: readonly BrancheChoixSpec[]
 }

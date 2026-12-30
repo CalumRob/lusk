@@ -486,12 +486,10 @@ function resoudreGroupeRangBrut(
 /**
  * Le mémo d'un groupe de Rang classé (revue bloquant O(n²)) : groupe résolu
  * et classement ENTIER calculés une fois par passe d'évaluation — les
- * candidats suivants répondent par lookup. La portée fait l'invalidation :
- * WeakMaps sur l'identité des cohortes, de la référence, de la liste, du
- * registre et de l'objet Condition — une Condition éditée (nouvel objet),
- * une liste remplacée ou des données rechargées (nouvelle cohorte indexée)
- * changent de clé, jamais de valeur périmée. Aucune entrée ne survit à ses
- * clés.
+ * candidats suivants répondent par lookup. Portée = l'objet contexte de la
+ * passe (revue round 3) : WeakMaps enracinés sur LUI (liste → registre →
+ * Condition), libérés avec la passe ; une Condition éditée est un nouvel
+ * objet (nouvelle clé), des données rechargées donnent un nouveau contexte.
  */
 interface MemoRang {
   groupe: GroupeRangResolu
@@ -504,8 +502,8 @@ interface MemoRang {
   }>
 }
 
-type MemoRangNiveau = WeakMap<object, Map<string, MemoRang>>
-const MEMOS_RANG: WeakMap<object, WeakMap<object, WeakMap<object, WeakMap<object, MemoRangNiveau>>>> = new WeakMap()
+type MemoRangNiveau = Map<string, MemoRang>
+const MEMOS_RANG: WeakMap<object, WeakMap<object, WeakMap<object, MemoRangNiveau>>> = new WeakMap()
 
 function memoRang(
   condition: ConditionRang,
@@ -516,14 +514,10 @@ function memoRang(
   lettrePropre?: string,
 ): MemoRang {
   const cle = `${lettrePropre ?? ''}|${focal ? `${focal.type}:${focal.territoire}` : 'sans-focal'}`
-  let parCohortes = MEMOS_RANG.get(ctx.cohorts as object)
-  if (!parCohortes) { parCohortes = new WeakMap(); MEMOS_RANG.set(ctx.cohorts as object, parCohortes) }
-  let parReference = parCohortes.get(ctx.reference as object)
-  if (!parReference) { parReference = new WeakMap(); parCohortes.set(ctx.reference as object, parReference) }
-  let parListe = parReference.get(liste as object)
-  if (!parListe) { parListe = new WeakMap(); parReference.set(liste as object, parListe) }
-  let parRegistre = parListe.get(registre as object)
-  if (!parRegistre) { parRegistre = new WeakMap(); parListe.set(registre as object, parRegistre) }
+  let parListe = MEMOS_RANG.get(ctx as object)
+  if (!parListe) { parListe = new WeakMap(); MEMOS_RANG.set(ctx as object, parListe) }
+  let parRegistre = parListe.get(liste as object)
+  if (!parRegistre) { parRegistre = new WeakMap(); parListe.set(liste as object, parRegistre) }
   let parCondition = parRegistre.get(condition as object)
   if (!parCondition) { parCondition = new Map(); parRegistre.set(condition as object, parCondition) }
   const existant = parCondition.get(cle)
@@ -553,9 +547,9 @@ function memoRang(
     )
     eligibles = haut.eligibles
     groupe.passants.forEach((t, i) => {
-      const h = haut.rangs[i]!
-      const b = bas.rangs[i]!
-      if (h.position !== null && b.position !== null) {
+      const h = haut.rangs[i]
+      const b = bas.rangs[i]
+      if (h && b && h.position !== null && b.position !== null) {
         parTerritoire.set(t.territoire, {
           haut: { position: h.position, exAequo: h.exAequo ?? 1 },
           bas: { position: b.position, exAequo: b.exAequo ?? 1 },
@@ -579,7 +573,7 @@ export function resoudreGroupeRang(
   options: OptionsGroupeRang = {},
 ): GroupeRangResolu {
   const registre = options.registre ?? REGISTRE_CONDITIONS
-  const focal = options.territoireFocal !== undefined ? options.territoireFocal : (ctx.territoireFocal ?? null)
+  const focal = options.territoireFocal !== undefined ? options.territoireFocal : ctx.territoireFocal
   return memoRang(condition, liste, ctx, registre, focal, options.lettrePropre).groupe
 }
 
@@ -602,11 +596,11 @@ function infoRang(
 ): InfoRang | null {
   const mesure = territoireMesure(territoire, condition.niveauMesure, ctx)
   if (!mesure) return null
-  // Le focal du « Parmi » (revue 3) : celui du contexte quand il est donné —
+  // Le focal du « Parmi » (revue round 3) : TOUJOURS celui du contexte —
   // territoire explicite, ou null explicite (Cahier sans territoire : le
-  // relatif est Inconnu, jamais « chaque candidat son propre focal ») ;
-  // absent du contexte seulement, le territoire évalué sert de focal.
-  const focal: Territoire | null = ctx.territoireFocal === undefined ? territoire : ctx.territoireFocal
+  // relatif est Inconnu, jamais « chaque candidat son propre focal »).
+  // Aucun repli silencieux sur le territoire évalué.
+  const focal: Territoire | null = ctx.territoireFocal
   const memo = memoRang(condition, liste, ctx, registre, focal, lettrePropre)
   if (memo.groupe.erreur) return null
   const classe = memo.parTerritoire.get(mesure.territoire)

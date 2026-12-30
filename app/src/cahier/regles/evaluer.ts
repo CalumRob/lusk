@@ -187,23 +187,24 @@ export function evaluerChoix(
   if (!territoire) {
     return { kind: 'sans-territoire', brancheIndex: indexSinon, indexSinon, conditions: {} }
   }
-  // Les Conditions évaluées : celles du Choix, plus celles de la liste que
-  // ses Branches nomment (un Rang parmi elles lit le « Parmi » du Cahier).
-  const referenceesChoix: Record<string, ConditionRegleEntree> = { ...choix.conditions }
+  // Une seule liste (ADR-0060 décisions 1–2) : les Conditions évaluées sont
+  // celles de la liste du Cahier que les Branches nomment — jamais un record
+  // local au Choix (revue round 3).
+  const referenceesChoix: Record<string, ConditionRegleEntree> = {}
   for (const branche of branches) {
     for (const lettre of lettresReferenceesExpression(branche.expression ?? '')) {
-      if (!referenceesChoix[lettre] && liste.entrees[lettre]) referenceesChoix[lettre] = liste.entrees[lettre]!
+      if (!referenceesChoix[lettre] && liste.entrees[lettre]) referenceesChoix[lettre] = liste.entrees[lettre]
     }
   }
   const conditions = evaluerConditions(referenceesChoix, territoire, ctx, liste, registre)
   const valeurs: ValeurTriFiltre[] = []
   const erreursExpressions: Record<number, string> = {}
   for (let index = 0; index < branches.length - 1; index += 1) {
+    const branche = branches[index]
+    if (!branche) { valeurs.push('inconnu'); continue }
     const resolu = parserExpressionLettres<ConditionRegleEntree, FeuilleExpressionRegle>(
-      branches[index]!.expression ?? '',
-      // Les lettres des Branches se parsient sur l'union : celles du Choix
-      // d'abord (son format propre), puis celles de la liste du Cahier.
-      { ...liste.entrees, ...choix.conditions },
+      branche.expression ?? '',
+      liste.entrees,
       (lettre) => ({ kind: 'predicat', lettre }),
       { exigerToutesLesLettres: false },
     )

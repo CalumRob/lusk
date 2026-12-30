@@ -63,7 +63,7 @@ const ctxFiltre = computed(() => ({
   reference: props.reference,
   cohorts: indexCohorts(props.cohorts),
   discovery: props.discovery,
-  territoireFocal: props.territoire ?? undefined,
+  territoireFocal: props.territoire,
   conditionsCahier: props.liste,
 }))
 

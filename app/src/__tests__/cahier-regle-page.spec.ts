@@ -157,7 +157,7 @@ describe('règle de Page — format fermé (parseCahier)', () => {
 
 const territoireCommune = atelierReferenceFixture.find((t) => t.territoire === '22001')!
 const territoireRegion = atelierReferenceFixture.find((t) => t.type === 'region')!
-const ctxVide = { reference: atelierReferenceFixture, cohorts: indexCohorts([]), discovery: atelierDiscoveryFixture }
+const ctxVide = { reference: atelierReferenceFixture, cohorts: indexCohorts([]), discovery: atelierDiscoveryFixture, territoireFocal: null }
 
 const pageAvecRegle = (id: string, regle?: string) => ({
   id,

@@ -568,11 +568,13 @@ export interface ContexteFiltre {
   cohorts: CohortIndexMap
   discovery: readonly FigureDiscoveryResource[]
   /**
-   * Le territoire focal du Cahier (#1463) : la catégorie relative d'un
-   * prédicat se résout sur LUI (même résolveur du registre que les candidats).
-   * Absent ou sans catégorie résolue ⇒ la part relative est Inconnu.
+   * Le territoire focal du Cahier (#1463), TOUJOURS explicite (revue round 3 :
+   * territoire ou null) : la catégorie relative d'un prédicat se résout sur
+   * LUI (même résolveur du registre que les candidats). Null (Cahier sans
+   * territoire) ⇒ la part relative est Inconnu — jamais un repli silencieux
+   * sur le candidat.
    */
-  territoireFocal?: Territoire | null
+  territoireFocal: Territoire | null
   /**
    * La liste des Conditions du Cahier (#1656) : le « Parmi » d'une Condition
    * Rang est une expression sur ses lettres, résolue par l'évaluateur du
