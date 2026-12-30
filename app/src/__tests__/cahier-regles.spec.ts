@@ -24,8 +24,9 @@ import {
   evaluerCondition, validerCondition, verbaliserCondition,
 } from '../cahier/regles/registreConditions'
 import { evaluerChoix, evaluerConditions, evaluerRegle } from '../cahier/regles/evaluer'
-import { regleSpecInvalidePath } from '../cahier/regles/validation'
-import type { BrancheChoixSpec, ChoixSpecData, ConditionRegleStockee, ConditionValeur, RegleSpecData } from '../cahier/regles/types'
+import { listeConditionsInvalidePath, regleSpecInvalidePath } from '../cahier/regles/validation'
+import { LISTE_CONDITIONS_VIDE, type ListeConditionsCahier } from '../cahier/conditions/listeCahier'
+import type { BrancheChoixSpec, ChoixSpecData, ConditionRegleStockee, ConditionRegleEntree, ConditionValeur } from '../cahier/regles/types'
 
 describe('règles — les seuils du Filtre, exactement (ADR-0059 amendé 2026-12-28)', () => {
   it('au-plus : inférieur ou égal = Oui, égal au seuil = Oui (borne incluse), supérieur = Non, absent = Inconnu', () => {
@@ -288,22 +289,22 @@ describe('règles — Condition Valeur', () => {
   })
 
   it('validateur fermé : une Valeur stockée « libre » refuse le fichier (jamais un seuil littéral déguisé)', () => {
-    const regleLibre = {
-      conditions: {
+    const listeLibre = {
+      entrees: {
         A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 0 }, libre: true } },
       },
-      expression: 'A',
-      auto: false,
+      allouees: 1,
     }
-    expect(regleSpecInvalidePath(regleLibre, 'pages[0].regle')).toContain('conditions.A.condition')
-    const regleSaine = {
-      conditions: {
+    expect(listeConditionsInvalidePath(listeLibre, 'conditions')).toContain('entrees.A.condition')
+    const listeSaine = {
+      entrees: {
         A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } },
       },
-      expression: 'A',
-      auto: false,
+      allouees: 1,
     }
-    expect(regleSpecInvalidePath(regleSaine, 'pages[0].regle')).toBeNull()
+    expect(listeConditionsInvalidePath(listeSaine, 'conditions')).toBeNull()
+    expect(regleSpecInvalidePath('A', 'pages[0].regle', listeSaine as ListeConditionsCahier)).toBeNull()
+    expect(regleSpecInvalidePath('A ET Z', 'pages[0].regle', listeSaine as ListeConditionsCahier)).not.toBeNull()
   })
 
   it('défaut d’une Valeur neuve : la forme libre du Filtre (`libre: true`, placeholder du helper seul)', () => {
@@ -346,14 +347,15 @@ describe('règles — Condition Valeur', () => {
 
 /* ------------------------------------------------------------ Règle */
 
-const regleDe = (expression: string, auto = false): RegleSpecData => ({
-  conditions: {
-    A: { condition: { kind: 'niveau', niveaux: ['commune'] } },
-    B: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
-    C: { condition: { kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: ['7'] } },
-  },
-  expression,
-  auto,
+const ENTREES_TEST: Record<string, ConditionRegleEntree> = {
+  A: { condition: { kind: 'niveau', niveaux: ['commune'] } },
+  B: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
+  C: { condition: { kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: ['7'] } },
+}
+const LISTE_TEST: ListeConditionsCahier = { entrees: ENTREES_TEST, allouees: 3 }
+const listePartielle = (...lettres: string[]): ListeConditionsCahier => ({
+  entrees: Object.fromEntries(lettres.map((lettre) => [lettre, ENTREES_TEST[lettre]!])),
+  allouees: 3,
 })
 // Tris calculés à la main : A = niveau commune, B = population ≥ 20 000 (commune),
 // C = classe de densité 7 (commune).
@@ -364,98 +366,86 @@ const regleDe = (expression: string, auto = false): RegleSpecData => ({
 
 describe('règles — évaluation d’une Règle', () => {
   it('valeur de chaque Condition lettrée, calculées à la main', () => {
-    expect(evaluerConditions(regleDe('A').conditions, communeA, ctx)).toEqual({ A: 'oui', B: 'non', C: 'oui' })
-    expect(evaluerConditions(regleDe('A').conditions, communeB, ctx)).toEqual({ A: 'oui', B: 'oui', C: 'non' })
-    expect(evaluerConditions(regleDe('A').conditions, communeD, ctx)).toEqual({ A: 'oui', B: 'inconnu', C: 'inconnu' })
-    expect(evaluerConditions(regleDe('A').conditions, departement22, ctx)).toEqual({ A: 'non', B: 'inconnu', C: 'inconnu' })
+    expect(evaluerConditions(ENTREES_TEST, communeA, ctx)).toEqual({ A: 'oui', B: 'non', C: 'oui' })
+    expect(evaluerConditions(ENTREES_TEST, communeB, ctx)).toEqual({ A: 'oui', B: 'oui', C: 'non' })
+    expect(evaluerConditions(ENTREES_TEST, communeD, ctx)).toEqual({ A: 'oui', B: 'inconnu', C: 'inconnu' })
+    expect(evaluerConditions(ENTREES_TEST, departement22, ctx)).toEqual({ A: 'non', B: 'inconnu', C: 'inconnu' })
   })
 
   it('une lettre seule : Oui correspond, Non ne correspond pas', () => {
-    const regle = regleDe('A ET B ET C')
-    expect(evaluerRegle(regle, communeB, ctx)).toMatchObject({ kind: 'evaluee', valeur: 'non', correspond: false })
-    const une = evaluerRegle({ ...regle, expression: 'B ET C', conditions: { B: regle.conditions.B!, C: regle.conditions.C! } }, communeB, ctx)
+    expect(evaluerRegle('A ET B ET C', LISTE_TEST, communeB, ctx)).toMatchObject({ kind: 'evaluee', valeur: 'non', correspond: false })
+    const une = evaluerRegle('B ET C', listePartielle('B', 'C'), communeB, ctx)
     expect(une).toMatchObject({ kind: 'evaluee', valeur: 'non', correspond: false })
-    const seule = evaluerRegle({ conditions: { A: regle.conditions.A! }, expression: 'A', auto: false }, communeA, ctx)
+    const seule = evaluerRegle('A', listePartielle('A'), communeA, ctx)
     expect(seule).toMatchObject({ kind: 'evaluee', valeur: 'oui', correspond: true })
   })
 
   it('Kleene : A OU B sur 29002 (oui ∨ inconnu) = Oui — seul cas qui correspond malgré un Inconnu', () => {
-    const regle = regleDe('A OU B')
-    const deux = { conditions: { A: regle.conditions.A!, B: regle.conditions.B! }, expression: 'A OU B', auto: false }
-    expect(evaluerRegle(deux, communeD, ctx)).toMatchObject({ valeur: 'oui', correspond: true })
-    expect(evaluerRegle(deux, communeA, ctx)).toMatchObject({ valeur: 'oui', correspond: true })
+    const deux = listePartielle('A', 'B')
+    expect(evaluerRegle('A OU B', deux, communeD, ctx)).toMatchObject({ valeur: 'oui', correspond: true })
+    expect(evaluerRegle('A OU B', deux, communeA, ctx)).toMatchObject({ valeur: 'oui', correspond: true })
   })
 
   it('Kleene : A ET B sur 29002 (oui ∧ inconnu) = Inconnu, jamais Oui', () => {
-    const regle = regleDe('A ET B')
-    const deux = { conditions: { A: regle.conditions.A!, B: regle.conditions.B! }, expression: 'A ET B', auto: false }
-    expect(evaluerRegle(deux, communeD, ctx)).toMatchObject({ valeur: 'inconnu', correspond: false })
+    expect(evaluerRegle('A ET B', listePartielle('A', 'B'), communeD, ctx)).toMatchObject({ valeur: 'inconnu', correspond: false })
   })
 
   it('Kleene : NON Inconnu = Inconnu ; NON (Non ∧ Oui) = Oui', () => {
-    const regle = regleDe('NON B')
-    const seuleB = { conditions: { B: regle.conditions.B! }, expression: 'NON B', auto: false }
-    expect(evaluerRegle(seuleB, communeD, ctx)).toMatchObject({ valeur: 'inconnu', correspond: false })
-    const bc = { conditions: { B: regle.conditions.B!, C: regle.conditions.C! }, expression: 'NON (B ET C)', auto: false }
+    expect(evaluerRegle('NON B', listePartielle('B'), communeD, ctx)).toMatchObject({ valeur: 'inconnu', correspond: false })
+    const bc = listePartielle('B', 'C')
     // 22001 : B non ∧ C oui = non ; NON non = oui.
-    expect(evaluerRegle(bc, communeA, ctx)).toMatchObject({ valeur: 'oui', correspond: true })
+    expect(evaluerRegle('NON (B ET C)', bc, communeA, ctx)).toMatchObject({ valeur: 'oui', correspond: true })
     // 29002 : inconnu ∧ inconnu = inconnu ; NON inconnu = inconnu.
-    expect(evaluerRegle(bc, communeD, ctx)).toMatchObject({ valeur: 'inconnu', correspond: false })
+    expect(evaluerRegle('NON (B ET C)', bc, communeD, ctx)).toMatchObject({ valeur: 'inconnu', correspond: false })
   })
 
   it('précédence NON > ET > OU : « A OU B ET C » sur 22002 vaut Oui (A seul suffit)', () => {
     // 22002 : A oui, B oui, C non. Précedence correcte : oui ∨ (oui ∧ non) = oui.
     // (Ou associerait à gauche : (oui ∨ oui) ∧ non = non.)
-    expect(evaluerRegle(regleDe('A OU B ET C'), communeB, ctx)).toMatchObject({ valeur: 'oui', correspond: true })
+    expect(evaluerRegle('A OU B ET C', LISTE_TEST, communeB, ctx)).toMatchObject({ valeur: 'oui', correspond: true })
   })
 
   it('expression invalide : valeur Inconnu (jamais Oui), erreur nommée, Conditions quand même lues', () => {
-    const resultat = evaluerRegle(regleDe('A ET'), communeA, ctx)
+    const resultat = evaluerRegle('A ET', LISTE_TEST, communeA, ctx)
     expect(resultat.kind).toBe('evaluee')
     if (resultat.kind !== 'evaluee') return
     expect(resultat.valeur).toBe('inconnu')
     expect(resultat.correspond).toBe(false)
     expect(resultat.erreurExpression).toBeTruthy()
-    expect(resultat.conditions).toEqual({ A: 'oui', B: 'non', C: 'oui' })
+    expect(resultat.conditions).toEqual({ A: 'oui' })
   })
 
-  it('expression sur un sous-ensemble : une Condition inutilisée est lue et rapportée, mais ne pèse pas (décision propriétaire)', () => {
-    // Revue #1635 : une Règle peut ne combiner qu’un sous-ensemble de ses
-    // Conditions, comme une Branche — les lettres inutilisées seront
-    // signalées par le panneau (#1631), jamais refusées ici. Le Filtre garde
-    // sa loi « toutes les lettres » (specs inchangées).
-    const resultat = evaluerRegle(regleDe('A'), communeA, ctx)
+  it('expression sur un sous-ensemble de la liste : seules les Conditions nommées sont lues (#1654)', () => {
+    const resultat = evaluerRegle('A', LISTE_TEST, communeA, ctx)
     expect(resultat).toEqual({
       kind: 'evaluee', valeur: 'oui', correspond: true,
-      conditions: { A: 'oui', B: 'non', C: 'oui' }, erreurExpression: null,
+      conditions: { A: 'oui' }, erreurExpression: null,
     })
-    // Un Inconnu inutilisé ne contamine pas le résultat.
-    expect(evaluerRegle(regleDe('A'), communeD, ctx)).toMatchObject({ valeur: 'oui', correspond: true })
+    // Un Inconnu hors expression ne contamine pas le résultat.
+    expect(evaluerRegle('A', LISTE_TEST, communeD, ctx)).toMatchObject({ valeur: 'oui', correspond: true })
   })
 
-  it('mode auto : l’expression suit « A ET B ET C » et ignore le texte stocké', () => {
-    const regle = { ...regleDe('B'), auto: true }
-    expect(evaluerRegle(regle, communeB, ctx)).toMatchObject({ valeur: 'non', correspond: false }) // A oui ∧ B oui ∧ C non
-    const deux = { conditions: { A: regle.conditions.A!, B: regle.conditions.B! }, expression: 'B', auto: true }
-    expect(evaluerRegle(deux, communeB, ctx)).toMatchObject({ valeur: 'oui', correspond: true })
-    expect(evaluerRegle(deux, communeA, ctx)).toMatchObject({ valeur: 'non', correspond: false })
+  it('expression verbatim : le texte tapé fait foi, lettre par lettre', () => {
+    expect(evaluerRegle('B', LISTE_TEST, communeB, ctx)).toMatchObject({ valeur: 'oui', correspond: true })
+    expect(evaluerRegle('B', LISTE_TEST, communeA, ctx)).toMatchObject({ valeur: 'non', correspond: false })
+    expect(evaluerRegle('A ET B ET C', LISTE_TEST, communeB, ctx)).toMatchObject({ valeur: 'non', correspond: false })
   })
 
   it('aucune Condition : Inconnu qui ne correspond jamais, aucune erreur d’expression', () => {
-    const resultat = evaluerRegle({ conditions: {}, expression: '', auto: true }, communeA, ctx)
+    const resultat = evaluerRegle('', LISTE_CONDITIONS_VIDE, communeA, ctx)
     expect(resultat).toEqual({ kind: 'evaluee', valeur: 'inconnu', correspond: false, conditions: {}, erreurExpression: null })
   })
 
   it('sans territoire : résultat distinct « sans-territoire », jamais Inconnu, rien n’est évalué', () => {
-    expect(evaluerRegle(regleDe('A'), null, ctx)).toEqual({ kind: 'sans-territoire' })
-    expect(evaluerRegle(regleDe('A'), undefined, ctx)).toEqual({ kind: 'sans-territoire' })
+    expect(evaluerRegle('A', LISTE_TEST, null, ctx)).toEqual({ kind: 'sans-territoire' })
+    expect(evaluerRegle('A', LISTE_TEST, undefined, ctx)).toEqual({ kind: 'sans-territoire' })
   })
 })
 
 /* ------------------------------------------------------------ Choix */
 
 const choixDe = (branches: BrancheChoixSpec[]): ChoixSpecData => ({
-  conditions: regleDe('A').conditions,
+  conditions: ENTREES_TEST,
   branches,
 })
 // Branches types : rurales = A ET C, grosses = B, puis « Sinon ».
@@ -572,24 +562,28 @@ describe('règles — un seul noyau avec le Filtre de population', () => {
     expect(evaluerCondition(condition, communeA, ctx)).toBe('oui')
   })
 
-  it('le stockage du Filtre ne connaît toujours pas « au-dessous » : le validateur fermé du document le refuse', () => {
-    // Depuis l'amendement 2026-12-28, la Condition Valeur d'une Règle partage
-    // EXACTEMENT les seuils du Filtre ; « au-dessous » n'existe nulle part —
-    // ni dans le type stocké du Filtre, ni dans celui de la Règle.
-    const specAvecCondition = (condition: unknown) => ({
+  it('le stockage ne connaît toujours pas « au-dessous » : l’ancien filtre objet est refusé, la liste refuse l’opérateur', () => {
+    // Depuis l'amendement 2026-12-28, la Condition Valeur partage EXACTEMENT
+    // les seuils du Filtre ; « au-dessous » n'existe nulle part (#1654 : le
+    // filtre stocké est une expression, les Conditions vivent dans la liste).
+    const specAvecFiltre = (filtre: unknown) => ({
       prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
       encodings: { x: population },
       display: {},
       texts: {},
-      filtre: {
-        conditions: { A: { source: { kind: 'cellule', cellule: population, niveau: 'commune' }, condition } },
-        expression: 'A', auto: true,
-      },
+      filtre,
     })
-    expect(figureSpecInvalidPath(specAvecCondition({ kind: 'au-moins', valeur: 20_000 }))).toBeNull()
-    const refuse = figureSpecInvalidPath(specAvecCondition({ kind: 'au-dessous', valeur: 5_000 })) ?? ''
-    expect(refuse).toContain('figure.filtre.conditions.A.condition.kind')
-    expect(refuse).toContain('au-dessous')
+    expect(figureSpecInvalidPath(specAvecFiltre('A'))).toBeNull()
+    const refuse = figureSpecInvalidPath(specAvecFiltre({
+      conditions: { A: { source: { kind: 'cellule', cellule: population, niveau: 'commune' }, condition: { kind: 'au-dessous', valeur: 5_000 } } },
+      expression: 'A', auto: true,
+    })) ?? ''
+    expect(refuse).toContain('figure.filtre')
+    const listeCiDessous = listeConditionsInvalidePath({
+      entrees: { A: { condition: { kind: 'valeur', cellule: population, niveauMesure: 'commune', condition: { kind: 'au-dessous', valeur: 5_000 } } } },
+      allouees: 1,
+    }, 'conditions')
+    expect(listeCiDessous).toContain('entrees.A.condition')
   })
 
   it('Cellules lues d’une Règle : union sans doublon, par lettre, niveau mesuré conservé', () => {
@@ -631,12 +625,14 @@ describe('règles — le registre est le seul endroit qui regarde les kinds', ()
     expect(verbaliserCondition(regionSeule, ctx, registreFactice)).toBe('Niveau factice')
   })
 
+  const listePartielleDe = (condition: ConditionRegleStockee): ListeConditionsCahier => ({
+    entrees: { A: { condition } }, allouees: 1,
+  })
+
   it('l’évaluation d’une Règle entière suit le registre injecté', () => {
-    const regle: RegleSpecData = {
-      conditions: { A: { condition: regionSeule } }, expression: 'A', auto: false,
-    }
-    expect(evaluerRegle(regle, communeA, ctx, registreFactice)).toMatchObject({ correspond: true })
-    expect(evaluerRegle(regle, communeA, ctx)).toMatchObject({ correspond: false })
+    const liste = listePartielleDe(regionSeule)
+    expect(evaluerRegle('A', liste, communeA, ctx, registreFactice)).toMatchObject({ correspond: true })
+    expect(evaluerRegle('A', liste, communeA, ctx)).toMatchObject({ correspond: false })
   })
 
   it('kind absent du registre : Inconnu / erreur nommée / rien — jamais Oui', () => {

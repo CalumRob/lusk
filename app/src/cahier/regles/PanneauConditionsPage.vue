@@ -409,8 +409,13 @@ const lectureBrouillonSelectionEnCours = computed(() => {
 })
 /** L'état numérique du détail : lecture de brouillon en vol, en échec, ou prête — jamais l'état de la Page. */
 const etatDetailNumerique = computed<'pret' | 'chargement' | 'aucune-valeur' | 'erreur'>(() => {
-  if (lectureBrouillonSelectionEnCours.value || (props.chargement && !cohortesPresente.value)) return 'chargement'
+  if (lectureBrouillonSelectionEnCours.value) return 'chargement'
+  // L'échec de LA lecture de la sélection prime sur le chargement global du
+  // brouillon (#1654) : le brouillon hérite de toute la liste du Cahier, donc
+  // une Condition héritée encore en lecture ne doit pas masquer l'échec de la
+  // Condition ajoutée — son propre état est lu ci-dessus.
   if (props.erreurLecture && !cohortesPresente.value) return 'erreur'
+  if (props.chargement && !cohortesPresente.value) return 'chargement'
   return etendueSelection.value ? 'pret' : 'aucune-valeur'
 })
 const bornesSelection = computed(() => {
