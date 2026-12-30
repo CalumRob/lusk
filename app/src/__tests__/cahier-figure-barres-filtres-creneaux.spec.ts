@@ -1805,6 +1805,88 @@ describe('téléphone — l’éditeur par ligne reste dans le flux sous la figu
   })
 })
 
+describe('téléphone — la portée du filtre recalcule l’échelle dans le budget épinglable (#1663 revue round 14)', () => {
+  it('ouverture de Population : la barre de portée apparaît, l’observateur de l’ensemble épinglable remesure et resserre la figure', async () => {
+    const proto = HTMLElement.prototype
+    const restaures: Array<() => void> = []
+    const stubAccesseur = (prop: string, get: (el: HTMLElement) => number) => {
+      const ancienne = Object.getOwnPropertyDescriptor(proto, prop)
+      Object.defineProperty(proto, prop, { configurable: true, get() { return get(this as HTMLElement) } })
+      restaures.push(() => {
+        Reflect.deleteProperty(proto, prop)
+        if (ancienne) Object.defineProperty(proto, prop, ancienne)
+      })
+    }
+    stubAccesseur('clientWidth', (el) => el.classList.contains('choix-donnees__toile-gauche') ? 334 : el.classList.contains('choix-donnees__corps--sections') ? 334 : 0)
+    stubAccesseur('clientHeight', (el) => el.classList.contains('choix-donnees__corps--sections') ? 660 : el.classList.contains('choix-donnees__toile-gauche') ? 500 : 0)
+    stubAccesseur('offsetHeight', (el) => el.hasAttribute('data-figure-contenu') ? 340 : 0)
+    const protoElement = Element.prototype
+    const ancienneRect = Object.getOwnPropertyDescriptor(protoElement, 'getBoundingClientRect')
+    Object.defineProperty(protoElement, 'getBoundingClientRect', {
+      configurable: true,
+      value: function (this: Element) {
+        const sommet = this.classList?.contains('canvas-figure') ? (document.querySelector('[data-portee-figure]') ? 110 : 40) : 0
+        return { x: 0, y: sommet, top: sommet, left: 0, bottom: sommet, right: 0, width: 0, height: 0, toJSON: () => ({}) } as DOMRect
+      },
+    })
+    restaures.push(() => {
+      Reflect.deleteProperty(protoElement, 'getBoundingClientRect')
+      if (ancienneRect) Object.defineProperty(protoElement, 'getBoundingClientRect', ancienneRect)
+    })
+    const originaleMQ = window.matchMedia
+    window.matchMedia = ((requete: string) => ({
+      matches: requete.includes('760'),
+      media: requete,
+      onchange: null,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent() { return false },
+    })) as typeof window.matchMedia
+    const observateurs: Array<{ cb: () => void; els: Set<Element> }> = []
+    const ancienRO = (globalThis as Record<string, unknown>).ResizeObserver
+    ;(globalThis as Record<string, unknown>).ResizeObserver = class {
+      cb: () => void
+      els = new Set<Element>()
+      constructor(cb: () => void) { this.cb = cb; observateurs.push(this) }
+      observe(el: Element) { this.els.add(el) }
+      unobserve(el: Element) { this.els.delete(el) }
+      disconnect() { this.els.clear() }
+    }
+    try {
+      const convertie = specStockeeAvecListeDepuisResolue(specUI({ groupes: [groupePop('g1', 'Créneau', [barrePopUI('b1', littoralC)])] }))
+      const w = mount(DataChooser, {
+        props: {
+          open: true, discovery, loading: false, error: null,
+          level: 'commune', spec: convertie.spec,
+          conditionsDuCahier: convertie.liste,
+          prereglages: FIGURE_PREREGLAGES, reference: referenceUI, territoire: referenceUI[5]!,
+        },
+      })
+      montages.push(w)
+      await attendreAcquisitions()
+      await nextTick()
+      // Budget téléphone : plafond 257 (39 % de 660) − outils 40 → figure 216 de haut.
+      expect(w.find('.canvas-figure').attributes('style')).toContain('height: 216px')
+      await w.find('[data-onglet="filtre"]').trigger('click')
+      await nextTick()
+      expect(w.find('[data-portee-figure]').exists()).toBe(true)
+      // La barre de portée a grandi l'ensemble épinglé : son observateur remesure.
+      const epingle = w.find('.canvas-epingle').element as Element
+      observateurs.filter((o) => o.els.has(epingle)).forEach((o) => o.cb())
+      await nextTick()
+      // Outils 110 (portée comprise) → figure resserrée à 147, ensemble dans le budget.
+      expect(w.find('.canvas-figure').attributes('style')).toContain('height: 147px')
+      expect(w.find('[data-figure-contenu]').attributes('style')).toContain('transform: scale(0.4323529411764706)')
+    } finally {
+      restaures.forEach((r) => r())
+      window.matchMedia = originaleMQ
+      ;(globalThis as Record<string, unknown>).ResizeObserver = ancienRO
+    }
+  })
+})
+
 describe('toile — la figure réduite traverse hôte → panneau → toile (#1663 revue round 11)', () => {
   it('les props atteignent le dessin rendu et la hauteur d’outils (marges comprises) est retranchée de la hauteur utile', async () => {
     // Tailles simulées : colonne 2000×300, boîte de figure à 40 px du haut du
