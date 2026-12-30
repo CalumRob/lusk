@@ -1,3 +1,4 @@
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 /**
  * Anneaux : le nom d'un groupe est un texte du document de la Figure (#1600) —
  * conteneur `figureGroupNames` et un `figureGroupName` par groupe (`groupeId`,
@@ -403,7 +404,7 @@ describe('Noms de groupe Anneau — sync du document avec le modèle (#1600)', (
       groupe([ring('r3', [part(cellA)], { kind: 'somme' }, 'Troisième')], 'g3'),
     ],
   })
-  const model = composeFigure({ spec, reference: atelierReferenceFixture, cohorts, discovery, cahierTerritory: cahier })
+  const model = composeFigure({ spec: resoudreSpecFigure(spec, LISTE_CONDITIONS_VIDE), reference: atelierReferenceFixture, cohorts, discovery, cahierTerritory: cahier })
   const nomsModele = model.anneau!.groupes.map((g) => g.name)
 
   it('un document Anneau sans conteneur ne gagne aucun nom : le conteneur absent reste absent (#1607)', async () => {
@@ -842,7 +843,7 @@ describe('Noms de groupe Anneau — le champ « Nom du groupe » et le nœud du 
 
   async function monterToileAnneau(anneauSpec: FigureAnneauSpec, specComplete: CahierFigureSpec) {
     const { default: AnneauCanvas } = await import('@/cahier/figure/anneau/AnneauCanvas.vue')
-    const modele = composeFigure({ spec: specComplete, reference: atelierReferenceFixture, cohorts, discovery, cahierTerritory: cahier }).anneau ?? null
+    const modele = composeFigure({ spec: resoudreSpecFigure(specComplete, LISTE_CONDITIONS_VIDE), reference: atelierReferenceFixture, cohorts, discovery, cahierTerritory: cahier }).anneau ?? null
     const w = mount(AnneauCanvas, {
       props: {
         spec: anneauSpec,

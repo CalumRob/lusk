@@ -1,3 +1,4 @@
+import { LISTE_CONDITIONS_VIDE, resoudrePartBarres, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 /**
  * Alpha par unité (#1489) : remplace le booléen « Demi-teinte » (~45 %) par un
  * éclaircissement en pourcentage stocké par segment de Barres ou par série de
@@ -118,7 +119,7 @@ function docDe(spec: FigureBarsSpec) {
 
 function compose(spec: ReturnType<typeof docDe>) {
   const model = composeFigure({
-    spec, reference: atelierReferenceFixture, cohorts, discovery,
+    spec: resoudreSpecFigure(spec, LISTE_CONDITIONS_VIDE), reference: atelierReferenceFixture, cohorts, discovery,
     cahierTerritory: atelierReferenceFixture.find((t) => t.territoire === '22001')!,
   })
   expect(model.bars).toBeTruthy()
@@ -490,7 +491,7 @@ describe('alpha — légende dédupliquée (#1489 ronde 2)', () => {
       spec: {
         prereglage: 'barres', mark: 'bar' as const, rows: { kind: 'level' as const, level: 'commune' as const },
         encodings: { colour: { kind: 'source', par: 'territoire' } }, display: displayedByDefault(), texts: {},
-        colours: { categories: { '41001': '#123456', '41002': '#123456' } }, bars: spec,
+        colours: { categories: { '41001': '#123456', '41002': '#123456' } }, bars: resoudrePartBarres(spec, LISTE_CONDITIONS_VIDE),
       },
       reference, cohorts: [], discovery,
       cahierTerritory: reference.find((t) => t.territoire === '22001')!,
@@ -609,7 +610,7 @@ describe('alpha — légende générateur structurelle (#1489 ronde 5)', () => {
     const gen = { kind: 'generator' as const, source: { kind: 'fixed' as const, type: 'epci' as const, id: '200000001' }, level: 'commune' as const }
     const spec = barsSpec([{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell: CELL, territory: gen }] }] }])
     const model = composeFigure({
-      spec: { prereglage: 'barres', mark: 'bar' as const, rows: { kind: 'level' as const, level: 'commune' as const }, encodings: {}, display: displayedByDefault(), texts: {}, bars: spec },
+      spec: { prereglage: 'barres', mark: 'bar' as const, rows: { kind: 'level' as const, level: 'commune' as const }, encodings: {}, display: displayedByDefault(), texts: {}, bars: resoudrePartBarres(spec, LISTE_CONDITIONS_VIDE) },
       reference: reference43, cohorts: cohorts43, discovery,
       cahierTerritory: reference43.find((t) => t.territoire === '22001')!,
     })
@@ -631,7 +632,7 @@ describe('alpha — légende générateur structurelle (#1489 ronde 5)', () => {
       nameSource: 'territoire',
     }
     const model = composeFigure({
-      spec: { prereglage: 'barres', mark: 'bar' as const, rows: { kind: 'level' as const, level: 'commune' as const }, encodings: { colour: { kind: 'source', par: 'territoire' } }, display: displayedByDefault(), texts: {}, bars: spec },
+      spec: { prereglage: 'barres', mark: 'bar' as const, rows: { kind: 'level' as const, level: 'commune' as const }, encodings: { colour: { kind: 'source', par: 'territoire' } }, display: displayedByDefault(), texts: {}, bars: resoudrePartBarres(spec, LISTE_CONDITIONS_VIDE) },
       reference: reference43, cohorts: cohorts43, discovery,
       cahierTerritory: reference43.find((t) => t.territoire === '22001')!,
     })

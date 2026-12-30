@@ -1,3 +1,4 @@
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 /**
  * Le rendu de l'Anneau (#1575, groupes #1581) : le dessin partagé
  * `CahierDonutChart` porte des groupes côte à côte (1 à 3 anneaux concentriques
@@ -130,7 +131,7 @@ function specAnneau(anneau: Partial<FigureAnneauSpec> = {}, overrides: Partial<C
 
 function composer(spec: CahierFigureSpec) {
   return composeFigure({
-    spec,
+    spec: resoudreSpecFigure(spec, LISTE_CONDITIONS_VIDE),
     reference: atelierReferenceFixture,
     cohorts,
     discovery,

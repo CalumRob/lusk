@@ -1,3 +1,4 @@
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 /**
  * L'Anneau (#1575) : un anneau est une liste ordonnée de parts (le segment
  * partagé des Barres), chacune lue par l'unique évaluation de segment. Tour
@@ -138,7 +139,7 @@ function spec(
 
 function compose(specValue: CahierFigureSpec, options: { cahierTerritory?: Territoire | null } = {}) {
   return composeFigure({
-    spec: specValue,
+    spec: resoudreSpecFigure(specValue, LISTE_CONDITIONS_VIDE),
     reference: atelierReferenceFixture,
     cohorts,
     discovery,
@@ -400,7 +401,7 @@ describe('Anneau — invariants de tour complet et d’échelle (revue 2)', () =
       cohorte(cellA, 'commune', [['22001', 0]]),
     ]
     const modele = composeFigure({
-      spec: spec(anneau([ring([part(cellA)], { kind: 'somme' }, 'r1')])),
+      spec: resoudreSpecFigure(spec(anneau([ring([part(cellA)], { kind: 'somme' }, 'r1')])), LISTE_CONDITIONS_VIDE),
       reference: atelierReferenceFixture,
       cohorts: zeroCohorts,
       discovery,
@@ -533,11 +534,10 @@ describe('Anneau — ordre, disposition, opérations et filtre', () => {
     const id = an.groupes[0]!.rings[0]!.id!
     const cle = clePartAnneau(id, 1)
     const filtre = { conditions: {}, expression: '', auto: true, extra: undefined } as unknown as import('../cahier/figure/core/filtre').FiltreSpecData
-    const avec = { conditions: { A: { source: { kind: 'cellule' as const, cellule: cellA, niveau: 'commune' as const }, condition: { kind: 'au-moins' as const, valeur: 1 } } }, expression: 'A', auto: true }
     void filtre
-    an = appliquerFiltrePartsAnneau(an, [cle], avec)
-    expect(anneauxPlats(an)[0]!.anneau.parts[1]!.filtre).toEqual(avec)
-    an = appliquerFiltrePartsAnneau(an, [cle], { conditions: {}, expression: '', auto: true })
+    an = appliquerFiltrePartsAnneau(an, [cle], 'A')
+    expect(anneauxPlats(an)[0]!.anneau.parts[1]!.filtre).toBe('A')
+    an = appliquerFiltrePartsAnneau(an, [cle], '')
     expect(anneauxPlats(an)[0]!.anneau.parts[1]!.filtre).toBeUndefined()
   })
 

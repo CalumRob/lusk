@@ -1,3 +1,4 @@
+import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
 /**
  * Contrat des panneaux du dialogue de données (#1556) : chaque panneau est
  * monté seul, avec son environnement hôte simulé, et possède son parcours de
@@ -133,6 +134,7 @@ function creerHote(spec: CahierFigureSpec, required: readonly FigureEncoding[] =
   }
   const ordre = [...required, ...FIGURE_ENCODINGS.filter((enc) => !required.includes(enc))]
   const env: EnvironnementPanneau = {
+    conditionsDuCahier: () => LISTE_CONDITIONS_VIDE,
     discovery: () => discovery,
     reference: () => [],
     territoire: () => null,

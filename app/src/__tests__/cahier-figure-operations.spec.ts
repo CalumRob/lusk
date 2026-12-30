@@ -10,7 +10,6 @@ import { insererFigureDansDocument } from '@/atelier/insertionFigure'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { REGISTRE_MARQUES, descripteurMarque } from '@/cahier/figure/operations/registreMarques'
 import type { CahierDocument } from '@/cahier/document'
-import type { FiltreSpecData } from '@/cahier/figure/core/filtre'
 import { displayedByDefault } from '@/cahier/figure/types'
 import type { CahierFigureSpec, FigureBarsSpec, FigureCell, FigureCourbeSpec, FigureDisplay } from '@/cahier/figure/types'
 
@@ -29,13 +28,8 @@ function spec(overrides: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
   }
 }
 
-const filtreActif: FiltreSpecData = {
-  conditions: {
-    A: { source: { kind: 'cellule', cellule: cell, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 } },
-  },
-  expression: 'A',
-  auto: true,
-}
+/** L'expression stockée du filtre actif (#1654) : la Condition A vit dans la liste du Cahier. */
+const filtreActif = 'A'
 
 const barsVides: FigureBarsSpec = {
   bars: [],
@@ -116,7 +110,7 @@ describe('insererFigureDansDocument (enregistrerFigure hors « modifier »)', ()
     const resultat = insererFigureDansDocument(doc, specFiltre)
     const figure = (resultat.content as Array<{ type: string; attrs?: { spec?: CahierFigureSpec }; content?: Array<{ type: string }> }>).find((n) => n.type === 'figure')
 
-    expect(figure?.attrs?.spec?.filtre?.expression).toBe('A')
+    expect(figure?.attrs?.spec?.filtre).toBe('A')
     expect(figure?.attrs?.spec?.display).toEqual({})
     expect(figure?.content?.map((n) => n.type)).toEqual([
       'figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource',
@@ -351,7 +345,7 @@ describe('cohérence de figure (#1536)', () => {
   })
 
   it('filtre sans conditions normalisé en absence de filtre (jamais « gagné »)', () => {
-    const apres = spec({ filtre: { conditions: {}, expression: '', auto: true }, display: { points: false } })
+    const apres = spec({ filtre: '', display: { points: false } })
     const resultat = commettreFigure(null, apres)
     expect(resultat.filtre).toBeUndefined()
     expect(resultat.display).toEqual({ points: false })

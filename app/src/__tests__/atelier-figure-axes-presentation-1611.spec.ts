@@ -1,3 +1,4 @@
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 /**
  * #1611 — dimension « Axes » du dialogue Présentation : modèle résolu par
  * marque, rendu partagé (Modifier, Aperçu, aperçu du dialogue), renommages
@@ -166,7 +167,7 @@ function documentPour(spec: CahierFigureSpec, types: readonly string[] = SIX): C
 const territoire = reference[0]!
 
 function composer(spec: CahierFigureSpec) {
-  return composeFigure({ spec, reference, cohorts, discovery, cahierTerritory: territoire })
+  return composeFigure({ spec: resoudreSpecFigure(spec, LISTE_CONDITIONS_VIDE), reference, cohorts, discovery, cahierTerritory: territoire })
 }
 
 function monterApercu(spec: CahierFigureSpec) {

@@ -21,7 +21,7 @@ import { developperSerie, replierSerie } from '@/cahier/figure/courbe/brouillon'
 import type { FigureCourbeSerie, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
 import { displayedByDefault } from '@/cahier/figure/types'
 import type { CahierFigureSpecResolu } from '@/cahier/figure/types'
-import { listeConditionsDepuisSpecResolue, resoudrePartBarres, specStockeeDepuisResolue } from '@/cahier/conditions/listeCahier'
+import { resoudrePartBarres, specStockeeAvecListeDepuisResolue, specStockeeDepuisResolue } from '@/cahier/conditions/listeCahier'
 import type { Territoire } from '@/payload/types'
 
 const reference: Territoire[] = [
@@ -565,7 +565,7 @@ describe('expansion modèle Barres (#1487)', () => {
     const departStocke = specStockeeDepuisResolue(depart).bars!
     const dev0 = developperSegment(departStocke, 'b1', 0, { level: 'commune', placement: 'dans-groupe' })
     const developpe = developperSegment(dev0, 'b1', 1, { level: 'commune', placement: 'dans-groupe' })
-    const docDeveloppe: CahierFigureSpecResolu = { ...depart, bars: resoudrePartBarres(developpe, listeConditionsDepuisSpecResolue(depart)) }
+    const docDeveloppe: CahierFigureSpecResolu = { ...depart, bars: resoudrePartBarres(developpe, specStockeeAvecListeDepuisResolue(depart).liste) }
     const modeleDeveloppe = composerBarres(docDeveloppe)
     expect(modeleDeveloppe.bars.map((b) => b.id)).toEqual(['b1::22001', 'b1::22002'])
     expect(modeleDeveloppe.bars.map((b) => b.segments.length)).toEqual([2, 2])
@@ -573,7 +573,7 @@ describe('expansion modèle Barres (#1487)', () => {
     const replie0 = replierSegment(developpe, 'b1', 0)
     const replie = replierSegment(replie0, 'b1', 1)
     expect(replie.bars[0]!.barres[0]!.segments).toEqual(depart.bars!.bars[0]!.barres[0]!.segments)
-    const modeleReplie = composerBarres({ ...depart, bars: resoudrePartBarres(replie, listeConditionsDepuisSpecResolue(depart)) })
+    const modeleReplie = composerBarres({ ...depart, bars: resoudrePartBarres(replie, specStockeeAvecListeDepuisResolue(depart).liste) })
     expect(modeleReplie.bars.map((b) => b.id)).toEqual(['b1'])
     expect(modeleReplie.bars[0]!.segments).toHaveLength(2)
   })

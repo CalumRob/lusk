@@ -1,3 +1,5 @@
+import type { ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
+import { resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 /**
  * Figures de bout en bout sur la couche v2 (#1504) : une Figure par nature
  * de ressource — composable, valeur avec Combinaison, AEDAR par typequ,
@@ -107,16 +109,16 @@ function figureNuage(x: CahierFigureSpec['encodings']['x'], y: CahierFigureSpec[
   }
 }
 
+const LISTE_FILTREE: ListeConditionsCahier = {
+  entrees: { A: { condition: { kind: 'attribut', attribut: 'classe-densite', niveauMesure: 'commune', valeurs: ['7'] } } },
+  allouees: 1,
+}
+
 function figureBarresFiltree(cell: CahierFigureSpec['encodings']['x']): CahierFigureSpec {
   return {
     prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
     encodings: {}, display: displayedByDefault(), texts: {},
-    filtre: {
-      conditions: {
-        A: { source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['7'] } },
-      },
-      expression: 'A', auto: true,
-    },
+    filtre: 'A',
     bars: {
       bars: [{
         barres: [{
@@ -142,10 +144,10 @@ async function composerFigure(
   const discovery = decouverteDepuisCatalogue(cat)
   const referenceV2 = await reference()
   const territoires = territoiresDepuisReference(referenceV2)
-  const cohorts = await acquireFigureCohorts([spec], {}, spec.rows.level, discovery)
+  const cohorts = await acquireFigureCohorts([resoudreSpecFigure(spec, LISTE_FILTREE)], {}, spec.rows.level, discovery)
   const cahierTerritory = territoires.find((t) => t.territoire === '53') ?? null
   const modele = composeFigure({
-    spec, reference: territoires, cohorts, discovery, cahierTerritory,
+    spec: resoudreSpecFigure(spec, LISTE_FILTREE), reference: territoires, cohorts, discovery, cahierTerritory,
   })
   return { modele, cohorts, discovery, fetchMock, territoires }
 }

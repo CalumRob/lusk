@@ -1,3 +1,4 @@
+import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
 /**
  * La sélection multiple du catalogue (#1574) : une capacité partagée de la
  * couche des panneaux (`panneaux/contrat.ts` / `outils.ts`), appelée par
@@ -924,6 +925,7 @@ describe('C4 : l’identité de sélection est la Cellule, jamais la recherche (
 
 function envSimule(etat: { spec: CahierFigureSpec }, compteur: { appels: number }): EnvironnementPanneau {
   return {
+    conditionsDuCahier: () => LISTE_CONDITIONS_VIDE,
     discovery: () => discovery,
     reference: () => [],
     territoire: () => null,

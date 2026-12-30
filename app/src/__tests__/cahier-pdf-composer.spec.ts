@@ -1,3 +1,4 @@
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -115,7 +116,7 @@ describe('scènes natives peuplées — géométrie partagée écran/PDF', () =>
       },
     })
     const fillPour = (alpha?: number): string => {
-      const modele = composeFigure({ spec: specFigure(alpha), reference: [], cohorts: [], discovery: [] })
+      const modele = composeFigure({ spec: resoudreSpecFigure(specFigure(alpha), LISTE_CONDITIONS_VIDE), reference: [], cohorts: [], discovery: [] })
       const fill = modele.bars!.bars[0]!.segments[0]!.fill
       return fill
     }

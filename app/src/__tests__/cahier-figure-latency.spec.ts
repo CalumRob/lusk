@@ -12,7 +12,7 @@ import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
 import { composeFigure } from '../cahier/figure/grammar'
-import type { CahierFigureSpec } from '../cahier/figure/types'
+import type { CahierFigureSpecResolu } from '../cahier/figure/types'
 import type { Territoire } from '@/payload/types'
 
 const COMMUNES = 1218
@@ -73,7 +73,7 @@ function cohort(cell: typeof xCell | typeof yCell, scale: number): AdmittedCohor
   }
 }
 
-const spec: CahierFigureSpec = {
+const spec: CahierFigureSpecResolu = {
   prereglage: 'nuage',
   mark: 'point',
   rows: { kind: 'level', level: 'commune' },

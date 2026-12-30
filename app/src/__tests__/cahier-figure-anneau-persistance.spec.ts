@@ -80,7 +80,7 @@ describe('persistance Anneau : forme fermée et aller-retour', () => {
                   {
                     cell: { resource: 'part_b', coordinates: { mode: 'b' } },
                     territory: { kind: 'fixed', type: 'departement', id: '22' },
-                    filtre: { conditions: {}, expression: '', auto: true },
+                    filtre: 'A',
                   },
                   {
                     cell: CELL,
