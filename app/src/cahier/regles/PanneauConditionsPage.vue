@@ -107,7 +107,14 @@ const props = withDefaults(defineProps<{
   demanderLectures?: (reads: readonly CelluleRefRead[]) => Promise<void> | void
   /** L'erreur des lectures de brouillon, propre au panneau (jamais celle de la Page). */
   erreurLecture?: string | null
-}>(), { portee: 'page', regle: null, conditionsDuCahier: () => LISTE_CONDITIONS_VIDE, utilisations: () => ({}), territoire: null, reference: () => [], cohorts: () => [], discovery: () => [], chargement: false, erreurLecture: null })
+  /** Le seul réchauffement des métadonnées au montage du panneau (revue round 7). */
+  assurerMetadonnees?: () => Promise<void> | void
+  /** Nouvel essai des métadonnées en échec, depuis le sélecteur (« Réessayer »). */
+  reessayerMetadonnees?: () => void
+  metadonneesEnChargement?: boolean
+  erreurReference?: string | null
+  erreurCatalogue?: string | null
+}>(), { portee: 'page', regle: null, conditionsDuCahier: () => LISTE_CONDITIONS_VIDE, utilisations: () => ({}), territoire: null, reference: () => [], cohorts: () => [], discovery: () => [], chargement: false, erreurLecture: null, metadonneesEnChargement: false, erreurReference: null, erreurCatalogue: null })
 
 const estModele = computed(() => props.portee === 'modele')
 /** L’étiquette du déclencheur (#1655) : « S’applique si : <Règle verbalisée> », ou l’invitation sans Règle. */
@@ -132,12 +139,11 @@ const lettreSelectionnee = ref<string | null>(null)
 const selecteurOuvert = ref<null | { mode: 'ajout' } | { mode: 'remplacement'; lettre: string }>(null)
 
 function ouvrir(): void {
-  // Ouvrir l’éditeur déclare l’intention de lire des Conditions en brouillon :
-  // la demande (même vide) lance référence et catalogue, sans quoi le
-  // sélecteur ne montre que les kinds sans variable publiée — jamais les
-  // Attributs ni les Cellules (revue round 6, même déclencheur que les
-  // ouvreurs de figure de l’Atelier).
-  void props.demanderLectures?.([])
+  // Ouvrir l’éditeur réchauffe les métadonnées par LE seul seam partagé avec
+  // les ouvreurs de figure (revue round 7) : sans référence/catalogue lancés,
+  // le sélecteur ne montre que les kinds sans variable publiée — jamais les
+  // Attributs ni les Cellules.
+  void props.assurerMetadonnees?.()
   brouillonListe.value = clonerListeConditions(props.conditionsDuCahier)
   brouillonExpression.value = props.regle ?? ''
   refusSuppression.value = null
@@ -312,6 +318,10 @@ function onChoisirCellule(ressource: FigureDiscoveryResource, coordinates: Recor
     ...etatLibre(),
   })
 }
+/** L'échec des métadonnées pour le sélecteur : la référence d'abord (Attributs), puis le catalogue (Cellules). */
+const metadonneesEnEchec = computed(() => props.erreurReference ?? props.erreurCatalogue)
+function surReessayerMetadonnees(): void { props.reessayerMetadonnees?.() }
+
 /** Les kinds sans variable publiée, offerts dans le sélecteur partagé (source : le registre). */
 const kindsSupplementaires = computed<KindSupplementaire[]>(() =>
   CONDITION_KINDS
@@ -645,9 +655,12 @@ function retirerRegle(): void {
               :discovery="discovery"
               :reference="reference"
               :kinds-supplementaires="kindsSupplementaires"
+              :metadonnees-en-chargement="metadonneesEnChargement"
+              :metadonnees-en-echec="metadonneesEnEchec"
               @choisir-reference="onChoisirReference"
               @choisir-cellule="onChoisirCellule"
               @choisir-kind="onChoisirKind"
+              @reessayer-metadonnees="surReessayerMetadonnees"
             />
           </section>
         </div>

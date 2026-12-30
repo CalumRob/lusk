@@ -74,6 +74,7 @@ export interface EvaluationCahier {
   discovery: Ref<FigureDiscoveryResource[] | null>
   cohorts: ComputedRef<AdmittedCohort[]>
   catalogueEnChargement: ComputedRef<boolean>
+  referenceEnChargement: ComputedRef<boolean>
   erreurCatalogue: ComputedRef<string | null>
   erreurReference: ComputedRef<string | null>
   /** Vrai tant qu'un fait du plan (hors brouillon) n'est ni lu ni en échec. */
@@ -103,8 +104,13 @@ export interface EvaluationCahier {
   demanderContour: (niveau: NiveauContour) => void
   etatContour: (niveau: NiveauContour) => EtatContour | undefined
   contours: Ref<ReadonlyMap<NiveauContour, EtatContour>>
-  assurerReference: () => Promise<void>
-  assurerCatalogue: () => Promise<void>
+  /**
+   * LE seul réchauffement des métadonnées (référence territoriale + catalogue)
+   * pour tout ouvreur externe — panneau de Règle comme dialogues de figure
+   * (revue round 7) : idempotent, ne retente jamais un échec réglé (c'est
+   * `reessayer`, sur action de l'utilisateur, qui le fait).
+   */
+  assurerMetadonnees: () => Promise<void>
   /** Le seul nouvel essai, sur action de l'utilisateur (« Réessayer »). */
   reessayer: () => void
 }
@@ -213,6 +219,11 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
       .catch(() => { if (!detruit) etatCatalogue.value = 'echec' })
       .finally(() => { promesseCatalogue = null })
     return promesseCatalogue
+  }
+
+  /** Le seul réchauffement externe des métadonnées (voir l'interface). */
+  function assurerMetadonnees(): Promise<void> {
+    return Promise.all([assurerReference(), assurerCatalogue()]).then(() => undefined)
   }
 
   /* ---------------------------------------------------------- plan dérivé */
@@ -553,14 +564,11 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
   }
 
   function demanderLectures(reads: readonly CelluleRefRead[]): Promise<void> {
-    if (detruit) return Promise.resolve()
-    // Les prérequis partent même sans Cellule demandée (#1655 round 6) :
-    // ouvrir l’éditeur de Règle déclare l’intention de lire des brouillons —
-    // sans référence/cataloque lancés, son sélecteur ne montre que les kinds
-    // sans variable publiée (Niveau), jamais les Attributs ni les Cellules.
+    // Une demande vide ne signifie rien (revue round 7) : le réchauffement des
+    // métadonnées a son seul seam, `assurerMetadonnees`.
+    if (detruit || !reads.length) return Promise.resolve()
     void assurerReference()
     void assurerCatalogue()
-    if (!reads.length) return Promise.resolve()
     const suivant = new Map(brouillon.value)
     for (const read of reads) suivant.set(cleDe(read), read)
     brouillon.value = suivant
@@ -620,6 +628,7 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     discovery,
     cohorts,
     catalogueEnChargement: computed(() => etatCatalogue.value === 'en-cours'),
+    referenceEnChargement: computed(() => etatReference.value === 'en-cours'),
     erreurCatalogue,
     erreurReference,
     enAttente,
@@ -635,8 +644,7 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     demanderContour,
     etatContour,
     contours,
-    assurerReference,
-    assurerCatalogue,
+    assurerMetadonnees,
     reessayer,
   }
 }

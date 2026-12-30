@@ -350,6 +350,16 @@ async function attendreQue(condition: () => boolean, tours = 60): Promise<void> 
     if (condition()) return
     await new Promise((r) => setTimeout(r, 60))
   }
+  // Revue round 7 : un timeout qui ne lève pas laisse passer les assertions
+  // suivantes à vide — l'attente doit échouer franchement.
+  if (!condition()) throw new Error(`attendreQue : condition non remplie après ${tours} tours`)
+}
+
+/** Le Cahier stocké sous `id`, ou l'échec nommé (jamais d'assertion `!`). */
+function cahierStockeOuErreur(store: ReturnType<typeof createDeviceCahierStore>, id: string): Cahier {
+  const cahier = store.load(id)
+  if (!cahier) throw new Error(`Cahier stocké introuvable : ${id}`)
+  return cahier
 }
 
 async function monterAtelier(cahier: Cahier) {
@@ -430,7 +440,9 @@ describe('règle de Modèle — Atelier intégré (événements utilisateur)', (
     // Persistance appareil (fragment et stockage de l’appareil portent la Règle).
     const store = createDeviceCahierStore(window.localStorage)
     await attendreQue(() => store.load('c-modele-ui')?.regle === 'A')
-    expect(store.load('c-modele-ui')!.conditions?.entrees.A!.condition.kind).toBe('valeur')
+    const entreeA = cahierStockeOuErreur(store, 'c-modele-ui').conditions?.entrees.A
+    if (!entreeA) throw new Error('Condition A stockée introuvable après Appliquer')
+    expect(entreeA.condition.kind).toBe('valeur')
 
     // Annuler (boîte à outils, même chemin que Ctrl+Z), dans CETTE session
     // d’édition : un pas retire Règle et liste, et le Cahier au repos suit.
@@ -442,7 +454,7 @@ describe('règle de Modèle — Atelier intégré (événements utilisateur)', (
 
     // Rechargement : l’annulation a persisté (aucune Règle, aucune Condition).
     await attendreQue(() => store.load('c-modele-ui')?.regle === undefined)
-    const reluApresAnnulation = store.load('c-modele-ui')!
+    const reluApresAnnulation = cahierStockeOuErreur(store, 'c-modele-ui')
     expect(reluApresAnnulation.conditions?.entrees.A).toBeUndefined()
     wrapper.unmount()
     wrappers = wrappers.filter((w) => w !== wrapper)
@@ -574,9 +586,9 @@ describe('règle de Modèle — retrait et annulation seuls, liste inchangée (A
     const store = createDeviceCahierStore(window.localStorage)
     await attendreQue(() => store.load('c-modele-ui')?.regle === undefined)
     // La liste, elle, n’a pas bougé : seule la Règle a disparu.
-    expect(store.load('c-modele-ui')!.conditions).toEqual(LISTE_NIVEAU_REGION)
+    expect(cahierStockeOuErreur(store, 'c-modele-ui').conditions).toEqual(LISTE_NIVEAU_REGION)
     expect(wrapper.get('[data-regle-modele-ouvrir]').text()).toBe('S’applique si…')
-    const relu = store.load('c-modele-ui')!
+    const relu = cahierStockeOuErreur(store, 'c-modele-ui')
     wrapper.unmount()
     wrappers = wrappers.filter((w) => w !== wrapper)
     const recharge = await monterAtelier(relu)
@@ -795,12 +807,12 @@ describe('règle de Modèle — échec affiché une fois même quand l’Aperçu
   })
 })
 
-/* -------- sélecteur sans référence chargée : l’ouverture charge les métadonnées (revue round 6) */
+/* -------- sélecteur sans référence chargée : l’ouverture charge les métadonnées (revue rounds 6-7) */
 
 describe('panneau de Règle — ouvrir le panneau déclenche le chargement référence/catalogue', () => {
-  it('unité : l’ouverture appelle demanderLectures (même à liste vide), les deux portées', async () => {
+  it('unité : l’ouverture appelle assurerMetadonnees (le seul seam), les deux portées', async () => {
     for (const portee of ['page', 'modele'] as const) {
-      const demanderLectures = vi.fn(async () => undefined)
+      const assurerMetadonnees = vi.fn(async () => undefined)
       const wrapper = mount(PanneauConditionsPage, {
         props: {
           portee,
@@ -809,11 +821,11 @@ describe('panneau de Règle — ouvrir le panneau déclenche le chargement réf�
           reference: [],
           cohorts: [],
           discovery: [],
-          demanderLectures,
+          assurerMetadonnees,
         },
       })
       await wrapper.get(portee === 'modele' ? '[data-regle-modele-ouvrir]' : '[data-conditions-page-ouvrir]').trigger('click')
-      expect(demanderLectures).toHaveBeenCalledWith([])
+      expect(assurerMetadonnees).toHaveBeenCalledTimes(1)
     }
   })
 
@@ -832,6 +844,114 @@ describe('panneau de Règle — ouvrir le panneau déclenche le chargement réf�
     expect(wrapper.find('[data-condition-kind="niveau"]').exists()).toBe(true)
     expect(wrapper.find('[data-filtre-choix-reference="littoral"]').exists()).toBe(true)
     expect(wrapper.find('[data-filtre-choix-reference="epci"]').exists()).toBe(true)
+  })
+})
+
+/* -------- états des métadonnées dans le sélecteur : jamais moins d'options en silence (revue round 7, DESIGN absence states) */
+
+describe('sélecteur de Condition — métadonnées en chargement ou en échec visibles', () => {
+  it('unité : en chargement, « Chargement… » puis les Attributs à l’arrivée', async () => {
+    const wrapper = mount(PanneauConditionsPage, {
+      props: {
+        portee: 'page',
+        regle: null,
+        territoire: territoireCommune,
+        reference: [],
+        cohorts: [],
+        discovery: [],
+        metadonneesEnChargement: true,
+      },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    expect(wrapper.find('[data-metadonnees-chargement]').exists()).toBe(true)
+    expect(wrapper.find('[data-metadonnees-chargement]').text()).toContain('Chargement…')
+    expect(wrapper.find('[data-filtre-choix-reference="littoral"]').exists()).toBe(false)
+
+    await wrapper.setProps({ metadonneesEnChargement: false, reference: atelierReferenceFixture })
+    await flushPromises()
+    expect(wrapper.find('[data-metadonnees-chargement]').exists()).toBe(false)
+    expect(wrapper.find('[data-filtre-choix-reference="littoral"]').exists()).toBe(true)
+  })
+
+  it('unité : en échec, message + « Réessayer » qui retente, puis les Attributs', async () => {
+    const reessayerMetadonnees = vi.fn()
+    const wrapper = mount(PanneauConditionsPage, {
+      props: {
+        portee: 'page',
+        regle: null,
+        territoire: territoireCommune,
+        reference: [],
+        cohorts: [],
+        discovery: [],
+        erreurReference: EVALUATION_REFERENCE_ECHEC_TEXT,
+        reessayerMetadonnees,
+      },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    expect(wrapper.find('[data-metadonnees-echec]').exists()).toBe(true)
+    expect(wrapper.find('[data-metadonnees-echec]').text()).toContain(EVALUATION_REFERENCE_ECHEC_TEXT)
+    await wrapper.get('[data-metadonnees-reessayer]').trigger('click')
+    expect(reessayerMetadonnees).toHaveBeenCalledTimes(1)
+
+    await wrapper.setProps({ erreurReference: null, reference: atelierReferenceFixture })
+    await flushPromises()
+    expect(wrapper.find('[data-metadonnees-echec]').exists()).toBe(false)
+    expect(wrapper.find('[data-filtre-choix-reference="littoral"]').exists()).toBe(true)
+  })
+
+  it('Atelier intégré : référence retardée — « Chargement… » dans le sélecteur, puis les Attributs sans rouvrir', { timeout: 60_000 }, async () => {
+    const fixture = creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] })
+    const porteReference: { liberer: (() => void) | null } = { liberer: null }
+    const porte = new Promise<void>((resolve) => { porteReference.liberer = resolve })
+    vi.stubGlobal('fetch', async (entree: string | URL | Request) => {
+      if (String(entree).startsWith('/api/v2/targets/tous_territoires')) await porte
+      return fixture(entree)
+    })
+    const cahierNeuf = cahierAtelier({
+      conditions: LISTE_CONDITIONS_VIDE,
+      pages: [{ ...pageP1(), id: 'p1', title: 'Page une' }],
+    })
+    const wrapper = await monterAtelier(cahierNeuf)
+    await wrapper.get('[data-page="p1"] [data-conditions-page-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    await attendreQue(() => wrapper.find('[data-metadonnees-chargement]').exists())
+    expect(wrapper.find('[data-filtre-choix-reference="littoral"]').exists()).toBe(false)
+
+    if (!porteReference.liberer) throw new Error('Porte de fixture de référence non armée')
+    porteReference.liberer()
+    await attendreQue(() => wrapper.find('[data-filtre-choix-reference="littoral"]').exists())
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-metadonnees-chargement]').exists()).toBe(false)
+  })
+
+  it('Atelier intégré : référence en échec — message + « Réessayer » dans le sélecteur, puis les Attributs', { timeout: 60_000 }, async () => {
+    const fixture = creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] })
+    let tentativesReference = 0
+    vi.stubGlobal('fetch', async (entree: string | URL | Request) => {
+      if (String(entree).startsWith('/api/v2/targets/tous_territoires')) {
+        tentativesReference += 1
+        if (tentativesReference === 1) throw new TypeError('réseau indisponible (fixture)')
+      }
+      return fixture(entree)
+    })
+    const cahierNeuf = cahierAtelier({
+      conditions: LISTE_CONDITIONS_VIDE,
+      pages: [{ ...pageP1(), id: 'p1', title: 'Page une' }],
+    })
+    const wrapper = await monterAtelier(cahierNeuf)
+    await wrapper.get('[data-page="p1"] [data-conditions-page-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    await attendreQue(() => wrapper.find('[data-metadonnees-echec]').exists())
+    expect(wrapper.find('[data-metadonnees-echec]').text()).toContain(EVALUATION_REFERENCE_ECHEC_TEXT)
+    await wrapper.get('[data-metadonnees-reessayer]').trigger('click')
+    await attendreQue(() => wrapper.find('[data-filtre-choix-reference="littoral"]').exists())
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-metadonnees-echec]').exists()).toBe(false)
+    expect(tentativesReference).toBeGreaterThanOrEqual(2)
   })
 })
 
@@ -906,7 +1026,7 @@ describe('règle de Modèle — scénario propriétaire : deux Règles de Page p
     await attendreQue(() => store.load('c-modele-ui')?.regle === 'C')
     await stabiliser(wrapper)
 
-    const stocke = store.load('c-modele-ui')!
+    const stocke = cahierStockeOuErreur(store, 'c-modele-ui')
     expect(Object.keys(stocke.conditions?.entrees ?? {}).sort()).toEqual(['A', 'B', 'C'])
     expect(stocke.pages.find((p) => p.id === 'p1')?.regle).toBe('A ET B')
     expect(stocke.pages.find((p) => p.id === 'p2')?.regle).toBe('A ET NON B')
@@ -928,7 +1048,7 @@ describe('règle de Modèle — scénario propriétaire : deux Règles de Page p
     const store = createDeviceCahierStore(window.localStorage)
     await attendreQue(() => store.load('c-modele-ui')?.regle === 'A')
     await stabiliser(wrapper)
-    const stocke = store.load('c-modele-ui')!
+    const stocke = cahierStockeOuErreur(store, 'c-modele-ui')
     expect(Object.keys(stocke.conditions?.entrees ?? {}).sort()).toEqual(['A', 'B'])
     expect(stocke.pages.find((p) => p.id === 'p1')?.regle).toBe('A ET B')
     expect(stocke.pages.find((p) => p.id === 'p2')?.regle).toBe('A ET NON B')
@@ -973,7 +1093,7 @@ describe('règle de Modèle — scénario propriétaire : deux Règles de Page p
     await attendreQue(() => store.load('c-modele-ui')?.regle === 'C')
     await stabiliser(wrapper)
 
-    const stocke = store.load('c-modele-ui')!
+    const stocke = cahierStockeOuErreur(store, 'c-modele-ui')
     expect(Object.keys(stocke.conditions?.entrees ?? {}).sort()).toEqual(['A', 'B', 'C'])
     expect(stocke.pages.find((p) => p.id === 'p1')?.regle).toBe('A ET B')
     expect(stocke.pages.find((p) => p.id === 'p2')?.regle).toBe('A ET NON B')
@@ -1037,7 +1157,7 @@ describe('règle de Modèle — scénario propriétaire : deux Règles de Page p
     await attendreQue(() => store.load('c-modele-ui')?.regle === 'C')
     await stabiliser(wrapper)
 
-    const stocke = store.load('c-modele-ui')!
+    const stocke = cahierStockeOuErreur(store, 'c-modele-ui')
     expect(Object.keys(stocke.conditions?.entrees ?? {}).sort()).toEqual(['A', 'B', 'C'])
     expect(stocke.pages.find((p) => p.id === 'p1')?.regle).toBe('A ET B')
     expect(stocke.pages.find((p) => p.id === 'p2')?.regle).toBe('A ET NON B')
@@ -1074,8 +1194,10 @@ describe('règle de Modèle — scénario propriétaire : deux Règles de Page p
       ],
     }
     const pagesAvecFigure = pagesProprio()
+    const premierePageSource = pagesAvecFigure[0]
+    if (!premierePageSource) throw new Error('Page source introuvable pour semer la figure')
     pagesAvecFigure[0] = {
-      ...pagesAvecFigure[0]!,
+      ...premierePageSource,
       document: { type: 'doc', content: [figure, { type: 'paragraph', content: [{ type: 'text', text: 'Après la figure' }] }] } as CahierPage['document'],
     }
     const wrapper = await monterAtelier(cahierAtelier({ conditions: LISTE_PROPRIO, pages: pagesAvecFigure }))
@@ -1098,7 +1220,7 @@ describe('règle de Modèle — scénario propriétaire : deux Règles de Page p
     await attendreQue(() => wrapper.find('[data-page="p1"]').text().includes('Figure p1'))
     await stabiliser(wrapper)
 
-    const stocke = store.load('c-modele-ui')!
+    const stocke = cahierStockeOuErreur(store, 'c-modele-ui')
     expect(Object.keys(stocke.conditions?.entrees ?? {}).sort()).toEqual(['A', 'B', 'C'])
     expect(stocke.pages.find((p) => p.id === 'p1')?.regle).toBe('A ET B')
     expect(stocke.pages.find((p) => p.id === 'p2')?.regle).toBe('A ET NON B')
@@ -1176,7 +1298,7 @@ describe('règle de Modèle — scénario propriétaire : deux Règles de Page p
     }
     const wrapper = await monterAtelier(cahierAtelier({ conditions: listeValeur, pages: pagesProprio() }))
     // B (pop ≥ 20 000) est Non pour 22001 (5 000) : p1 masquée, p2 visible.
-    await attendreQue(() => !wrapper.find('[data-page="p1"]').classes().includes('atelier-page--estompee-regle') === false || wrapper.find('[data-page="p1"]').classes().includes('atelier-page--estompee-regle'))
+    await attendreQue(() => wrapper.find('[data-page="p1"]').classes().includes('atelier-page--estompee-regle'))
     await stabiliser(wrapper)
     expect(wrapper.find('[data-page="p1"]').classes()).toContain('atelier-page--estompee-regle')
 
@@ -1196,7 +1318,7 @@ describe('règle de Modèle — scénario propriétaire : deux Règles de Page p
     const store = createDeviceCahierStore(window.localStorage)
     await attendreQue(() => store.load('c-modele-ui')?.regle === 'C')
     await stabiliser(wrapper)
-    const stocke = store.load('c-modele-ui')!
+    const stocke = cahierStockeOuErreur(store, 'c-modele-ui')
     expect(Object.keys(stocke.conditions?.entrees ?? {}).sort()).toEqual(['A', 'B', 'C'])
     expect(stocke.pages.find((p) => p.id === 'p1')?.regle).toBe('A ET B')
 
@@ -1260,6 +1382,7 @@ describe('règle de Modèle — scénario propriétaire : deux Règles de Page p
     }
     const wrapper = await monterAtelier(cahierAtelier({ regle: 'C', conditions: liste, pages: pagesProprio() }))
     await attendreQue(() => wrapper.text().includes(REGLE_MODELE_BANDEAU_ATELIER_TEXT))
+    expect(wrapper.text()).toContain(REGLE_MODELE_BANDEAU_ATELIER_TEXT)
     expect(wrapper.find('[data-page="p1"]').classes()).not.toContain('atelier-page--estompee-regle')
     await allerPage(wrapper, 'p2')
     expect(wrapper.find('[data-page="p2"]').classes()).toContain('atelier-page--estompee-regle')

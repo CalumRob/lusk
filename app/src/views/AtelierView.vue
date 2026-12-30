@@ -464,7 +464,7 @@ function choisirTerritoire(t: Territoire) {
   modifierCahier((c) => ({ ...c, territoire: { type: t.type, id: t.territoire, nom: t.nom }, comparaison: { etat: 'defaut' } }))
 }
 function ouvrirTerritoireDialog() {
-  void evaluation.assurerReference()
+  void evaluation.assurerMetadonnees()
 }
 function effacerTerritoire() {
   modifierCahier((c) => ({ ...c, territoire: null, comparaison: { etat: 'defaut' } }))
@@ -497,7 +497,7 @@ const figureEditable = computed(() => mode.value === 'modifier')
 
 provide('cahierTerritoire', territoire)
 
-provide('cahierFigureContext', { reference, cohorts, discovery, loading: enAttente, editable: figureEditable, demanderLectures: evaluation.demanderLectures, conditionsDuCahier: computed(() => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE), synchroniserConditions: synchroniserConditionsDepuisEditeur, cahierId: computed(() => cahierAffiche.value.id), erreurFigure: (spec: CahierFigureSpecResolu) => evaluation.erreurFigure(spec), reessayer: () => evaluation.reessayer(), loadingBrouillon: evaluation.brouillonEnChargement, erreurBrouillon: evaluation.brouillonErreur })
+provide('cahierFigureContext', { reference, cohorts, discovery, loading: enAttente, editable: figureEditable, demanderLectures: evaluation.demanderLectures, conditionsDuCahier: computed(() => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE), synchroniserConditions: synchroniserConditionsDepuisEditeur, cahierId: computed(() => cahierAffiche.value.id), erreurFigure: (spec: CahierFigureSpecResolu) => evaluation.erreurFigure(spec), reessayer: () => evaluation.reessayer(), loadingBrouillon: evaluation.brouillonEnChargement, erreurBrouillon: evaluation.brouillonErreur, assurerMetadonnees: evaluation.assurerMetadonnees, referenceEnChargement: evaluation.referenceEnChargement, catalogueEnChargement: evaluation.catalogueEnChargement, erreurReference: evaluation.erreurReference, erreurCatalogue: evaluation.erreurCatalogue })
 
 const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.flatMap((page) => pageFigures(page, cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE)), cohorts.value, discovery.value ?? []))
 
@@ -512,12 +512,11 @@ type EditorHandle = {
   toolbarActions: Record<string, (...args: unknown[]) => void>
 }
 const editorRef = ref<EditorHandle | null>(null)
-function ouvrirConstructeur() { constructeurOuvert.value = true; if (!discovery.value) void evaluation.assurerCatalogue(); void evaluation.assurerReference() }
+function ouvrirConstructeur() { constructeurOuvert.value = true; void evaluation.assurerMetadonnees() }
 function ouvrirEditeurFigure(encoding?: string) {
   figureEditEncoding.value = encoding ?? null
   figureEditOuvert.value = true
-  if (!discovery.value) void evaluation.assurerCatalogue()
-  void evaluation.assurerReference()
+  void evaluation.assurerMetadonnees()
 }
 function enregistrerFigure(spec: CahierFigureSpec, options?: { nue?: boolean }, liste?: ListeConditionsCahier) {
   const page = pageCourante.value
@@ -556,8 +555,7 @@ function ouvrirPresentation(dimension?: CleDimensionPresentation | null) {
   if (!figurePresentationNode.value) return
   presentationDimension.value = dimension ?? null
   presentationOuverte.value = true
-  if (!discovery.value) void evaluation.assurerCatalogue()
-  void evaluation.assurerReference()
+  void evaluation.assurerMetadonnees()
 }
 watch(figurePresentationNode, (node) => {
   if (presentationOuverte.value && !node) presentationOuverte.value = false
@@ -570,8 +568,7 @@ watch(figurePresentationNode, (node) => {
 function ouvrirChoixVariableRepere(axe: 'x' | 'y') {
   variableRepereAxe.value = axe
   variableRepereOuvert.value = true
-  if (!discovery.value) void evaluation.assurerCatalogue()
-  void evaluation.assurerReference()
+  void evaluation.assurerMetadonnees()
 }
 const initialeVariableRepere = computed<FigureCell | null>(() => {
   const spec = editorRef.value?.toolbarState?.figureSpec as CahierFigureSpec | undefined
@@ -718,7 +715,7 @@ async function restaurer() {
   if (detruit) return
   restauree.value = true
   rafraichirMesCahiers()
-  void evaluation.assurerCatalogue()
+  void evaluation.assurerMetadonnees()
 }
 
 onMounted(() => { void restaurer(); window.addEventListener('pagehide', surPagehide); document.addEventListener('visibilitychange', surVisibilite) })

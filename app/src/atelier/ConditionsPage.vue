@@ -32,6 +32,13 @@ interface ContexteFigureAtelier {
   demanderLectures?: (reads: readonly CelluleRefRead[]) => Promise<void>
   loadingBrouillon?: Ref<boolean>
   erreurBrouillon?: Ref<string | null>
+  /** Le seul réchauffement des métadonnées (revue round 7). */
+  assurerMetadonnees?: () => Promise<void>
+  reessayer?: () => void
+  referenceEnChargement?: Ref<boolean>
+  catalogueEnChargement?: Ref<boolean>
+  erreurReference?: Ref<string | null>
+  erreurCatalogue?: Ref<string | null>
 }
 
 const props = withDefaults(defineProps<{
@@ -77,6 +84,11 @@ const visible = computed(() => Boolean(composantConditionsPage && (estModele.val
     :chargement="contexte?.loadingBrouillon?.value ?? false"
     :erreur-lecture="contexte?.erreurBrouillon?.value ?? null"
     :demander-lectures="contexte?.demanderLectures"
+    :assurer-metadonnees="contexte?.assurerMetadonnees"
+    :reessayer-metadonnees="contexte?.reessayer"
+    :metadonnees-en-chargement="(contexte?.referenceEnChargement?.value ?? false) || (contexte?.catalogueEnChargement?.value ?? false)"
+    :erreur-reference="contexte?.erreurReference?.value ?? null"
+    :erreur-catalogue="contexte?.erreurCatalogue?.value ?? null"
     @appliquer="(application: ApplicationReglePage) => (estModele ? appliquerModele?.(application) : appliquerPage?.(application))"
   />
   <p v-else-if="!estModele && texteRepli" class="atelier-page__regle">{{ texteRepli }}</p>
