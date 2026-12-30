@@ -10,7 +10,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import type { Component } from 'vue'
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChartBar, ChartColumn, GripVertical } from 'lucide-vue-next'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChartBar, ChartColumn, FolderMinus, FolderPlus, GripVertical, Layers } from 'lucide-vue-next'
 
 import '../toile/toile.css'
 
@@ -611,7 +611,7 @@ const noteCible = computed(() => {
       <button
         v-if="barreNomDessine"
         type="button"
-        class="toile-bouton"
+        class="toile-bascule"
         data-afficher-nom-barre
         :aria-pressed="nomBarreAffiche"
         @click="surVisibiliteNomBarre"
@@ -632,7 +632,7 @@ const noteCible = computed(() => {
       <button
         v-if="groupeChoisi !== null && (groupeChoisi.barres.length > 1 || groupeChoisi.libelle) && idGroupeChoisi !== null"
         type="button"
-        class="toile-bouton"
+        class="toile-bascule"
         data-afficher-nom-groupe
         :aria-pressed="nomGroupeChoisiAffiche"
         @click="surVisibiliteNomGroupe"
@@ -666,21 +666,21 @@ const noteCible = computed(() => {
         />
       </ul>
       <div class="barres-canvas__actions">
-        <button type="button" class="toile-bouton" @click="emit('empiler', selectionUnique!)">{{ FIGURE_BARRES_EMPILER_LABEL }}</button>
+        <button type="button" class="toile-bouton" @click="emit('empiler', selectionUnique!)"><Layers :size="14" aria-hidden="true" />{{ FIGURE_BARRES_EMPILER_LABEL }}</button>
         <button
           v-if="idGroupeChoisi !== null"
           type="button"
           class="toile-bouton"
           data-ajouter-dans-groupe
           @click="emit('ajouterDansGroupe', idGroupeChoisi)"
-        >{{ FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL }}</button>
+        ><FolderPlus :size="14" aria-hidden="true" />{{ FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL }}</button>
         <button
           v-if="groupeChoisi !== null && groupeChoisi.barres.length > 1"
           type="button"
           class="toile-bouton"
           data-degager-groupe
           @click="surDegager"
-        >{{ FIGURE_BARRES_HORS_GROUPE_LABEL }}</button>
+        ><FolderMinus :size="14" aria-hidden="true" />{{ FIGURE_BARRES_HORS_GROUPE_LABEL }}</button>
       </div>
     </section>
     <p v-else class="toile-aide">{{ FIGURE_BARRES_HINT_TEXT }}</p>

@@ -5,6 +5,8 @@
  * retrait du filtre et retrait de la part — un seul composant pour les Barres
  * et les Anneaux.
  */
+import { Trash2, X } from 'lucide-vue-next'
+
 import type { Territoire } from '@/payload/types'
 import type { FigureTerritoryBinding } from '@/cahier/figure/core/segment'
 import './toile.css'
@@ -76,13 +78,13 @@ const emit = defineEmits<{
       :aria-label="props.ariaRetirerFiltre"
       v-bind="props.attributsRetirerFiltre"
       @click="emit('retirerFiltre')"
-    >{{ props.libelleRetirerFiltre }}</button>
+    ><X :size="14" aria-hidden="true" />{{ props.libelleRetirerFiltre }}</button>
     <button
       type="button"
       class="toile-bouton toile-bouton--danger"
       :aria-label="props.ariaRetirer"
       v-bind="props.attributsRetirer"
       @click="emit('retirer')"
-    >{{ props.libelleRetirer }}</button>
+    ><Trash2 :size="14" aria-hidden="true" />{{ props.libelleRetirer }}</button>
   </li>
 </template>

@@ -30,6 +30,20 @@ export function largeurReelleFigure(largeur: LargeurFigure): number {
  * d'agrandissement). Une dimension non mesurée (≤ 0 ou non finie) ne contraint
  * pas — repli à 1, le CSS prend le relais.
  */
+/** Le minimum sensible de la colonne de toile, en px (revue round 9 : une seule place). */
+export const LARGEUR_MIN_COLONNE_TOILE_PX = 260
+
+/**
+ * La largeur de la colonne de toile (#1663 revue round 9) : celle de la figure
+ * RÉDUITE (`largeurReelle × échelle`), jamais plus que la moitié du corps ni
+ * moins que le minimum sensible. 0 quand le corps ou la figure n'est pas
+ * mesuré (repli CSS du squelette). Les sections prennent le reste du corps.
+ */
+export function largeurColonneToileFigure(corpsPx: number, largeurReduitePx: number): number {
+  if (!Number.isFinite(corpsPx) || corpsPx <= 0 || !Number.isFinite(largeurReduitePx) || largeurReduitePx <= 0) return 0
+  return Math.max(LARGEUR_MIN_COLONNE_TOILE_PX, Math.min(largeurReduitePx, Math.floor(corpsPx / 2)))
+}
+
 export function echellePourTenir(
   colonnePx: number,
   hauteurPx: number,

@@ -901,6 +901,41 @@ const glisserArme = ref(false)
  */
 let ignorerProchainClic = false
 
+/**
+ * La fin d'un appui abandonné (#1663 revue round 9) : sans capture avant le
+ * seuil, un `pointerup` hors du SVG n'arrive jamais ici — l'appui resterait
+ * armé et un survol ultérieur sans bouton déclencherait un glisser fantôme.
+ * Deux chemins de réinitialisation, nettoyés à chaque fin : la sortie du SVG
+ * avant armement (`pointerleave`) et l'écoute fenêtre `pointerup`/`pointercancel`
+ * posée à l'appui.
+ */
+let ecouteursAppuiPoses = false
+function reinitialiserAppui(): void {
+  glissee.value = null
+  survolee.value = null
+  apercuGlisser.value = null
+  departGlisser.value = null
+  glisserArme.value = false
+}
+function retirerEcouteursAppui(): void {
+  if (!ecouteursAppuiPoses) return
+  ecouteursAppuiPoses = false
+  window.removeEventListener('pointerup', surFenetrePointerUp)
+  window.removeEventListener('pointercancel', surFenetrePointerUp)
+}
+function surFenetrePointerUp(): void {
+  // Armé, le SVG reçoit l'événement par la capture et finit le geste lui-même ;
+  // non armé, l'appui est abandonné silencieusement.
+  if (!glisserArme.value) reinitialiserAppui()
+  retirerEcouteursAppui()
+}
+function surSortieDessin(): void {
+  if (glissee.value === null || glisserArme.value) return
+  reinitialiserAppui()
+  retirerEcouteursAppui()
+}
+onBeforeUnmount(retirerEcouteursAppui)
+
 function onPointerDown(index: number, e: PointerEvent): void {
   // Le glisser vaut sous tout tri : la toile passe alors en « Ordre manuel »
   // en gardant l'ordre dessiné (voir `appliquerGlisserBarre` au dépôt).
@@ -911,6 +946,11 @@ function onPointerDown(index: number, e: PointerEvent): void {
   departGlisser.value = { x: e.clientX, y: e.clientY, pointerId: e.pointerId, element: e.currentTarget as Element }
   glisserArme.value = false
   apercuGlisser.value = null
+  if (!ecouteursAppuiPoses) {
+    ecouteursAppuiPoses = true
+    window.addEventListener('pointerup', surFenetrePointerUp)
+    window.addEventListener('pointercancel', surFenetrePointerUp)
+  }
   // PAS de capture ici (#1663 revue round 8) : capturer dès l'appui reciblerait
   // le clic qui suit sur ce <g>, et le @click du rectangle de segment — la
   // sélection au pointeur réel — ne recevrait jamais l'événement. La capture
@@ -935,6 +975,7 @@ function indexDepuisPointeur(e: PointerEvent): number | null {
   return indexPlat(apercu.indexGroupe, apercu.indexSousBarre)
 }
 function onPointerUp(e?: PointerEvent): void {
+  retirerEcouteursAppui()
   const de = glissee.value
   const arme = glisserArme.value
   const apercu = arme ? (apercuGlisser.value ?? (e ? gesteDepuisPointeur(e) : null)) : null
@@ -1192,6 +1233,7 @@ const description = computed(() => {
             @pointermove="onPointerMove"
             @pointerup="onPointerUp"
             @pointercancel="onPointerUp"
+            @pointerleave="surSortieDessin"
             @keydown="onKeydown"
             @blur="survol(null)"
             @click="surClicBarre"

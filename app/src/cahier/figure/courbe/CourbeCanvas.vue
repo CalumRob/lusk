@@ -10,6 +10,7 @@
  * vit dans l'onglet Territoire(s) (#1489).
  */
 import { computed, ref, watch } from 'vue'
+import { ArrowDown, ArrowUp, Repeat, Trash2 } from 'lucide-vue-next'
 
 import {
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
@@ -236,7 +237,7 @@ const noteCible = computed(() => {
 
     <section
       v-if="serieChoisie && selection !== null"
-      class="courbe-canvas__panneau"
+      class="toile-panneau"
       data-panneau
       :aria-label="figureCourbeSerieLabel(indexChoisi + 1)"
     >
@@ -281,7 +282,7 @@ const noteCible = computed(() => {
       </span>
       <div class="courbe-canvas__actions">
         <button type="button" class="courbe-canvas__action" data-changer-cellule @click="emit('changerCellule', selection)">
-          {{ FIGURE_COURBE_CHANGER_CELLULE_LABEL }}
+          <Repeat :size="14" aria-hidden="true" />{{ FIGURE_COURBE_CHANGER_CELLULE_LABEL }}
         </button>
         <button
           type="button"
@@ -290,7 +291,7 @@ const noteCible = computed(() => {
           :disabled="indexChoisi <= 0"
           :aria-label="FIGURE_COURBE_MONTER_LABEL"
           @click="surDeplacer(-1)"
-        >{{ FIGURE_COURBE_MONTER_LABEL }}</button>
+        ><ArrowUp :size="14" aria-hidden="true" />{{ FIGURE_COURBE_MONTER_LABEL }}</button>
         <button
           type="button"
           class="courbe-canvas__action"
@@ -298,14 +299,14 @@ const noteCible = computed(() => {
           :disabled="indexChoisi >= spec.series.length - 1"
           :aria-label="FIGURE_COURBE_DESCENDRE_LABEL"
           @click="surDeplacer(1)"
-        >{{ FIGURE_COURBE_DESCENDRE_LABEL }}</button>
+        ><ArrowDown :size="14" aria-hidden="true" />{{ FIGURE_COURBE_DESCENDRE_LABEL }}</button>
         <button
           type="button"
-          class="courbe-canvas__action"
+          class="courbe-canvas__action courbe-canvas__action--danger"
           :data-retirer-serie="selection"
           :aria-label="`${FIGURE_BARRES_RETIRER_LABEL} ${nomChoisi.nom}`"
           @click="surRetirer"
-        >{{ FIGURE_BARRES_RETIRER_LABEL }}</button>
+        ><Trash2 :size="14" aria-hidden="true" />{{ FIGURE_BARRES_RETIRER_LABEL }}</button>
       </div>
     </section>
     <p v-else class="courbe-canvas__hint">{{ FIGURE_COURBE_HINT_TEXT }}</p>
@@ -332,28 +333,28 @@ const noteCible = computed(() => {
 /* La liste des séries (#1663 revue round 8) : lignes du catalogue des tiroirs —
    filet fin, survol teinté, sélection lavée, nom en 500. */
 .courbe-canvas__liste { min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
-.courbe-canvas__item { width: 100%; display: flex; align-items: center; gap: 6px; min-height: 2rem; padding: 0.35rem 0.25rem; border: 0; border-top: 1px solid var(--red-soft); background: transparent; color: inherit; font: 500 0.9rem/1.3 var(--font-body); cursor: pointer; text-align: left; }
+.courbe-canvas__item { width: 100%; display: flex; align-items: center; gap: 6px; min-height: 2.4rem; padding: var(--space-2) var(--space-1); border: 0; border-top: 1px solid var(--red-soft); background: transparent; color: inherit; font: 500 0.9rem/1.3 var(--font-body); cursor: pointer; text-align: left; }
 .courbe-canvas__item:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .courbe-canvas__item:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .courbe-canvas__item[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .courbe-canvas__item-nom { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .courbe-canvas__item-absent { color: var(--text-secondary); font: var(--type-figure-legend); white-space: nowrap; }
 .courbe-canvas__pastille { width: 10px; height: 3px; border-radius: 2px; flex: 0 0 auto; }
-.courbe-canvas__panneau { min-width: 0; display: grid; gap: 4px; padding: var(--space-2) 0 0; border-top: 1px solid var(--red-soft); }
 .courbe-canvas__panneau-entete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .courbe-canvas__panneau-titre { font: 600 0.9rem/1.3 var(--font-body); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 8rem; }
 .courbe-canvas__panneau-valeur { font: 600 0.85rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .courbe-canvas__nom { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: var(--type-figure-legend); color: var(--text-secondary); }
-.courbe-canvas__nom input { flex: 1 1 10rem; min-width: 0; min-height: 1.8rem; padding: 0.15rem 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: inherit; font: 400 0.82rem/1.3 var(--font-body); }
+.courbe-canvas__nom input { flex: 1 1 10rem; min-width: 0; min-height: 2.4rem; padding: 0.4rem 0.55rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: inherit; font: 400 0.95rem/1.35 var(--font-body); }
 .courbe-canvas__territoire { position: relative; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; flex: 0 1 auto; }
 .courbe-canvas__territoire-bouton { max-width: 14rem; min-height: 1.8rem; padding: 0 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 25%, transparent); background: transparent; color: inherit; font: 400 0.8rem/1.2 var(--font-body); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .courbe-canvas__actions { display: flex; flex-wrap: wrap; gap: 4px; }
-.courbe-canvas__action { min-height: 1.8rem; padding: 0.25rem 0.45rem; border: 0; background: transparent; color: var(--text-secondary); font: 500 0.82rem/1.2 var(--font-body); cursor: pointer; white-space: nowrap; }
+.courbe-canvas__action { display: inline-flex; align-items: center; gap: 6px; min-height: 1.8rem; padding: 0.25rem 0.45rem; border: 0; background: transparent; color: var(--text-secondary); font: 500 0.82rem/1.2 var(--font-body); cursor: pointer; white-space: nowrap; }
+.courbe-canvas__action--danger { color: var(--red); }
 .courbe-canvas__action:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--red); }
 .courbe-canvas__action:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .courbe-canvas__action:disabled { opacity: 0.45; cursor: not-allowed; }
 .courbe-canvas__action[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
-.courbe-canvas__ajouter { justify-self: start; min-height: 2rem; padding: 0.25rem 0.45rem; border: 0; background: transparent; color: var(--text-secondary); font: 500 0.85rem/1.3 var(--font-body); cursor: pointer; }
+.courbe-canvas__ajouter { display: inline-flex; align-items: center; gap: 6px; justify-self: start; min-height: 2rem; padding: 0.25rem 0.45rem; border: 0; background: transparent; color: var(--text-secondary); font: 500 0.85rem/1.3 var(--font-body); cursor: pointer; }
 .courbe-canvas__ajouter:hover { color: var(--red); text-decoration: underline; }
 .courbe-canvas__ajouter:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .courbe-canvas__hint, .courbe-canvas__cible { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }

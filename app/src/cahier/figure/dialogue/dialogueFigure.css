@@ -35,10 +35,10 @@
    La colonne de toile défile pour elle-même quand la toile est plus haute que
    la zone. Sans toile (mode variable seul), les sections prennent la largeur. */
 /* La colonne de toile ne prend que la largeur de la figure mise à l'échelle
-   (`--choix-toile-largeur`, posée par l'hôte : jamais plus que sa largeur
-   réelle ni ~la moitié du corps, minimum sensible) ; les sections prennent
+   (`--choix-toile-largeur`, calculée par la loi unique de `dialogue/toile.ts` :
+   moitié du corps au plus, minimum sensible inclus) ; les sections prennent
    le reste. Sans variable (autres hôtes), repli sur l'ancienne répartition. */
-.choix-donnees__corps--sections { grid-template-columns: minmax(260px, var(--choix-toile-largeur, 3fr)) minmax(340px, 2fr); overflow: hidden; align-items: stretch; }
+.choix-donnees__corps--sections { grid-template-columns: minmax(0, var(--choix-toile-largeur, 3fr)) minmax(340px, 2fr); overflow: hidden; align-items: stretch; }
 .choix-donnees__corps--sans-toile { grid-template-columns: minmax(0, 1fr); }
 .choix-donnees__toile-gauche { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
 /* La toile unique (#1663 revue round 5) : même zone sans cadre pour toutes les

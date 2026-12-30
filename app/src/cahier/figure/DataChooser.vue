@@ -65,7 +65,7 @@ import FiltreEditor from './filtre/FiltreEditor.vue'
 import { iconeMarque } from './dialogue/EnteteDimension.vue'
 import { type OngletDonnee } from './OngletsDonnees.vue'
 import SqueletteDialogueFigure from './dialogue/SqueletteDialogueFigure.vue'
-import { echellePourTenir, largeurReelleFigure } from './dialogue/toile'
+import { echellePourTenir, largeurColonneToileFigure, largeurReelleFigure } from './dialogue/toile'
 import { estTelephone } from './dialogue/telephone'
 import OngletTerritoire from './territoire/OngletTerritoire.vue'
 import {
@@ -1290,6 +1290,7 @@ const contenuToile = ref<HTMLElement | null>(null)
 const tailleZoneToile = ref<{ largeur: number; hauteur: number; largeurCorps: number }>({ largeur: 0, hauteur: 0, largeurCorps: 0 })
 const hauteurContenuToile = ref(0)
 let observateurZone: ResizeObserver | null = null
+let observateurCorps: ResizeObserver | null = null
 let observateurContenu: ResizeObserver | null = null
 function mesurerZoneToile(): void {
   const parent = zoneToile.value?.parentElement
@@ -1310,6 +1311,12 @@ onMounted(() => {
   observateurZone = new ResizeObserver(mesurerZoneToile)
   const parent = zoneToile.value?.parentElement
   if (parent) observateurZone.observe(parent)
+  // Le CORPS lui-même est observé (#1663 revue round 9) : un redimensionnement
+  // de la fenêtre qui ne changerait pas la colonne de gauche doit quand même
+  // recalculer la largeur de colonne (moitié du corps).
+  observateurCorps = new ResizeObserver(mesurerZoneToile)
+  const corps = parent?.parentElement
+  if (corps) observateurCorps.observe(corps)
   if (contenuToile.value) {
     observateurContenu = new ResizeObserver(mesurerContenuToile)
     observateurContenu.observe(contenuToile.value)
@@ -1317,6 +1324,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   observateurZone?.disconnect(); observateurZone = null
+  observateurCorps?.disconnect(); observateurCorps = null
   observateurContenu?.disconnect(); observateurContenu = null
 })
 /** La largeur de disposition : la taille réelle de la Figure dans le Format courant. */
@@ -1338,18 +1346,16 @@ const styleCanvas = computed<Record<string, string> | undefined>(() => {
   return style
 })
 /**
- * La largeur de la colonne de toile (#1663 revue round 8, choix du propriétaire) :
- * seulement ce que la figure mise à l'échelle demande — au plus la moitié du
- * corps, jamais plus que sa largeur réelle, avec un minimum sensible de 260 px ;
- * les sections prennent le reste. Le téléphone ignore la variable (règle
- * d'empilement dédiée). Sans mesure (tests), repli CSS du squelette.
+ * La largeur de la colonne de toile (#1663 revue round 9) : la loi unique
+ * `largeurColonneToileFigure`, appliquée à la largeur RÉDUITE de la figure
+ * (réelle × échelle) — le CSS ne fait que consommer la variable. Le téléphone
+ * ignore la variable (règle d'empilement dédiée). Sans mesure (tests), repli
+ * CSS du squelette.
  */
 const styleCorpsToile = computed<Record<string, string> | undefined>(() => {
-  const corps = tailleZoneToile.value.largeurCorps
-  const reelle = largeurReellePx.value
-  if (!(corps > 0) || !(reelle > 0)) return undefined
-  const px = Math.max(260, Math.min(reelle, Math.floor(corps / 2)))
-  return { '--choix-toile-largeur': `${px}px` }
+  const reduite = Math.round(largeurReellePx.value * echelleToile.value)
+  const px = largeurColonneToileFigure(tailleZoneToile.value.largeurCorps, reduite)
+  return px > 0 ? { '--choix-toile-largeur': `${px}px` } : undefined
 })
 /** Le contenu disposé à la taille réelle, réduit par transform s'il ne tient pas. */
 const styleContenuToile = computed<Record<string, string> | undefined>(() => {

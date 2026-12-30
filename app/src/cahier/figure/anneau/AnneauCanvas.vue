@@ -12,7 +12,7 @@
  */
 import { computed, watch } from 'vue'
 import type { Component } from 'vue'
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, GripVertical } from 'lucide-vue-next'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, GripVertical, Trash2 } from 'lucide-vue-next'
 
 import '../toile/toile.css'
 
@@ -372,11 +372,11 @@ function nomGroupeAffiche(groupe: FigureAnneauSpec['groupes'][number], groupeId:
           >{{ FIGURE_TOILE_EMPILER_LABEL }}</BoutonToile>
           <button
             type="button"
-            class="toile-bouton"
+            class="toile-bouton toile-bouton--danger"
             data-retirer-anneau
             :aria-label="`${FIGURE_ANNEAU_RETIRER_ANNEAU_LABEL} — ${ringModele(ringEcrit.id)?.label ?? figureAnneauLabel(ringEcrit.index + 1)}`"
             @click="surRetirerAnneau(ringEcrit.id)"
-          >{{ FIGURE_ANNEAU_RETIRER_ANNEAU_LABEL }}</button>
+          ><Trash2 :size="14" aria-hidden="true" />{{ FIGURE_ANNEAU_RETIRER_ANNEAU_LABEL }}</button>
         </header>
 
         <ControlesCercleComplet
