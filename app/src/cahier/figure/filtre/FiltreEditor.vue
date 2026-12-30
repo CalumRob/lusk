@@ -71,8 +71,8 @@ import {
   ajouterLettreExpression, lettresReferenceesExpression, renommerLettresExpression,
   retirerLettreExpression,
 } from '../core/filtreNotions'
-import { CONDITION_KINDS, type ConditionRegleEntree, type ConditionRegleStockee, type TerritoireChoisi } from '@/cahier/regles/types'
-import { descripteurCondition, verbaliserCondition } from '@/cahier/regles/registreConditions'
+import type { ConditionRegleEntree, ConditionRegleStockee, TerritoireChoisi } from '@/cahier/regles/types'
+import { descripteurCondition, kindsOffertsDansSelecteur, verbaliserCondition } from '@/cahier/regles/registreConditions'
 
 import type { FigureDiscoveryResource } from '../discovery'
 import { cleIndexCohorte, indexCohorts } from '../core/cohortes'
@@ -413,7 +413,9 @@ function supprimerDepuisListe(lettre: string): void {
   // Un « Parmi » de Rang est un usage stocké de la lettre (#1656).
   for (const autre of lettresDeLaListe(props.conditions)) {
     if (autre === lettre) continue
-    const conditionAutre = props.conditions.entrees[autre]!.condition
+    const entreeAutre = props.conditions.entrees[autre]
+    if (!entreeAutre) continue
+    const conditionAutre = entreeAutre.condition
     if (conditionAutre.kind === 'rang' && lettresReferenceesExpression(conditionAutre.parmi).includes(lettre)) {
       usages.push(`« Parmi » de ${lignePourLettre(autre)}`)
     }
@@ -449,20 +451,15 @@ function revenirAuDetail(): void {
  * remplacement le test de la Condition choisie (partagé partout, nom gardé).
  */
 /**
- * Les kinds sans variable publiée offerts dans le filtre (#1665) : ceux du
- * registre (`entreeSelecteur: 'kind'`) que la couture convertit en entrée de
- * filtre — Territoire oui, Niveau non (il sert aux Règles, pas au filtre).
- * Jamais une liste écrite ici : le registre reste la source des kinds.
+ * Les kinds sans variable publiée offerts dans le filtre (#1665) : l'unique
+ * filtre du registre (`kindsOffertsDansSelecteur`), durci ici par la seule
+ * couture propre au Filtre — la conversion en entrée de filtre (Territoire
+ * oui, Niveau non : il sert aux Règles, pas au filtre).
  */
 const kindsSupplementaires = computed<KindSupplementaire[]>(() =>
-  CONDITION_KINDS
-    .filter((kind) => {
-      const descripteur = descripteurCondition(kind)
-      return descripteur?.editeur.entreeSelecteur === 'kind'
-        && descripteur.editeur.offrirDansSelecteur !== false
-        && entreeFiltreDepuisTest(descripteur.editeur.defaut()) !== null
-    })
-    .map((kind) => ({ id: kind, label: descripteurCondition(kind)!.libelleKind })))
+  kindsOffertsDansSelecteur()
+    .filter((descripteur) => entreeFiltreDepuisTest(descripteur.editeur.defaut()) !== null)
+    .map((descripteur) => ({ id: descripteur.kind, label: descripteur.libelleKind })))
 
 function onChoisirKind(id: string): void {
   const descripteur = descripteurCondition(id)

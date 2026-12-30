@@ -8,8 +8,9 @@ import type { FigureDiscoveryResource } from '../figure/discovery'
  * le panneau de Règle et l'éditeur du Rang.
  */
 export function niveauxPublies(ressource: FigureDiscoveryResource): FigureLevel[] {
-  const autorises = ressource.allowed_levels
-    ? FIGURE_LEVELS.filter((niveau) => ressource.allowed_levels!.includes(niveau))
+  const niveauxAutorises = ressource.allowed_levels
+  const autorises = niveauxAutorises
+    ? FIGURE_LEVELS.filter((niveau) => niveauxAutorises.includes(niveau))
     : [...FIGURE_LEVELS]
   return autorises.length ? autorises : [...FIGURE_LEVELS]
 }

@@ -339,24 +339,40 @@ export interface FeuilleParmiRang {
  * la marche ne suit que les Rang (les autres kinds sont des feuilles) et
  * mémorise les lettres visitées — un cycle est atteint, jamais bouclé.
  */
-export function parmiRenvoieALaCondition(liste: ListeConditionsCahier, lettrePropre: string): boolean {
+/**
+ * La marche UNIQUE des « Parmi » (revue round 9) : visite, cycle-safe (lettres
+ * mémorisées), chaque lettre atteignable depuis les expressions données, en
+ * suivant les « Parmi » des Rang imbriqués — les autres kinds sont des
+ * feuilles. Le visiteur reçoit la lettre et sa Condition (undefined si la
+ * lettre est absente de la liste) ; s'il rend `true`, la marche s'arrête.
+ * Une forme hostile (validateur sur entrées brutes, revue 2) : un « Parmi »
+ * non textuel ne se parcourt jamais — la forme est refusée ailleurs.
+ */
+function parcourirParmi(
+  liste: ListeConditionsCahier,
+  expressionsParmi: readonly string[],
+  visite: (lettre: string, condition: ConditionRegleStockee | undefined) => boolean,
+): boolean {
   const visitees = new Set<string>()
-  const file = [lettrePropre]
-  while (file.length) {
-    const lettre = file.pop()!
-    if (visitees.has(lettre)) continue
-    visitees.add(lettre)
-    const condition = liste.entrees[lettre]?.condition
-    if (!condition || condition.kind !== 'rang') continue
-    // Forme hostile (validateur sur entrées brutes, revue 2) : un « Parmi »
-    // non textuel ne se parcourt jamais — la forme est refusée ailleurs.
-    if (typeof condition.parmi !== 'string') continue
-    for (const referencee of lettresReferenceesExpression(condition.parmi)) {
-      if (referencee === lettrePropre) return true
-      if (!visitees.has(referencee)) file.push(referencee)
+  const aParcourir = [...expressionsParmi]
+  while (aParcourir.length) {
+    const texte = aParcourir.pop()
+    if (texte === undefined) break
+    for (const lettre of lettresReferenceesExpression(texte)) {
+      if (visitees.has(lettre)) continue
+      visitees.add(lettre)
+      const condition = liste.entrees[lettre]?.condition
+      if (visite(lettre, condition)) return true
+      if (condition?.kind === 'rang' && typeof condition.parmi === 'string') aParcourir.push(condition.parmi)
     }
   }
   return false
+}
+
+export function parmiRenvoieALaCondition(liste: ListeConditionsCahier, lettrePropre: string): boolean {
+  const propre = liste.entrees[lettrePropre]?.condition
+  if (!propre || propre.kind !== 'rang' || typeof propre.parmi !== 'string') return false
+  return parcourirParmi(liste, [propre.parmi], (lettre) => lettre === lettrePropre)
 }
 
 /** Les erreurs d'une comparaison de Rang fermée (kind + son seul nombre). */
@@ -898,6 +914,21 @@ export function descripteurCondition(
 }
 
 /**
+ * Les kinds offerts comme entrées propres du sélecteur partagé — l'UNIQUE
+ * filtre (revue round 9), pour le panneau de Règle comme pour le Filtre de
+ * population : entrée par kind (`entreeSelecteur: 'kind'`) et non masquée
+ * (`offrirDansSelecteur !== false` — le Rang s'y choisit par la bascule
+ * Valeur | Rang du détail, jamais comme entrée propre). Un hôte peut durcir
+ * (le Filtre exige en plus la conversion en prédicat), jamais desserrer.
+ */
+export function kindsOffertsDansSelecteur(
+  registre: RegistreConditions = REGISTRE_CONDITIONS,
+): EntreeRegistreCondition[] {
+  return Object.values(registre).filter((entree) =>
+    entree.editeur.entreeSelecteur === 'kind' && entree.editeur.offrirDansSelecteur !== false)
+}
+
+/**
  * Oui / Non / Inconnu d'une Condition stockée sur un territoire ; kind inconnu = Inconnu, jamais Oui.
  * `liste` est REQUISE (#1656 revue 4) : elle résout les références internes —
  * le « Parmi » d'un Rang — jamais synthétisée en silence. `lettrePropre`
@@ -989,21 +1020,8 @@ export function conditionRelativeAuTerritoire(
 ): boolean {
   if (condition.kind === 'attribut') return condition.valeurs.includes(VALEUR_RELATIVE_TERRITOIRE)
   if (condition.kind !== 'rang' || !liste || typeof condition.parmi !== 'string') return false
-  const visitees = new Set<string>()
-  const aParcourir = [condition.parmi]
-  while (aParcourir.length) {
-    const texte = aParcourir.pop()
-    if (texte === undefined) break
-    for (const lettre of lettresReferenceesExpression(texte)) {
-      if (visitees.has(lettre)) continue
-      visitees.add(lettre)
-      const cible = liste.entrees[lettre]?.condition
-      if (!cible) continue
-      if (cible.kind === 'attribut' && cible.valeurs.includes(VALEUR_RELATIVE_TERRITOIRE)) return true
-      if (cible.kind === 'rang' && typeof cible.parmi === 'string') aParcourir.push(cible.parmi)
-    }
-  }
-  return false
+  return parcourirParmi(liste, [condition.parmi], (_lettre, cible) =>
+    cible?.kind === 'attribut' && cible.valeurs.includes(VALEUR_RELATIVE_TERRITOIRE))
 }
 
 /**

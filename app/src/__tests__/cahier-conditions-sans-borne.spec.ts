@@ -12,7 +12,8 @@ import { EditorState } from '@tiptap/pm/state'
 import { remplacerAttributsDoc } from '@/atelier/figureAttrs'
 import { borneManquanteLabel } from '@/cahier/content'
 import {
-  conditionsIncompletes, lettresIncompletes, lettresSansBorne, raisonConditionsIncompletes,
+  conditionsIncompletes, lettresIncompletes, lettresSansBorne, lettresSansTerritoire, premiereConditionIncomplete,
+  raisonConditionsIncompletes,
   verifierListeStockable, type ConditionRegleEntree, type ListeConditionsCahier,
 } from '@/cahier/conditions/listeCahier'
 import { listeConditionsInvalidePath } from '@/cahier/regles/validation'
@@ -128,6 +129,35 @@ describe('la couture d\u2019écriture de la liste de session', () => {
     }
     expect(() => listeConditionsInvalidePath(brute2, 'conditions')).not.toThrow()
     expect(listeConditionsInvalidePath(brute2, 'conditions')).not.toBeNull()
+  })
+
+  it('une Condition Territoire sans territoire choisi est incomplète (motif territoire-manquant), même loi (#1665/revue round 9)', () => {
+    const sansTerritoire: Test = { kind: 'territoire', territoires: [] }
+    const avecTerritoireVide: ListeConditionsCahier = {
+      entrees: { A: { condition: posee }, B: { condition: sansTerritoire } }, allouees: 2,
+    }
+    expect(conditionsIncompletes(avecTerritoireVide)).toEqual([
+      { lettre: 'B', motif: 'territoire-manquant', message: 'Choisissez au moins un territoire pour B, ou retirez-la.' },
+    ])
+    expect(lettresSansTerritoire(avecTerritoireVide)).toEqual(['B'])
+    expect(raisonConditionsIncompletes(avecTerritoireVide)).toBe('Choisissez au moins un territoire pour B, ou retirez-la.')
+    expect(() => verifierListeStockable(avecTerritoireVide)).toThrow(/sans territoire choisi : B/)
+    // La première incomplète (par lettre) donne la raison des deux gardes (Appliquer/Valider).
+    expect(premiereConditionIncomplete(avecTerritoireVide)).toEqual({
+      lettres: ['B'], raison: 'Choisissez au moins un territoire pour B, ou retirez-la.',
+    })
+    const borneAvantTerritoire: ListeConditionsCahier = {
+      entrees: { A: { condition: libre }, B: { condition: sansTerritoire } }, allouees: 2,
+    }
+    expect(premiereConditionIncomplete(borneAvantTerritoire)).toEqual({
+      lettres: ['A'], raison: 'Posez une borne pour A, ou retirez-la.',
+    })
+    const territoireAvantBorne: ListeConditionsCahier = {
+      entrees: { A: { condition: sansTerritoire }, B: { condition: libre } }, allouees: 2,
+    }
+    expect(premiereConditionIncomplete(territoireAvantBorne)?.lettres).toEqual(['A'])
+    const rempli: Test = { kind: 'territoire', territoires: [{ type: 'commune', territoire: '22001' }] }
+    expect(conditionsIncompletes({ entrees: { A: { condition: rempli } }, allouees: 1 })).toEqual([])
   })
 
   it('laisse passer une liste complète, et une écriture de Règle seule', () => {

@@ -246,6 +246,19 @@ describe('Condition Rang — panneau des Conditions de la Page, au clic (#1656)'
     w.unmount()
   })
 
+  it('une Condition Territoire sans territoire choisi : raison nommée à Appliquer, bouton désactivé (motif territoire-manquant)', async () => {
+    const listeTerritoireVide: ListeConditionsCahier = {
+      entrees: { A: { condition: { kind: 'territoire', territoires: [] } } },
+      allouees: 1,
+    }
+    const w = monterPanneau(listeTerritoireVide)
+    await w.get('[data-conditions-page-ouvrir]').trigger('click')
+    await attendre()
+    expect(w.get('.regle-panneau__erreurs').text()).toContain('Choisissez au moins un territoire pour A, ou retirez-la.')
+    expect(boutonAppliquerDesactive(w)).toBe(true)
+    w.unmount()
+  })
+
   it('un « Parmi » qui ne s’analyse pas, ou qui renvoie au Rang lui-même : erreur visible, Appliquer désactivé', async () => {
     const w = monterPanneau()
     await w.get('[data-conditions-page-ouvrir]').trigger('click')
@@ -491,5 +504,66 @@ describe('Condition Rang — dialogue de données : Valider désactivé avec rai
         .passants.some((t) => t.territoire === ligne.territoire))
       .map((t) => t.territoire)
     expect(tracees).toEqual(['22001', '22002'])
+  })
+
+  it('un Rang dont le « Parmi » cite une Condition relative est accepté dans le filtre de figure (Valider, tracé) — refusé en Règle', async () => {
+    // Même lettre A, mais relative (« même EPCI que le territoire ») : légitime
+    // dans un Filtre (le focal est le territoire du Cahier, les candidats
+    // varient) — le validateur fermé la refuserait dans une Règle (revue round 8).
+    const listeRelative: ListeConditionsCahier = {
+      entrees: {
+        A: {
+          condition: {
+            kind: 'attribut', attribut: 'epci', niveauMesure: 'commune', valeurs: ['@territoire'],
+          },
+        },
+      },
+      allouees: 1,
+    }
+    const w = monterDataChooser(listeRelative)
+    await attendre()
+    await creerValeurPopulation(w)
+    await basculerEnRang(w)
+    const champParmi = w.get('[data-rang-etape="parmi"] input[data-filtre-expression]')
+    ;(champParmi.element as HTMLInputElement).value = 'A'
+    await champParmi.trigger('input')
+    await attendre()
+    // Le groupe relatif se résout sur le focal (22001, EPCI X) : 4 communes.
+    expect(w.get('[data-rang-resume-groupe]').text()).toContain('4')
+    const champValeur = w.get('[data-rang-comparaison-valeur]')
+    ;(champValeur.element as HTMLInputElement).value = '25'
+    await champValeur.trigger('input')
+    await attendre()
+    expect((boutonValider(w).element as HTMLButtonElement).disabled).toBe(false)
+    await boutonValider(w).trigger('click')
+    await attendre()
+    const sauveBrut = w.emitted('save')?.at(-1)
+    if (!sauveBrut) throw new Error('Valider doit émettre la spec et la liste commises')
+    const specComise = sauveBrut[0] as CahierFigureSpec
+    const listeComise = sauveBrut[2] as ListeConditionsCahier
+    expect(conditionDeLettre(listeComise, 'B')).toMatchObject({ kind: 'rang', parmi: 'A' })
+    const resolue = resoudreSpecFigure(specComise, listeComise)
+    const { arbre } = resoudreFiltre(resolue.filtre)
+    const ctxTrace = {
+      reference, cohorts: indexCohorts([cohortePopulation()]), discovery, territoireFocal,
+    }
+    const tracees = reference
+      .filter((t) => t.type === 'commune')
+      .filter((ligne) => analyserFiltrePourCible(arbre, ligne, 'nuage', ctxTrace)
+        .passants.some((t) => t.territoire === ligne.territoire))
+      .map((t) => t.territoire)
+    expect(tracees).toEqual(['22001', '22002'])
+  })
+
+  it('une Condition Territoire sans territoire choisi bloque Valider avec sa raison (motif territoire-manquant)', async () => {
+    const listeTerritoireVide: ListeConditionsCahier = {
+      entrees: { A: { condition: { kind: 'territoire', territoires: [] } } },
+      allouees: 1,
+    }
+    const w = monterDataChooser(listeTerritoireVide)
+    await attendre()
+    expect((boutonValider(w).element as HTMLButtonElement).disabled).toBe(true)
+    expect(raisonValider(w)).toBe('Choisissez au moins un territoire pour A, ou retirez-la.')
+    expect(w.emitted('save')).toBeUndefined()
   })
 })

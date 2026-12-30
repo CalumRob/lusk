@@ -597,10 +597,19 @@ describe('Condition Rang — intégration #1675/#1677 : Parmi relatif refusé en
     },
     allouees: 5,
   }
-  const condDe = (lettre: string): ConditionRang => listeRelative.entrees[lettre]!.condition as ConditionRang
+  const conditionDe = (liste: ListeConditionsCahier, lettre: string) => {
+    const condition = liste.entrees[lettre]?.condition
+    if (!condition) throw new Error(`Condition ${lettre} absente de la liste relative`)
+    return condition
+  }
+  const condDe = (lettre: string): ConditionRang => {
+    const condition = conditionDe(listeRelative, lettre)
+    if (condition.kind !== 'rang') throw new Error(`Condition Rang ${lettre} attendue, reçu ${condition.kind}`)
+    return condition
+  }
 
   it('prédicat unique : direct, transitif via un Rang imbriqué, absolu, et cycle qui termine', () => {
-    expect(conditionRelativeAuTerritoire(listeRelative.entrees.A!.condition)).toBe(true)
+    expect(conditionRelativeAuTerritoire(conditionDe(listeRelative, 'A'))).toBe(true)
     expect(conditionRelativeAuTerritoire(condDe('B'), listeRelative)).toBe(true)
     expect(conditionRelativeAuTerritoire(condDe('C'), listeRelative)).toBe(true)
     expect(conditionRelativeAuTerritoire(condDe('E'), listeRelative)).toBe(false)
@@ -609,9 +618,9 @@ describe('Condition Rang — intégration #1675/#1677 : Parmi relatif refusé en
       entrees: { B: { condition: rangBase({ kind: 'rang-max', rang: 1 }, 'B') } },
       allouees: 1,
     }
-    expect(conditionRelativeAuTerritoire(
-      listeCycle.entrees.B!.condition as ConditionRang, listeCycle,
-    )).toBe(false)
+    const conditionCycle = conditionDe(listeCycle, 'B')
+    if (conditionCycle.kind !== 'rang') throw new Error('Condition Rang B attendue dans la liste cyclique')
+    expect(conditionRelativeAuTerritoire(conditionCycle, listeCycle)).toBe(false)
   })
 
   it('validateur fermé : une Règle citant un Rang à « Parmi » relatif est refusée au stockage', () => {

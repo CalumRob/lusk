@@ -85,10 +85,11 @@ import {
 } from '../conditions/listeCahier'
 import { lettresReferenceesExpression } from '../figure/core/filtreNotions'
 import {
-  cellulesLuesConditions, conditionRelativeAuTerritoire, descripteurCondition, validerCondition, valeurLueCondition, verbaliserCondition,
+  cellulesLuesConditions, conditionRelativeAuTerritoire, descripteurCondition, kindsOffertsDansSelecteur,
+  validerCondition, valeurLueCondition, verbaliserCondition,
 } from './registreConditions'
 import { contexteEvaluationRegles, lettresInutiliseesRegle, verbaliserRegle } from './visibilitePage'
-import { CONDITION_KINDS, type ApplicationReglePage, type ConditionRegleStockee, type TerritoireChoisi } from './types'
+import type { ApplicationReglePage, ConditionRegleStockee, TerritoireChoisi } from './types'
 
 const props = withDefaults(defineProps<{
   /** La portée de la Règle éditée (#1655) : Page (défaut) ou Modèle — libellés d’entrée, d’aide et de retrait seulement. */
@@ -280,7 +281,9 @@ function retirerCondition(lettre: string): void {
   // Un « Parmi » de Rang nommant cette lettre est un usage à part entière (#1656).
   for (const autre of lettresDeLaListe(brouillonListe.value)) {
     if (autre === lettre) continue
-    const conditionAutre = brouillonListe.value.entrees[autre]!.condition
+    const entreeAutre = brouillonListe.value.entrees[autre]
+    if (!entreeAutre) continue
+    const conditionAutre = entreeAutre.condition
     if (conditionAutre.kind === 'rang' && lettresReferenceesExpression(conditionAutre.parmi).includes(lettre)) {
       usages.push(`« Parmi » de ${ligneCondition(autre).ligne}`)
     }
@@ -372,14 +375,9 @@ function onChoisirCellule(ressource: FigureDiscoveryResource, coordinates: Recor
 const metadonneesEnEchec = computed(() => props.erreurReference ?? props.erreurCatalogue)
 function surReessayerMetadonnees(): void { props.reessayerMetadonnees?.() }
 
-/** Les kinds sans variable publiée offerts dans le sélecteur partagé (source : le registre, hors kinds masqués du sélecteur — le Rang s'y choisit par la bascule du détail, jamais comme entrée propre). */
+/** Les kinds sans variable publiée offerts dans le sélecteur partagé : l'unique filtre du registre (`kindsOffertsDansSelecteur`). */
 const kindsSupplementaires = computed<KindSupplementaire[]>(() =>
-  CONDITION_KINDS.flatMap((kind) => {
-    const descripteur = descripteurCondition(kind)
-    return descripteur?.editeur.entreeSelecteur === 'kind' && descripteur.editeur.offrirDansSelecteur !== false
-      ? [{ id: kind, label: descripteur.libelleKind }]
-      : []
-  }))
+  kindsOffertsDansSelecteur().map((descripteur) => ({ id: descripteur.kind, label: descripteur.libelleKind })))
 
 /* ------------------------------------------------------------ détail */
 
