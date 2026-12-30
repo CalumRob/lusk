@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { pourcentageLargeurFigure } from '@/cahier/document'
-import { echellePourTenir, largeurReelleFigure } from '@/cahier/figure/dialogue/toile'
+import { echellePourTenir, largeurColonneToileFigure, largeurReelleFigure } from '@/cahier/figure/dialogue/toile'
 
 describe('largeurReelleFigure (#1667 absorbé dans #1663, revue round 6)', () => {
   it('la fraction de la colonne du Format courant (Web), sans réduction', () => {
@@ -43,6 +43,21 @@ describe('echellePourTenir (#1663 revue round 6)', () => {
     expect(echellePourTenir(Number.NaN, Number.NaN, 1010, 500)).toBe(1)
     expect(echellePourTenir(1200, 800, 0, 500)).toBe(1)
     expect(echellePourTenir(1200, 800, 1010, 0)).toBe(1)
+  })
+})
+
+describe('largeurColonneToileFigure (#1663 revue round 9)', () => {
+  it('la largeur réduite de la figure, plafonnée à la moitié du corps, minimum sensible', () => {
+    expect(largeurColonneToileFigure(1400, 1010)).toBe(700)
+    expect(largeurColonneToileFigure(1400, 505)).toBe(505)
+    expect(largeurColonneToileFigure(1400, 100)).toBe(260)
+    expect(largeurColonneToileFigure(400, 1010)).toBe(260)
+  })
+
+  it('0 quand le corps ou la figure n’est pas mesuré', () => {
+    expect(largeurColonneToileFigure(0, 505)).toBe(0)
+    expect(largeurColonneToileFigure(1400, 0)).toBe(0)
+    expect(largeurColonneToileFigure(Number.NaN, 505)).toBe(0)
   })
 })
 

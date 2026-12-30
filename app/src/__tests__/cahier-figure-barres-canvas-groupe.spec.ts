@@ -402,6 +402,24 @@ describe('toile de Barres groupées (#1452)', () => {
     await wrapper.find('.cahier-barres__svg').trigger('pointerup', { clientX: 320, clientY: 100 })
   })
 
+  it('appui puis sortie du dessin avant le seuil : le geste est abandonné, aucun glisser fantôme au retour (#1663 revue round 9)', async () => {
+    const wrapper = monter(specSimple(), modeleSimple())
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    svg.getBoundingClientRect = () => domRect({ width: 640, height: 340 })
+    const groupe = wrapper.find('[data-barre-id="a"]').element as unknown as Element & { setPointerCapture?: (id: number) => void }
+    const capture = vi.fn()
+    groupe.setPointerCapture = capture
+    // Appui, sortie du SVG avant tout déplacement, puis retour avec un
+    // déplacement franc : sans chemin de réinitialisation, l'appui abandonné
+    // armerait un glisser fantôme au simple survol.
+    await wrapper.find('[data-barre-id="a"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 9, clientX: 200, clientY: 100 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointerleave', { pointerId: 9, clientX: 200, clientY: 100 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { pointerId: 9, clientX: 420, clientY: 100 })
+    expect(capture).not.toHaveBeenCalled()
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup', { pointerId: 9, clientX: 420, clientY: 100 })
+    expect(wrapper.emitted('update:spec')).toBeUndefined()
+  })
+
   it('un petit déplacement au clic ne réordonne rien dans la spec (#1452 revue)', async () => {
     const wrapper = monter(specSimple(), modeleSimple())
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
