@@ -61,7 +61,7 @@ describe('stockage des Conditions du Cahier (#1654)', () => {
     expect(relu.cahier.conditions).toEqual(conditionsStockees)
     // Stocké : l'expression seule dans la spec de la Page ; résolu (moteur) :
     // les deux Conditions converties, nommées par l'expression.
-    const specStockee = (relu.cahier.pages[0]!.document.content[0]!.attrs as { spec: CahierFigureSpec }).spec
+    const specStockee = (relu.cahier.pages[0]!.document.content?.[0]!.attrs as { spec: CahierFigureSpec }).spec
     expect(specStockee.filtre).toBe('A ET NON B')
     expect(Object.keys(cahierFigures(relu.cahier)[0]?.filtre?.conditions ?? {}).sort()).toEqual(['A', 'B'])
     // Aller-retour éditeur ⇔ stockage : le JSON relu est identique au JSON écrit.
