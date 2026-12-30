@@ -413,6 +413,49 @@ describe('DataChooser (#1327)', () => {
 })
 
 
+describe('Éditeur de figure en sections (#1663)', () => {
+  it('les dimensions deviennent des sections repliables : en-têtes avec résumé, « Filtre » devient « Population »', async () => {
+    const w = mountChooser()
+    expect(w.find('.choix-donnees__strip').exists()).toBe(false)
+    const x = w.find('[data-onglet="x"]')
+    expect(x.exists()).toBe(true)
+    expect(x.text()).toContain('X')
+    expect(x.attributes('aria-expanded')).toBe('true')
+    const population = w.find('[data-onglet="filtre"]')
+    expect(population.text()).toContain('Population')
+    expect(population.text()).not.toContain('Filtre')
+    expect(population.attributes('aria-expanded')).toBe('false')
+    expect(w.find('[data-filtre-expression]').exists()).toBe(false)
+
+    await population.trigger('click')
+    expect(w.find('[data-filtre-expression]').exists()).toBe(true)
+    expect(w.find('[data-onglet="filtre"]').attributes('aria-expanded')).toBe('true')
+  })
+
+  it('plusieurs sections ouvertes à la fois : Population ouverte, Données réactivée, les deux corps restent affichés', async () => {
+    const w = mountChooser()
+    await w.find('[data-onglet="filtre"]').trigger('click')
+    expect(w.find('[data-filtre-expression]').exists()).toBe(true)
+    await w.find('[data-onglet="x"]').trigger('click')
+    expect(w.find('[data-onglet="x"]').attributes('aria-expanded')).toBe('true')
+    expect(w.find('[data-onglet="filtre"]').attributes('aria-expanded')).toBe('true')
+    expect(w.find('[data-filtre-expression]').exists()).toBe(true)
+    expect(w.findAll('.choix-donnees__item').some((b) => b.text().includes('Densit? de population'))).toBe(true)
+    // Une seule zone de défilement pour les sections (celle de FiltreEditor) : la
+    // section Population n’en crée pas une seconde autour de l’éditeur.
+    expect(w.find('.choix-donnees__sections-colonne .filtre-editeur').exists()).toBe(true)
+    expect(w.find('.choix-donnees__sections-colonne .choix-donnees__section-corps .filtre-editeur').exists()).toBe(true)
+  })
+
+  it('une marque à toile dessine sa toile d’édition dans la colonne de gauche', async () => {
+    const w = mountChooser()
+    await w.findAll('.choix-donnees__type-btn').find((b) => b.text() === 'Barres')!.trigger('click')
+    expect(w.find('.choix-donnees__toile-gauche [data-barres-canvas]').exists()).toBe(true)
+    expect(w.find('[data-onglet="toile"]').text()).toContain('Données')
+    expect(w.find('[data-onglet="territoire"]').exists()).toBe(true)
+  })
+})
+
 describe('Modale du choix de données élargie sur bureau, inchangée sur téléphone (#1489 ronde 2)', () => {
   it('le dialogue et la toile font min(1120px, …) sur bureau ; le palier 760px garde le pleine largeur téléphone', () => {
     const atelier = readFileSync(resolve(process.cwd(), 'src/views/AtelierView.vue'), 'utf8').replace(/\r\n/g, '\n')
