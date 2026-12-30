@@ -206,7 +206,8 @@ describe('DataChooser (#1327)', () => {
     }
     // mount at commune (epci_only is not allowed at commune, so it will be invalid) - use epci level to start valid
     const w = mountChooser({ spec: { ...spec, rows: { kind: 'level', level: 'epci' } }, level: 'epci' })
-    // switch to commune
+    // switch to commune (le niveau vit dans le tiroir Type, #1663 revue)
+    await w.find('[data-onglet="type"]').trigger('click')
     const select = w.find('select')
     await select.setValue('commune')
     // epci_only not allowed at commune => dropped, densite is allowed => kept

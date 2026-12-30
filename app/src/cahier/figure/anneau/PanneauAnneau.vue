@@ -458,6 +458,7 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
 
   const controleur: ControleurPanneauAnneau = {
     aToile: true,
+    get toileVisible() { return env.onglet() === 'donnees' && env.activeEncoding() !== 'colour' },
     get onglets() { return onglets() },
     niveauVisible: false,
     ariaLabelOnglets: undefined,

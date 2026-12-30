@@ -10,7 +10,9 @@
 .choix-donnees__entete { display: grid; gap: var(--space-3); min-width: 0; }
 .choix-donnees__label { display: block; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); margin-bottom: 4px; }
 .choix-donnees__types { display: flex; flex-wrap: wrap; gap: 6px; }
-.choix-donnees__type-btn { min-height: 2rem; padding: 0.25rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.9rem/1.3 var(--font-body); cursor: pointer; }
+.choix-donnees__type-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 2rem; padding: 0.25rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.9rem/1.3 var(--font-body); cursor: pointer; }
+.choix-donnees__type-corps { display: grid; gap: var(--space-3); min-width: 0; }
+.choix-donnees__type-choix { display: flex; flex-wrap: wrap; gap: 6px; }
 .choix-donnees__type-btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .choix-donnees__type-btn--fixe { cursor: default; background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .choix-donnees__niveau { display: inline-grid; gap: 2px; justify-self: start; font: var(--type-figure-label); color: var(--text-secondary); }
@@ -35,23 +37,14 @@
 .choix-donnees__corps--sections { grid-template-columns: minmax(0, 3fr) minmax(340px, 2fr); overflow: hidden; align-items: stretch; }
 .choix-donnees__corps--sans-toile { grid-template-columns: minmax(0, 1fr); }
 .choix-donnees__toile-gauche { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; }
-.choix-donnees__sections-colonne { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; display: grid; gap: var(--space-3); align-content: start; }
-.choix-donnees__section { min-width: 0; border: 1px solid var(--red-soft); }
-.choix-donnees__section-entete-ligne { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; }
-.choix-donnees__section-entete { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; width: 100%; min-width: 0; padding: 0.45rem 0.6rem; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.choix-donnees__section-entete:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
-.choix-donnees__section-entete:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
-.choix-donnees__section-entete--actif { outline: 2px solid var(--red); outline-offset: -2px; }
-.choix-donnees__section-nom { font: 600 0.85rem/1.2 var(--font-body); color: var(--text-secondary); min-width: 0; }
-.choix-donnees__section-resume { font: 400 0.85rem/1.3 var(--font-body); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.choix-donnees__section-entete--rempli .choix-donnees__section-resume { color: var(--editorial-ink, var(--ink)); }
-.choix-donnees__section-requis { color: var(--red); margin-left: 2px; }
-.choix-donnees__section-chevron { grid-column: 2; grid-row: 1 / -1; justify-self: end; align-self: center; color: var(--text-secondary); transition: transform 120ms ease; }
-.choix-donnees__section-chevron--ouvert { transform: rotate(180deg); }
-.choix-donnees__section-retirer { padding: 0 0.5rem; border: 0; border-left: 1px solid var(--red-soft); background: transparent; color: var(--text-secondary); font: 400 0.75rem/1.3 var(--font-body); cursor: pointer; }
-.choix-donnees__section-retirer:hover { color: var(--red); text-decoration: underline; }
-.choix-donnees__section-retirer:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
-.choix-donnees__section-corps { display: grid; gap: var(--space-3); min-width: 0; padding: 0 var(--space-3) var(--space-3); }
+.choix-donnees__sections-colonne { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; display: grid; align-content: start; }
+/* Tiroirs compacts (#1663 revue, prototype « Pile de calques ») : ni boîte ni
+   cadre — un filet fin sépare les sections ; l'en-tête lui-même (icône, libellé,
+   résumé, chevron) vit dans `EnteteDimension.vue`. */
+.choix-donnees__section { min-width: 0; border-bottom: 1px solid var(--red-soft); }
+.choix-donnees__section:first-child { border-top: 1px solid var(--red-soft); }
+.choix-donnees__section-entete-ligne { display: flex; align-items: center; min-width: 0; }
+.choix-donnees__section-corps { display: grid; gap: var(--space-3); min-width: 0; padding: 0.25rem 0.25rem var(--space-3); }
 .choix-donnees__section-corps:empty { display: none; }
 /* Dans la colonne des sections, la liste et le détail du catalogue défilent
    avec la colonne (plus de maxima propres) ; les valeurs d'une coordonnée

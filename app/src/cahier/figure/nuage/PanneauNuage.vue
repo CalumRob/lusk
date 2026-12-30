@@ -121,6 +121,8 @@ export function creerPanneauNuage(env: EnvironnementPanneau): ControleurPanneau 
   }
 
   const controleur: ControleurPanneau = {
+    aToile: false,
+    toileVisible: false,
     get onglets() { return onglets() },
     niveauVisible: true,
     ariaLabelOnglets: FIGURE_SECTION_DONNEES_LABEL,

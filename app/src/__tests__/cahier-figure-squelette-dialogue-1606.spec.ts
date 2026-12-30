@@ -160,8 +160,8 @@ describe('Squelette partagé des dialogues de figure (#1606)', () => {
 
   it('mode sections (#1663) : toile à gauche, colonne de sections à droite, sans bande d’onglets', async () => {
     const sections: OngletDonnee[] = [
-      { id: 'donnees', label: 'Données', choix: 'Choix D', actif: true },
-      { id: 'filtre', label: 'Population', choix: 'aucun', actif: false },
+      { id: 'donnees', label: 'Données', choix: 'Choix D', actif: true, ouvert: true, icone: 'donnees' },
+      { id: 'filtre', label: 'Population', choix: 'aucun', actif: false, ouvert: false, icone: 'population' },
     ]
     const w = mount(SqueletteDialogueFigure, {
       props: { mode: 'sections', sections, typeLabel: 'Type', onglets },
@@ -185,31 +185,37 @@ describe('Squelette partagé des dialogues de figure (#1606)', () => {
     expect(w.find('.choix-donnees__strip').exists()).toBe(false)
     expect(w.find('.choix-donnees__pied .pied-essai').exists()).toBe(true)
 
-    // En-têtes : libellé + résumé d’une ligne, état ouvert porté par aria-expanded.
+    // En-têtes : icône, libellé + résumé d’une ligne, état ouvert piloté par l’hôte (`ouvert`).
     const entetes = w.findAll('[data-onglet]')
     expect(entetes).toHaveLength(2)
     expect(entetes[0]!.text()).toContain('Données')
     expect(entetes[0]!.text()).toContain('Choix D')
+    expect(entetes[0]!.find('svg').exists()).toBe(true)
     expect(entetes[0]!.attributes('aria-expanded')).toBe('true')
     expect(entetes[1]!.text()).toContain('Population')
     expect(entetes[1]!.attributes('aria-expanded')).toBe('false')
     expect(w.find('.corps-donnees').exists()).toBe(true)
     expect(w.find('.corps-filtre').exists()).toBe(false)
 
-    // Ouvrir une seconde section : select émis, les deux corps restent rendus.
+    // Le squelette est piloté (#1663 revue) : un clic émet `select`, il n’ouvre
+    // rien lui-même ; c’est l’hôte qui repose `ouvert` — plusieurs ouvertes alors.
     await entetes[1]!.trigger('click')
     expect(w.emitted('select')?.[0]).toEqual(['filtre'])
+    expect(w.find('.corps-filtre').exists()).toBe(false)
+    await w.setProps({
+      sections: sections.map((s) => ({ ...s, ouvert: true, actif: s.id === 'filtre' })),
+    })
     expect(w.find('.corps-donnees').exists()).toBe(true)
     expect(w.find('.corps-filtre').exists()).toBe(true)
+    expect(w.find('[data-onglet="filtre"]').attributes('aria-expanded')).toBe('true')
 
-    // Replier la section ouverte et active : son corps disparaît, sans nouveau select.
-    // (L’hôte réel activerait la section au premier clic ; ici on pose l’état actif.)
-    await w.setProps({
-      sections: sections.map((s) => ({ ...s, actif: s.id === 'filtre' })),
-    })
+    // Replier passe aussi par `select` : l’hôte décide, le squelette obéit au prop.
     await w.find('[data-onglet="filtre"]').trigger('click')
+    expect(w.emitted('select')).toHaveLength(2)
+    await w.setProps({
+      sections: sections.map((s) => ({ ...s, ouvert: s.id === 'donnees', actif: s.id === 'filtre' })),
+    })
     expect(w.find('.corps-filtre').exists()).toBe(false)
-    expect(w.emitted('select')).toHaveLength(1)
 
     const css = readFileSync(resolve(process.cwd(), 'src/cahier/figure/dialogue/dialogueFigure.css'), 'utf8').replace(/\r\n/g, '\n')
     expect(css).toMatch(/\.choix-donnees__corps--sections \{[^}]*grid-template-columns:/)
@@ -222,7 +228,7 @@ describe('Squelette partagé des dialogues de figure (#1606)', () => {
       props: {
         mode: 'sections',
         sansToile: true,
-        sections: [{ id: 'donnees', label: 'Données', choix: 'Choix D', actif: true }],
+        sections: [{ id: 'donnees', label: 'Données', choix: 'Choix D', actif: true, ouvert: true }],
       },
       slots: {
         toile: '<div class="toile-essai">Toile</div>',

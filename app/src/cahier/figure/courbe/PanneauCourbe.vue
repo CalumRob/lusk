@@ -400,6 +400,7 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
 
   const controleur: ControleurPanneauCourbe = {
     aToile: true,
+    get toileVisible() { return env.onglet() === 'donnees' && env.activeEncoding() !== 'colour' },
     get onglets() { return onglets() },
     niveauVisible: false,
     ariaLabelOnglets: undefined,

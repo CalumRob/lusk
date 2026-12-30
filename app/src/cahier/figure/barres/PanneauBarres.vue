@@ -567,6 +567,10 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
 
   const controleur: ControleurPanneauBarres = {
     aToile: true,
+    // La miniature de portée (onglet Filtre) occupe la toile comme la toile d'édition.
+    get toileVisible() {
+      return env.onglet() === 'filtre' || (env.onglet() === 'donnees' && env.activeEncoding() !== 'colour')
+    },
     get onglets() { return onglets() },
     niveauVisible: false,
     ariaLabelOnglets: undefined,
