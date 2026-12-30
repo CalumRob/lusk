@@ -66,6 +66,9 @@ async function monter(content: unknown[]) {
   await settle()
   const vm = wrapper.findComponent(DocumentEditor).vm as any
   const ed = vm.editor
+  // happy-dom: posAtCoords renvoie une position incohérente (0,0) ; forcer le
+  // repli posAtDOM pour les tests qui ne vérifient pas l'offset.
+  ed.view.posAtCoords = () => null
   ed.view.focus()
   await settle()
   const positions = () => {

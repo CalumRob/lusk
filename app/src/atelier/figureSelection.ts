@@ -15,8 +15,8 @@
  *
  * #1682 / garde #1589 : l'éditeur est flouté (pas de caret fantôme dans la
  * Figure quand l'auteur touche un bouton de la boîte à outils), mais un
- * pointerdown hors Figure est récupéré explicitement (focus + posAtCoords) pour
- * que le premier toucher pose un curseur sur mobile au lieu de rester bloqué.
+ * pointerdown tactile/pen hors Figure est récupéré explicitement (focus +
+ * posAtCoords, repli posAtDOM) pour que le premier toucher pose un curseur.
  */
 import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import type { EditorState } from '@tiptap/pm/state'
@@ -30,7 +30,7 @@ function estSelectionFigure(state: EditorState): boolean {
 
 const figureSelectionTactileKey = new PluginKey<boolean>('cahierFigureSelectionTactile')
 
-function domSelectionInsideFigure(view: { state: EditorState; nodeDOM: (pos: number) => unknown; dom: HTMLElement }, selectionDom: Selection): boolean {
+export function domSelectionInsideFigure(view: { state: EditorState; nodeDOM: (pos: number) => unknown; dom: HTMLElement }, selectionDom: Selection): boolean {
   const sel = view.state.selection
   if (!(sel instanceof NodeSelection)) return false
   const figureDom = view.nodeDOM(sel.from)
@@ -42,18 +42,22 @@ function domSelectionInsideFigure(view: { state: EditorState; nodeDOM: (pos: num
   const focus = selectionDom.focusNode
   if ((anchor && figureEl.contains(anchor)) || (focus && figureEl.contains(focus))) return true
   if (selectionDom.rangeCount === 0) return false
+  const range = selectionDom.getRangeAt(0)
   try {
-    const range = selectionDom.getRangeAt(0)
-    if (range.intersectsNode(figureEl as Node)) return true
+    if (typeof (range as Range & { intersectsNode?: (n: Node) => boolean }).intersectsNode === 'function') {
+      return range.intersectsNode(figureEl)
+    }
   } catch {
-    // happy-dom peut ne pas exposer intersectsNode : comparer les bornes.
+    // repli sur la comparaison de bornes
   }
   try {
-    const range = selectionDom.getRangeAt(0)
-    const before = range.compareBoundaryPoints(Range.END_TO_START, (() => { const r = (view.dom.ownerDocument as Document).createRange(); r.selectNodeContents(figureEl as Node); return r })())
-    const after = range.compareBoundaryPoints(Range.START_TO_END, (() => { const r = (view.dom.ownerDocument as Document).createRange(); r.selectNodeContents(figureEl as Node); return r })())
-    // before < 0 => range ends before figure starts; after > 0 => range starts after figure ends.
-    return !(before < 0 || after > 0)
+    const figureRange = (view.dom.ownerDocument as Document).createRange()
+    figureRange.selectNodeContents(figureEl)
+    const END_TO_START = typeof Range !== 'undefined' ? Range.END_TO_START : 3
+    const START_TO_END = typeof Range !== 'undefined' ? Range.START_TO_END : 1
+    const endsBefore = range.compareBoundaryPoints(END_TO_START, figureRange) <= 0
+    const startsAfter = range.compareBoundaryPoints(START_TO_END, figureRange) >= 0
+    return !(endsBefore || startsAfter)
   } catch {
     return false
   }
@@ -89,10 +93,12 @@ export function figureSelectionTactilePlugin(): Plugin<boolean> {
       }
 
       const onPointerDown = (event: PointerEvent) => {
+        if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return
         if (!tactileFigureActif(view)) return
-        const target = event.target as Node | null
-        const el = (target instanceof Element ? target : target?.parentElement) as HTMLElement | null
-        const sel = view.state.selection as NodeSelection
+        const target = event.target
+        const el = target instanceof Element ? target : (target instanceof Node ? target.parentElement : null)
+        const sel = view.state.selection
+        if (!(sel instanceof NodeSelection)) return
         const figureDom = view.nodeDOM(sel.from)
         const inFigure = !!(el && figureDom instanceof Node && figureDom.contains(el))
         // Un toucher sur la zone graphique de la Figure la (re)sélectionne :
@@ -101,18 +107,9 @@ export function figureSelectionTactilePlugin(): Plugin<boolean> {
         if (inFigure && !el?.closest('.cahier-figure-texts') && !el?.closest('[data-nom-barre], [data-nom-groupe], [data-edition-nom-boite]')) return
         // Toucher hors de la Figure (ou sur ses textes) pendant une sélection
         // tactile : le blur de protection (#1589) a retiré le focus ; on repose
-        // un curseur au point touché pour que le premier toucher fonctionne (#1682).
+        // un curseur au point touché (coords d'abord, repli DOM si coords nulles).
         const coords = { left: event.clientX, top: event.clientY }
-        let pos: number | null = null
-        const targetIsEditorRoot = el === view.dom
-        if (!targetIsEditorRoot && el) {
-          try {
-            pos = view.posAtDOM(el, 0)
-          } catch {
-            pos = null
-          }
-        }
-        if (pos == null) pos = view.posAtCoords(coords)?.pos ?? null
+        let pos: number | null = view.posAtCoords(coords)?.pos ?? null
         if (pos == null && el) {
           try { pos = view.posAtDOM(el, 0) } catch { pos = null }
         }
