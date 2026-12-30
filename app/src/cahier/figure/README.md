@@ -31,7 +31,7 @@ Préréglage qui réutilise une marque connue n'ajoute pas de facette.
 ## Le panneau du dialogue de données
 
 Le dialogue `DataChooser.vue` est un **hôte** : sélecteur de type, brouillon actif,
-onglets partagés (Données / Filtre / Territoire(s) / Couleur), recherche
+sections partagées (Données / Population / Territoire(s) / Couleur, #1663), recherche
 catalogue et commit unique au « Valider ». Le parcours de sélection d'une marque
 vit dans son panneau `<marque>/Panneau<Marque>.vue` :
 
@@ -76,12 +76,13 @@ vit dans son panneau `<marque>/Panneau<Marque>.vue` :
 
 ## Le squelette partagé des dialogues
 
-Les dialogues de figure partagent `dialogue/SqueletteDialogueFigure.vue` : le dialogue `DataChooser.vue` et le dialogue « Présentation de la figure » (`DialoguePresentationFigure.vue`, #1608). Il possède, par emplacements :
+Les dialogues de figure partagent `dialogue/SqueletteDialogueFigure.vue` : le dialogue `DataChooser.vue` et le dialogue « Présentation de la figure » (`DialoguePresentationFigure.vue`, #1608, encore séparée dans cette tranche — elle rejoint l'éditeur en #1666). Il possède, par emplacements :
 
-- l'en-tête : la ligne « Type » (intitulé fourni, contrôles dans le slot `type`) et la vraie bande `OngletsDonnees` (prop `onglets`) ; le slot `entete` reçoit le reste de l'en-tête (le niveau du dialogue Données) ;
-- la grille du corps : le slot `toile` pleine largeur en tête (panneau / toile de la marque, aperçu vivant), puis les colonnes `liste` et `detail` ; le mode `plein` remplace les colonnes par le slot `plein` (onglet Filtre, Territoire(s), début d'insertion) et le mode `etat` remplace le corps par le slot `etat` (chargement, erreur) ;
-- la bascule téléphone (≤ 760 px) : une seule colonne, `liste` ↔ `detail` selon `mobileStep`, et le lien retour (prop `backLabel`, événement `back`) ;
-- le pied d'actions (slot `pied`).
+- l'en-tête : la ligne « Type » (intitulé fourni, contrôles dans le slot `type`) et, hors mode sections, la vraie bande `OngletsDonnees` (prop `onglets`) ; le slot `entete` reçoit le reste de l'en-tête (le niveau du dialogue Données) ;
+- le mode `sections` (#1663, l'Éditeur de figure) : la `toile` (panneau / toile d'édition de la marque) dans la colonne de gauche, et la colonne des **sections** à droite — déclarées par l'hôte (prop `sections`, même forme que les onglets : libellé, résumé d'une ligne, section active, `retirerLabel`), repliables, plusieurs ouvertes à la fois, chacune rendant son corps par le slot scopé `section` (`id`). La colonne des sections est **l'unique zone de défilement du corps** : `FiltreEditor` (section Population) y vit en boîte noire avec sa barre Expression collante, sans second conteneur défilant autour de lui. `sansToile` supprime la colonne de gauche (marque sans toile d'édition — `ControleurPanneau.aToile` — et mode variable) ;
+- le mode `colonnes` (Présentation) : le slot `toile` pleine largeur en tête, puis les colonnes `liste` et `detail` ; le mode `etat` remplace le corps par le slot `etat` (chargement, erreur) ;
+- la bascule téléphone (≤ 760 px) : en mode colonnes, une seule colonne `liste` ↔ `detail` selon `mobileStep` et le lien retour (prop `backLabel`, événement `back`) ; en mode sections, la toile est épinglée en haut (~38 % de la hauteur du corps) et les sections défilent dessous ;
+- le pied d'actions (slot `pied`), hors du corps qui défile : sur téléphone il reste fixe, raison de validation comprise, à côté de « Valider ».
 
 La coquille et le vocabulaire `choix-donnees__*` (ligne, liste, bascule, détail, champs, boutons) vivent une seule fois dans `dialogue/dialogueFigure.css`, importé par le squelette ; un dialogue n'a pas de CSS de coquille à recopier. Le palier téléphone est partagé par `dialogue/telephone.ts`.
 
