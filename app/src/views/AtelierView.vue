@@ -483,6 +483,15 @@ const cohorts = evaluation.cohorts
 /** « En attente » de l'Évaluation (#1653) — l'unique définition, pour les figures. */
 const enAttente = evaluation.enAttente
 const erreurLectures = evaluation.erreurLectures
+/**
+ * L’erreur au niveau Page : quand l’échec est celui de la Règle de Modèle,
+ * l’encadré d’en-tête le porte déjà (revue #1677) — jamais deux fois.
+ */
+const erreurPageAffichee = computed(() =>
+  regleModele.enEchec.value && erreurLectures.value === EVALUATION_REGLE_MODELE_ECHEC_TEXT
+    ? null
+    : erreurLectures.value,
+)
 let detruit = false
 
 const figureEditable = computed(() => mode.value === 'modifier')
@@ -879,7 +888,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 :cohorts="cohorts"
                 :discovery="discovery ?? []"
                 :loading="enAttente"
-                :erreur="erreurLectures"
+                :erreur="erreurPageAffichee"
                 :conditions-du-cahier="cahierAffiche.conditions ?? LISTE_CONDITIONS_VIDE"
                 :erreur-figure="(spec) => evaluation.erreurFigure(spec)"
                 :en-attente="reglesPages.estEnAttente(pageAffichee.id)"
