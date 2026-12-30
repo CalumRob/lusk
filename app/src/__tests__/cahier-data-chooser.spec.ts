@@ -9,6 +9,7 @@ import { THEMES_CANONIQUES } from '@/payload/types'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { commettreFigure } from '@/cahier/figure/operations'
+import { ajouterBarre, assurerIdsBarres, barresVides, segmentDe } from '@/cahier/figure/barres/brouillon'
 
 beforeEach(() => {
   // DataChooser uses window.matchMedia for phone layout.
@@ -449,10 +450,59 @@ describe('Éditeur de figure en sections (#1663)', () => {
 
   it('une marque à toile dessine sa toile d’édition dans la colonne de gauche', async () => {
     const w = mountChooser()
-    await w.findAll('.choix-donnees__type-btn').find((b) => b.text() === 'Barres')!.trigger('click')
+    await w.find('[data-onglet="type"]').trigger('click')
+    await w.find('[data-type-choix="barres"]').trigger('click')
     expect(w.find('.choix-donnees__toile-gauche [data-barres-canvas]').exists()).toBe(true)
     expect(w.find('[data-onglet="toile"]').text()).toContain('Données')
     expect(w.find('[data-onglet="territoire"]').exists()).toBe(true)
+  })
+
+  it('le Type est le premier tiroir, pas une rangée d’en-tête (#1663 revue, demande propriétaire 2)', async () => {
+    const w = mountChooser()
+    expect(w.find('.choix-donnees__type').exists()).toBe(false)
+    const type = w.find('[data-onglet="type"]')
+    expect(type.exists()).toBe(true)
+    expect(type.text()).toContain('Type')
+    expect(type.text()).toContain('Nuage de points')
+    expect(type.attributes('aria-expanded')).toBe('false')
+    expect(w.find('[data-type-choix]').exists()).toBe(false)
+
+    await type.trigger('click')
+    const choix = w.findAll('[data-type-choix]')
+    expect(choix.map((b) => b.text().trim())).toEqual(['Nuage de points', 'Barres', 'Courbes', 'Anneaux'])
+    await w.find('[data-type-choix="barres"]').trigger('click')
+    expect(w.find('[data-onglet="type"]').text()).toContain('Barres')
+    expect(w.find('.choix-donnees__toile-gauche [data-barres-canvas]').exists()).toBe(true)
+  })
+
+  it('Population puis Territoire(s) : exclusivité explicite, un seul FiltreEditor ; Données ouverte rend son catalogue (#1663 revue)', async () => {
+    const cellule = { resource: 'densite', coordinates: {} }
+    const specBarres: CahierFigureSpec = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
+      encodings: {}, display: {}, texts: {},
+      bars: assurerIdsBarres(ajouterBarre(barresVides(), segmentDe(cellule))),
+    }
+    const w = mountChooser({ spec: specBarres })
+    const compteFiltreEditeurs = () => w.findAll('.filtre-editeur').length
+
+    await w.find('[data-onglet="filtre"]').trigger('click')
+    expect(w.find('[data-onglet="filtre"]').attributes('aria-expanded')).toBe('true')
+    expect(compteFiltreEditeurs()).toBe(1)
+
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    expect(w.find('[data-onglet="filtre"]').attributes('aria-expanded')).toBe('false')
+    expect(w.find('[data-onglet="territoire"]').attributes('aria-expanded')).toBe('true')
+
+    // Sélection d'un segment dans Territoire(s) : son éditeur de filtre est le seul.
+    const cible = w.find('[data-territoire-cible]')
+    expect(cible.exists(), 'cible de segment').toBe(true)
+    await cible.trigger('click')
+    expect(compteFiltreEditeurs()).toBe(1)
+
+    // Données ouverte à côté : son catalogue rend, toujours un seul éditeur de filtre.
+    await w.find('[data-onglet="toile"]').trigger('click')
+    expect(w.findAll('.choix-donnees__item').some((b) => b.text().includes('Densit? de population'))).toBe(true)
+    expect(compteFiltreEditeurs()).toBe(1)
   })
 })
 
