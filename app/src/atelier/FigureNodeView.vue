@@ -19,10 +19,10 @@ import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
 import { figureReadLevel, figureReads } from '@/cahier/figure/read'
 import { cohortKey } from '@/atelier/figureReadPlan'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
-import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
+import { hauteurDessinFigurePx, scatterAxisTitleGeometry, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { FIGURE_VALEURS_CHARGEMENT_TEXT, figurePlotLabel } from '@/cahier/content'
 import { descripteurRenduOptionnel, styleVariablesGlyphesLegende } from '@/cahier/figure/renduMarque'
-import { ecartHauteurDessinFigure, resoudreEspacementFigure } from '@/cahier/figure/espacement'
+import { resoudreEspacementFigure } from '@/cahier/figure/espacement'
 
 interface AttrsFigure {
   spec: CahierFigureSpec | null
@@ -383,7 +383,7 @@ const axisYText = computed(() => {
 })
 /** La boîte du titre d'axe Y vient de la géométrie du nuage, pas de nombres écrits ici. */
 const titleBox = ref<ScatterTitleBox>(scatterAxisTitleGeometry(
-  CAHIER_SCATTER_HEIGHTS[height.value] + ecartHauteurDessinFigure(espacement.value),
+  hauteurDessinFigurePx(height.value, espacement.value),
 ))
 function onGeometry(box: ScatterTitleBox) { titleBox.value = box }
 

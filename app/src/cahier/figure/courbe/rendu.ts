@@ -1,6 +1,5 @@
 import CahierLineChart from '../marks/CahierLineChart.vue'
-import { CAHIER_SCATTER_HEIGHTS } from '../marks/cahierScatterGeometry'
-import { ecartHauteurDessinFigure } from '../espacement'
+import { hauteurDessinFigurePx } from '../marks/cahierScatterGeometry'
 import type { DescripteurRenduMarque } from '../renduMarque'
 import { entreesLegendeCourbes } from './modele'
 
@@ -17,7 +16,7 @@ export const renduCourbe: DescripteurRenduMarque = {
       courbe: ctx.modele.courbe,
       title: ctx.modele.title,
       height: ctx.height,
-      heightPx: CAHIER_SCATTER_HEIGHTS[ctx.height] + ecartHauteurDessinFigure(ctx.espacement),
+      heightPx: hauteurDessinFigurePx(ctx.height, ctx.espacement),
       mode: 'modele',
       loading: ctx.loading,
       errorText: ctx.erreur ?? '',
@@ -32,7 +31,7 @@ export const renduCourbe: DescripteurRenduMarque = {
       courbe: ctx.modele.courbe,
       title: ctx.modele.title,
       height: ctx.height,
-      heightPx: CAHIER_SCATTER_HEIGHTS[ctx.height] + ecartHauteurDessinFigure(ctx.espacement),
+      heightPx: hauteurDessinFigurePx(ctx.height, ctx.espacement),
       mode: 'lecteur',
       loading: ctx.loading,
       errorText: ctx.erreur ?? '',

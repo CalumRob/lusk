@@ -65,7 +65,7 @@ import FiltreEditor from './filtre/FiltreEditor.vue'
 import { iconeMarque } from './dialogue/EnteteDimension.vue'
 import { type OngletDonnee } from './OngletsDonnees.vue'
 import SqueletteDialogueFigure from './dialogue/SqueletteDialogueFigure.vue'
-import { largeurToileFigure } from './dialogue/toile'
+import { echellePourTenir, largeurReelleFigure } from './dialogue/toile'
 import { estTelephone } from './dialogue/telephone'
 import OngletTerritoire from './territoire/OngletTerritoire.vue'
 import {
@@ -1277,15 +1277,14 @@ const sectionsPourSquelette = computed(() =>
  */
 const sansToile = computed(() => props.mode === 'variable')
 
-/* La taille de la toile (#1663 revue round 5) : la figure se rend à sa largeur
-   RÉELLE dans le Format courant (`largeurToileFigure` : fraction de la colonne
-   du Format), réduite pour tenir dans la colonne de gauche — jamais élargie
-   au-delà ni rognée. On observe et on mesure le PARENT (la colonne de gauche
-   du squelette), pas la toile plafonnée elle-même : sinon la croissance de la
-   colonne ne serait jamais vue. Si le contenu dépasse la hauteur de la zone
-   (téléphone épinglé, palier « grande »), la toile entière est réduite à
-   l'échelle pour tenir en hauteur comme en largeur. Sans ResizeObserver
-   (tests), la toile prend toute la largeur par CSS. */
+/* La taille de la toile (#1663 revue round 6, ADR-0062 §5) : la figure est
+   DISPOSÉE à sa taille réelle dans le Format courant (`largeurReelleFigure` :
+   fraction de la colonne du Format), puis réduite uniformément
+   (`echellePourTenir`) pour tenir dans la colonne de gauche — jamais reflowée
+   à la colonne, jamais rognée ni déformée. On observe et on mesure le PARENT
+   (la colonne de gauche du squelette), pas la toile elle-même : sinon la
+   croissance de la colonne ne serait jamais vue. Sans ResizeObserver
+   (tests), l'échelle vaut 1 et la toile prend sa largeur réelle. */
 const zoneToile = ref<HTMLElement | null>(null)
 const contenuToile = ref<HTMLElement | null>(null)
 const tailleZoneToile = ref<{ largeur: number; hauteur: number }>({ largeur: 0, hauteur: 0 })
@@ -1316,27 +1315,28 @@ onBeforeUnmount(() => {
   observateurZone?.disconnect(); observateurZone = null
   observateurContenu?.disconnect(); observateurContenu = null
 })
-/** La largeur de rendu : la largeur réelle du Format, réduite à la colonne. */
-const largeurToilePx = computed(() => largeurToileFigure(tailleZoneToile.value.largeur, props.largeurFigure))
-/** L'échelle de tenue en hauteur (1 quand le contenu tient dans la zone). */
-const echelleToile = computed(() => {
-  const { hauteur } = tailleZoneToile.value
-  if (!(hauteur > 0) || !(hauteurContenuToile.value > 0)) return 1
-  return Math.min(1, hauteur / hauteurContenuToile.value)
-})
+/** La largeur de disposition : la taille réelle de la Figure dans le Format courant. */
+const largeurReellePx = computed(() => largeurReelleFigure(props.largeurFigure))
+/** L'échelle uniforme de tenue dans la zone (largeur ET hauteur ; 1 quand elle tient). */
+const echelleToile = computed(() => echellePourTenir(
+  tailleZoneToile.value.largeur,
+  tailleZoneToile.value.hauteur,
+  largeurReellePx.value,
+  hauteurContenuToile.value,
+))
 /** La boîte extérieure : la place exacte de la toile réduite, alignée en haut. */
 const styleCanvas = computed<Record<string, string> | undefined>(() => {
-  const px = largeurToilePx.value
+  const px = largeurReellePx.value
   if (px <= 0) return undefined
   const echelle = echelleToile.value
   const style: Record<string, string> = { width: `${Math.floor(px * echelle)}px` }
   if (hauteurContenuToile.value > 0 && echelle < 1) style.height = `${Math.floor(hauteurContenuToile.value * echelle)}px`
   return style
 })
-/** Le contenu à taille réelle, réduit par transform seulement s'il déborde. */
+/** Le contenu disposé à la taille réelle, réduit par transform s'il ne tient pas. */
 const styleContenuToile = computed<Record<string, string> | undefined>(() => {
   const style: Record<string, string> = {}
-  if (largeurToilePx.value > 0) style.width = `${largeurToilePx.value}px`
+  if (largeurReellePx.value > 0) style.width = `${largeurReellePx.value}px`
   const echelle = echelleToile.value
   if (echelle < 1) {
     style.transform = `scale(${echelle})`

@@ -121,11 +121,18 @@ export const FRACTIONS_LARGEUR_FIGURE: Readonly<Record<LargeurFigure, number>> =
 export function fractionLargeurFigure(largeur: LargeurFigure): number {
   return FRACTIONS_LARGEUR_FIGURE[largeur]
 }
-/** La largeur d'une Figure en pourcentage de sa colonne (la page et le lecteur). */
+/**
+ * La largeur d'une Figure en pourcentage de sa colonne (la page et le
+ * lecteur), aux VALEURS HISTORIQUES exactes (`33%`, `66.666%`) : le partage
+ * de la loi (revue round 6) ne doit pas changer la mise en page rendue.
+ * Dérivée de `LARGEURS_FIGURE`, même ordre que les fractions.
+ */
+const POURCENTAGES_LARGEUR_PAR_POSITION: readonly string[] = ['100%', '66.666%', '50%', '33%']
+export const POURCENTAGES_LARGEUR_FIGURE: Readonly<Record<LargeurFigure, string>> =
+  Object.fromEntries(LARGEURS_FIGURE.map((largeur, index) => [largeur, POURCENTAGES_LARGEUR_PAR_POSITION[index] ?? '100%'])) as Record<LargeurFigure, string>
+/** Le pourcentage de colonne d'une catégorie de largeur de Figure, tel que rendu en page. */
 export function pourcentageLargeurFigure(largeur: LargeurFigure): string {
-  const pourcent = fractionLargeurFigure(largeur) * 100
-  const entier = Math.round(pourcent)
-  return Math.abs(pourcent - entier) < 0.001 ? `${entier}%` : `${pourcent.toFixed(3).replace(/\.?0+$/, '')}%`
+  return POURCENTAGES_LARGEUR_FIGURE[largeur]
 }
 export const ALIGNEMENTS_FIGURE = ['left', 'center', 'right'] as const
 export type AlignementFigure = (typeof ALIGNEMENTS_FIGURE)[number]

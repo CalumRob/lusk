@@ -11,7 +11,7 @@ import {
 } from '@/cahier/document'
 import { construireNuage } from '@/cahier/figure/nuage/points'
 import { migrerDisplayTexte } from '@/cahier/figure/elementsTexte'
-import { ecartHauteurDessinFigure, resoudreEspacementFigure } from '@/cahier/figure/espacement'
+import { resoudreEspacementFigure } from '@/cahier/figure/espacement'
 import type { CahierFigureSpec, CahierFigureSpecResolu, ErreurFigure } from '@/cahier/figure/types'
 import { resoudreSpecFigure, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
 import type { FigureModel } from '@/cahier/figure/grammar'
@@ -19,7 +19,7 @@ import { composeFigure } from '@/cahier/figure/grammar'
 import { figureReadLevel } from '@/cahier/figure/read'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import {
-  CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry,
+  hauteurDessinFigurePx, scatterAxisTitleGeometry,
   type ScatterTitleBox,
 } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, figurePlotLabel } from '@/cahier/content'
@@ -221,8 +221,7 @@ const CahierDocNodes = defineComponent({
           // Sans nœud figureAxisY, aucun titre n'est réservé au rail (#1607).
           const axisYText = yChild ? (yText || (yAuto ? (defauts.figureAxisY ?? '') : '')) : ''
           const titleBox = titleBoxes.value[i] ?? scatterAxisTitleGeometry(
-            CAHIER_SCATTER_HEIGHTS[figureAttrs.height ?? HAUTEUR_FIGURE_DEFAUT]
-              + ecartHauteurDessinFigure(resoudreEspacementFigure(spec)),
+            hauteurDessinFigurePx(figureAttrs.height ?? HAUTEUR_FIGURE_DEFAUT, resoudreEspacementFigure(spec)),
           )
           const rendu = descripteurRenduOptionnel(spec.mark)
           // L'échec propre à CETTE figure, et lui seul (#1653 revue round 3) :

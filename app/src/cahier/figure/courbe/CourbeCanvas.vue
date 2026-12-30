@@ -30,9 +30,8 @@ import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { FigureCourbeModel, FigureCourbeSerieModel, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
 import { idSerie } from '@/cahier/figure/courbe/types'
 import type { FigureTerritoryBinding } from '@/cahier/figure/barres/types'
-import { ecartHauteurDessinFigure } from '@/cahier/figure/espacement'
-import { CAHIER_SCATTER_HEIGHTS } from '@/cahier/figure/marks/cahierScatterGeometry'
-import type { HauteurFigure } from '@/cahier/document'
+import { hauteurDessinFigurePx } from '@/cahier/figure/marks/cahierScatterGeometry'
+import { HAUTEUR_FIGURE_DEFAUT, type HauteurFigure } from '@/cahier/document'
 import type { FigureSpacing } from '@/cahier/figure/types'
 import { idParentModele, libelleTerritoireBinding } from '@/cahier/figure/core/generateur'
 import { nomSerieEcrite } from '@/cahier/figure/core/noms'
@@ -200,8 +199,8 @@ const noteCible = computed(() => {
     <div class="courbe-canvas__dessin" data-dessin contenteditable="false">
       <CahierLineChart
         :courbe="modeleAffiche"
-        :height="props.hauteurFigure ?? 'normal'"
-        :height-px="CAHIER_SCATTER_HEIGHTS[props.hauteurFigure ?? 'normal'] + ecartHauteurDessinFigure(props.espacement)"
+        :height="props.hauteurFigure ?? HAUTEUR_FIGURE_DEFAUT"
+        :height-px="hauteurDessinFigurePx(props.hauteurFigure ?? HAUTEUR_FIGURE_DEFAUT, props.espacement)"
         mode="lecteur"
         interactive
         toile

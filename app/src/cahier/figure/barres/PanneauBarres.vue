@@ -752,7 +752,9 @@ const libellesPartages = computed(() => {
 .panneau-marque { display: contents; }
 .choix-donnees__label { display: block; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); margin-bottom: 4px; }
 .choix-donnees__barres { grid-column: 1 / -1; }
-.choix-donnees__portee { grid-column: 1 / -1; min-width: 0; display: grid; gap: 6px; border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); padding: 8px 10px; margin: 0; }
+/* Sans cadre (#1663 revue round 6), comme la zone de toile : l'en-tête de portée
+   vit au-dessus du dessin, espacé de sa barre d'outils. */
+.choix-donnees__portee { grid-column: 1 / -1; min-width: 0; display: grid; gap: 6px; margin: 0 0 var(--space-3); }
 .choix-donnees__portee-entete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .choix-donnees__portee-toggle { min-height: 2rem; padding: 0.25rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.85rem/1.3 var(--font-body); cursor: pointer; }
 .choix-donnees__portee-toggle[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }

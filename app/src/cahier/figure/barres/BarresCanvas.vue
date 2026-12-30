@@ -49,9 +49,8 @@ import {
   nomBarreEcrite, nomGroupeAffiche as nomGroupeAfficheLoi, nomUniteAffiche,
 } from '@/cahier/figure/core/noms'
 import type { FigureBarsSpec, FigureSpacing } from '@/cahier/figure/types'
-import { ecartHauteurDessinFigure } from '@/cahier/figure/espacement'
-import { CAHIER_SCATTER_HEIGHTS } from '@/cahier/figure/marks/cahierScatterGeometry'
-import type { HauteurFigure } from '@/cahier/document'
+import { hauteurDessinFigurePx } from '@/cahier/figure/marks/cahierScatterGeometry'
+import { HAUTEUR_FIGURE_DEFAUT, type HauteurFigure } from '@/cahier/document'
 import { creerSelectionCles } from '@/cahier/figure/panneaux'
 import GroupeControles from '@/cahier/figure/toile/GroupeControles.vue'
 import BoutonToile from '@/cahier/figure/toile/BoutonToile.vue'
@@ -543,8 +542,8 @@ const noteCible = computed(() => {
     <div ref="dessin" class="barres-canvas__dessin" data-dessin contenteditable="false" @click="surClicDessin">
       <CahierBarChart
         :bars="modeleAffiche"
-        :height="props.hauteurFigure ?? 'normal'"
-        :height-px="CAHIER_SCATTER_HEIGHTS[props.hauteurFigure ?? 'normal'] + ecartHauteurDessinFigure(props.espacement)"
+        :height="props.hauteurFigure ?? HAUTEUR_FIGURE_DEFAUT"
+        :height-px="hauteurDessinFigurePx(props.hauteurFigure ?? HAUTEUR_FIGURE_DEFAUT, props.espacement)"
         mode="lecteur"
         interactive
         toile

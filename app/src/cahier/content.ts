@@ -1383,10 +1383,18 @@ interface ChoixFormat {
   id: 'web' | 'a4' | 'diapositives'
   label: string
   disponible: boolean
+  /**
+   * La largeur de la colonne du Format en px CSS — la colonne où le Cahier
+   * pose réellement ses Figures dans ce Format (pour Web, la colonne bureau
+   * approuvée mesurée par la grammaire PDF, `LARGEUR_COLONNE_BUREAU_PX` :
+   * un test épingle les deux valeurs). Absente tant que le Format n'est pas
+   * disponible : #1667 (sélecteur d'aperçu) la fournira alors.
+   */
+  largeurColonnePx?: number
 }
 
 export const FORMATS: readonly ChoixFormat[] = [
-  { id: 'web', label: 'Web', disponible: true },
+  { id: 'web', label: 'Web', disponible: true, largeurColonnePx: 1010.4 },
   { id: 'a4', label: 'A4', disponible: false },
   { id: 'diapositives', label: 'Diapositives', disponible: false },
 ]

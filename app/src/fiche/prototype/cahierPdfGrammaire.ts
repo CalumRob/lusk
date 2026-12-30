@@ -28,8 +28,16 @@
  */
 import { POLICE_PDF } from './cahierPdfFonts'
 
+/**
+ * La colonne bureau approuvée du Cahier Web, en px CSS : la largeur réelle où
+ * la page pose ses Figures sur bureau (mesurée sur les artefacts approuvés
+ * R1–R3). Propriétaire de la mesure — le contrat `FORMATS` (Web) la reprend
+ * pour rendre la toile de l'Éditeur à taille réelle, et un test les épingle.
+ */
+export const LARGEUR_COLONNE_BUREAU_PX = 1010.4
+
 /** Approved A4 projection: 531.28 pt of content for a 1010.4 px desktop column. */
-const ECHELLE_LECTURE_CSS_PX = 531.28 / 1010.4
+const ECHELLE_LECTURE_CSS_PX = 531.28 / LARGEUR_COLONNE_BUREAU_PX
 
 /** The owner's fixed CSS-px → pt mapping for the approved 18 px comparison names. */
 const PT_PAR_CSS_PX_FIXE = 0.75
