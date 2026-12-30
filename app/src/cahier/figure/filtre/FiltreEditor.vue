@@ -37,7 +37,7 @@ import {
   FIGURE_FILTRE_EXPRESSION_MAX_LENGTH, FIGURE_FILTRE_EXPRESSION_VIDE_AIDE_TEXT,
   FIGURE_FILTRE_EFFET_AUCUN_TEXT, FIGURE_FILTRE_EFFET_BARRES_VARIE_TEXT, FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT,
   FIGURE_FILTRE_EFFET_LIBRE_TEXT, FIGURE_FILTRE_LISTE_TITRE_LABEL,
-  FIGURE_FILTRE_MODIFIER_CONDITION_LABEL, FIGURE_FILTRE_CONDITION_NIVEAU_TEXT,
+  FIGURE_FILTRE_EN_COURS_LABEL, FIGURE_FILTRE_MODIFIER_CONDITION_LABEL, FIGURE_FILTRE_CONDITION_NIVEAU_TEXT,
   FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE, FIGURE_FILTRE_RETIRER_CONDITION_LABEL,
   FIGURE_FILTRE_SUPPRIMER_CONDITION_LABEL, FIGURE_FILTRE_TOUTES_CONDITIONS_LABEL,
   FIGURE_FILTRE_UTILISER_CONDITION_LABEL,
@@ -55,10 +55,14 @@ import DetailCondition from '@/cahier/conditions/DetailCondition.vue'
 import SelecteurVariableCondition from '@/cahier/conditions/SelecteurVariableCondition.vue'
 import {
   ajouterCondition, copierCondition, entreeFiltreDepuisTest,
-  lettresDeLaListe, lettresReferencees, modifierConditionDuCahier,
+  lettresDeLaListe, modifierConditionDuCahier,
   resoudreFiltreDepuisListe, retirerCondition as retirerDeLaListe,
   testDepuisEntreeFiltre, type ListeConditionsCahier,
 } from '@/cahier/conditions/listeCahier'
+import {
+  ajouterLettreExpression, lettresReferenceesExpression, renommerLettresExpression,
+  retirerLettreExpression,
+} from '../core/filtreNotions'
 import type { ConditionRegleEntree } from '@/cahier/regles/types'
 import { verbaliserCondition } from '@/cahier/regles/registreConditions'
 
@@ -119,7 +123,7 @@ const emit = defineEmits<{
 const ctxVerbalisation = computed(() => ({ discovery: props.discovery, reference: props.reference }))
 const lettresListe = computed(() => lettresDeLaListe(props.conditions))
 const lettresReferenceesCourantes = computed(() =>
-  lettresReferencees(props.modelValue).filter((lettre) => props.conditions.entrees[lettre]))
+  lettresReferenceesExpression(props.modelValue).filter((lettre) => props.conditions.entrees[lettre]))
 const lettreSelectionnee = ref<string | null>(null)
 watch(lettresListe, (nouvelles) => {
   if (lettreSelectionnee.value && !nouvelles.includes(lettreSelectionnee.value)) {
@@ -129,7 +133,7 @@ watch(lettresListe, (nouvelles) => {
 // Changement de portée ou de brouillon (l'expression vient de l'hôte) : la
 // sélection explicite d'une autre portée ne doit pas fuiter dans celle-ci.
 watch(() => props.modelValue, (nouvelle) => {
-  if (lettreSelectionnee.value && !lettresReferencees(nouvelle).includes(lettreSelectionnee.value)) {
+  if (lettreSelectionnee.value && !lettresReferenceesExpression(nouvelle).includes(lettreSelectionnee.value)) {
     lettreSelectionnee.value = null
   }
 })
@@ -157,60 +161,12 @@ const erreurExpression = computed(() =>
 
 /* ------------------------------------------------------- texte d'expression */
 
-/** Les jetons d'un texte d'expression : mots, parenthèses (espaces perdus, reconstruits à la jointure). */
-function jetonsExpression(texte: string): string[] {
-  return texte.match(/[A-Za-zÀ-ÿ]+|\(|\)/g) ?? []
-}
-
-function joindreJetons(jetons: string[]): string {
-  return jetons.join(' ').replace(/\( /g, '(').replace(/ \)/g, ')')
-}
-
-const OPERATEURS_EXPRESSION = new Set(['ET', 'AND', 'OU', 'OR', 'NON', 'NOT'])
-
-/** Retire une lettre de l'expression et nettoie les opérateurs pendants — le texte restant reste lisible. */
-function retirerLettreDeExpression(texte: string, lettre: string): string {
-  let jetons = jetonsExpression(texte).filter((jeton) => jeton.toUpperCase() !== lettre.toUpperCase())
-  let change = true
-  while (change && jetons.length) {
-    change = false
-    // Opérateur en tête ou en queue, parenthèses vides, opérateur contre une parenthèse.
-    if (OPERATEURS_EXPRESSION.has(jetons[0]!.toUpperCase())) { jetons = jetons.slice(1); change = true; continue }
-    const dernier = jetons[jetons.length - 1]!
-    if (OPERATEURS_EXPRESSION.has(dernier.toUpperCase())) { jetons = jetons.slice(0, -1); change = true; continue }
-    const vide = jetons.findIndex((jeton, i) => jeton === '(' && jetons[i + 1] === ')')
-    if (vide >= 0) { jetons = [...jetons.slice(0, vide), ...jetons.slice(vide + 2)]; change = true; continue }
-    const contreOuvrante = jetons.findIndex((jeton, i) =>
-      jeton === '(' && OPERATEURS_EXPRESSION.has(jetons[i + 1]?.toUpperCase() ?? ''))
-    if (contreOuvrante >= 0) { jetons.splice(contreOuvrante + 1, 1); change = true; continue }
-    const contreFermante = jetons.findIndex((jeton, i) =>
-      jeton === ')' && OPERATEURS_EXPRESSION.has(jetons[i - 1]?.toUpperCase() ?? ''))
-    if (contreFermante > 0) { jetons.splice(contreFermante - 1, 1); change = true; continue }
-    const doubleOperateur = jetons.findIndex((jeton, i) =>
-      i > 0 && OPERATEURS_EXPRESSION.has(jeton.toUpperCase())
-      && OPERATEURS_EXPRESSION.has(jetons[i - 1]!.toUpperCase()))
-    if (doubleOperateur > 0) { jetons.splice(doubleOperateur - 1, 1); change = true; continue }
-  }
-  return joindreJetons(jetons)
-}
-
-/** Substitue une lettre par une autre dans le texte (copie « pour cette figure seulement »). */
-function remplacerLettreDansExpression(texte: string, ancienne: string, nouvelle: string): string {
-  return joindreJetons(jetonsExpression(texte).map((jeton) =>
-    jeton.toUpperCase() === ancienne.toUpperCase() ? nouvelle : jeton))
-}
-
-function ajouterLettreExpression(texte: string, lettre: string): string {
-  const base = texte.trim()
-  return base ? `${base} ET ${lettre}` : lettre
-}
-
 function surExpression(texte: string): void {
   emit('update:modelValue', texte)
 }
 
 function retirerCarte(lettre: string): void {
-  emit('update:modelValue', retirerLettreDeExpression(props.modelValue, lettre))
+  emit('update:modelValue', retirerLettreExpression(props.modelValue, lettre))
   if (lettreSelectionnee.value === lettre) lettreSelectionnee.value = null
 }
 
@@ -223,9 +179,10 @@ function lignePourLettre(lettre: string): string {
   const suffixeNiveau = entree.condition.kind === 'niveau'
     ? ''
     : ` — mesurée sur ${FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE[entree.condition.niveauMesure]}`
-  const base = entree.condition.kind === 'niveau'
+  const convertie = entreeFiltreDepuisTest(entree.condition)
+  const base = entree.condition.kind === 'niveau' || !convertie
     ? verbaliserCondition(entree.condition, ctxVerbalisation.value)
-    : libelleConditionFiltre(entreeFiltreDepuisTest(entree.condition)!, ctxVerbalisation.value)
+    : libelleConditionFiltre(convertie, ctxVerbalisation.value)
   return `${nom ? `${nom} — ` : ''}${base}${suffixeNiveau}`
 }
 /** Le nom de la variable d'une condition : cliquable dans la ligne, il ouvre le sélecteur. */
@@ -284,6 +241,11 @@ const phraseEffet = computed(() => {
 function fixerNom(lettre: string, nom: string): void {
   emit('update:conditions', modifierConditionDuCahier(props.conditions, lettre, { nom: nom.trim() || null }))
 }
+function surNomCondition(event: Event): void {
+  const sel = selectionnee.value
+  if (!sel) return
+  fixerNom(sel.lettre, (event.target as HTMLInputElement).value)
+}
 
 function copierPourCetteFigure(): void {
   const sel = selectionnee.value
@@ -291,7 +253,7 @@ function copierPourCetteFigure(): void {
   const copie = copierCondition(props.conditions, sel.lettre)
   if (!copie) return
   emit('update:conditions', copie.liste)
-  emit('update:modelValue', remplacerLettreDansExpression(props.modelValue, sel.lettre, copie.lettre))
+  emit('update:modelValue', renommerLettresExpression(props.modelValue, new Map([[sel.lettre, copie.lettre]])))
   lettreSelectionnee.value = copie.lettre
 }
 
@@ -318,7 +280,7 @@ function modifierDepuisListe(lettre: string): void {
 }
 function supprimerDepuisListe(lettre: string): void {
   const usages: string[] = []
-  if (lettresReferencees(props.modelValue).includes(lettre)) usages.push('le filtre en cours')
+  if (lettresReferenceesExpression(props.modelValue).includes(lettre)) usages.push(FIGURE_FILTRE_EN_COURS_LABEL)
   for (const usage of props.utilisations[lettre] ?? []) {
     if (!usages.includes(usage)) usages.push(usage)
   }
@@ -547,7 +509,7 @@ function appliquerBornes(minimum: number, maximum: number): void {
   })
   // Le seuil posé fait entrer la lettre dans l'expression si elle n'y est
   // pas encore (Valeur fraîche ajoutée libre, exclue à l'ajout).
-  if (!seuil.libre && !lettresReferencees(props.modelValue).includes(sel.lettre)) {
+  if (!seuil.libre && !lettresReferenceesExpression(props.modelValue).includes(sel.lettre)) {
     emit('update:modelValue', ajouterLettreExpression(props.modelValue, sel.lettre))
   }
 }
@@ -705,7 +667,7 @@ function basculerCategorie(cle: string, coche: boolean): void {
                   type="text"
                   class="filtre-editeur__nom-input"
                   :value="selectionnee.entree.nom ?? ''"
-                  @input="fixerNom(selectionnee.lettre, ($event.target as HTMLInputElement).value)"
+                  @input="surNomCondition($event)"
                 />
               </label>
               <button
@@ -754,7 +716,8 @@ function basculerCategorie(cle: string, coche: boolean): void {
 .filtre-editeur { display: grid; gap: var(--space-3); min-width: 0; max-width: 100%; color: var(--editorial-ink, var(--ink)); }
 .filtre-editeur__entete { display: flex; }
 .filtre-editeur__toutes { min-height: 2.2rem; padding: 0.35rem 0.8rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 600 0.9rem/1.3 var(--font-body); cursor: pointer; }
-.filtre-editeur__toutes:hover, .filtre-editeur__toutes:focus-visible { outline: none; font-weight: 700; }
+.filtre-editeur__toutes:hover { font-weight: 700; }
+.filtre-editeur__toutes:focus-visible { outline: var(--focus-ring); outline-offset: 2px; font-weight: 700; }
 .filtre-editeur__colonnes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); min-width: 0; max-width: 100%; align-items: start; }
 .filtre-editeur__colonnes > * { min-width: 0; }
 .filtre-editeur__droite { display: grid; gap: var(--space-3); min-width: 0; }
@@ -771,7 +734,8 @@ function basculerCategorie(cle: string, coche: boolean): void {
 .filtre-editeur__liste-texte { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font: 400 0.9rem/1.35 var(--font-body); }
 .filtre-editeur__liste-actions { display: flex; flex-wrap: wrap; gap: 4px; flex: 0 0 auto; }
 .filtre-editeur__liste-bouton { min-height: 2rem; padding: 0.25rem 0.6rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.85rem/1.3 var(--font-body); cursor: pointer; }
-.filtre-editeur__liste-bouton:hover, .filtre-editeur__liste-bouton:focus-visible { outline: none; font-weight: 600; }
+.filtre-editeur__liste-bouton:hover { font-weight: 600; }
+.filtre-editeur__liste-bouton:focus-visible { outline: var(--focus-ring); outline-offset: 2px; font-weight: 600; }
 .filtre-editeur__liste-bouton--supprimer { color: var(--red); }
 .filtre-editeur__nom { display: grid; gap: 2px; font: var(--type-figure-label); color: var(--text-secondary); min-width: 0; }
 .filtre-editeur__nom-input { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 2.2rem; padding: 0.4rem 0.55rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 400 0.95rem/1.35 var(--font-body); }

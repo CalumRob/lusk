@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 
 import {
   ajouterCondition, copierCondition, entreeFiltreDepuisTest, lettrePourIndice,
-  lettresReferencees, LISTE_CONDITIONS_VIDE, modifierConditionDuCahier,
+  LISTE_CONDITIONS_VIDE, modifierConditionDuCahier,
   prochaineLettre, resoudreFiltreDepuisListe, retirerCondition,
   testDepuisEntreeFiltre, utilisationsParLettre,
   type ListeConditionsCahier,
 } from '@/cahier/conditions/listeCahier'
+import { lettresReferenceesExpression } from '@/cahier/figure/core/filtreNotions'
 import type { ConditionValeur } from '@/cahier/regles/types'
 
 const valeur: ConditionValeur = {
@@ -107,7 +108,7 @@ describe('liste des Conditions du Cahier (#1654)', () => {
   })
 
   it('extrait les lettres référencées et les utilisations', () => {
-    expect(lettresReferencees('A ET (AA OU NON B)')).toEqual(['A', 'AA', 'B'])
+    expect(lettresReferenceesExpression('A ET (AA OU NON B)')).toEqual(['A', 'AA', 'B'])
     const usages = utilisationsParLettre([
       { libelle: 'Figure de la page « Une »', expression: 'A ET B' },
       { libelle: 'Règle de la page « Deux »', expression: 'B' },

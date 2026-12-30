@@ -11,13 +11,15 @@
  * du moteur de figure (`FiltreConditionEntree`) est la seule couture entre
  * les deux mondes, jamais une seconde grammaire.
  */
+import { FIGURE_FILTRE_CONDITION_NIVEAU_TEXT } from '../content'
 import {
-  expressionAutomatique, parserExpressionFiltre,
+  expressionAutomatique, lettresReferenceesExpression, parserExpressionFiltre, renommerLettresExpression,
   type FiltreConditionEntree,
   type FiltreSpecData,
 } from '../figure/core/filtreNotions'
 import { groupesDesBarres } from '../figure/barres/types'
 import type { CahierFigureSpec, CahierFigureSpecResolu } from '../figure/types'
+import { predicatAttribut, predicatValeur } from '../regles/registreConditions'
 import type { ConditionRegleEntree, ConditionRegleStockee } from '../regles/types'
 
 export type { ConditionRegleEntree, ConditionRegleStockee }
@@ -106,7 +108,7 @@ export function modifierConditionDuCahier(
 ): ListeConditionsCahier {
   const actuelle = liste.entrees[lettre]
   if (!actuelle) return liste
-  const nom = patch.nom === null ? '' : (patch.nom ?? actuelle.nom ?? '')
+  const nom = (patch.nom === null ? '' : (patch.nom ?? actuelle.nom ?? '')).trim()
   const entree: ConditionRegleEntree = {
     condition: patch.condition ?? actuelle.condition,
     ...(nom ? { nom } : {}),
@@ -130,7 +132,7 @@ export function copierCondition(
 /**
  * Retire une Condition de la liste. Le compteur ne recule jamais : sa
  * lettre ne sera jamais réattribuée. C'est à l'appelant de refuser une
- * suppression encore utilisée (`refusSuppressionCondition`, content).
+ * suppression encore utilisée (les usages viennent d'`utilisationsParLettre`).
  */
 export function retirerCondition(liste: ListeConditionsCahier, lettre: string): ListeConditionsCahier {
   if (!liste.entrees[lettre]) return liste
@@ -148,17 +150,18 @@ export function retirerCondition(liste: ListeConditionsCahier, lettre: string): 
  * lignes d'une figure partagent un niveau) : null, jamais un prédicat inventé.
  */
 export function entreeFiltreDepuisTest(test: ConditionRegleStockee): FiltreConditionEntree | null {
+  // Même conversion que l'évaluation des Règles (`predicatAttribut`/`predicatValeur`
+  // du registre, libre compris) : une seule couture test → prédicat du moteur.
   if (test.kind === 'attribut') {
-    return {
-      source: { kind: 'reference', attribut: test.attribut, niveau: test.niveauMesure },
-      condition: { kind: 'dans', valeurs: [...test.valeurs] },
-    }
+    const predicat = predicatAttribut(test)
+    return { source: predicat.source, condition: predicat.condition }
   }
   if (test.kind === 'valeur') {
+    const predicat = predicatValeur(test)
     return {
-      source: { kind: 'cellule', cellule: test.cellule, niveau: test.niveauMesure },
-      condition: test.condition,
-      ...(test.libre ? { libre: true } : {}),
+      source: predicat.source,
+      condition: predicat.condition,
+      ...(predicat.libre ? { libre: true } : {}),
     }
   }
   return null
@@ -189,21 +192,6 @@ export function testDepuisEntreeFiltre(entree: FiltreConditionEntree): Condition
   }
 }
 
-/** Les lettres référencées par un texte d'expression, dans l'ordre, sans doublon. */
-export function lettresReferencees(expression: string): string[] {
-  const operateurs = new Set(['ET', 'AND', 'OU', 'OR', 'NON', 'NOT'])
-  const vues = new Set<string>()
-  const out: string[] = []
-  for (const mot of expression.match(/[A-Za-zÀ-ÿ]+/g) ?? []) {
-    const maj = mot.toUpperCase()
-    if (operateurs.has(maj) || !/^[A-Z]+$/.test(maj)) continue
-    if (vues.has(maj)) continue
-    vues.add(maj)
-    out.push(maj)
-  }
-  return out
-}
-
 export interface ResultatResolutionFiltreListe {
   /** Le filtre résolu pour le moteur de figure (conditions référencées seulement). */
   filtre: FiltreSpecData
@@ -225,13 +213,13 @@ export function resoudreFiltreDepuisListe(
   if (!texte.trim()) {
     return { filtre: { conditions: {}, expression: '', auto: true }, erreur: null }
   }
-  const referencees = lettresReferencees(texte)
+  const referencees = lettresReferenceesExpression(texte)
   for (const lettre of referencees) {
     if (liste.entrees[lettre]?.condition.kind === 'niveau') {
       return {
         filtre: { conditions: {}, expression: texte, auto: false },
         erreur: {
-          message: `La condition ${lettre} porte sur le niveau du territoire : elle ne peut pas restreindre la population d’une figure.`,
+          message: FIGURE_FILTRE_CONDITION_NIVEAU_TEXT,
           position: Math.max(0, texte.toUpperCase().indexOf(lettre)),
         },
       }
@@ -275,40 +263,8 @@ export function resoudreSpecFigure(
   void _f
   const resolu: CahierFigureSpecResolu = { ...reste }
   if (spec.filtre?.trim()) resolu.filtre = resoudreFiltreDepuisListe(spec.filtre, liste).filtre
-  if (bars) {
-    resolu.bars = {
-      ...bars,
-      bars: groupesDesBarres(bars).map((groupe) => ({
-        ...groupe,
-        barres: groupe.barres.map((barre) => ({
-          ...barre,
-          segments: barre.segments.map((segment) => {
-            const { filtre: texte, ...sansFiltre } = segment
-            return texte?.trim()
-              ? { ...sansFiltre, filtre: resoudreFiltreDepuisListe(texte, liste).filtre }
-              : sansFiltre
-          }),
-        })),
-      })),
-    }
-  }
-  if (anneau) {
-    resolu.anneau = {
-      ...anneau,
-      groupes: anneau.groupes.map((groupe) => ({
-        ...groupe,
-        rings: groupe.rings.map((ring) => ({
-          ...ring,
-          parts: ring.parts.map((part) => {
-            const { filtre: texte, ...sansFiltre } = part
-            return texte?.trim()
-              ? { ...sansFiltre, filtre: resoudreFiltreDepuisListe(texte, liste).filtre }
-              : sansFiltre
-          }),
-        })),
-      })),
-    }
-  }
+  if (bars) resolu.bars = resoudrePartBarres(bars, liste)
+  if (anneau) resolu.anneau = resoudrePartAnneau(anneau, liste)
   return resolu
 }
 
@@ -334,50 +290,31 @@ export function resoudrePartBarres(
   }
 }
 
-/** La spec stockée depuis la spec résolue : l'inverse exact de `resoudreSpecFigure`. */
-export function specStockeeDepuisResolue(spec: CahierFigureSpecResolu): CahierFigureSpec {
-  const { filtre, bars, anneau, ...reste } = spec
-  const stockee: CahierFigureSpec = { ...reste }
-  const expression = expressionDepuisFiltreResolu(filtre)
-  if (expression !== undefined) stockee.filtre = expression
-  if (bars) {
-    stockee.bars = {
-      ...bars,
-      bars: bars.bars.map((groupe) => ({
-        ...groupe,
-        barres: groupe.barres.map((barre) => ({
-          ...barre,
-          segments: barre.segments.map((segment) => {
-            const { filtre: filtreSegment, ...sansFiltre } = segment
-            const texte = expressionDepuisFiltreResolu(filtreSegment)
-            return texte !== undefined ? { ...sansFiltre, filtre: texte } : sansFiltre
-          }),
-        })),
+/** La part Anneau résolue depuis sa forme stockée (parts au filtre résolu). */
+export function resoudrePartAnneau(
+  anneau: NonNullable<CahierFigureSpec['anneau']>,
+  liste: ListeConditionsCahier,
+): NonNullable<CahierFigureSpecResolu['anneau']> {
+  return {
+    ...anneau,
+    groupes: anneau.groupes.map((groupe) => ({
+      ...groupe,
+      rings: groupe.rings.map((ring) => ({
+        ...ring,
+        parts: ring.parts.map((part) => {
+          const { filtre: texte, ...sansFiltre } = part
+          return texte?.trim()
+            ? { ...sansFiltre, filtre: resoudreFiltreDepuisListe(texte, liste).filtre }
+            : sansFiltre
+        }),
       })),
-    }
+    })),
   }
-  if (anneau) {
-    stockee.anneau = {
-      ...anneau,
-      groupes: anneau.groupes.map((groupe) => ({
-        ...groupe,
-        rings: groupe.rings.map((ring) => ({
-          ...ring,
-          parts: ring.parts.map((part) => {
-            const { filtre: filtrePart, ...sansFiltre } = part
-            const texte = expressionDepuisFiltreResolu(filtrePart)
-            return texte !== undefined ? { ...sansFiltre, filtre: texte } : sansFiltre
-          }),
-        })),
-      })),
-    }
-  }
-  return stockee
 }
 
 /**
- * La forme stockée d'une spec résolue AVEC sa liste de Conditions : couture
- * inverse de `resoudreSpecFigure` pour qui n'a que la forme résolue en main
+ * La forme stockée d'une spec résolue AVEC sa liste de Conditions : l'inverse
+ * de `resoudreSpecFigure` pour qui n'a que la forme résolue en main
  * (fixtures). Chaque entrée de filtre résolu redevient une Condition de la
  * liste ; deux entrées de MÊME lettre mais de tests différents (lettres
  * locales de l'ancien format) sont renumérotées — la seconde reçoit une
@@ -409,42 +346,43 @@ export function specStockeeAvecListeDepuisResolue(spec: CahierFigureSpecResolu):
     }
     if (!correspondance.size) return undefined
     const texte = filtre.auto ? expressionAutomatique(filtre.conditions) : (filtre.expression ?? '')
-    return texte.replace(/[A-Za-zÀ-ÿ]+/g, (mot) => correspondance.get(mot.toUpperCase()) ?? mot)
+    return renommerLettresExpression(texte, correspondance)
   }
-  const stockee = specStockeeDepuisResolue(spec)
+  // L'unique marche résolu → stocké (#1654 revue) : chaque filtre (figure,
+  // segments, parts) passe par `convertir` ci-dessus.
+  const { filtre: _filtreResolu, bars: barsResolus, anneau: anneauResolu, ...reste } = spec
+  void _filtreResolu
+  const stockee: CahierFigureSpec = { ...reste }
   const filtreFigure = convertir(spec.filtre)
   if (filtreFigure !== undefined) stockee.filtre = filtreFigure
-  else delete stockee.filtre
-  if (spec.bars && stockee.bars) {
-    const groupesResolus = spec.bars.bars
+  if (barsResolus) {
     stockee.bars = {
-      ...stockee.bars,
-      bars: stockee.bars.bars.map((groupe, indexGroupe) => ({
+      ...barsResolus,
+      bars: barsResolus.bars.map((groupe) => ({
         ...groupe,
-        barres: groupe.barres.map((barre, indexBarre) => ({
+        barres: groupe.barres.map((barre) => ({
           ...barre,
-          segments: barre.segments.map((segment, indexSegment) => {
-            const texte = convertir(groupesResolus[indexGroupe]?.barres[indexBarre]?.segments[indexSegment]?.filtre)
+          segments: barre.segments.map((segment) => {
             const { filtre: _avant, ...sansFiltre } = segment
             void _avant
+            const texte = convertir(segment.filtre)
             return texte !== undefined ? { ...sansFiltre, filtre: texte } : sansFiltre
           }),
         })),
       })),
     }
   }
-  if (spec.anneau && stockee.anneau) {
-    const groupesResolus = spec.anneau.groupes
+  if (anneauResolu) {
     stockee.anneau = {
-      ...stockee.anneau,
-      groupes: stockee.anneau.groupes.map((groupe, indexGroupe) => ({
+      ...anneauResolu,
+      groupes: anneauResolu.groupes.map((groupe) => ({
         ...groupe,
-        rings: groupe.rings.map((ring, indexRing) => ({
+        rings: groupe.rings.map((ring) => ({
           ...ring,
-          parts: ring.parts.map((part, indexPart) => {
-            const texte = convertir(groupesResolus[indexGroupe]?.rings[indexRing]?.parts[indexPart]?.filtre)
+          parts: ring.parts.map((part) => {
             const { filtre: _avant, ...sansFiltre } = part
             void _avant
+            const texte = convertir(part.filtre)
             return texte !== undefined ? { ...sansFiltre, filtre: texte } : sansFiltre
           }),
         })),
@@ -472,7 +410,7 @@ export function utilisationsParLettre(
 ): Record<string, string[]> {
   const out: Record<string, string[]> = {}
   for (const source of sources) {
-    for (const lettre of lettresReferencees(source.expression)) {
+    for (const lettre of lettresReferenceesExpression(source.expression)) {
       const libelles = out[lettre] ?? []
       if (!libelles.includes(source.libelle)) libelles.push(source.libelle)
       out[lettre] = libelles

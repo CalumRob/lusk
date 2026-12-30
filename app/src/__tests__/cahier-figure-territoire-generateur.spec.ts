@@ -21,7 +21,7 @@ import { developperSerie, replierSerie } from '@/cahier/figure/courbe/brouillon'
 import type { FigureCourbeSerie, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
 import { displayedByDefault } from '@/cahier/figure/types'
 import type { CahierFigureSpecResolu } from '@/cahier/figure/types'
-import { resoudrePartBarres, specStockeeAvecListeDepuisResolue, specStockeeDepuisResolue } from '@/cahier/conditions/listeCahier'
+import { resoudrePartBarres, specStockeeAvecListeDepuisResolue } from '@/cahier/conditions/listeCahier'
 import type { Territoire } from '@/payload/types'
 
 const reference: Territoire[] = [
@@ -562,7 +562,7 @@ describe('expansion modèle Barres (#1487)', () => {
         { cell: CELL2, territory: { kind: 'fixed', type: 'epci', id: '200000001' } },
       ],
     }])])
-    const departStocke = specStockeeDepuisResolue(depart).bars!
+    const departStocke = specStockeeAvecListeDepuisResolue(depart).spec.bars!
     const dev0 = developperSegment(departStocke, 'b1', 0, { level: 'commune', placement: 'dans-groupe' })
     const developpe = developperSegment(dev0, 'b1', 1, { level: 'commune', placement: 'dans-groupe' })
     const docDeveloppe: CahierFigureSpecResolu = { ...depart, bars: resoudrePartBarres(developpe, specStockeeAvecListeDepuisResolue(depart).liste) }
@@ -1006,10 +1006,10 @@ describe('brouillon — développer / replier (#1487)', () => {
         }],
       }],
     }
-    const depart = specStockeeDepuisResolue({
+    const depart = specStockeeAvecListeDepuisResolue({
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
       encodings: {}, display: displayedByDefault(), texts: {}, bars: departResolu,
-    }).bars!
+    }).spec.bars!
     const developpe = developperSegment(depart, 'b1', 0, { level: 'commune', placement: 'nouveaux-groupes' })
     const segment = developpe.bars[0]!.barres[0]!.segments[0]!
     expect(segment.territory).toEqual({
@@ -1030,7 +1030,7 @@ describe('brouillon — développer / replier (#1487)', () => {
   })
 
   it('Barres : développer depuis le Cahier garde la source Cahier ; niveau et placement toujours écrits', () => {
-    const depart = specStockeeDepuisResolue(figureBarres([groupe('g1', [barreGen('b1', { kind: 'cahier' }, 'dans-groupe')])])).bars!
+    const depart = specStockeeAvecListeDepuisResolue(figureBarres([groupe('g1', [barreGen('b1', { kind: 'cahier' }, 'dans-groupe')])])).spec.bars!
     const developpe = developperSegment(depart, 'b1', 0, { level: 'departement', placement: 'dans-groupe' })
     expect(developpe.bars[0]!.barres[0]!.segments[0]!.territory).toEqual({
       kind: 'generator',
@@ -1049,7 +1049,7 @@ describe('brouillon — développer / replier (#1487)', () => {
   })
 
   it('Barres : réassigner un territoire sur un segment générateur remplace le binding et retire le placement', () => {
-    const depart = specStockeeDepuisResolue(figureBarres([groupe('g1', [barreGen('b1', { kind: 'cahier' }, 'dans-groupe')])])).bars!
+    const depart = specStockeeAvecListeDepuisResolue(figureBarres([groupe('g1', [barreGen('b1', { kind: 'cahier' }, 'dans-groupe')])])).spec.bars!
     const developpe = developperSegment(depart, 'b1', 0, { level: 'commune', placement: 'dans-groupe' })
     const fixe = definirTerritoire(developpe, 'b1', 0, { kind: 'fixed', type: 'region', id: '53' })
     expect(fixe.bars[0]!.barres[0]!.segments[0]!.territory).toEqual({ kind: 'fixed', type: 'region', id: '53' })

@@ -49,7 +49,7 @@ export interface FigureContext {
    * dont un fait a échoué reçoit un texte d'erreur, rendu par la marque avec
    * « Réessayer » (`reessayer`) ; les autres figures ne reçoivent rien.
    */
-    reessayer?: () => void
+  reessayer?: () => void
   /** La liste des Conditions du Cahier (#1654) : les expressions des figures se résolvent dessus. */
   conditionsDuCahier?: { value: ListeConditionsCahier }
   erreurFigure?: (spec: CahierFigureSpecResolu) => string | null

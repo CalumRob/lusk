@@ -66,6 +66,7 @@ import { composantEnregistrerDepot } from '@/cahier/chargerComposantDepot'
 import ConditionsPage from '@/atelier/ConditionsPage.vue'
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
 import { useReglesPages } from '@/cahier/regles/useReglesPages'
+import type { ApplicationReglePage } from '@/cahier/regles/types'
 import { cahierMontreSources, LISTE_CONDITIONS_VIDE, pageFigures, utilisationsConditionsDuCahier, type ListeConditionsCahier } from '@/cahier/cahier'
 import LigneSource from '@/components/LigneSource.vue'
 
@@ -184,7 +185,7 @@ const indexPageAffichee = computed(() => (mode.value === 'apercu'
 const totalPagesAffichees = computed(() => (mode.value === 'apercu' ? pagesPourApercu.value.length : pages.value.length))
 const regleTextePageAffichee = computed(() => (mode.value === 'modifier' ? reglesPages.regleTexte(pageAffichee.value) : null))
 
-function appliquerReglePage(application: { expression: string | undefined; liste: ListeConditionsCahier }): void {
+function appliquerReglePage(application: ApplicationReglePage): void {
   const pageId = pageCourante.value.id
   modifierCahier((c) => ({
     ...c,
@@ -770,7 +771,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 :loading="enAttente"
                 :erreur="erreurLectures"
                 :conditions-du-cahier="cahierAffiche.conditions ?? LISTE_CONDITIONS_VIDE"
-                :erreur-figure="(spec) => evaluation.erreurFigure(spec)"
+        :erreur-figure="(spec) => evaluation.erreurFigure(spec)"
                 :en-attente="reglesPages.estEnAttente(pageAffichee.id)"
                 :peut-reessayer="true"
                 :territoire="territoire"
@@ -905,7 +906,7 @@ onBeforeRouteLeave(async () => { await flush() })
         :discovery="discovery ?? []"
         :loading="enAttente"
         :conditions-du-cahier="cahierAffiche.conditions ?? LISTE_CONDITIONS_VIDE"
-                :erreur-figure="(spec) => evaluation.erreurFigure(spec)"
+        :erreur-figure="(spec) => evaluation.erreurFigure(spec)"
         :territoire="territoire"
         :figure-mark-color="editorRef?.toolbarState?.figureMarkColor"
         :figure-categories="editorRef?.toolbarState?.figureCategories"

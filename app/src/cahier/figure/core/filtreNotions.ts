@@ -127,6 +127,114 @@ interface JetouExpression {
   type: 'lettre' | 'et' | 'ou' | 'non' | 'paren-ouvrante' | 'paren-fermante'
   lettre?: string
   position: number
+  /** Le mot tel que tapé (casse conservée pour les réécritures d'expression). */
+  mot: string
+}
+
+/**
+ * Le découpage en jetons d'une expression — l'UNIQUE tokeniseur des lettres
+ * (#1654 revue : une seule implémentation, jamais un second balayage).
+ * Strict (le parseur) : le premier caractère ou mot inconnu est une erreur
+ * positionnée. Tolérant (réécritures sur un brouillon en cours de saisie) :
+ * les caractères et mots inconnus sont sautés, les jetons déjà lus restent.
+ */
+export function decouperJetonsExpression(
+  texte: string,
+  options: { tolerant?: boolean } = {},
+): { jetons: JetouExpression[]; erreur: ErreurExpressionFiltre | null } {
+  const jetons: JetouExpression[] = []
+  let i = 0
+  while (i < texte.length) {
+    const caractere = texte.charAt(i)
+    if (/\s/.test(caractere)) { i += 1; continue }
+    if (caractere === '(') { jetons.push({ type: 'paren-ouvrante', position: i, mot: '(' }); i += 1; continue }
+    if (caractere === ')') { jetons.push({ type: 'paren-fermante', position: i, mot: ')' }); i += 1; continue }
+    const mot = /^[A-Za-zÀ-ÿ]+/.exec(texte.slice(i))?.[0]
+    if (!mot) {
+      if (options.tolerant) { i += 1; continue }
+      return { jetons, erreur: { message: `Caractère inattendu « ${caractere} » : seuls des lettres, des parenthèses et ET, OU, NON sont possibles.`, position: i } }
+    }
+    const motMaj = mot.toUpperCase()
+    if (motMaj === 'ET' || motMaj === 'AND') jetons.push({ type: 'et', position: i, mot })
+    else if (motMaj === 'OU' || motMaj === 'OR') jetons.push({ type: 'ou', position: i, mot })
+    else if (motMaj === 'NON' || motMaj === 'NOT') jetons.push({ type: 'non', position: i, mot })
+    else if (/^[A-Z]+$/.test(motMaj)) jetons.push({ type: 'lettre', lettre: motMaj, position: i, mot })
+    else if (options.tolerant) { i += mot.length; continue }
+    else return { jetons, erreur: { message: `Mot « ${mot} » inconnu : écrivez ET, OU, NON ou une lettre de condition.`, position: i } }
+    i += mot.length
+  }
+  return { jetons, erreur: null }
+}
+
+/** Les lettres référencées par un texte d'expression, dans l'ordre, sans doublon (tolérant : un brouillon à moitié tapé garde ses lettres lues). */
+export function lettresReferenceesExpression(texte: string): string[] {
+  const { jetons } = decouperJetonsExpression(texte, { tolerant: true })
+  const vues = new Set<string>()
+  const out: string[] = []
+  for (const jeton of jetons) {
+    if (jeton.type !== 'lettre') continue
+    const lettre = jeton.lettre!
+    if (vues.has(lettre)) continue
+    vues.add(lettre)
+    out.push(lettre)
+  }
+  return out
+}
+
+const OPERATEURS_EXPRESSION = new Set(['ET', 'AND', 'OU', 'OR', 'NON', 'NOT'])
+
+function joindreJetonsExpression(mots: readonly string[]): string {
+  return mots.join(' ').replace(/\( /g, '(').replace(/ \)/g, ')')
+}
+
+/**
+ * Retire une lettre de l'expression et nettoie les opérateurs pendants — le
+ * texte restant reste lisible. Tolérant (brouillon en cours de saisie).
+ */
+export function retirerLettreExpression(texte: string, lettre: string): string {
+  const { jetons } = decouperJetonsExpression(texte, { tolerant: true })
+  const mots = jetons
+    .filter((jeton) => jeton.type !== 'lettre' || jeton.lettre !== lettre.toUpperCase())
+    .map((jeton) => jeton.mot)
+  let change = true
+  while (change && mots.length) {
+    change = false
+    if (OPERATEURS_EXPRESSION.has(mots[0]!.toUpperCase())) { mots.shift(); change = true; continue }
+    const dernier = mots[mots.length - 1]!
+    if (OPERATEURS_EXPRESSION.has(dernier.toUpperCase())) { mots.pop(); change = true; continue }
+    const vide = mots.findIndex((mot, index) => mot === '(' && mots[index + 1] === ')')
+    if (vide >= 0) { mots.splice(vide, 2); change = true; continue }
+    const contreOuvrante = mots.findIndex((mot, index) =>
+      mot === '(' && OPERATEURS_EXPRESSION.has(mots[index + 1]?.toUpperCase() ?? ''))
+    if (contreOuvrante >= 0) { mots.splice(contreOuvrante + 1, 1); change = true; continue }
+    const contreFermante = mots.findIndex((mot, index) =>
+      mot === ')' && OPERATEURS_EXPRESSION.has(mots[index - 1]?.toUpperCase() ?? ''))
+    if (contreFermante > 0) { mots.splice(contreFermante - 1, 1); change = true; continue }
+    const doubleOperateur = mots.findIndex((mot, index) =>
+      index > 0 && OPERATEURS_EXPRESSION.has(mot.toUpperCase())
+      && OPERATEURS_EXPRESSION.has(mots[index - 1]!.toUpperCase()))
+    if (doubleOperateur > 0) { mots.splice(doubleOperateur, 1); change = true; continue }
+  }
+  return joindreJetonsExpression(mots)
+}
+
+/**
+ * Renomme des lettres dans l'expression en une seule passe sur les jetons
+ * (jamais de réécriture en chaîne qui renommerait deux fois) ; les opérateurs
+ * gardent leur casse tapée. Tolérant : un texte illisible est rendu tel quel
+ * seulement si le découpage strict échoue avant la première lettre renommée —
+ * en pratique les appelants passent des expressions valides ou des brouillons.
+ */
+export function renommerLettresExpression(texte: string, correspondance: ReadonlyMap<string, string>): string {
+  const { jetons } = decouperJetonsExpression(texte, { tolerant: true })
+  return joindreJetonsExpression(jetons.map((jeton) =>
+    jeton.type === 'lettre' ? (correspondance.get(jeton.lettre!) ?? jeton.lettre!) : jeton.mot))
+}
+
+/** Ajoute une lettre à la fin de l'expression (« X ET L », ou la lettre seule si vide). */
+export function ajouterLettreExpression(texte: string, lettre: string): string {
+  const base = texte.trim()
+  return base ? `${base} ET ${lettre}` : lettre
 }
 
 class InterruptionParseur extends Error {
@@ -171,23 +279,8 @@ export function parserExpressionLettres<F, P extends PredicatKleeneBase>(
     return { ok: false, erreur: { message: 'Expression vide : écrivez au moins une lettre de condition.', position: 0 } }
   }
   try {
-    const jetons: JetouExpression[] = []
-    let i = 0
-    while (i < texte.length) {
-      const caractere = texte.charAt(i)
-      if (/\s/.test(caractere)) { i += 1; continue }
-      if (caractere === '(') { jetons.push({ type: 'paren-ouvrante', position: i }); i += 1; continue }
-      if (caractere === ')') { jetons.push({ type: 'paren-fermante', position: i }); i += 1; continue }
-      const mot = /^[A-Za-zÀ-ÿ]+/.exec(texte.slice(i))?.[0]
-      if (!mot) erreurParseur(`Caractère inattendu « ${caractere} » : seuls des lettres, des parenthèses et ET, OU, NON sont possibles.`, i)
-      const motMaj = mot.toUpperCase()
-      if (motMaj === 'ET' || motMaj === 'AND') jetons.push({ type: 'et', position: i })
-      else if (motMaj === 'OU' || motMaj === 'OR') jetons.push({ type: 'ou', position: i })
-      else if (motMaj === 'NON' || motMaj === 'NOT') jetons.push({ type: 'non', position: i })
-      else if (/^[A-Z]+$/.test(motMaj)) jetons.push({ type: 'lettre', lettre: motMaj, position: i })
-      else erreurParseur(`Mot « ${mot} » inconnu : écrivez ET, OU, NON ou une lettre de condition.`, i)
-      i += mot.length
-    }
+    const { jetons, erreur: erreurJetons } = decouperJetonsExpression(texte)
+    if (erreurJetons) erreurParseur(erreurJetons.message, erreurJetons.position)
 
     let index = 0
     const utilisees = new Set<string>()

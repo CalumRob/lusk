@@ -70,13 +70,6 @@ export interface ConditionRegleEntree {
   condition: ConditionRegleStockee
 }
 
-/**
- * Une Règle de Page stockée (#1654, ADR-0060 décision 2) : un texte
- * d'expression sur les lettres de la liste des Conditions du Cahier.
- * Vide = aucune Règle ; l'arbre n'existe qu'à l'évaluation.
- */
-export type RegleSpecData = string
-
 /** Ce que le panneau des Conditions de la Page rend à son application (#1654) : l'expression de la Page et la liste éditée. */
 export interface ApplicationReglePage {
   expression: string | undefined

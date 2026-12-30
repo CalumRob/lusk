@@ -52,6 +52,7 @@ import {
   REGLE_INCONNU_LABEL,
   REGLE_NON_LABEL,
   REGLE_OUI_LABEL,
+  REGLE_PAGE_UTILISATION_LABEL,
   REGLE_PANNEAU_AIDE_TEXT,
   REGLE_RETIRER_LABEL,
   REGLE_SANS_TERRITOIRE_LABEL,
@@ -63,10 +64,11 @@ import { VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference } fr
 import { FIGURE_LEVELS, type FigureLevel } from '../figure/types'
 import { evaluerConditions, resoudreRegle } from './evaluer'
 import {
-  ajouterCondition, clonerListeConditions, lettresDeLaListe, lettresReferencees,
+  ajouterCondition, clonerListeConditions, lettresDeLaListe,
   LISTE_CONDITIONS_VIDE, modifierConditionDuCahier, retirerCondition as retirerDeLaListe,
   type ListeConditionsCahier,
 } from '../conditions/listeCahier'
+import { lettresReferenceesExpression } from '../figure/core/filtreNotions'
 import {
   cellulesLuesConditions, descripteurCondition, validerCondition, valeurLueCondition, verbaliserCondition,
 } from './registreConditions'
@@ -196,7 +198,7 @@ function fixerNom(lettre: string, nom: string): void {
 }
 function retirerCondition(lettre: string): void {
   const usages: string[] = []
-  if (lettresReferencees(brouillonExpression.value).includes(lettre)) usages.push('la Règle de cette Page')
+  if (lettresReferenceesExpression(brouillonExpression.value).includes(lettre)) usages.push(REGLE_PAGE_UTILISATION_LABEL)
   for (const usage of props.utilisations[lettre] ?? []) {
     if (!usages.includes(usage)) usages.push(usage)
   }

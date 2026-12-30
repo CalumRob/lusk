@@ -8,15 +8,15 @@ import type { ConditionRegleStockee } from './types'
 import type { ListeConditionsCahier } from '../conditions/listeCahier'
 
 /**
- * Le validateur fermé de la Règle de Page stockée (#1631, ADR-0052) : la
- * même enveloppe que le Filtre de population (`conditions` par lettre,
- * `expression` verbatim, `auto`), les Conditions fermées par le registre
- * (`clesAutorisees` + `valider`, seul endroit qui regarde les kinds), et —
- * contrairement au Filtre, dont une expression tapée fautive se charge pour
- * montrer son erreur — une expression illisible REFUSE le fichier : une
- * Règle de Page ne doit jamais porter en silence une Page absente partout.
- * Les lettres inutilisées restent légitimes (sous-ensemble, #1630 revue) :
- * le panneau les signale, le schéma ne les refuse pas.
+ * Le validateur fermé de la liste des Conditions du Cahier et de la Règle de
+ * Page stockée (#1631, ADR-0052 ; forme #1654, ADR-0060) : les Conditions
+ * vivent dans la liste du Cahier, fermées par le registre (`clesAutorisees` +
+ * `valider`, seul endroit qui regarde les kinds) ; la Règle d'une Page n'est
+ * qu'un texte d'expression sur les lettres de cette liste. Une expression
+ * illisible ou nommant une lettre absente REFUSE le fichier : une Règle de
+ * Page ne doit jamais porter en silence une Page absente partout. Les
+ * lettres inutilisées restent légitimes (sous-ensemble, #1630 revue) : le
+ * panneau les signale, le schéma ne les refuse pas.
  */
 
 const hasOnlyKeys = (value: Record<string, unknown>, allowed: readonly string[]): boolean => {

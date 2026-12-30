@@ -2,7 +2,7 @@ import { evaluerFiltre as evaluerKleene, type ExpressionKleene, type ValeurTriFi
 import type { Territoire } from '@/payload/types'
 
 import {
-  parserExpressionLettres,
+  lettresReferenceesExpression, parserExpressionLettres,
   type ContexteFiltre,
 } from '../figure/core/filtreNotions'
 import {
@@ -10,10 +10,7 @@ import {
   type RegistreConditions,
 } from './registreConditions'
 import type { ChoixSpecData, ConditionRegleEntree } from './types'
-import {
-  indiceLettre, lettresReferencees,
-  type ListeConditionsCahier,
-} from '../conditions/listeCahier'
+import type { ListeConditionsCahier } from '../conditions/listeCahier'
 
 export type { ContexteFiltre, ValeurTriFiltre }
 
@@ -38,11 +35,6 @@ export interface ResultatResolutionRegle {
   erreur: { message: string; position: number } | null
 }
 
-/** L'expression automatique d'un jeu de Conditions : les lettres dans l'ordre permanent, jointes par ET. */
-export function expressionAutomatiqueRegle(conditions: Record<string, ConditionRegleEntree>): string {
-  return Object.keys(conditions).sort((a, b) => indiceLettre(a) - indiceLettre(b)).join(' ET ')
-}
-
 /**
  * Les entrées de la liste que l'expression nomme, dans l'ordre référencé :
  * les seules Conditions qu'une Règle lit, attend et verbalise (#1654).
@@ -52,7 +44,7 @@ export function entreesReferenceesRegle(
   liste: ListeConditionsCahier,
 ): Record<string, ConditionRegleEntree> {
   const out: Record<string, ConditionRegleEntree> = {}
-  for (const lettre of lettresReferencees(expression)) {
+  for (const lettre of lettresReferenceesExpression(expression)) {
     const entree = liste.entrees[lettre]
     if (entree) out[lettre] = entree
   }

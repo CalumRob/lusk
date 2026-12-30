@@ -15,7 +15,7 @@ import { isRecord } from '@/payload/semanticRows'
 import { lireSelectionCanonique, type SelectionComparaison } from '@/fiche/comparisonContext'
 import { randomUuid } from '@/uuid'
 
-import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE } from './content'
+import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, figureDeLaPageLabel, regleDeLaPageLabel } from './content'
 import { CAHIER_SCHEMA_VERSION, documentHasSources, documentFigures, documentInvalidPath, emptyDocument, type CahierDocument } from './document'
 import { convertLegacyCahier, parseLegacyV1V2, upgradeV3FigureNodes } from './conversion'
 import type { CahierFigureSpec, CahierFigureSpecResolu } from './figure/types'
@@ -246,8 +246,8 @@ export function cahierFigures(cahier: Cahier): CahierFigureSpecResolu[] {
 export function expressionsDuCahier(cahier: Cahier): SourceUtilisationCondition[] {
   const out: SourceUtilisationCondition[] = []
   for (const page of cahier.pages) {
-    const libelleFigure = `Figure de la page « ${page.title} »`
-    if (page.regle?.trim()) out.push({ libelle: `Règle de la page « ${page.title} »`, expression: page.regle })
+    const libelleFigure = figureDeLaPageLabel(page.title)
+    if (page.regle?.trim()) out.push({ libelle: regleDeLaPageLabel(page.title), expression: page.regle })
     for (const spec of documentFigures(page.document) as CahierFigureSpec[]) {
       if (spec.filtre?.trim()) out.push({ libelle: libelleFigure, expression: spec.filtre })
       for (const groupe of spec.bars ? groupesDesBarres(spec.bars) : []) {

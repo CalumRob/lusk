@@ -6,7 +6,8 @@ import type { CahierPage } from '../cahier'
 import { indexCohorts } from '../figure/core/cohortes'
 import type { FigureDiscoveryResource } from '../figure/discovery'
 import { entreesReferenceesRegle, evaluerRegle, resoudreRegle, type FeuilleExpressionRegle, type ResultatRegle } from './evaluer'
-import { indiceLettre, lettresReferencees, type ListeConditionsCahier } from '../conditions/listeCahier'
+import { lettresReferenceesExpression } from '../figure/core/filtreNotions'
+import { indiceLettre, type ListeConditionsCahier } from '../conditions/listeCahier'
 import {
   cellulesLuesConditions, conditionDependDeLaReference, verbaliserCondition,
   type ContexteFiltre, type ContexteVerbalisationFiltre,
@@ -177,7 +178,7 @@ export function verbaliserRegle(
 
 /** Les lettres de la liste que l'expression n'utilise pas, dans l'ordre permanent. */
 export function lettresInutiliseesRegle(expression: string, liste: ListeConditionsCahier): string[] {
-  const utilisees = new Set(lettresReferencees(expression))
+  const utilisees = new Set(lettresReferenceesExpression(expression))
   return Object.keys(liste.entrees)
     .sort((a, b) => indiceLettre(a) - indiceLettre(b))
     .filter((lettre) => !utilisees.has(lettre))

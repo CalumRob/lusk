@@ -697,6 +697,18 @@ export const FIGURE_FILTRE_CONDITION_NIVEAU_TEXT = 'Cette condition porte sur le
 export function conditionUtiliseeParLabel(usages: readonly string[]): string {
   return usages.length ? `utilisée par ${usages.join(', ')}` : ''
 }
+/** L'usage « le filtre en cours » d'un brouillon d'éditeur (#1654 revue) : le libellé du refus de suppression. */
+export const FIGURE_FILTRE_EN_COURS_LABEL = 'le filtre en cours'
+/** Un filtre qui nomme une Condition absente de la liste : la figure montre ce texte au lieu de données élargies (#1654 revue). */
+export const FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT = 'Une condition du filtre de cette figure est introuvable : ouvrez le filtre pour la vérifier.'
+/** Le libellé « utilisée par… » d'une Figure (#1654 revue), titre de sa Page. */
+export function figureDeLaPageLabel(titrePage: string): string {
+  return `Figure de la page « ${titrePage} »`
+}
+/** Le libellé « utilisée par… » d'une Règle de Page (#1654 revue), titre de la Page. */
+export function regleDeLaPageLabel(titrePage: string): string {
+  return `Règle de la page « ${titrePage} »`
+}
 export const FIGURE_FILTRE_CONDITIONS_LABEL = 'Conditions'
 export const FIGURE_FILTRE_EXPRESSION_LABEL = 'Expression'
 export const FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS = 'ET/OU/NON ou AND/OR/NOT. Parenthèses acceptées.'
@@ -792,6 +804,8 @@ export const REGLE_INDICATEUR_LABEL = 'Indicateur'
 export const REGLE_SEUIL_LABEL = 'Seuil'
 /** Le préfixe de la Règle verbalisée sous le titre de la Page en « Modifier ». */
 export const REGLE_PAGE_PREFIXE_LABEL = 'Règle de la page'
+/** L'usage d'une Condition par la Règle de la Page en cours d'édition (refus de suppression, aligné sur le préfixe). */
+export const REGLE_PAGE_UTILISATION_LABEL = `la ${REGLE_PAGE_PREFIXE_LABEL.charAt(0).toLowerCase()}${REGLE_PAGE_PREFIXE_LABEL.slice(1)}`
 /** La marque du sommaire en « Modifier » pour une Page dont la Règle n’est pas Oui. */
 export const REGLE_PAGE_MARQUE_SOMMAIRE_LABEL = 'conditions non remplies'
 /** L’état vide quand aucune Page ne s’applique au territoire courant (Aperçu, Format). */

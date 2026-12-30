@@ -48,7 +48,7 @@ const appliquer = inject<((application: ApplicationReglePage) => void) | null>('
     v-if="composantConditionsPage && page"
     :regle="page.regle ?? null"
     :conditions-du-cahier="conditions"
-    :utilisations="utilisationsInjectees?.value ?? {}" 
+    :utilisations="utilisationsInjectees?.value ?? {}"
     :territoire="territoire"
     :reference="contexte?.reference.value ?? []"
     :cohorts="contexte?.cohorts.value ?? []"

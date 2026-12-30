@@ -999,7 +999,7 @@ const selectionCouleurIncomplet = computed(() => {
 })
 
 const canValidate = computed(() => {
-  const expressionDansLaBorne = (draftExpression.value.length ?? 0) <= FIGURE_FILTRE_EXPRESSION_MAX_LENGTH
+  const expressionDansLaBorne = draftExpression.value.length <= FIGURE_FILTRE_EXPRESSION_MAX_LENGTH
   if (erreurFiltreBrouillon.value || !expressionDansLaBorne) return false
   if (selectionCouleurIncomplet.value) return false
   if (props.mode === 'variable') return celluleValide(effectiveCell('colour'))
@@ -1435,7 +1435,7 @@ watch(() => props.open, (open) => {
         :filtres-segments="filtresSegmentsTerritoire"
         :expression-courante="draftExpression"
         :conditions-du-cahier="draftListe"
-        :utilisations-conditions="props.utilisationsConditions" 
+        :utilisations-conditions="props.utilisationsConditions"
         :filtre-resume="resumeFiltrePortee"
         :contexte-filtre="contexteFiltreTerritoire"
         :loading="valeursChargement"
@@ -1444,7 +1444,7 @@ watch(() => props.open, (open) => {
         @update:courbe="surCourbe"
         @update:anneau="surAnneau"
         @maj-filtre="surDraftFiltre"
-        @maj-conditions="surDraftListe" 
+        @maj-conditions="surDraftListe"
         @maj-portee-filtre="surSelectionTerritoireFiltre"
       />
       <div v-else-if="branchePleine === 'debut'" class="choix-donnees__debut">
