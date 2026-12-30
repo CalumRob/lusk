@@ -172,7 +172,8 @@ afterEach(() => {
 /** L'Éditeur de figure (#1666) : props.figureNode y devient spec + éléments + attributs. */
 function monterDialog(props: Record<string, unknown> = {}) {
   const node = (props.figureNode as CahierNode | undefined) ?? figureNode(specBarres())
-  const spec = (node.attrs?.spec as CahierFigureSpec | undefined) ?? specBarres()
+  const attrs = (node.attrs ?? {}) as Record<string, unknown>
+  const spec = (attrs.spec as CahierFigureSpec | undefined) ?? specBarres()
   const content = Array.isArray(node.content) ? node.content : []
   const wrapper = mount(DataChooser, {
     attachTo: document.body,
@@ -188,9 +189,9 @@ function monterDialog(props: Record<string, unknown> = {}) {
       error: null,
       territoire: (props.territoire as any) ?? reference[0] ?? null,
       elementsFigure: content.map((c: any) => String(c.type)),
-      largeurFigure: (node.attrs?.width as any) ?? undefined,
-      hauteurFigure: (node.attrs?.height as any) ?? undefined,
-      alignementFigure: (node.attrs?.align as any) ?? undefined,
+      largeurFigure: (attrs.width as any) ?? undefined,
+      hauteurFigure: (attrs.height as any) ?? undefined,
+      alignementFigure: (attrs.align as any) ?? undefined,
     },
   })
   montages.push(wrapper)

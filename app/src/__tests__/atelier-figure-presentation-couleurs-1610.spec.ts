@@ -116,7 +116,8 @@ function monterDialog(props: Record<string, unknown> = {}) {
   document.body.appendChild(hote)
   hotes.push(hote)
   const node = (props.figureNode as CahierNode | undefined) ?? figureNode(specNuage())
-  const spec = (node.attrs?.spec as CahierFigureSpec | undefined) ?? specNuage()
+  const attrs = (node.attrs ?? {}) as Record<string, unknown>
+  const spec = (attrs.spec as CahierFigureSpec | undefined) ?? specNuage()
   const content = Array.isArray(node.content) ? node.content : []
   const wrapper = mount(DataChooser, {
     attachTo: hote,
@@ -132,9 +133,9 @@ function monterDialog(props: Record<string, unknown> = {}) {
       loading: false,
       error: null,
       elementsFigure: content.map((c: any) => String(c.type)),
-      largeurFigure: (node.attrs?.width as any) ?? 'full',
-      hauteurFigure: (node.attrs?.height as any) ?? 'normal',
-      alignementFigure: (node.attrs?.align as any) ?? 'left',
+      largeurFigure: (attrs.width as any) ?? 'full',
+      hauteurFigure: (attrs.height as any) ?? 'normal',
+      alignementFigure: (attrs.align as any) ?? 'left',
     },
   })
   montages.push(wrapper)
@@ -538,7 +539,7 @@ async function settle(): Promise<void> {
 
 async function monterEditeurAvecDialogue(
   nodeFigure: CahierNode,
-  options: {
+  _options: {
     figureColourType?: 'numerique' | 'categoriel' | null
     figureCategories?: readonly { key: string; label: string; color: string }[]
   } = {},

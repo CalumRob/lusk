@@ -2136,13 +2136,14 @@ function initFromProps(): void {
     : null
   // Levée au tick suivant : le watcher ci-dessus (flush pré-rendu) a consommé la cible.
   void nextTick(() => { cibleOuvertureInitiale.value = null })
-  if (cibleOuvertureInitiale.value) {
-    if (SECTIONS_CATALOGUE.has(cibleSection)) {
-      for (const autre of SECTIONS_CATALOGUE) if (autre !== cibleSection) ouvertesInitiales.delete(autre)
+  const cible = cibleOuvertureInitiale.value
+  if (cible) {
+    if (SECTIONS_CATALOGUE.has(cible)) {
+      for (const autre of SECTIONS_CATALOGUE) if (autre !== cible) ouvertesInitiales.delete(autre)
     }
-    if (cibleSection === 'filtre') ouvertesInitiales.delete('territoire')
-    if (cibleSection === 'territoire') ouvertesInitiales.delete('filtre')
-    ouvertesInitiales.add(cibleSection)
+    if (cible === 'filtre') ouvertesInitiales.delete('territoire')
+    if (cible === 'territoire') ouvertesInitiales.delete('filtre')
+    ouvertesInitiales.add(cible)
   }
   sectionsOuvertes.value = ouvertesInitiales
   resetDetail()

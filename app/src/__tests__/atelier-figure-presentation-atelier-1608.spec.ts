@@ -252,13 +252,13 @@ describe('Atelier — Éditeur de figure depuis la boîte à outils (#1608, #166
 
     // Brouillon seul : le document ne porte pas encore la couleur.
     let specCourante: CahierFigureSpec | null = null
-    const lireSpec = () => {
+    const lireSpec = (): CahierFigureSpec | null => {
       specCourante = null
       ed.state.doc.descendants((node: any) => {
         if (node.type.name === 'figure') specCourante = node.attrs.spec
         return true
       })
-      return specCourante
+      return specCourante as CahierFigureSpec | null
     }
     expect(lireSpec()!.colours?.mark).toBeUndefined()
     expect(wrapper.text()).toContain(`Couleur de la figure — ${hex.toUpperCase()}`)

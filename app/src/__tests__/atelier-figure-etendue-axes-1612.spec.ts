@@ -164,11 +164,11 @@ function stubFetchValeurs(): void {
       rx: { parNiveau: { commune: [['22001', 1000], ['22002', 2500]] } },
       ry: { parNiveau: { commune: [['22001', 0.12], ['22002', 0.34]] } },
       acces: {
-        valeurs: (membre, coordonnees) => ({
+        valeurs: (membre, coordonnees) => (({
           '5': { '22001': 0.1, '22002': 0.2 },
           '15': { '22001': 0.3, '22002': 0.4 },
           '30': { '22001': 0.2, '22002': 0.5 },
-        }[coordonnees.horizon ?? '']?.[membre.id]),
+        } as Record<string, Record<string, number>>)[coordonnees.horizon ?? '']?.[membre.id]),
       },
     },
   }))
