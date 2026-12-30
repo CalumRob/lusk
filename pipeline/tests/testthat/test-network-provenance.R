@@ -1,8 +1,8 @@
 # Lectures réseau et provenance (issue #1103, revue) -----------------------------
 # Toute lecture réseau est couverte par un digest déclaré ou explicitement
 # autorisée. Les acquisitions AEDAR sont un périmètre séparé, autorisé avec
-# raison. La géométrie n'est plus couverte depuis la suppression de
-# publier_geometrie (#1354) : #1358 décide de son sort.
+# raison. La géométrie est couverte : publier_geometrie (#1664) enregistre
+# les digests geometrie_* des lectures WFS dans source-digests.json.
 
 test_that("toute lecture réseau est couverte ou autorisée", {
   racine <- normalizePath(testthat::test_path("..", ".."))

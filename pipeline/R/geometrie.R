@@ -528,11 +528,16 @@ collection_vers_sf <- function(collection, crs = GEOMETRIE_LAMBERT93_CRS) {
 }
 
 # types_contours_reference -----------------------------------------------------
-# LA liste des types de contours d'une Carte (figure) — dérivée de la
-# Référence territoriale vivante, jamais une liste en dur ici : un type de
-# contour par TYPE de la référence autre que "commune" (les communes sont
-# les polygones de base, pas un contour dissous). Pour chaque type, la
-# colonne d'appartenance communale de la référence :
+# LA liste des types de contours d'une Carte (figure). Les TYPES viennent de
+# la Référence territoriale vivante — un type de contour par TYPE publié
+# autre que "commune" (les communes sont les polygones de base, pas un
+# contour dissous) : ajouter un type à la référence ajoute son contour.
+# La correspondance type → colonne d'appartenance est l'exception énoncée,
+# pas une liste de types en dur : les types de niveau (epci, departement)
+# se nomment par leurs colonnes hiérarchiques de la référence et region par
+# l'absence de colonne (toute commune bretonne membre de l'unique région) —
+# mêmes littéraux que REFERENCE_V2_TYPES et le validateur de
+# reference_v2.R, aucun registre nouveau. Pour chaque type :
 #   - un zonage-niveau (aav, uu, bv…) : la colonne du descripteur unique
 #     ZONAGES_APPARTENANCE (appartenances_geographiques.R) — un zonage
 #     ajouté là gagne son contour sans toucher ce fichier ;
@@ -871,16 +876,26 @@ publier_geometrie <- function(cible = "public/data", reference,
 
   digests_lectures <- lapply(niveaux, function(niveau) {
     empreinte <- couches[[niveau]]$empreinte
+    id <- paste0("geometrie_", niveau)
+    # Même dérivation que resoudre_source (source_lock.R) : la base vient du
+    # registre — base_vintage(id) la résout depuis LECTURES_RESEAU pour les
+    # geometrie_* — jamais d'un littéral local ; deriver_vintage applique la
+    # règle telechargement (vintage au format du jour, date_reference = jour
+    # quand la référence déclarée est le jour d'acquisition, comme les
+    # entrées geometrie_* historiques du lock).
+    vintage <- deriver_vintage(
+      NULL, jour, vintage_basis = base_vintage(id),
+      reference_declaree = as.character(jour), id = id)
     list(
-      source_id = paste0("geometrie_", niveau),
+      source_id = id,
       url = url_geometrie_wfs(niveau, srs_name = WFS_GEOMETRIE_SRS_LAMBERT93),
       sha256 = empreinte$sha256,
       bytes = empreinte$bytes,
       hachage = empreinte$hachage,
       acquired_at = as.character(jour),
-      vintage_basis = "telechargement",
-      vintage = format(jour, "%Y-%m"),
-      date_reference = as.character(jour)
+      vintage_basis = vintage$vintage_basis,
+      vintage = vintage$vintage,
+      date_reference = vintage$date_reference
     )
   })
   names(digests_lectures) <- paste0("geometrie_", niveaux)
