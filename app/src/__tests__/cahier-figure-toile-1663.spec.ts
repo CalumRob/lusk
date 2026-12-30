@@ -7,10 +7,8 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { FORMATS } from '@/cahier/content'
 import { pourcentageLargeurFigure } from '@/cahier/document'
 import { echellePourTenir, largeurReelleFigure } from '@/cahier/figure/dialogue/toile'
-import { LARGEUR_COLONNE_BUREAU_PX } from '@/fiche/prototype/cahierPdfGrammaire'
 
 describe('largeurReelleFigure (#1667 absorbé dans #1663, revue round 6)', () => {
   it('la fraction de la colonne du Format courant (Web), sans réduction', () => {
@@ -18,12 +16,6 @@ describe('largeurReelleFigure (#1667 absorbé dans #1663, revue round 6)', () =>
     expect(largeurReelleFigure('two-thirds')).toBe(674)
     expect(largeurReelleFigure('half')).toBe(505)
     expect(largeurReelleFigure('third')).toBe(337)
-  })
-
-  it('la colonne Web du contrat FORMATS est la colonne bureau approuvée (propriétaire PDF)', () => {
-    const web = FORMATS.find((format) => format.id === 'web')
-    expect(web?.disponible).toBe(true)
-    expect(web?.largeurColonnePx).toBe(LARGEUR_COLONNE_BUREAU_PX)
   })
 })
 

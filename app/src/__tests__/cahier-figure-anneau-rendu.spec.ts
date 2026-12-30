@@ -35,7 +35,7 @@ import {
   CAHIER_DONUT_DIAMETERS, CAHIER_DONUT_ECHELLE_FIGURE,
   type CahierDonutGroupe, type CahierDonutReading, type CahierDonutRing,
 } from '../cahier/figure/marks/cahierDonut'
-import { CAHIER_SCATTER_HEIGHTS } from '../cahier/figure/marks/cahierScatterGeometry'
+import { CAHIER_SCATTER_HEIGHTS, hauteurDessinFigurePx } from '../cahier/figure/marks/cahierScatterGeometry'
 
 const cellA = { resource: 'part_a', coordinates: { mode: 'a' } }
 const cellB = { resource: 'part_b', coordinates: { mode: 'b' } }
@@ -454,7 +454,7 @@ describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1
     for (const height of HAUTEURS) {
       expect(CAHIER_DONUT_DIAMETERS[height].endsWith('px')).toBe(true)
       expect(px(CAHIER_DONUT_DIAMETERS[height]))
-        .toBeCloseTo(CAHIER_SCATTER_HEIGHTS[height] * CAHIER_DONUT_ECHELLE_FIGURE, 1)
+        .toBeCloseTo(hauteurDessinFigurePx(height) * CAHIER_DONUT_ECHELLE_FIGURE, 1)
     }
     const normal = px(CAHIER_DONUT_DIAMETERS.normal)
     // 120 / 170 / 240 px : la Normale vaut 170 px, l'échelle a encore baissé (#1600).
@@ -481,7 +481,7 @@ describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1
     for (const height of HAUTEURS) {
       const w = mount(CahierAnneauChart, { props: { anneau: modele, title: 'Figure', height } })
       expect(diametre(w)).toBe(CAHIER_DONUT_DIAMETERS[height])
-      expect(px(diametre(w))).toBeCloseTo(CAHIER_SCATTER_HEIGHTS[height] * CAHIER_DONUT_ECHELLE_FIGURE, 1)
+      expect(px(diametre(w))).toBeCloseTo(hauteurDessinFigurePx(height) * CAHIER_DONUT_ECHELLE_FIGURE, 1)
     }
     const explicite = mount(CahierAnneauChart, { props: { anneau: modele, title: 'Figure', size: '8rem' } })
     expect(diametre(explicite)).toBe('8rem')
@@ -519,7 +519,7 @@ describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1
       })
       try {
         expect(diametre(apercu)).toBe(CAHIER_DONUT_DIAMETERS[height])
-        expect(px(diametre(apercu))).toBeCloseTo(CAHIER_SCATTER_HEIGHTS[height] * CAHIER_DONUT_ECHELLE_FIGURE, 1)
+        expect(px(diametre(apercu))).toBeCloseTo(hauteurDessinFigurePx(height) * CAHIER_DONUT_ECHELLE_FIGURE, 1)
       } finally {
         apercu.unmount()
       }
@@ -550,7 +550,7 @@ describe('Anneau — la Hauteur de la Figure règle le diamètre des anneaux (#1
         for (let i = 0; i < 3; i++) await nextTick()
         await new Promise((resolve) => setTimeout(resolve, 0))
         expect(diametre(editeur)).toBe(CAHIER_DONUT_DIAMETERS[height])
-        expect(px(diametre(editeur))).toBeCloseTo(CAHIER_SCATTER_HEIGHTS[height] * CAHIER_DONUT_ECHELLE_FIGURE, 1)
+        expect(px(diametre(editeur))).toBeCloseTo(hauteurDessinFigurePx(height) * CAHIER_DONUT_ECHELLE_FIGURE, 1)
       } finally {
         editeur.unmount()
       }

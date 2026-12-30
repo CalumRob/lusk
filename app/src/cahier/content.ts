@@ -1385,16 +1385,24 @@ interface ChoixFormat {
   disponible: boolean
   /**
    * La largeur de la colonne du Format en px CSS — la colonne où le Cahier
-   * pose réellement ses Figures dans ce Format (pour Web, la colonne bureau
-   * approuvée mesurée par la grammaire PDF, `LARGEUR_COLONNE_BUREAU_PX` :
-   * un test épingle les deux valeurs). Absente tant que le Format n'est pas
-   * disponible : #1667 (sélecteur d'aperçu) la fournira alors.
+   * pose réellement ses Figures dans ce Format. Absente tant que le Format
+   * n'est pas disponible : #1667 (sélecteur d'aperçu) la fournira alors.
    */
   largeurColonnePx?: number
 }
 
+/**
+ * La colonne de contenu CSS du Cahier Web à la référence bureau 1440 px
+ * (`CAHIER_FIGURE_ROW.desktopViewportPx` : colonne principale 1140.4 px,
+ * moins 2 px de bordure et 2×64 px de marges intérieures) — la référence
+ * bureau choisie pour rendre les Figures, pas une mesure PDF. Propriétaire
+ * unique de la valeur : le contrat `FORMATS` ci-dessous la reprend, et la
+ * grammaire PDF (`cahierPdfGrammaire`) la dérive d'ici.
+ */
+export const LARGEUR_COLONNE_WEB_PX = 1010.4
+
 export const FORMATS: readonly ChoixFormat[] = [
-  { id: 'web', label: 'Web', disponible: true, largeurColonnePx: 1010.4 },
+  { id: 'web', label: 'Web', disponible: true, largeurColonnePx: LARGEUR_COLONNE_WEB_PX },
   { id: 'a4', label: 'A4', disponible: false },
   { id: 'diapositives', label: 'Diapositives', disponible: false },
 ]

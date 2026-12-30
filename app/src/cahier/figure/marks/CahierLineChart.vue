@@ -37,7 +37,7 @@ import type { HauteurFigure } from '@/cahier/document'
 import { measureAxisTitle } from '@/cahier/figure/cahierAxisTitleMesure'
 import { rotatedAxisTitleRail, wrapRotatedAxisTitle } from '@/cahier/figure/cahierAxisTitle'
 import {
-  CAHIER_SCATTER_HEIGHTS, nearestScatterPoint, pointerToViewBox, scatterTooltipAnchor, viewBoxTransform, type ScatterTitleBox,
+  hauteurDessinFigurePx, nearestScatterPoint, pointerToViewBox, scatterTooltipAnchor, viewBoxTransform, type ScatterTitleBox,
 } from './cahierScatterGeometry'
 import {
   BASE_ETIQUETTE_BASSE, DESCENTE_ETIQUETTE, caracteresInclinesMax,
@@ -120,7 +120,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => observateur?.disconnect())
 
-const hauteurTotale = computed(() => props.heightPx ?? CAHIER_SCATTER_HEIGHTS[props.height])
+const hauteurTotale = computed(() => props.heightPx ?? hauteurDessinFigurePx(props.height))
 
 /* ------------------------------------------------ géométrie : celle du nuage */
 const MARGE = CAHIER_FIGURE_GEOMETRY.margin
