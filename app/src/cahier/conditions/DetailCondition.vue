@@ -55,6 +55,12 @@ const props = withDefaults(defineProps<{
   valeurs?: readonly string[]
   /** Le territoire focal, pour l'entrée relative « même … que le territoire ». */
   territoireFocal?: Territoire | null
+  /**
+   * Proposer l’entrée relative « même … que le territoire » (#1655, ADR-0060
+   * décision 3) : oui dans un Filtre (défaut), non dans une Règle — là, le
+   * territoire se comparerait à lui-même.
+   */
+  proposerRelatif?: boolean
   /** Mode numérique : chargement en cours sans cohorte, aucune valeur lue, lecture en échec, ou Cellule incomplète. */
   etatNumerique?: 'pret' | 'chargement' | 'aucune-valeur' | 'erreur' | 'incomplet'
   /** Le texte de l'incomplétude (coordonnées manquantes nommées), fourni par l'éditeur parent. */
@@ -77,6 +83,7 @@ const props = withDefaults(defineProps<{
   reference: () => [],
   valeurs: () => [],
   territoireFocal: null,
+  proposerRelatif: true,
   etatNumerique: 'pret',
   texteIncomplet: null,
   texteErreur: null,
@@ -115,6 +122,7 @@ const categoriesSelection = computed(() => {
  * l'évaluation). Son compte est celui de la catégorie du focal.
  */
 const relatifSelection = computed(() => {
+  if (!props.proposerRelatif) return null
   if (props.modeDetail !== 'categories' || !props.attributKey || !props.territoireFocal) return null
   const attribut = attributReference(props.attributKey)
   if (!attribut) return null

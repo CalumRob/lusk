@@ -18,13 +18,13 @@
  */
 import { computed, onUnmounted, ref, watch, watchEffect, type ComputedRef, type Ref } from 'vue'
 
-import { lecturesReglePage, planifierLecturesCritiques } from '@/atelier/acquisition'
+import { lecturesRegleModele, lecturesReglePage, planifierLecturesCritiques } from '@/atelier/acquisition'
 import { cohortKey, planifierLecturesFigures } from '@/atelier/figureReadPlan'
 import { acquireCelluleRefs, planCelluleRefs, type CelluleRefRead } from '@/cellules'
 import type { AdmittedCohort } from '@/cellules'
 import { LISTE_CONDITIONS_VIDE, pageFigures, type Cahier, type CahierPage } from '@/cahier/cahier'
 import {
-  EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_REFERENCE_ECHEC_TEXT, EVALUATION_REGLE_ECHEC_TEXT,
+  EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_REFERENCE_ECHEC_TEXT, EVALUATION_REGLE_ECHEC_TEXT, EVALUATION_REGLE_MODELE_ECHEC_TEXT,
   FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT,
   FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
 } from '@/cahier/content'
@@ -37,7 +37,7 @@ import type { CahierFigureSpecResolu, ErreurFigure, FigureCell, FigureLevel } fr
 import { chargerContours, type NiveauContour } from '@/geo/chargerMasques'
 import type { CollectionMasque } from '@/geo/types'
 import type { Territoire } from '@/payload/types'
-import { pageRegleEnAttente } from '@/cahier/regles/visibilitePage'
+import { pageRegleEnAttente, regleModeleEnAttente } from '@/cahier/regles/visibilitePage'
 
 export type { NiveauContour }
 
@@ -86,6 +86,8 @@ export interface EvaluationCahier {
   brouillonErreur: ComputedRef<string | null>
   /** LA définition de « en attente » d'une Page à Règle (#1653, #1645). */
   pageEnAttente: (page: CahierPage) => boolean
+  /** La même définition pour la Règle de Modèle (#1655) : ses faits réglés font foi. */
+  regleModeleEnAttente: () => boolean
   etatCellule: (cell: FigureCell, level: FigureLevel) => EtatFait | undefined
   /**
    * L'échec propre à une figure (#1653 revue) : texte des valeurs de figure si
@@ -225,6 +227,9 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
       cahier.pages, sources.pageCritique?.() ?? null, [], niveau, discovery.value ?? undefined, avecBrouillon,
       cahier.conditions ?? LISTE_CONDITIONS_VIDE,
     )
+    // La Règle de Modèle (#1655) est critique comme celles des Pages : ses
+    // Cellules entrent dans le même plan dédupliqué.
+    missing.push(...lecturesRegleModele(cahier, cahier.conditions ?? LISTE_CONDITIONS_VIDE))
     return planCelluleRefs(missing).map((demande) => ({
       cell: demande.cell, level: demande.level, scope: demande.scope,
     }))
@@ -259,6 +264,7 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     const cahier = sources.cahier()
     if (!cahier) return []
     const regles = cahier.pages.flatMap((page) => lecturesReglePage(page, cahier.conditions ?? LISTE_CONDITIONS_VIDE))
+    regles.push(...lecturesRegleModele(cahier, cahier.conditions ?? LISTE_CONDITIONS_VIDE))
     return planCelluleRefs([...regles, ...brouillon.value.values()]).map((demande) => ({
       cell: demande.cell, level: demande.level, scope: demande.scope,
     }))
@@ -341,7 +347,7 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     const cahier = sources.cahier()
     if (!cahier) return
     const aFigures = cahier.pages.some((page) => pageFigures(page).length > 0)
-    const aRegles = cahier.pages.some((page) => page.regle)
+    const aRegles = cahier.pages.some((page) => page.regle) || Boolean(cahier.regle)
     if (aFigures || aRegles || brouillon.value.size > 0) {
       void assurerReference()
       void assurerCatalogue()
@@ -375,7 +381,7 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     const cahier = sources.cahier()
     if (!cahier) return false
     const aFigures = cahier.pages.some((page) => pageFigures(page).length > 0)
-    const aRegles = cahier.pages.some((page) => page.regle)
+    const aRegles = cahier.pages.some((page) => page.regle) || Boolean(cahier.regle)
     if (aFigures || aRegles) {
       if (etatReference.value === 'en-cours' || etatCatalogue.value === 'en-cours') return true
       if (etatCatalogue.value === 'absent' || etatReference.value === 'absent') return true
@@ -395,6 +401,12 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     return new Set(cahier ? cahier.pages.flatMap((page) => lecturesReglePage(page, cahier.conditions ?? LISTE_CONDITIONS_VIDE)).map(cleDe) : [])
   })
 
+  /** Les clés des Cellules lues par la Règle de Modèle (#1655), nommées à part. */
+  const clesRegleModele = computed<ReadonlySet<string>>(() => {
+    const cahier = sources.cahier()
+    return new Set(cahier ? lecturesRegleModele(cahier, cahier.conditions ?? LISTE_CONDITIONS_VIDE).map(cleDe) : [])
+  })
+
   /**
    * Le message d'échec AU NIVEAU PAGE (#1653 revue round 4), nommé par genre :
    * catalogue, référence, Cellules de Règle — jamais les Cellules de figure,
@@ -410,7 +422,11 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     const regleEnEchec = demandesCritiquesHorsBrouillon.value.some(
       (demande) => clesRegles.value.has(cleDe(demande)) && cellules.value.get(cleDe(demande))?.etat === 'echec',
     )
-    return regleEnEchec ? EVALUATION_REGLE_ECHEC_TEXT : null
+    if (regleEnEchec) return EVALUATION_REGLE_ECHEC_TEXT
+    const regleModeleEnEchec = demandesCritiquesHorsBrouillon.value.some(
+      (demande) => clesRegleModele.value.has(cleDe(demande)) && cellules.value.get(cleDe(demande))?.etat === 'echec',
+    )
+    return regleModeleEnEchec ? EVALUATION_REGLE_MODELE_ECHEC_TEXT : null
   })
 
   const brouillonEnChargement = computed(() =>
@@ -485,6 +501,14 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
   function pageEnAttente(page: CahierPage): boolean {
     if (!sources.territoire()) return false
     return pageRegleEnAttente(page, {
+      referenceReglee: etatReference.value === 'lu' || etatReference.value === 'echec',
+      celluleReglee,
+    }, sources.cahier()?.conditions ?? LISTE_CONDITIONS_VIDE)
+  }
+
+  function regleModeleEnAttenteEvaluation(): boolean {
+    if (!sources.territoire()) return false
+    return regleModeleEnAttente(sources.cahier()?.regle, {
       referenceReglee: etatReference.value === 'lu' || etatReference.value === 'echec',
       celluleReglee,
     }, sources.cahier()?.conditions ?? LISTE_CONDITIONS_VIDE)
@@ -576,6 +600,7 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     brouillonEnChargement,
     brouillonErreur,
     pageEnAttente,
+    regleModeleEnAttente: regleModeleEnAttenteEvaluation,
     etatCellule,
     erreurFigure,
     demanderLectures,

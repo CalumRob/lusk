@@ -15,7 +15,7 @@ import { isRecord } from '@/payload/semanticRows'
 import { lireSelectionCanonique, type SelectionComparaison } from '@/fiche/comparisonContext'
 import { randomUuid } from '@/uuid'
 
-import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, figureDeLaPageLabel, regleDeLaPageLabel } from './content'
+import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, figureDeLaPageLabel, regleDeLaPageLabel, regleDuModeleLabel } from './content'
 import { CAHIER_SCHEMA_VERSION, documentHasSources, documentFigures, documentInvalidPath, emptyDocument, type CahierDocument } from './document'
 import { convertLegacyCahier, parseLegacyV1V2, upgradeV3FigureNodes } from './conversion'
 import type { CahierFigureSpec, CahierFigureSpecResolu } from './figure/types'
@@ -78,6 +78,14 @@ export interface Cahier {
    * Page ne sont que des expressions sur ces lettres. Absente = liste vide.
    */
   conditions?: ListeConditionsCahier
+  /**
+   * La Règle de Modèle (#1655, ADR-0060 décision 4) : absente ou vide = le
+   * Modèle est proposé partout ; présente, il n’est proposé pour un
+   * territoire que là où elle est Oui — bandeau dans l’Atelier, message
+   * dans le Cahier publié ouvert directement. Même forme fermée que la
+   * Règle de Page (expression sur les lettres de `conditions`).
+   */
+  regle?: string
 }
 
 type CahierRejection = 'unknown-version' | 'invalid'
@@ -139,7 +147,7 @@ export function parseCahier(valeur: unknown): CahierValidation {
   if (valeur.schemaVersion !== CAHIER_SCHEMA_VERSION) {
     return { ok: false, rejection: 'unknown-version', detail: 'schemaVersion' }
   }
-  if (!hasOnlyKeys(valeur, ['schemaVersion', 'id', 'title', 'pages', 'territoire', 'comparaison', 'reference', 'conditions'])) return invalid('cahier')
+  if (!hasOnlyKeys(valeur, ['schemaVersion', 'id', 'title', 'pages', 'territoire', 'comparaison', 'reference', 'conditions', 'regle'])) return invalid('cahier')
   if (!isId(valeur.id)) return invalid('id')
   if (typeof valeur.title !== 'string') return invalid('title')
   if (!Array.isArray(valeur.pages)) return invalid('pages')
@@ -166,6 +174,15 @@ export function parseCahier(valeur: unknown): CahierValidation {
     conditions = valeur.conditions as ListeConditionsCahier
   }
 
+  // La Règle de Modèle (#1655) : même forme fermée que celle d’une Page,
+  // lue sur la même liste. Vide = aucune Règle, jamais écrite.
+  let regleModele: string | undefined
+  if ('regle' in valeur && valeur.regle !== undefined) {
+    const regleErr = regleSpecInvalidePath(valeur.regle, 'regle', conditions ?? LISTE_CONDITIONS_VIDE)
+    if (regleErr) return invalid(regleErr)
+    if (typeof valeur.regle === 'string' && valeur.regle.trim()) regleModele = valeur.regle
+  }
+
   const pageIds = new Set<string>()
   const pages: CahierPage[] = []
   for (const [pageIndex, rawPage] of valeur.pages.entries()) {
@@ -189,6 +206,7 @@ export function parseCahier(valeur: unknown): CahierValidation {
   const cahier: Cahier = { schemaVersion: CAHIER_SCHEMA_VERSION, id: valeur.id, title: valeur.title, pages }
   if (reference) cahier.reference = reference
   if (conditions) cahier.conditions = conditions
+  if (regleModele) cahier.regle = regleModele
   if ('territoire' in valeur && valeur.territoire !== undefined && valeur.territoire !== null) {
     const t = valeur.territoire
     if (!isRecord(t) || !hasOnlyKeys(t, ['type', 'id', 'nom'])) return invalid('territoire')
@@ -239,9 +257,9 @@ export function cahierFigures(cahier: Cahier): CahierFigureSpecResolu[] {
 }
 
 /**
- * Toutes les expressions du Cahier qui nomment des Conditions (#1654) :
- * filtres de figures et de leurs segments/parts, Règles de Page — chacune
- * libellée pour l'auteur (« utilisée par… », refus de suppression).
+ * Toutes les expressions du Cahier qui nomment des Conditions (#1654, #1655) :
+ * filtres de figures et de leurs segments/parts, Règles de Page et Règle de
+ * Modèle — chacune libellée pour l'auteur (« utilisée par… », refus).
  */
 /** Les Figures d'un document avec leurs ids de nœud, dans l'ordre du document. */
 function figuresAvecIds(document: CahierDocument): Array<{ id: string; spec: CahierFigureSpec }> {
@@ -262,6 +280,9 @@ function figuresAvecIds(document: CahierDocument): Array<{ id: string; spec: Cah
 
 export function expressionsDuCahier(cahier: Cahier): SourceUtilisationCondition[] {
   const out: SourceUtilisationCondition[] = []
+  if (cahier.regle?.trim()) {
+    out.push({ clef: 'modele:regle', libelle: regleDuModeleLabel(cahier.title), expression: cahier.regle })
+  }
   for (const page of cahier.pages) {
     const libelleFigure = figureDeLaPageLabel(page.title)
     if (page.regle?.trim()) {

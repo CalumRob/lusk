@@ -149,6 +149,11 @@ export function materialiserCopie(reference: Cahier, publie: Cahier, options: { 
   }
   const comparaison = reference.comparaison ?? publie.comparaison
   if (comparaison !== undefined) materiel.comparaison = comparaison
+  // La liste des Conditions et la Règle de Modèle du fichier publié (#1655) :
+  // sans elles, la copie d’un lecteur perdrait ses filtres lettrés et
+  // l’évaluation de la Règle du Modèle à sa première édition.
+  if (publie.conditions !== undefined) materiel.conditions = publie.conditions
+  if (publie.regle !== undefined) materiel.regle = publie.regle
   return materiel
 }
 

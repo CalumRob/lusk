@@ -26,7 +26,7 @@ import {
   EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_CHARGEMENT_LABEL, EVALUATION_REGLE_ECHEC_TEXT,
   FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT, FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT,
   FIGURE_RETENTER_LABEL, FIGURE_VALEURS_INDISPONIBLES_TEXT,
-  REGLE_AUCUNE_PAGE_TEXT, REGLE_CONDITIONS_PAGE_LABEL, REGLE_PAGE_MARQUE_SOMMAIRE_LABEL, REGLE_PAGE_PREFIXE_LABEL,
+  REGLE_AUCUNE_PAGE_TEXT, REGLE_PAGE_MARQUE_SOMMAIRE_LABEL, REGLE_PAGE_PREFIXE_LABEL,
   regleConditionInutiliseeLabel,
 } from '../cahier/content'
 import { cleIndexCohorte } from '../cahier/figure/core/cohortes'
@@ -382,9 +382,10 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     })
     await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
     const texte = wrapper.text()
-    expect(texte).toContain(REGLE_CONDITIONS_PAGE_LABEL)
-    // Le titre du dialogue ne porte pas l'ellipsis du bouton d'ouverture.
-    expect(wrapper.get('.cahier-dialog__title').text()).toBe('Conditions de la Page')
+    // L’étiquette « S’applique si » (#1655) remplace « Conditions de la Page… » :
+    // le déclencheur verbalise la Règle courante, le dialogue porte l’étiquette.
+    expect(wrapper.get('[data-conditions-page-ouvrir]').text()).toContain('S’applique si : A · Petite commune')
+    expect(wrapper.get('.cahier-dialog__title').text()).toBe('S’applique si…')
     // Cartes partagées avec le Filtre : bouton de lettre nommé par la ligne,
     // sélection par défaut sur la première lettre.
     const boutonA = wrapper.get('[data-filtre-condition-lettre="A"]')

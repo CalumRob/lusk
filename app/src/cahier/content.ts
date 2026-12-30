@@ -861,6 +861,8 @@ export const EVALUATION_CHARGEMENT_LABEL = 'Chargement…'
 export const EVALUATION_REFERENCE_ECHEC_TEXT = 'La liste des territoires est indisponible.'
 export const EVALUATION_CATALOGUE_ECHEC_TEXT = 'Le catalogue des données est indisponible.'
 export const EVALUATION_REGLE_ECHEC_TEXT = 'Les données nécessaires à la règle de la page sont indisponibles.'
+/** L’échec de lecture propre à la Règle de Modèle (#1655) : nommée comme celle de la Page, jamais confondues. */
+export const EVALUATION_REGLE_MODELE_ECHEC_TEXT = 'Les données nécessaires à la règle du modèle sont indisponibles.'
 /** Les valeurs d’une Condition sur le territoire courant, dans le panneau. */
 export const REGLE_OUI_LABEL = 'Oui'
 export const REGLE_NON_LABEL = 'Non'
@@ -888,6 +890,29 @@ export const REGLE_NIVEAU_MESURE_ARTICULE: Record<FigureLevel, string> = {
 export const REGLE_APPLIQUER_LABEL = 'Appliquer'
 export const REGLE_RETIRER_LABEL = 'Retirer la règle de cette page'
 export const REGLE_PANNEAU_AIDE_TEXT = 'La page ne paraît — sommaire, pagination, Aperçu et chaque Format — que là où sa Règle est Oui. Sans territoire, elle paraît partout.'
+/** L’étiquette « S’applique si » (#1655, ADR-0060 décisions 2–4) : celle qui ouvre l’éditeur d’une Règle de Page ou de Modèle, près du titre. */
+export const REGLE_APPLIQUE_SI_LABEL = 'S’applique si'
+export function regleAppliqueSiLabel(texte: string | null | undefined): string {
+  return texte?.trim() ? `${REGLE_APPLIQUE_SI_LABEL} : ${texte}` : `${REGLE_APPLIQUE_SI_LABEL}…`
+}
+/** Le titre du dialogue de l’éditeur de Règle (les deux portées) : l’étiquette sans le détail verbalisé. */
+export const REGLE_PANNEAU_TITRE_LABEL = 'S’applique si…'
+/** Le bandeau de l’Atelier quand le Modèle ne serait pas Oui pour le territoire choisi (#1655). */
+export const REGLE_MODELE_BANDEAU_ATELIER_TEXT = 'Ce modèle ne serait pas proposé pour ce territoire'
+/** Le message du Cahier publié ouvert pour un territoire où sa Règle de Modèle n’est pas Oui (#1655). */
+export const REGLE_MODELE_PUBLIE_TEXT = 'Ce modèle ne s’applique pas à ce territoire'
+/** Le libellé « utilisée par… » d’une Règle de Modèle (#1655). */
+export function regleDuModeleLabel(titreModele: string): string {
+  return `Règle du modèle « ${titreModele} »`
+}
+/** L’usage d’une Condition par la Règle du Modèle en cours d’édition (refus de suppression). */
+export const REGLE_MODELE_UTILISATION_LABEL = 'la règle du modèle'
+export const REGLE_MODELE_RETIRER_LABEL = 'Retirer la règle de ce modèle'
+export const REGLE_PANNEAU_AIDE_MODELE_TEXT = 'Le modèle n’est proposé pour un territoire que là où sa Règle est Oui. Sans territoire, rien n’est évalué.'
+/** L’ajout d’une Condition depuis l’éditeur de Règle (#1655) : « + Nouvelle condition ». */
+export const REGLE_NOUVELLE_CONDITION_LABEL = '+ Nouvelle condition'
+/** Une Condition relative au territoire (« même EPCI que le territoire »…) citée par une Règle : refusée dans l’éditeur (#1655, ADR-0060 décision 3). */
+export const REGLE_CONDITION_RELATIVE_EXCLUE_TEXT = 'Une condition relative au territoire ne peut pas être utilisée dans une Règle.'
 export const REGLE_AUCUNE_CONDITION_TEXT = 'Aucune condition pour l’instant : ajoutez-en une pour que la Règle puisse être Oui quelque part.'
 export const REGLE_SEUIL_AU_MOINS_LABEL = 'au moins'
 export const REGLE_SEUIL_AU_PLUS_LABEL = 'au plus'

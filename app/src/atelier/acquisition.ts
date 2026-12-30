@@ -79,6 +79,16 @@ export function lecturesReglePage(page: CahierPage, liste: ListeConditionsCahier
   return cellulesLuesConditions(entreesReferenceesRegle(page.regle, liste)).map((lecture) => ({ cell: lecture.cell, level: lecture.level }))
 }
 
+/**
+ * Les Cellules lues par la Règle de Modèle (#1655) : même plan que les
+ * Règles de Page — l’Évaluation du Cahier les lit d’emblée, sinon le bandeau
+ * et le message jugeraient sans données.
+ */
+export function lecturesRegleModele(cahier: Cahier, liste: ListeConditionsCahier): CelluleRefRead[] {
+  if (!cahier.regle?.trim()) return []
+  return cellulesLuesConditions(entreesReferenceesRegle(cahier.regle, liste)).map((lecture) => ({ cell: lecture.cell, level: lecture.level }))
+}
+
 export function planifierLecturesPage(
   page: CahierPage,
   cohorts: readonly AdmittedCohort[],

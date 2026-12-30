@@ -1,24 +1,27 @@
 <script setup lang="ts">
 /**
- * Le panneau « Conditions de la Page… » (#1631, reconstruit sur l'éditeur
- * partagé — amendement ADR-0059 du 2026-12-28) : l'Atelier écrit une
- * condition d'une seule façon. Ce panneau ne possède que ce qui est propre à
- * la Règle — les kinds du registre (Niveau offert dans le sélecteur partagé,
- * défauts du registre), la valeur de chaque Condition pour le territoire
- * courant sur sa carte, la mesure sur le territoire ou un ancêtre, le nom
- * optionnel et le signalement des lettres inutilisées — et rend les
- * composants PARTAGÉS avec le Filtre de population (`cahier/conditions/` :
- * cartes lettrées, sélecteur de variable, détail, expression). Le registre
- * des Conditions reste la source des kinds ; les composants partagés ne
- * connaissent aucun kind.
+ * L’éditeur de Règle « S’applique si… » (#1655, ADR-0060 décisions 2–4 ;
+ * panneau « Conditions de la Page… » de #1631 reconstruit sur l’éditeur
+ * partagé — amendement ADR-0059 du 2026-12-28) : UN éditeur pour les deux
+ * portées, ouvert par l’étiquette « S’applique si : … » — près du titre de
+ * la Page (`portee: 'page'`), dans l’en-tête du Modèle (`portee: 'modele'`) ;
+ * seule la portée change le libellé d’entrée, l’aide et le retrait. Il ne
+ * possède que ce qui est propre à la Règle — les kinds du registre (Niveau
+ * offert dans le sélecteur partagé, défauts du registre), la valeur de
+ * chaque Condition pour le territoire courant sur sa carte, la mesure sur
+ * le territoire ou un ancêtre, le nom optionnel, le signalement des lettres
+ * inutilisées et l’exclusion des Conditions relatives au territoire — et
+ * rend les composants PARTAGÉS avec le Filtre de population
+ * (`cahier/conditions/` : cartes lettrées, sélecteur de variable, détail,
+ * expression). Le registre des Conditions reste la source des kinds ; les
+ * composants partagés ne connaissent aucun kind.
  *
  * Serveur de développement seulement : chargé par
  * `chargerComposantConditionsPage.ts` derrière `import.meta.env.DEV`.
  * Brouillon local : rien n'est émis avant l'application, donc une expression
  * à moitié tapée ne peut jamais écrire un fichier refusé par le validateur
- * fermé. Toutes les actions vivent dans la boîte à outils (ADR-0051 amend.
- * 2026-12-05) : ici, sur le bouton du panneau ; rien n'est dessiné sur le
- * contenu de la Page.
+ * fermé. L’action vit sur l’étiquette et dans le dialogue ; rien n’est
+ * dessiné sur le contenu de la Page.
  */
 import { computed, nextTick, ref, useId, watch } from 'vue'
 
@@ -36,7 +39,7 @@ import DetailCondition, { type EtendueComplete, type ModeDetailCondition } from 
 import SelecteurVariableCondition, { type KindSupplementaire } from '../conditions/SelecteurVariableCondition.vue'
 import {
   ANNULER_LABEL, borneManquanteLabel,
-  FIGURE_FILTRE_AJOUTER_CONDITION_LABEL, FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL,
+  FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL,
   FIGURE_FILTRE_CONDITIONS_LABEL, FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES, FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS,
   FIGURE_FILTRE_EXPRESSION_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH,
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL, figureFiltreCelluleIncompletText,
@@ -47,16 +50,21 @@ import {
   REGLE_CONDITION_NOM_LABEL,
   conditionEncoreUtiliseeLabel,
   REGLE_CONDITION_RETIRER_LABEL,
-  REGLE_CONDITIONS_PAGE_LABEL,
-  REGLE_CONDITIONS_PAGE_TITRE_LABEL,
+  REGLE_CONDITION_RELATIVE_EXCLUE_TEXT,
   REGLE_ERREURS_TITRE_LABEL,
   REGLE_INCONNU_LABEL,
+  REGLE_MODELE_RETIRER_LABEL,
+  REGLE_MODELE_UTILISATION_LABEL,
   REGLE_NON_LABEL,
+  REGLE_NOUVELLE_CONDITION_LABEL,
   REGLE_OUI_LABEL,
   REGLE_PAGE_UTILISATION_LABEL,
+  REGLE_PANNEAU_AIDE_MODELE_TEXT,
   REGLE_PANNEAU_AIDE_TEXT,
+  REGLE_PANNEAU_TITRE_LABEL,
   REGLE_RETIRER_LABEL,
   REGLE_SANS_TERRITOIRE_LABEL,
+  regleAppliqueSiLabel,
   regleConditionInutiliseeLabel,
 } from '../content'
 import { cleIndexCohorte } from '../figure/core/cohortes'
@@ -73,10 +81,12 @@ import { lettresReferenceesExpression } from '../figure/core/filtreNotions'
 import {
   cellulesLuesConditions, descripteurCondition, validerCondition, valeurLueCondition, verbaliserCondition,
 } from './registreConditions'
-import { contexteEvaluationRegles, lettresInutiliseesRegle } from './visibilitePage'
+import { contexteEvaluationRegles, lettresInutiliseesRegle, verbaliserRegle } from './visibilitePage'
 import { CONDITION_KINDS, type ApplicationReglePage, type ConditionRegleStockee } from './types'
 
 const props = withDefaults(defineProps<{
+  /** La portée de la Règle éditée (#1655) : Page (défaut) ou Modèle — libellés d’entrée, d’aide et de retrait seulement. */
+  portee?: 'page' | 'modele'
   regle?: string | null
   /** La liste des Conditions du Cahier (#1654) : le panneau l'édite en brouillon partagé. */
   conditionsDuCahier?: ListeConditionsCahier
@@ -97,7 +107,16 @@ const props = withDefaults(defineProps<{
   demanderLectures?: (reads: readonly CelluleRefRead[]) => Promise<void> | void
   /** L'erreur des lectures de brouillon, propre au panneau (jamais celle de la Page). */
   erreurLecture?: string | null
-}>(), { regle: null, conditionsDuCahier: () => LISTE_CONDITIONS_VIDE, utilisations: () => ({}), territoire: null, reference: () => [], cohorts: () => [], discovery: () => [], chargement: false, erreurLecture: null })
+}>(), { portee: 'page', regle: null, conditionsDuCahier: () => LISTE_CONDITIONS_VIDE, utilisations: () => ({}), territoire: null, reference: () => [], cohorts: () => [], discovery: () => [], chargement: false, erreurLecture: null })
+
+const estModele = computed(() => props.portee === 'modele')
+/** L’étiquette du déclencheur (#1655) : « S’applique si : <Règle verbalisée> », ou l’invitation sans Règle. */
+const etiquetteRegle = computed(() => regleAppliqueSiLabel(
+  props.regle ? verbaliserRegle(props.regle, props.conditionsDuCahier, ctxVerbalisation.value) || null : null,
+))
+const aideTexte = computed(() => (estModele.value ? REGLE_PANNEAU_AIDE_MODELE_TEXT : REGLE_PANNEAU_AIDE_TEXT))
+const retirerLabel = computed(() => (estModele.value ? REGLE_MODELE_RETIRER_LABEL : REGLE_RETIRER_LABEL))
+const utilisationLabel = computed(() => (estModele.value ? REGLE_MODELE_UTILISATION_LABEL : REGLE_PAGE_UTILISATION_LABEL))
 
 const emit = defineEmits<{ appliquer: [application: ApplicationReglePage] }>()
 
@@ -201,7 +220,7 @@ function fixerNom(lettre: string, nom: string): void {
 }
 function retirerCondition(lettre: string): void {
   const usages: string[] = []
-  if (lettresReferenceesExpression(brouillonExpression.value).includes(lettre)) usages.push(REGLE_PAGE_UTILISATION_LABEL)
+  if (lettresReferenceesExpression(brouillonExpression.value).includes(lettre)) usages.push(utilisationLabel.value)
   for (const usage of props.utilisations[lettre] ?? []) {
     if (usage.clef === props.clefRegle) continue
     if (!usages.includes(usage.libelle)) usages.push(usage.libelle)
@@ -476,6 +495,15 @@ const erreurs = computed<string[]>(() => {
   if (brouillonExpression.value.trim()) {
     const { erreur } = resoudreRegle(brouillonExpression.value, brouillonListe.value)
     if (erreur) liste.push(erreur.message)
+    // Une Condition relative au territoire n’est jamais proposée dans une
+    // Règle (#1655, ADR-0060 décision 3) : citée par l’expression, elle la
+    // bloque — le Filtre garde son entrée relative, la Règle non.
+    const relativeCite = lettresReferenceesExpression(brouillonExpression.value)
+      .some((lettre) => {
+        const test = brouillonListe.value.entrees[lettre]?.condition
+        return test?.kind === 'attribut' && test.valeurs.includes(VALEUR_RELATIVE_TERRITOIRE)
+      })
+    if (relativeCite) liste.push(REGLE_CONDITION_RELATIVE_EXCLUE_TEXT)
   }
   return liste
 })
@@ -514,20 +542,21 @@ function retirerRegle(): void {
     <button
       type="button"
       class="regle-panneau__ouvrir"
-      data-conditions-page-ouvrir
+      :data-conditions-page-ouvrir="estModele ? undefined : ''"
+      :data-regle-modele-ouvrir="estModele ? '' : undefined"
       @click="ouvrir"
-    >{{ REGLE_CONDITIONS_PAGE_LABEL }}</button>
+    >{{ etiquetteRegle }}</button>
 
     <CahierDialog
       v-if="ouvert"
       class="regle-panneau__dialogue"
       :open="ouvert"
-      :title="REGLE_CONDITIONS_PAGE_TITRE_LABEL"
+      :title="REGLE_PANNEAU_TITRE_LABEL"
       labelled-by="regle-panneau-titre"
       @close="fermer"
     >
       <div class="regle-panneau__corps">
-        <p class="regle-panneau__aide">{{ REGLE_PANNEAU_AIDE_TEXT }}</p>
+        <p class="regle-panneau__aide">{{ aideTexte }}</p>
 
         <div class="regle-panneau__colonnes">
           <CartesConditions
@@ -535,7 +564,7 @@ function retirerRegle(): void {
             :selectionnee="lettreSelectionnee"
             :label="FIGURE_FILTRE_CONDITIONS_LABEL"
             :vide-texte="REGLE_AUCUNE_CONDITION_TEXT"
-            :ajouter-label="FIGURE_FILTRE_AJOUTER_CONDITION_LABEL"
+            :ajouter-label="REGLE_NOUVELLE_CONDITION_LABEL"
             :retirer-label="REGLE_CONDITION_RETIRER_LABEL"
             :choisir-variable-label="FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL"
             @selectionner="(lettre) => (lettreSelectionnee = lettre)"
@@ -557,6 +586,7 @@ function retirerRegle(): void {
               :reference="reference"
               :valeurs="selectionnee.entree.condition.kind === 'attribut' ? selectionnee.entree.condition.valeurs : []"
               :territoire-focal="territoire"
+              :proposer-relatif="false"
               :etat-numerique="etatDetailNumerique"
               :texte-incomplet="texteIncomplet"
               :texte-erreur="erreurLecture"
@@ -597,6 +627,7 @@ function retirerRegle(): void {
 
             <SelecteurVariableCondition
               v-if="selecteurOuvert"
+              integre
               :discovery="discovery"
               :reference="reference"
               :kinds-supplementaires="kindsSupplementaires"
@@ -633,14 +664,19 @@ function retirerRegle(): void {
         </section>
 
         <div class="regle-panneau__actions">
-          <button v-if="props.regle" type="button" class="regle-panneau__retirer-regle" @click="retirerRegle">
-            {{ REGLE_RETIRER_LABEL }}
+          <button
+            v-if="props.regle" type="button" class="regle-panneau__retirer-regle"
+            :data-regle-modele-retirer="estModele ? '' : undefined"
+            @click="retirerRegle"
+          >
+            {{ retirerLabel }}
           </button>
           <button type="button" class="regle-panneau__annuler" @click="fermer">{{ ANNULER_LABEL }}</button>
           <button
             type="button"
             class="regle-panneau__appliquer"
-            data-conditions-page-appliquer
+            :data-conditions-page-appliquer="estModele ? undefined : ''"
+            :data-regle-appliquer="estModele ? '' : undefined"
             :disabled="erreurs.length > 0"
             :aria-describedby="erreurs.length ? erreursId : undefined"
             @click="appliquer"
@@ -654,6 +690,9 @@ function retirerRegle(): void {
 <style scoped>
 .regle-panneau { display: inline-flex; min-width: 0; }
 .regle-panneau__ouvrir {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
   padding: 6px 10px;
   border: 1px solid var(--editorial-page-border-color, #ddd);
   border-radius: 0;
