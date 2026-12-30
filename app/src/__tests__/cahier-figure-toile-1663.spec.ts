@@ -1,22 +1,64 @@
 /**
- * La toile de l'Éditeur de figure (#1663 revue round 4, absorbe la partie toile
- * de #1667) : UNE zone à gauche pour toutes les marques, toujours visible,
- * rendant le brouillon vivant à sa largeur réelle du Format courant réduite
- * pour tenir dans la colonne. Le sélecteur de Format d'aperçu reste #1667.
+ * La toile de l'Éditeur de figure (#1663, absorbe la partie toile de #1667) :
+ * UNE zone à gauche pour toutes les marques, toujours visible, rendant le
+ * brouillon vivant à sa taille RÉELLE dans le Format courant (ADR-0062 §5),
+ * réduite uniformément pour tenir — jamais reflowée à la colonne. Le sélecteur
+ * de Format d'aperçu reste #1667.
  */
 import { describe, expect, it } from 'vitest'
 
-import { largeurToileFigure } from '@/cahier/figure/dialogue/toile'
+import { FORMATS } from '@/cahier/content'
+import { pourcentageLargeurFigure } from '@/cahier/document'
+import { echellePourTenir, largeurReelleFigure } from '@/cahier/figure/dialogue/toile'
+import { LARGEUR_COLONNE_BUREAU_PX } from '@/fiche/prototype/cahierPdfGrammaire'
 
-describe('largeurToileFigure (#1667 absorbé dans #1663, revue round 5)', () => {
-  it('la largeur réelle dans le Format courant (colonne Web 1200), réduite à la colonne disponible', () => {
-    expect(largeurToileFigure(900, 'full')).toBe(900)
-    expect(largeurToileFigure(2000, 'full')).toBe(1200)
-    expect(largeurToileFigure(900, 'two-thirds')).toBe(800)
-    expect(largeurToileFigure(900, 'half')).toBe(600)
-    expect(largeurToileFigure(900, 'third')).toBe(400)
-    expect(largeurToileFigure(320, 'full')).toBe(320)
-    expect(largeurToileFigure(0, 'full')).toBe(0)
-    expect(largeurToileFigure(Number.NaN, 'half')).toBe(0)
+describe('largeurReelleFigure (#1667 absorbé dans #1663, revue round 6)', () => {
+  it('la fraction de la colonne du Format courant (Web), sans réduction', () => {
+    expect(largeurReelleFigure('full')).toBe(1010)
+    expect(largeurReelleFigure('two-thirds')).toBe(674)
+    expect(largeurReelleFigure('half')).toBe(505)
+    expect(largeurReelleFigure('third')).toBe(337)
+  })
+
+  it('la colonne Web du contrat FORMATS est la colonne bureau approuvée (propriétaire PDF)', () => {
+    const web = FORMATS.find((format) => format.id === 'web')
+    expect(web?.disponible).toBe(true)
+    expect(web?.largeurColonnePx).toBe(LARGEUR_COLONNE_BUREAU_PX)
+  })
+})
+
+describe('echellePourTenir (#1663 revue round 6)', () => {
+  it('1 quand la taille réelle tient en largeur et en hauteur', () => {
+    expect(echellePourTenir(1200, 800, 1010, 500)).toBe(1)
+  })
+
+  it('réduit par la largeur quand la colonne est plus étroite que la taille réelle', () => {
+    expect(echellePourTenir(505, 800, 1010, 500)).toBe(0.5)
+  })
+
+  it('réduit par la hauteur quand le contenu dépasse la zone (téléphone épinglé)', () => {
+    expect(echellePourTenir(1200, 250, 1010, 500)).toBe(0.5)
+  })
+
+  it('le facteur le plus contraignant des deux dimensions', () => {
+    expect(echellePourTenir(800, 400, 1010, 500)).toBeCloseTo(0.7920792079207921, 10)
+    expect(echellePourTenir(1200, 200, 1010, 500)).toBe(0.4)
+  })
+
+  it('ignore une dimension non mesurée (0, négative, NaN)', () => {
+    expect(echellePourTenir(0, 800, 1010, 500)).toBe(1)
+    expect(echellePourTenir(1200, 0, 1010, 500)).toBe(1)
+    expect(echellePourTenir(Number.NaN, Number.NaN, 1010, 500)).toBe(1)
+    expect(echellePourTenir(1200, 800, 0, 500)).toBe(1)
+    expect(echellePourTenir(1200, 800, 1010, 0)).toBe(1)
+  })
+})
+
+describe('pourcentageLargeurFigure (#1663 revue round 6)', () => {
+  it('les valeurs exactes d’avant le partage de la loi (la page ne dérive pas)', () => {
+    expect(pourcentageLargeurFigure('full')).toBe('100%')
+    expect(pourcentageLargeurFigure('two-thirds')).toBe('66.666%')
+    expect(pourcentageLargeurFigure('half')).toBe('50%')
+    expect(pourcentageLargeurFigure('third')).toBe('33%')
   })
 })
