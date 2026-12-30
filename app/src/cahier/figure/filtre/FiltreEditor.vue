@@ -73,7 +73,7 @@ import type { FigureDiscoveryResource } from '../discovery'
 import { cleIndexCohorte, indexCohorts } from '../core/cohortes'
 import {
   ancetreAuNiveau, compterRetenusCondition, descendantsAuNiveau, effetPredicatFiltre,
-  libelleConditionFiltre, niveauPredicatTerritoire, rangNiveau,
+  libelleConditionFiltre, rangNiveau,
   type FiltreConditionEntree,
 } from '../core/filtre'
 import {
@@ -253,9 +253,9 @@ const phraseEffet = computed(() => {
   if (props.mode !== 'nuage' && !props.niveauSegment) {
     return FIGURE_FILTRE_EFFET_BARRES_VARIE_TEXT
   }
-  // Territoire (#1665) : niveau effectif de la liste homogène (null si mixte
-  // — jugé alors sur le territoire lui-même, effet de propre niveau).
-  const mesure = entree.source.kind === 'territoire' ? niveauPredicatTerritoire(entree.condition) : entree.source.niveau
+  // Territoire (#1665) : aucun niveau mesuré (null) — jugé sur le territoire
+  // lui-même, donc l'effet d'un prédicat à son propre niveau.
+  const mesure = entree.source.kind === 'territoire' ? null : entree.source.niveau
   const niveauEffet = props.mode !== 'nuage' ? props.niveauSegment! : props.niveauLignes
   const effet = effetPredicatFiltre({ kind: 'predicat', ...entree }, niveauEffet, props.mode)
   if (effet === 'membres') {

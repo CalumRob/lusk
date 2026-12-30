@@ -24,6 +24,7 @@ import {
   type FiltreCondition, type FiltreExpression, type FiltrePredicat, type ValeurTriFiltre,
 } from '../cahier/figure/core/filtre'
 import { ajouterCondition, LISTE_CONDITIONS_VIDE, resoudreFiltreDepuisListe } from '../cahier/conditions/listeCahier'
+import { evaluerCondition } from '../cahier/regles/registreConditions'
 import type { Territoire } from '@/payload/types'
 
 const population = { resource: 'population', coordinates: {} }
@@ -241,10 +242,18 @@ describe('filtre — analyse pour une cible (inclusion, membres, aucun)', () => 
     const inconnu = { ...communeA, territoire: '' }
     expect(resoudrePredicatSurTerritoire(predicat, inconnu, ctx, indexDe(reference).parTypeId)).toBe('inconnu')
     expect(analyserFiltrePourCible(arbre, inconnu, 'nuage', ctx).exclus).toBe(true)
-    // Liste homogène commune sur segment EPCI aux Barres : membres, comme un Attribut plus fin.
-    const barres = analyserFiltrePourCible(arbre, epciX, 'barres', ctx)
-    expect(barres.effet).toBe('membres')
-    expect(barres.passants.map((t) => t.territoire)).toEqual(['22001'])
+    // Aucun niveau mesuré (#1675 ronde 2) : même réponse en Règle et en filtre
+    // pour un candidat plus grossier que la liste — EPCI X n'est pas la commune
+    // 22001 : Non des deux côtés, jamais Oui par ancêtre ni par descendants.
+    expect(resoudrePredicatSurTerritoire(predicat, epciX, ctx, indexDe(reference).parTypeId)).toBe('non')
+    expect(evaluerCondition(
+      { kind: 'territoire', territoires: [{ type: 'commune', territoire: '22001' }] },
+      epciX,
+      ctx,
+    )).toBe('non')
+    const gros = analyserFiltrePourCible(arbre, epciX, 'nuage', ctx)
+    expect(gros.passants).toEqual([])
+    expect(gros.exclus).toBe(true)
   })
 
   it('prédicat commune sur ligne EPCI : membres = communes passantes de l’EPCI', () => {

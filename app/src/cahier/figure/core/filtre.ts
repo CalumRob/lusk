@@ -9,7 +9,6 @@ import {
   evaluerFiltreNeutre,
   filtreVide,
   indexDe,
-  niveauPredicatTerritoire,
   predicatDansVide,
   predicatsFiltre,
   rangNiveau,
@@ -46,13 +45,10 @@ export function effetPredicatFiltre(
   niveauCible: FigureLevel,
   mode: 'nuage' | 'barres' | 'courbe' | 'anneau',
 ): EffetFiltre {
-  // Territoire (#1665) : le niveau effectif de sa liste homogène, comme tout
-  // prédicat mesuré (plus fin = membres) ; liste mixte = propre niveau.
-  const niveau = predicat.source.kind === 'territoire'
-    ? niveauPredicatTerritoire(predicat.condition)
-    : predicat.source.niveau
-  if (!niveau) return compositionPourMode(mode).effetPredicatHaut
-  const rang = rangNiveau(niveau)
+  // Territoire (#1665) : aucun niveau mesuré — jugé sur le territoire lui-même,
+  // donc l'effet d'un prédicat à son propre niveau, jamais membres ni ancêtre.
+  if (predicat.source.kind === 'territoire') return compositionPourMode(mode).effetPredicatHaut
+  const rang = rangNiveau(predicat.source.niveau)
   const cible = rangNiveau(niveauCible)
   if (rang < cible) return 'membres'
   return compositionPourMode(mode).effetPredicatHaut
@@ -79,17 +75,14 @@ export function analyserFiltrePourCible(
   const feuillesApplicables = predicatsFiltre(filtre).filter(applicable)
   if (feuillesApplicables.length === 0) return aucun
 
-  // Le niveau effectif d'un prédicat : niveau mesuré, ou niveau de la liste
-  // Territoire homogène (#1665) — liste mixte = aucun niveau (propre niveau).
-  const niveauDe = (p: FiltrePredicat): FigureLevel | null =>
-    p.source.kind === 'territoire' ? niveauPredicatTerritoire(p.condition) : p.source.niveau
+  // Territoire (#1665) : aucun niveau membre — il ne rend jamais l'analyse « membres ».
   const aMembres = feuillesApplicables.some(
-    (p) => { const n = niveauDe(p); return n !== null && rangNiveau(n) < rangNiveau(niveauCible) },
+    (p) => p.source.kind !== 'territoire' && rangNiveau(p.source.niveau) < rangNiveau(niveauCible),
   )
   const niveauCandidats = aMembres
     ? feuillesApplicables
-      .map(niveauDe)
-      .filter((n): n is FigureLevel => n !== null)
+      .filter((p) => p.source.kind !== 'territoire')
+      .map((p) => (p.source as Exclude<FiltrePredicat['source'], { kind: 'territoire' }>).niveau)
       .sort((x, y) => rangNiveau(x) - rangNiveau(y))[0]!
     : niveauCible
   const candidats = aMembres ? descendantsAuNiveau(cible, niveauCandidats, ctx.reference) : [cible]
@@ -99,10 +92,11 @@ export function analyserFiltrePourCible(
   const cacheRelatif = new Map<string, string | null>()
   const resoudrePour = (candidat: Territoire) => (predicat: FiltrePredicat): ValeurFiltreCible => {
     if (!applicable(predicat) || predicat.libre) return 'neutre'
-    const niveau = niveauDe(predicat)
-    // Territoire à liste mixte (#1665) : aucun niveau effectif — jugé sur le
-    // candidat lui-même, quel que soit son niveau.
-    if (!niveau) return resoudrePredicatSurTerritoire(predicat, candidat, ctx, parId, cacheRelatif)
+    // Territoire (#1665) : jugé sur le candidat lui-même, quel que soit son niveau.
+    if (predicat.source.kind === 'territoire') {
+      return resoudrePredicatSurTerritoire(predicat, candidat, ctx, parId, cacheRelatif)
+    }
+    const niveau = predicat.source.niveau
     if (niveau === candidat.type) return resoudrePredicatSurTerritoire(predicat, candidat, ctx, parId, cacheRelatif)
     if (rangNiveau(niveau) > rangNiveau(candidat.type as FigureLevel)) {
       // Unité sous le niveau mesuré : jugée sur son ancêtre unique, neutre sinon.

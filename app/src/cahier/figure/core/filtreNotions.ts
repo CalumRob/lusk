@@ -497,26 +497,6 @@ export function predicatDansVide(predicat: FiltrePredicat): boolean {
   return predicat.condition.kind === 'dans' && predicat.condition.valeurs.length === 0
 }
 
-/**
- * Le niveau effectif d'une Condition Territoire (#1665, revue #1675) : le type
- * commun de sa liste choisie quand elle est homogène — le moteur la traite
- * alors comme un prédicat mesuré à ce niveau (plus fin = membres, ancêtre =
- * contrepartie), exactement comme Attribut/Valeur. Liste mixte ou vide :
- * aucun niveau effectif, le territoire est jugé sur lui-même.
- */
-export function niveauPredicatTerritoire(condition: FiltreCondition): FigureLevel | null {
-  if (condition.kind !== 'dans' || !condition.valeurs.length) return null
-  let niveau: FigureLevel | null = null
-  for (const cle of condition.valeurs) {
-    const separateur = cle.indexOf(':')
-    const type = separateur > 0 ? cle.slice(0, separateur) : ''
-    if (!(TYPES_TERRITOIRE as readonly string[]).includes(type)) return null
-    if (niveau === null) niveau = type as FigureLevel
-    else if (niveau !== type) return null
-  }
-  return niveau
-}
-
 /** Vrai quand l'arbre ne porte aucun prédicat actif (libres et « dans » vides compris) : absent = aucun filtre. */
 export function filtreVide(expr: FiltreExpression | null | undefined): boolean {
   if (!expr) return true
@@ -548,12 +528,9 @@ export function lecturesFiltre(filtre: FiltreSpecData | null | undefined): Array
 export function niveauxMembresFiltre(filtre: FiltreSpecData | null | undefined, niveauCible: FigureLevel): FigureLevel[] {
   const niveaux = new Set<FigureLevel>()
   for (const predicat of predicatsSpecFiltre(filtre)) {
-    // Territoire (#1665) : son niveau effectif (liste homogène) compte comme
-    // tout niveau mesuré ; liste mixte = aucun niveau membre requis.
-    const niveau = predicat.source.kind === 'territoire'
-      ? niveauPredicatTerritoire(predicat.condition)
-      : predicat.source.niveau
-    if (niveau && rangNiveau(niveau) < rangNiveau(niveauCible)) niveaux.add(niveau)
+    // Territoire (#1665) : aucun niveau mesuré, il ne requiert aucun membre.
+    if (predicat.source.kind === 'territoire') continue
+    if (rangNiveau(predicat.source.niveau) < rangNiveau(niveauCible)) niveaux.add(predicat.source.niveau)
   }
   return [...niveaux]
 }
@@ -830,12 +807,11 @@ export function membresAuNiveau(
   const applicable = (predicat: FiltrePredicat) => !predicat.libre && !predicatDansVide(predicat)
   const resoudrePour = (candidat: Territoire) => (predicat: FiltrePredicat): ValeurFiltreCible => {
     if (!applicable(predicat)) return 'neutre'
-    // Territoire (#1665) : niveau effectif de la liste homogène, comme tout
-    // prédicat mesuré ; liste mixte = jugé sur le candidat lui-même.
-    const niveauPredicat = predicat.source.kind === 'territoire'
-      ? niveauPredicatTerritoire(predicat.condition)
-      : predicat.source.niveau
-    if (!niveauPredicat) return resoudrePredicatSurTerritoire(predicat, candidat, ctx, parId, cacheRelatif)
+    // Territoire (#1665) : aucun niveau mesuré — jugé sur le candidat lui-même.
+    if (predicat.source.kind === 'territoire') {
+      return resoudrePredicatSurTerritoire(predicat, candidat, ctx, parId, cacheRelatif)
+    }
+    const niveauPredicat = predicat.source.niveau
     if (niveauPredicat === candidat.type) {
       return resoudrePredicatSurTerritoire(predicat, candidat, ctx, parId, cacheRelatif)
     }
