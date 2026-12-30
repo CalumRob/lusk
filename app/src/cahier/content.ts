@@ -829,13 +829,9 @@ export const REGLE_CONDITION_VALEUR_LABEL = 'Valeur'
 
 /* --------------------------------------- Règle de Page (#1631, ADR-0059 §6–8) */
 
-/** La commande de la boîte à outils qui ouvre le panneau des Conditions de la Page. */
-export const REGLE_CONDITIONS_PAGE_LABEL = 'Conditions de la Page…'
-/** Le titre du dialogue du panneau : sans l'ellipsis de la commande d'ouverture. */
-export const REGLE_CONDITIONS_PAGE_TITRE_LABEL = 'Conditions de la Page'
 export const REGLE_INDICATEUR_LABEL = 'Indicateur'
 export const REGLE_SEUIL_LABEL = 'Seuil'
-/** Le préfixe de la Règle verbalisée sous le titre de la Page en « Modifier ». */
+/** Le nom de la Règle de Page dans les libellés d’usage (« utilisée par la règle de la page ») ; l’étiquette affichée est « S’applique si : … » (#1655). */
 export const REGLE_PAGE_PREFIXE_LABEL = 'Règle de la page'
 /** L'usage d'une Condition par la Règle de la Page en cours d'édition (refus de suppression, aligné sur le préfixe). */
 export const REGLE_PAGE_UTILISATION_LABEL = `la ${REGLE_PAGE_PREFIXE_LABEL.charAt(0).toLowerCase()}${REGLE_PAGE_PREFIXE_LABEL.slice(1)}`

@@ -111,11 +111,13 @@ export function regleModeleEnAttente(
 }
 
 /**
- * Vrai quand le Modèle ne s’applique pas au territoire : Règle réglée (faits
- * lus ou en échec) et non Oui. Sans Règle, sans territoire ou encore en
- * attente : jamais — rien n’est décidé avant les faits (ADR-0060 §8).
+ * La LOI unique « Règle non satisfaite » (#1655 revue) : expression présente,
+ * faits réglés, résultat évalué et non Oui. En attente, rien n’est décidé —
+ * la Page garde sa place (sommaire, pagination ne la retirent jamais puis
+ * ne la réaffichent jamais) et le Modèle n’est pas déclaré inapplicable
+ * (ADR-0060 §8).
  */
-export function modeleNonAppliqueParRegle(
+export function regleNonSatisfaite(
   expression: string | null | undefined,
   resultat: ResultatRegle | undefined,
   enAttente = false,
@@ -124,18 +126,22 @@ export function modeleNonAppliqueParRegle(
   return Boolean(expression?.trim() && resultat?.kind === 'evaluee' && !resultat.correspond)
 }
 
-/**
- * Vrai quand la Page disparaît pour ce territoire : Règle réglée et non Oui.
- * En attente, elle garde sa place — le sommaire et la pagination ne la
- * retirent jamais puis ne la réaffichent jamais.
- */
+/** Vrai quand le Modèle ne s’applique pas au territoire (même loi que la Page). */
+export function modeleNonAppliqueParRegle(
+  expression: string | null | undefined,
+  resultat: ResultatRegle | undefined,
+  enAttente = false,
+): boolean {
+  return regleNonSatisfaite(expression, resultat, enAttente)
+}
+
+/** Vrai quand la Page disparaît pour ce territoire (même loi que le Modèle). */
 export function pageMasqueeParRegle(
   page: CahierPage,
   resultat: ResultatRegle | undefined,
   enAttente = false,
 ): boolean {
-  if (enAttente) return false
-  return Boolean(page.regle && resultat?.kind === 'evaluee' && !resultat.correspond)
+  return regleNonSatisfaite(page.regle, resultat, enAttente)
 }
 
 /** Les identifiants des Pages masquées : une seule évaluation, attente comprise. */

@@ -278,10 +278,13 @@ function figuresAvecIds(document: CahierDocument): Array<{ id: string; spec: Cah
   return out
 }
 
+/** La clef de portée de la Règle de Modèle dans les usages de Conditions (#1655 revue) : une seule constante, Cahier et éditeur. */
+export const CLEF_REGLE_MODELE = 'modele:regle'
+
 export function expressionsDuCahier(cahier: Cahier): SourceUtilisationCondition[] {
   const out: SourceUtilisationCondition[] = []
   if (cahier.regle?.trim()) {
-    out.push({ clef: 'modele:regle', libelle: regleDuModeleLabel(cahier.title), expression: cahier.regle })
+    out.push({ clef: CLEF_REGLE_MODELE, libelle: regleDuModeleLabel(cahier.title), expression: cahier.regle })
   }
   for (const page of cahier.pages) {
     const libelleFigure = figureDeLaPageLabel(page.title)

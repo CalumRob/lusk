@@ -145,7 +145,7 @@ export function planifierLecturesCritiques(
     }
   }
   // Lectures supplémentaires du MÊME plan (revue round 9) : les Cellules des
-  // Conditions en brouillon dans le panneau des Conditions de la Page, pas
+  // Conditions en brouillon dans l’éditeur de Règle « S’applique si », pas
   // encore dans une Page stockée — dédupliquées contre les cohortes acquises
   // et entre elles exactement comme les lectures critiques.
   ajoute(lecturesSupplementaires)

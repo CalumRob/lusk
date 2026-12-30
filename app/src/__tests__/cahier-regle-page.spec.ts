@@ -26,7 +26,7 @@ import {
   EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_CHARGEMENT_LABEL, EVALUATION_REGLE_ECHEC_TEXT,
   FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT, FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT,
   FIGURE_RETENTER_LABEL, FIGURE_VALEURS_INDISPONIBLES_TEXT,
-  REGLE_AUCUNE_PAGE_TEXT, REGLE_PAGE_MARQUE_SOMMAIRE_LABEL, REGLE_PAGE_PREFIXE_LABEL,
+  REGLE_AUCUNE_PAGE_TEXT, REGLE_PAGE_MARQUE_SOMMAIRE_LABEL, regleAppliqueSiLabel,
   regleConditionInutiliseeLabel,
 } from '../cahier/content'
 import { cleIndexCohorte } from '../cahier/figure/core/cohortes'
@@ -235,8 +235,9 @@ describe('règle de Page — visibilité par Format (une seule évaluation)', ()
     const texte = verbaliserRegle('A', LISTE_VISIBILITE, { discovery: [], reference: atelierReferenceFixture })
     expect(texte).toContain('Commune')
     expect(texte).toContain('EPCI')
-    expect(REGLE_PAGE_PREFIXE_LABEL).toBe('Règle de la page')
-    expect(`${REGLE_PAGE_PREFIXE_LABEL} : ${texte}`).not.toMatch(/\b[AB]\b/)
+    // L’étiquette affichée (#1655) : « S’applique si : … », jamais la lettre seule.
+    expect(regleAppliqueSiLabel(texte)).toMatch(/^S’applique si : /)
+    expect(regleAppliqueSiLabel(texte)).not.toMatch(/\b[AB]\b/)
   })
 
   it('lettres inutilisées : signalées par le panneau, jamais une erreur', () => {
@@ -396,8 +397,8 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     // Densité non acquise (aucune cohorte) : Inconnu sur la carte, jamais Non inventé.
     expect(carteDe('A').text()).toContain('Inconnu')
     expect(carteDe('A').text()).not.toContain('Oui ·')
-    // B : Niveau Région sur une commune = Non, valeur lue « Commune ».
-    expect(carteDe('B').text()).toContain('Non · Commune')
+    // B : Niveau Région sur une commune = Non sur le territoire, lu « Commune ».
+    expect(carteDe('B').text()).toContain('Non sur le territoire · Commune')
     // Le nom optionnel de A est éditable dans le détail partagé (slot extra).
     const champNom = wrapper.findAll('input[type="text"]')
       .find((champ) => (champ.element as HTMLInputElement).value === 'Petite commune')

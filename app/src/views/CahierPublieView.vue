@@ -33,7 +33,7 @@ import { useReglesPages } from '@/cahier/regles/useReglesPages'
 import { useRegleModele } from '@/cahier/regles/useRegleModele'
 import {
   CAHIER_PUBLIE_CHARGEMENT_TEXT, EVALUATION_CHARGEMENT_LABEL, FIGURE_RETENTER_LABEL, OUVRIR_DANS_ATELIER_LABEL,
-  PUBLIE_ILLISIBLE_TEXT, REGLE_AUCUNE_PAGE_TEXT, REGLE_MODELE_PUBLIE_TEXT, SOURCES_LABEL,
+  EVALUATION_REGLE_MODELE_ECHEC_TEXT, PUBLIE_ILLISIBLE_TEXT, REGLE_AUCUNE_PAGE_TEXT, REGLE_MODELE_PUBLIE_TEXT, SOURCES_LABEL,
 } from '@/cahier/content'
 import { cahierSources as sourcesDesFigures } from '@/cahier/figure/grammar'
 import type { Territoire } from '@/payload/types'
@@ -112,6 +112,7 @@ const regleModele = useRegleModele({
   }),
   conditions: () => cahier.value?.conditions ?? LISTE_CONDITIONS_VIDE,
   enAttente: () => evaluation.regleModeleEnAttente(),
+  enEchec: () => evaluation.regleModeleEnEchec.value,
 })
 const sourcesCahier = computed(() =>
   cahier.value ? sourcesDesFigures(pagesVisibles.value.flatMap((page) => pageFigures(page, cahier.value?.conditions ?? LISTE_CONDITIONS_VIDE)), cohorts.value, discovery.value ?? []) : [],
@@ -183,10 +184,15 @@ onUnmounted(() => { detruit = true; jetonFichier = null })
       <div class="cahier-reader cahier-reader--seule">
         <div class="cahier-main">
           <div class="cahier-pages">
-          <!-- Règle de Modèle non Oui, faits réglés (#1655) : le message dit
-               l’inapplicabilité au lieu des Pages. En attente, rien n’est
-               décidé : chargement, puis les Pages comme avant. -->
-          <p v-if="regleModele.nonAppliquee.value" class="cahier-publie-etat" role="status">{{ REGLE_MODELE_PUBLIE_TEXT }}</p>
+          <!-- Règle de Modèle (#1655) : l’échec de lecture prime sur le verdict
+               (ADR-0060 §8 — jamais « ne s’applique pas » sur une donnée
+               manquante) ; réglée et non Oui, le message dit l’inapplicabilité
+               au lieu des Pages. En attente, rien n’est décidé. -->
+          <div v-if="regleModele.enEchec.value" class="cahier-publie-etat" role="alert">
+            <p>{{ EVALUATION_REGLE_MODELE_ECHEC_TEXT }}</p>
+            <button type="button" class="bouton-reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
+          </div>
+          <p v-else-if="regleModele.nonAppliquee.value" class="cahier-publie-etat" role="status">{{ REGLE_MODELE_PUBLIE_TEXT }}</p>
           <template v-else>
           <p v-if="regleModele.enAttente.value" class="cahier-publie-etat" role="status">{{ EVALUATION_CHARGEMENT_LABEL }}</p>
           <div v-if="pagesVisibles.length === 0 && erreurLectures" class="cahier-publie-etat" role="alert">

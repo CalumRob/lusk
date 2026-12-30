@@ -96,7 +96,7 @@ withDefaults(defineProps<{
 
     <!-- La Règle verbalisée : en « Modifier » de l’Atelier, l’hôte passe le
          slot `regle` (l’étiquette éditable « S’applique si… », #1655) ; sinon
-         ce paragraphe futé par `regleTexte`, composé par l’hôte. -->
+         ce paragraphe, composé par l’hôte via `regleTexte`. -->
     <slot name="regle">
       <p v-if="regleTexte" class="atelier-page__regle">{{ regleTexte }}</p>
     </slot>
@@ -135,11 +135,6 @@ withDefaults(defineProps<{
 /* En « Modifier », une Page dont la Règle n'est pas Oui reste éditable mais
    estompée (#1631) : l'auteur voit ce que le territoire ne lira jamais. */
 .atelier-page--estompee-regle { opacity: .55; }
-.atelier-page__regle {
-  margin: 0 0 var(--space-3, 12px);
-  color: var(--editorial-muted, var(--muted, #666));
-  font-size: 13px;
-}
 .atelier-page__chargement {
   margin: 0 0 var(--space-3, 12px);
   color: var(--editorial-muted, var(--muted, #666));

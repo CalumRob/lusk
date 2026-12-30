@@ -17,7 +17,7 @@ import { computed, inject, type Ref } from 'vue'
 
 import type { CelluleRefRead } from '@/cellules'
 import { composantConditionsPage } from '@/cahier/chargerComposantConditionsPage'
-import type { CahierPage } from '@/cahier/cahier'
+import { CLEF_REGLE_MODELE, type CahierPage } from '@/cahier/cahier'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { LISTE_CONDITIONS_VIDE, type ListeConditionsCahier, type UtilisationCondition } from '@/cahier/conditions/listeCahier'
 import type { ApplicationReglePage } from '@/cahier/regles/types'
@@ -57,7 +57,7 @@ const appliquerModele = inject<((application: ApplicationReglePage) => void) | n
 const estModele = computed(() => props.portee === 'modele')
 /** La Règle et la clef de portée de l’étiquette montée ici. */
 const regle = computed(() => (estModele.value ? (regleModeleInjectee?.value ?? null) : (page?.value?.regle ?? null)))
-const clefRegle = computed(() => (estModele.value ? 'modele:regle' : page?.value ? `${page.value.id}:regle` : 'modele:regle'))
+const clefRegle = computed(() => (estModele.value ? CLEF_REGLE_MODELE : page?.value ? `${page.value.id}:regle` : CLEF_REGLE_MODELE))
 const visible = computed(() => Boolean(composantConditionsPage && (estModele.value || page?.value)))
 </script>
 
@@ -82,12 +82,3 @@ const visible = computed(() => Boolean(composantConditionsPage && (estModele.val
   <p v-else-if="!estModele && texteRepli" class="atelier-page__regle">{{ texteRepli }}</p>
 </template>
 
-<style scoped>
-/* Le repli production porte le même habillage que le paragraphe de
-   `PresentationPage` (son style scopé ne couvre pas le contenu de slot). */
-.atelier-page__regle {
-  margin: 0 0 var(--space-3, 12px);
-  color: var(--editorial-muted, var(--muted, #666));
-  font-size: 13px;
-}
-</style>

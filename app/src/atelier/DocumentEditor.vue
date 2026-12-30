@@ -246,8 +246,11 @@ function cleSession(conditions: ListeConditionsCahier | null | undefined, regle:
     conditions: conditions ?? figureCtx?.conditionsDuCahier?.value ?? LISTE_CONDITIONS_VIDE,
     regle: regle ?? null,
     // Présente seulement quand l’hôte porte une Règle de Modèle : les montages
-    // sans cette portée gardent leur clef à deux champs, inchangée.
-    ...(regleModeleCourante ? { regleModele: regleModele ?? regleModeleCourante.value ?? null } : {}),
+    // sans cette portée gardent leur clef à deux champs, inchangée. La valeur
+    // est celle de l’éditeur (`regleModele ?? null`, jamais celle de l’hôte) :
+    // un retrait — null explicite — doit changer la clef et se synchroniser,
+    // sinon la Règle de l’hôte masquerait le retrait (revue #1677).
+    ...(regleModeleCourante ? { regleModele: regleModele ?? null } : {}),
   })
 }
 

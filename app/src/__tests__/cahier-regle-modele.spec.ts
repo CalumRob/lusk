@@ -11,10 +11,11 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  CAHIER_SCHEMA_VERSION, expressionsDuCahier, parseCahier, utilisationsConditionsDuCahier,
+  CAHIER_SCHEMA_VERSION, CLEF_REGLE_MODELE, expressionsDuCahier, parseCahier, utilisationsConditionsDuCahier,
   type Cahier, type CahierPage,
 } from '../cahier/cahier'
 import {
+  EVALUATION_REGLE_MODELE_ECHEC_TEXT, FIGURE_RETENTER_LABEL,
   REGLE_MODELE_BANDEAU_ATELIER_TEXT, REGLE_MODELE_PUBLIE_TEXT, REGLE_MODELE_RETIRER_LABEL,
   REGLE_NOUVELLE_CONDITION_LABEL, REGLE_PANNEAU_AIDE_MODELE_TEXT, REGLE_CONDITION_RELATIVE_EXCLUE_TEXT,
   regleAppliqueSiLabel,
@@ -117,8 +118,8 @@ describe('règle de Modèle — copie publiée et usages', () => {
 
   it('les usages de la liste nomment la Règle du Modèle (refus de suppression)', () => {
     const usages = utilisationsConditionsDuCahier(publie())
-    expect(usages.A).toEqual([{ clef: 'modele:regle', libelle: 'Règle du modèle « Modèle publié »' }])
-    expect(expressionsDuCahier(publie()).some((source) => source.clef === 'modele:regle')).toBe(true)
+    expect(usages.A).toEqual([{ clef: CLEF_REGLE_MODELE, libelle: 'Règle du modèle « Modèle publié »' }])
+    expect(expressionsDuCahier(publie()).some((source) => source.clef === CLEF_REGLE_MODELE)).toBe(true)
   })
 })
 
@@ -165,11 +166,12 @@ describe('règle de Modèle — évaluation (useRegleModele)', () => {
     expect(etat.texte.value).toBeNull()
   })
 
-  it('les textes lecteur et auteur vivent dans content.ts, sans vocabulaire de fabrication', () => {
-    expect(REGLE_MODELE_BANDEAU_ATELIER_TEXT).toBe('Ce modèle ne serait pas proposé pour ce territoire')
-    expect(REGLE_MODELE_PUBLIE_TEXT).toBe('Ce modèle ne s’applique pas à ce territoire')
+  it('regleAppliqueSiLabel compose l’étiquette : texte verbalise, vide ou blanc invite', () => {
+    expect(regleAppliqueSiLabel('Commune ou EPCI')).toBe('S’applique si : Commune ou EPCI')
     expect(regleAppliqueSiLabel(null)).toBe('S’applique si…')
-    expect(regleAppliqueSiLabel('Commune')).toBe('S’applique si : Commune')
+    expect(regleAppliqueSiLabel(undefined)).toBe('S’applique si…')
+    expect(regleAppliqueSiLabel('   ')).toBe('S’applique si…')
+    expect(regleAppliqueSiLabel('')).toBe('S’applique si…')
   })
 })
 
@@ -270,7 +272,7 @@ describe('étiquette « S’applique si » — panneau partagé, portée Modèle
       },
     })
     await wrapper.get('[data-regle-modele-ouvrir]').trigger('click')
-    // B sélectionnée par défaut ? Non : A d’abord — la sélectionner.
+    // La première lettre (A) est sélectionnée au montage : passer à B, la relative.
     await wrapper.get('[data-filtre-condition-lettre="B"]').trigger('click')
     // L’entrée relative n’est pas proposée comme case à cocher dans le détail…
     expect(wrapper.find('[data-filtre-categorie="@territoire"]').exists()).toBe(false)
@@ -470,38 +472,38 @@ describe('règle de Modèle — Atelier intégré (événements utilisateur)', (
 
 /* ------------------------------------------------------------- Cahier publié */
 
+async function monterPublie(cahier: Cahier, fetchBase: (url: string) => Promise<Response>) {
+  const identite = await identiteContenu(cahier)
+  vi.stubGlobal('fetch', async (url: unknown) => {
+    const chaine = String(url)
+    if (chaine.includes(`/cahiers/${identite}.json`)) {
+      return new Response(JSON.stringify(cahier), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    return fetchBase(chaine)
+  })
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  await router.push(`/cahiers/${identite}`)
+  await router.isReady()
+  const wrapper = mount(CahierPublieView, { props: { identite }, global: { plugins: [router] } })
+  wrappers.push(wrapper)
+  await attendreQue(() => wrapper.text().includes('Modèle publié') && !wrapper.text().includes('Chargement du cahier'))
+  return wrapper
+}
+
+function publieModele(extra: Partial<Cahier>): Cahier {
+  const resultat = parseCahier({
+    schemaVersion: CAHIER_SCHEMA_VERSION,
+    id: 'c-publie-modele',
+    title: 'Modèle publié',
+    territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
+    pages: [{ id: 'p1', title: 'Page publiée', document: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Contenu publié' }] }] } }],
+    ...extra,
+  })
+  if (!resultat.ok) throw new Error('fixture invalide')
+  return resultat.cahier
+}
+
 describe('règle de Modèle — Cahier publié ouvert directement (UI)', () => {
-  async function monterPublie(cahier: Cahier, fetchBase: (url: string) => Promise<Response>) {
-    const identite = await identiteContenu(cahier)
-    vi.stubGlobal('fetch', async (url: unknown) => {
-      const chaine = String(url)
-      if (chaine.includes(`/cahiers/${identite}.json`)) {
-        return new Response(JSON.stringify(cahier), { status: 200, headers: { 'content-type': 'application/json' } })
-      }
-      return fetchBase(chaine)
-    })
-    const router = createRouter({ history: createMemoryHistory(), routes })
-    await router.push(`/cahiers/${identite}`)
-    await router.isReady()
-    const wrapper = mount(CahierPublieView, { props: { identite }, global: { plugins: [router] } })
-    wrappers.push(wrapper)
-    await attendreQue(() => wrapper.text().includes('Modèle publié') && !wrapper.text().includes('Chargement du cahier'))
-    return wrapper
-  }
-
-  const publieModele = (extra: Partial<Cahier>): Cahier => {
-    const resultat = parseCahier({
-      schemaVersion: CAHIER_SCHEMA_VERSION,
-      id: 'c-publie-modele',
-      title: 'Modèle publié',
-      territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
-      pages: [{ id: 'p1', title: 'Page publiée', document: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Contenu publié' }] }] } }],
-      ...extra,
-    })
-    if (!resultat.ok) throw new Error('fixture invalide')
-    return resultat.cahier
-  }
-
   it('Règle Non : le message remplace les Pages ; Règle Oui : les Pages paraissent', async () => {
     const baseNon = creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] }) as (url: string) => Promise<Response>
     const non = await monterPublie(publieModele({ regle: 'A', conditions: LISTE_NIVEAU_REGION }), baseNon)
@@ -551,3 +553,149 @@ describe('règle de Modèle — Cahier publié ouvert directement (UI)', () => {
   })
 })
 
+/* ------------------------------------------- retrait / annulation (revue #1677) */
+
+const LISTE_POP_20K: ListeConditionsCahier = {
+  entrees: {
+    A: { condition: { kind: 'valeur', cellule: { resource: 'population', coordinates: {} }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 20_000 } } },
+  },
+  allouees: 1,
+}
+
+describe('règle de Modèle — retrait et annulation seuls, liste inchangée (Atelier intégré)', () => {
+  it('« Retirer la règle de ce modèle » sans toucher la liste : plus de Règle en stockage, après rechargement aussi', async () => {
+    vi.stubGlobal('fetch', creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] }))
+    const wrapper = await monterAtelier(cahierAtelier({ regle: 'A', conditions: LISTE_NIVEAU_REGION }))
+    await wrapper.get('[data-regle-modele-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-regle-modele-retirer]').trigger('click')
+    const store = createDeviceCahierStore(window.localStorage)
+    await attendreQue(() => store.load('c-modele-ui')?.regle === undefined)
+    // La liste, elle, n’a pas bougé : seule la Règle a disparu.
+    expect(store.load('c-modele-ui')!.conditions).toEqual(LISTE_NIVEAU_REGION)
+    expect(wrapper.get('[data-regle-modele-ouvrir]').text()).toBe('S’applique si…')
+    const relu = store.load('c-modele-ui')!
+    wrapper.unmount()
+    wrappers = wrappers.filter((w) => w !== wrapper)
+    const recharge = await monterAtelier(relu)
+    expect(recharge.get('[data-regle-modele-ouvrir]').text()).toBe('S’applique si…')
+    expect(recharge.text()).not.toContain(REGLE_MODELE_BANDEAU_ATELIER_TEXT)
+  })
+
+  it('expression vidée puis Appliquer : plus de Règle en stockage', async () => {
+    vi.stubGlobal('fetch', creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] }))
+    const wrapper = await monterAtelier(cahierAtelier({ regle: 'A', conditions: LISTE_NIVEAU_REGION }))
+    await wrapper.get('[data-regle-modele-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-filtre-expression]').setValue('')
+    await wrapper.get('[data-regle-appliquer]').trigger('click')
+    const store = createDeviceCahierStore(window.localStorage)
+    await attendreQue(() => store.load('c-modele-ui')?.regle === undefined)
+    expect(wrapper.get('[data-regle-modele-ouvrir]').text()).toBe('S’applique si…')
+  })
+
+  it('Ctrl+Z (boîte à outils) d’un retrait seul : la Règle précédente revient et se stocke', async () => {
+    vi.stubGlobal('fetch', creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] }))
+    const wrapper = await monterAtelier(cahierAtelier({ regle: 'A', conditions: LISTE_NIVEAU_REGION }))
+    await wrapper.get('[data-regle-modele-ouvrir]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.get('[data-regle-modele-retirer]').trigger('click')
+    const store = createDeviceCahierStore(window.localStorage)
+    await attendreQue(() => store.load('c-modele-ui')?.regle === undefined)
+    await attendreQue(() => Boolean(wrapper.findAll('button').find((b) => b.attributes('title') === 'Annuler' && !(b.element as HTMLButtonElement).disabled)))
+    const boutonAnnuler = wrapper.findAll('button').find((b) => b.attributes('title') === 'Annuler' && !(b.element as HTMLButtonElement).disabled)!
+    await boutonAnnuler.trigger('click')
+    await attendreQue(() => store.load('c-modele-ui')?.regle === 'A')
+    expect(wrapper.get('[data-regle-modele-ouvrir]').text()).toContain('S’applique si : Région')
+    await attendreQue(() => wrapper.text().includes(REGLE_MODELE_BANDEAU_ATELIER_TEXT))
+  })
+})
+
+/* --------------------------------------- échec de lecture de la Règle (revue #1677) */
+
+describe('règle de Modèle — échec de lecture : ni bandeau ni message Non, erreur et Réessayer', () => {
+  const basePop = () => creerApiV2Fixture({
+    reference: atelierReferenceFixture,
+    ressources: [{
+      id: 'population', unit: 'hab.', composable: true,
+      parNiveau: { commune: [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]] },
+    }],
+  })
+
+  it('Atelier : la lecture de la Règle bloquée en 503 montre l’échec et Réessayer, jamais le bandeau ; débloquée, Non revient', { timeout: 60_000 }, async () => {
+    const base = basePop()
+    let bloque = true
+    const fetchBloque = (async (url: unknown) => {
+      if (bloque && String(url).startsWith('/api/v2/values/population')) {
+        return new Response(JSON.stringify({ detail: 'boom' }), { status: 503, headers: { 'content-type': 'application/json' } })
+      }
+      return base(String(url))
+    }) as never
+    vi.stubGlobal('fetch', fetchBloque)
+    const wrapper = await monterAtelier(cahierAtelier({ regle: 'A', conditions: LISTE_POP_20K }))
+    await attendreQue(() => wrapper.text().includes(EVALUATION_REGLE_MODELE_ECHEC_TEXT))
+    expect(wrapper.text()).not.toContain(REGLE_MODELE_BANDEAU_ATELIER_TEXT)
+    const zoneModele = wrapper.get('.atelier-regle-modele')
+    expect(zoneModele.text()).toContain(EVALUATION_REGLE_MODELE_ECHEC_TEXT)
+    expect(zoneModele.findAll('button').some((b) => b.text().includes(FIGURE_RETENTER_LABEL))).toBe(true)
+
+    bloque = false
+    const bouton = zoneModele.findAll('button').find((b) => b.text().includes(FIGURE_RETENTER_LABEL))!
+    await bouton.trigger('click')
+    await attendreQue(() => wrapper.text().includes(REGLE_MODELE_BANDEAU_ATELIER_TEXT))
+  })
+
+  it('Cahier publié : la lecture bloquée montre l’échec et Réessayer, jamais « Ce modèle ne s’applique pas » ; débloquée, le message Non arrive', { timeout: 60_000 }, async () => {
+    const base = basePop() as (url: string) => Promise<Response>
+    let bloque = true
+    const fetchPublie = async (url: string): Promise<Response> => {
+      if (bloque && url.startsWith('/api/v2/values/population')) {
+        return new Response(JSON.stringify({ detail: 'boom' }), { status: 503, headers: { 'content-type': 'application/json' } })
+      }
+      return base(url)
+    }
+    const wrapper = await monterPublie(publieModele({ regle: 'A', conditions: LISTE_POP_20K }), fetchPublie)
+    await attendreQue(() => wrapper.text().includes(EVALUATION_REGLE_MODELE_ECHEC_TEXT))
+    expect(wrapper.text()).not.toContain(REGLE_MODELE_PUBLIE_TEXT)
+    expect(wrapper.findAll('button').some((b) => b.text().includes(FIGURE_RETENTER_LABEL))).toBe(true)
+
+    bloque = false
+    const bouton = wrapper.findAll('button').find((b) => b.text().includes(FIGURE_RETENTER_LABEL))!
+    await bouton.trigger('click')
+    await attendreQue(() => wrapper.text().includes(REGLE_MODELE_PUBLIE_TEXT))
+    expect(wrapper.text()).not.toContain(EVALUATION_REGLE_MODELE_ECHEC_TEXT)
+  })
+})
+
+/* ---------------------------------- Condition relative refusée au stockage (revue #1677) */
+
+describe('règle — une Condition relative au territoire citée est refusée par le validateur fermé', () => {
+  const LISTE_RELATIVE: ListeConditionsCahier = {
+    entrees: {
+      A: { condition: { kind: 'attribut', attribut: 'epci', niveauMesure: 'commune', valeurs: ['@territoire'] } },
+    },
+    allouees: 1,
+  }
+
+  it('Règle de Modèle citant la Condition relative : fichier refusé, chemin regle', () => {
+    const resultat = parseCahier(cahierBrut({ regle: 'A', conditions: LISTE_RELATIVE }))
+    expect(resultat.ok).toBe(false)
+    if (resultat.ok) return
+    expect(resultat.detail).toContain('regle')
+    expect(resultat.detail).toContain(REGLE_CONDITION_RELATIVE_EXCLUE_TEXT)
+  })
+
+  it('Règle de Page citant la Condition relative : fichier refusé, chemin pages[0].regle', () => {
+    const brut = cahierBrut({ conditions: LISTE_RELATIVE }) as { pages: Array<Record<string, unknown>> }
+    brut.pages[0]!.regle = 'A'
+    const resultat = parseCahier(brut)
+    expect(resultat.ok).toBe(false)
+    if (resultat.ok) return
+    expect(resultat.detail).toContain('pages[0].regle')
+  })
+
+  it('la même Condition relative reste légitime dans la liste (un Filtre peut la citer)', () => {
+    const resultat = parseCahier(cahierBrut({ conditions: LISTE_RELATIVE }))
+    expect(resultat.ok).toBe(true)
+  })
+})

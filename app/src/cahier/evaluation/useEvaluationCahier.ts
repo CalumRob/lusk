@@ -88,6 +88,8 @@ export interface EvaluationCahier {
   pageEnAttente: (page: CahierPage) => boolean
   /** La même définition pour la Règle de Modèle (#1655) : ses faits réglés font foi. */
   regleModeleEnAttente: () => boolean
+  /** Vrai quand une Cellule nécessaire à la Règle de Modèle est en échec de lecture (#1655 revue) : l’échec prime sur Non. */
+  regleModeleEnEchec: ComputedRef<boolean>
   etatCellule: (cell: FigureCell, level: FigureLevel) => EtatFait | undefined
   /**
    * L'échec propre à une figure (#1653 revue) : texte des valeurs de figure si
@@ -407,6 +409,13 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     return new Set(cahier ? lecturesRegleModele(cahier, cahier.conditions ?? LISTE_CONDITIONS_VIDE).map(cleDe) : [])
   })
 
+  /** L’échec propre à la Règle de Modèle (#1655 revue) : lu par les vues avant tout verdict Non. */
+  const regleModeleEnEchec = computed<boolean>(() =>
+    demandesCritiquesHorsBrouillon.value.some(
+      (demande) => clesRegleModele.value.has(cleDe(demande)) && cellules.value.get(cleDe(demande))?.etat === 'echec',
+    ),
+  )
+
   /**
    * Le message d'échec AU NIVEAU PAGE (#1653 revue round 4), nommé par genre :
    * catalogue, référence, Cellules de Règle — jamais les Cellules de figure,
@@ -423,10 +432,7 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
       (demande) => clesRegles.value.has(cleDe(demande)) && cellules.value.get(cleDe(demande))?.etat === 'echec',
     )
     if (regleEnEchec) return EVALUATION_REGLE_ECHEC_TEXT
-    const regleModeleEnEchec = demandesCritiquesHorsBrouillon.value.some(
-      (demande) => clesRegleModele.value.has(cleDe(demande)) && cellules.value.get(cleDe(demande))?.etat === 'echec',
-    )
-    return regleModeleEnEchec ? EVALUATION_REGLE_MODELE_ECHEC_TEXT : null
+    return regleModeleEnEchec.value ? EVALUATION_REGLE_MODELE_ECHEC_TEXT : null
   })
 
   const brouillonEnChargement = computed(() =>
@@ -601,6 +607,7 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     brouillonErreur,
     pageEnAttente,
     regleModeleEnAttente: regleModeleEnAttenteEvaluation,
+    regleModeleEnEchec,
     etatCellule,
     erreurFigure,
     demanderLectures,

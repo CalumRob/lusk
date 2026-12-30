@@ -67,7 +67,7 @@ import ConditionsPage from '@/atelier/ConditionsPage.vue'
 import { contexteEvaluationRegles } from '@/cahier/regles/visibilitePage'
 import { useReglesPages } from '@/cahier/regles/useReglesPages'
 import { useRegleModele } from '@/cahier/regles/useRegleModele'
-import { REGLE_MODELE_BANDEAU_ATELIER_TEXT } from '@/cahier/content'
+import { EVALUATION_REGLE_MODELE_ECHEC_TEXT, REGLE_MODELE_BANDEAU_ATELIER_TEXT } from '@/cahier/content'
 import type { ApplicationReglePage } from '@/cahier/regles/types'
 import { cahierMontreSources, LISTE_CONDITIONS_VIDE, pageFigures, utilisationsConditionsDuCahier, type ListeConditionsCahier } from '@/cahier/cahier'
 import LigneSource from '@/components/LigneSource.vue'
@@ -177,6 +177,7 @@ const regleModele = useRegleModele({
   }),
   conditions: () => cahierAffiche.value.conditions ?? LISTE_CONDITIONS_VIDE,
   enAttente: () => evaluation.regleModeleEnAttente(),
+  enEchec: () => evaluation.regleModeleEnEchec.value,
 })
 const pagesPourApercu = computed(() => (mode.value === 'apercu' ? reglesPages.pagesVisibles.value : pages.value))
 const montreSources = computed(() => cahierMontreSources({ ...cahierAffiche.value, pages: pagesPourApercu.value }))
@@ -737,7 +738,13 @@ onBeforeRouteLeave(async () => { await flush() })
              dit — le Modèle reste éditable. -->
         <div class="atelier-regle-modele">
           <ConditionsPage portee="modele" />
-          <p v-if="regleModele.nonAppliquee.value" class="atelier-regle-modele__bandeau" role="status">{{ REGLE_MODELE_BANDEAU_ATELIER_TEXT }}</p>
+          <!-- Échec de lecture d'abord (#1655 revue, ADR-0060 §8) : jamais le
+               bandeau Non sur une donnée en échec. -->
+          <p v-if="regleModele.enEchec.value" class="atelier-regle-modele__bandeau" role="alert">
+            <span>{{ EVALUATION_REGLE_MODELE_ECHEC_TEXT }}</span>
+            <button type="button" class="bouton-reessayer" @click="evaluation.reessayer()">{{ FIGURE_RETENTER_LABEL }}</button>
+          </p>
+          <p v-else-if="regleModele.nonAppliquee.value" class="atelier-regle-modele__bandeau" role="status">{{ REGLE_MODELE_BANDEAU_ATELIER_TEXT }}</p>
         </div>
         <p v-if="miseAJourRequise" class="atelier-notice" role="status">{{ MISE_A_JOUR_REQUISE_TEXT }}</p>
         <p v-if="notice" class="atelier-notice" role="status">{{ notice }}</p>
@@ -1067,7 +1074,16 @@ onBeforeRouteLeave(async () => { await flush() })
    place dans le flux, entre le titre et la barre de format. */
 .atelier-regle-modele { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; margin-bottom: var(--space-3, 12px); }
 .atelier-regle-modele:empty { display: none; }
-.atelier-regle-modele__bandeau { margin: 0; color: var(--red, #b3261e); font-size: 13px; font-weight: 600; }
+/* Le bandeau est un encadré d’avis (#1655 revue), pas un texte nu : fond
+   teinté, liseré d’accent à gauche, même registre que les encadrés de
+   l’Atelier (`atelierPage.css`). */
+.atelier-regle-modele__bandeau {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
+  margin: 0; padding: 8px 12px;
+  border-inline-start: 3px solid var(--red, #b3261e);
+  background: color-mix(in srgb, var(--red, #b3261e) 8%, transparent);
+  color: var(--ink, #1b1b1b); font-size: 13px; font-weight: 600;
+}
 .atelier-toolbox-slot {
   margin-top: var(--space-5, 20px);
   padding-top: var(--space-4, 16px);

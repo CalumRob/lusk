@@ -20,7 +20,7 @@ import {
   type ContexteFiltre, type FiltrePredicat,
 } from '../figure/core/filtreNotions'
 import { cleIndexCohorte, resolveCohortValue } from '../figure/core/cohortes'
-import { attributReference } from '../figure/referencesCouleur'
+import { attributReference, VALEUR_RELATIVE_TERRITOIRE } from '../figure/referencesCouleur'
 
 export type { ContexteFiltre, ContexteVerbalisationFiltre }
 export type { ValeurTriFiltre }
@@ -388,6 +388,18 @@ export function verbaliserCondition(
  */
 export function conditionDependDeLaReference(condition: ConditionRegleStockee): boolean {
   return condition.kind === 'attribut' || condition.kind === 'valeur'
+}
+
+/**
+ * Vrai quand la Condition est RELATIVE au territoire focal (« même EPCI que
+ * le territoire »…, ADR-0060 décision 3) : l’entrée `@territoire` d’une
+ * Condition Attribut. LA définition unique (#1655 revue) : le validateur
+ * fermé la refuse dans une Règle (Page ou Modèle), le panneau ne la propose
+ * pas dans une Règle, et le détail partagé ne rend son entrée relative que
+ * pour les portées qui la proposent (Filtre).
+ */
+export function conditionRelativeAuTerritoire(condition: ConditionRegleStockee): boolean {
+  return condition.kind === 'attribut' && condition.valeurs.includes(VALEUR_RELATIVE_TERRITOIRE)
 }
 
 /** Les Cellules lues par les Conditions d'une Règle, sans doublon, par lettre. */

@@ -79,7 +79,7 @@ import {
 } from '../conditions/listeCahier'
 import { lettresReferenceesExpression } from '../figure/core/filtreNotions'
 import {
-  cellulesLuesConditions, descripteurCondition, validerCondition, valeurLueCondition, verbaliserCondition,
+  cellulesLuesConditions, conditionRelativeAuTerritoire, descripteurCondition, validerCondition, valeurLueCondition, verbaliserCondition,
 } from './registreConditions'
 import { contexteEvaluationRegles, lettresInutiliseesRegle, verbaliserRegle } from './visibilitePage'
 import { CONDITION_KINDS, type ApplicationReglePage, type ConditionRegleStockee } from './types'
@@ -179,7 +179,14 @@ function libelleValeur(lettre: string): string {
   const valeur = valeursLettres.value[lettre] ?? 'inconnu'
   const libelle = valeur === 'oui' ? REGLE_OUI_LABEL : valeur === 'non' ? REGLE_NON_LABEL : REGLE_INCONNU_LABEL
   const lue = valeurLueCondition(brouillonListe.value.entrees[lettre]!.condition, props.territoire, ctxFiltre.value)
-  return lue ? `${libelle} · ${lue}` : libelle
+  // Une phrase, comme les lignes du Filtre (#1655 revue) : « Non sur le
+  // territoire · Commune », « Oui sur son EPCI · 12 345 hab. » — le mesuré
+  // dit par l’article partagé de la Règle, la valeur lue par le registre ;
+  // jamais un mot de niveau nu et muet (« Non · Commune »).
+  const mesure = condition.kind === 'niveau'
+    ? REGLE_NIVEAU_MESURE_ARTICULE.commune
+    : REGLE_NIVEAU_MESURE_ARTICULE[condition.niveauMesure]
+  return lue ? `${libelle} sur ${mesure} · ${lue}` : `${libelle} sur ${mesure}`
 }
 
 /** La ligne d'une Condition de Règle, dans le même vocabulaire que le Filtre. */
@@ -497,11 +504,12 @@ const erreurs = computed<string[]>(() => {
     if (erreur) liste.push(erreur.message)
     // Une Condition relative au territoire n’est jamais proposée dans une
     // Règle (#1655, ADR-0060 décision 3) : citée par l’expression, elle la
-    // bloque — le Filtre garde son entrée relative, la Règle non.
+    // bloque — le Filtre garde son entrée relative, la Règle non. Même
+    // prédicat que le validateur fermé (`conditionRelativeAuTerritoire`).
     const relativeCite = lettresReferenceesExpression(brouillonExpression.value)
       .some((lettre) => {
         const test = brouillonListe.value.entrees[lettre]?.condition
-        return test?.kind === 'attribut' && test.valeurs.includes(VALEUR_RELATIVE_TERRITOIRE)
+        return test ? conditionRelativeAuTerritoire(test) : false
       })
     if (relativeCite) liste.push(REGLE_CONDITION_RELATIVE_EXCLUE_TEXT)
   }
@@ -733,8 +741,11 @@ function retirerRegle(): void {
   font-size: 13px;
   cursor: pointer;
 }
-.regle-panneau__appliquer { background: var(--editorial-paper-deep, #e6e1d7); }
-.regle-panneau__appliquer:disabled { opacity: .5; cursor: not-allowed; }
+/* L’action primaire se lit comme telle (#1655 revue) : accent plein quand
+   elle est activable (même registre que le survol « + Condition » des
+   cartes), pâle et voilée seulement quand elle est désactivée. */
+.regle-panneau__appliquer { background: var(--red, #b3261e); color: var(--paper, #f1f2ec); font-weight: 600; }
+.regle-panneau__appliquer:disabled { background: var(--editorial-paper-deep, #e6e1d7); color: inherit; font-weight: inherit; opacity: .55; cursor: not-allowed; }
 .regle-panneau__retirer-regle { margin-inline-end: auto; color: var(--red, #b3261e); }
 @media (max-width: 760px) {
   .regle-panneau__colonnes { grid-template-columns: 1fr; }
