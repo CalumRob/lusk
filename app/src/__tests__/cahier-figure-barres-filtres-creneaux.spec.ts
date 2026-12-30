@@ -1768,6 +1768,43 @@ describe('rangée Données — Retirer ne retire que le filtre de figure (#1453)
   })
 })
 
+describe('téléphone — l’éditeur par ligne reste dans le flux sous la figure épinglée (#1663 revue round 12)', () => {
+  it('ouverture directe en largeur téléphone : les éditeurs sont rendus sous le wrapper épinglable (outils + figure), jamais téléportés', async () => {
+    const originale = window.matchMedia
+    window.matchMedia = ((requete: string) => ({
+      matches: requete.includes('760'),
+      media: requete,
+      onchange: null,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent() { return false },
+    })) as typeof window.matchMedia
+    try {
+      const w = monterChoix(specUI({ groupes: [groupePop('g1', 'Créneau', [barrePopUI('b1', littoralC)])] }))
+      await attendreAcquisitions()
+      await w.find('[data-barre-id="b1"]').trigger('click')
+      const epingle = w.find('.canvas-epingle')
+      expect(epingle.exists()).toBe(true)
+      expect(epingle.find('[data-figure-outils]').exists()).toBe(true)
+      expect(epingle.find('[data-figure-contenu]').exists()).toBe(true)
+      const panneau = w.find('[data-barres-canvas] [data-panneau]')
+      expect(panneau.exists()).toBe(true)
+      expect(epingle.element.contains(panneau.element)).toBe(false)
+    } finally {
+      window.matchMedia = originale
+    }
+  })
+
+  it('le premier tiroir reste le premier enfant de la colonne des sections (bordure haute restaurée)', () => {
+    const w = monterChoix(specUI({ groupes: [groupePop('g1', 'Créneau', [barrePopUI('b1', littoralC)])] }))
+    const colonne = w.find('.choix-donnees__sections-colonne')
+    expect(colonne.exists()).toBe(true)
+    expect(colonne.element.firstElementChild?.classList.contains('choix-donnees__section')).toBe(true)
+  })
+})
+
 describe('toile — la figure réduite traverse hôte → panneau → toile (#1663 revue round 11)', () => {
   it('les props atteignent le dessin rendu et la hauteur d’outils (marges comprises) est retranchée de la hauteur utile', async () => {
     // Tailles simulées : colonne 2000×300, boîte de figure à 40 px du haut du
