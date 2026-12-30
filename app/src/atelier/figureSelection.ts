@@ -55,9 +55,9 @@ export function domSelectionInsideFigure(view: { state: EditorState; nodeDOM: (p
     figureRange.selectNodeContents(figureEl)
     const END_TO_START = typeof Range !== 'undefined' ? Range.END_TO_START : 3
     const START_TO_END = typeof Range !== 'undefined' ? Range.START_TO_END : 1
-    const endsBefore = range.compareBoundaryPoints(END_TO_START, figureRange) <= 0
-    const startsAfter = range.compareBoundaryPoints(START_TO_END, figureRange) >= 0
-    return !(endsBefore || startsAfter)
+    const rangeEndsBeforeFigure = range.compareBoundaryPoints(END_TO_START, figureRange) <= 0
+    const rangeStartsAfterFigure = range.compareBoundaryPoints(START_TO_END, figureRange) >= 0
+    return !(rangeEndsBeforeFigure || rangeStartsAfterFigure)
   } catch {
     return false
   }
