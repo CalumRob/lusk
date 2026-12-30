@@ -18,8 +18,8 @@ AUTORISATIONS_RESEAU <- list(
        raison = "pull api DPE : tirer_api() -> resoudre_source() enregistre le digest .rds",
        couvert = TRUE),
   list(fichier = "^R/geometrie\\.R$", motif = "httr2::(request|req_perform)\\(",
-       raison = "acquisition geometrie (httr2) : aucun digest depuis la suppression de publier_geometrie (#1354) - #1358 decide du sort de la geometrie",
-       couvert = FALSE),
+       raison = "acquisition geometrie (httr2) : publier_geometrie (#1664) enregistre les digests WFS geometrie_* dans source-digests.json a chaque lecture",
+       couvert = TRUE),
   list(fichier = "^R/aedar_aggregates\\.R$", motif = "utils::download\\.file",
        raison = "acquisition AEDAR content-pinned by sha1 in AEDAR_SOURCE_RESOURCES / by sha256 in AEDAR_TYPEQU_METADATA_RESOURCES — artefact separe, hors run des sept themes",
        couvert = FALSE)
