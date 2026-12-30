@@ -63,8 +63,6 @@ const props = defineProps<{
   echelleFigure?: number
   largeurFigureReduitePx?: number
   hauteurFigureReduitePx?: number
-  /** Sur téléphone (#1663 revue round 11), liste des séries et panneau sont téléportés dans la colonne des sections ; sur bureau ils restent sous le dessin. */
-  editeursDeplaces?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -209,6 +207,8 @@ const noteCible = computed(() => {
 
 <template>
   <div class="courbe-canvas" data-courbe-canvas>
+    <!-- Épinglable sur téléphone (#1663 revue round 12) : en-tête + figure en tête ; liste et panneau défilent dessous. -->
+    <div class="canvas-epingle">
     <div class="courbe-canvas__entete" data-figure-outils>
       <span class="courbe-canvas__axe" data-axe>
         {{ axeLibelle ? figureCourbeAxeLabel(axeLibelle) : FIGURE_COURBE_LABEL }}
@@ -236,9 +236,8 @@ const noteCible = computed(() => {
         </div>
       </div>
     </div>
+    </div>
 
-    <!-- Sur téléphone, les éditeurs par ligne vivent dans la colonne des sections (#1663 revue round 11). -->
-    <Teleport to="[data-toile-editeurs]" :disabled="!props.editeursDeplaces">
     <ul v-if="spec.series.length" class="courbe-canvas__liste" data-liste-series>
       <li v-for="(serie, index) in spec.series" :key="idSerie(serie, index)">
         <button
@@ -347,7 +346,6 @@ const noteCible = computed(() => {
     >{{ FIGURE_COURBE_AJOUTER_LABEL }}</button>
 
     <p class="courbe-canvas__cible" aria-live="polite">{{ noteCible }}</p>
-    </Teleport>
   </div>
 </template>
 
@@ -387,6 +385,8 @@ const noteCible = computed(() => {
 .courbe-canvas__ajouter:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .courbe-canvas__hint, .courbe-canvas__cible { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
 @media (max-width: 760px) {
+  /* Bloc sur téléphone : l'ensemble épinglable voyage dans toute la hauteur de la toile (#1663 revue round 12). */
+  .courbe-canvas { display: block; }
   .courbe-canvas__territoire { flex: 1 1 9rem; }
   .courbe-canvas__territoire-bouton { width: 100%; max-width: 100%; text-align: left; }
 }

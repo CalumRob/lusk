@@ -286,12 +286,6 @@ export interface PropsPanneau {
   largeurFigureReduitePx?: number
   /** La hauteur réduite de la figure (place exacte dans la colonne). */
   hauteurFigureReduitePx?: number
-  /**
-   * Sur téléphone (#1663 revue round 11), les éditeurs par ligne sous la figure
-   * sont téléportés dans la colonne des sections (la zone épinglée ne garde que
-   * barre d'outils + figure) ; sur bureau ils restent sous la figure, à 1:1.
-   */
-  editeursDeplaces?: boolean
   modele: FigureModel | null
   discovery: readonly FigureDiscoveryResource[]
   reference: readonly Territoire[]

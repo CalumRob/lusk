@@ -86,8 +86,6 @@ const props = withDefaults(defineProps<{
   echelleFigure?: number
   largeurFigureReduitePx?: number
   hauteurFigureReduitePx?: number
-  /** Sur téléphone (#1663 revue round 11), les groupes édités sont téléportés dans la colonne des sections ; sur bureau ils restent sous le dessin. */
-  editeursDeplaces?: boolean
 }>(), {
   discovery: () => [],
   celluleCourante: null,
@@ -284,6 +282,8 @@ function nomGroupeAffiche(groupe: FigureAnneauSpec['groupes'][number], groupeId:
 
 <template>
   <div class="anneau-canvas toile-canvas" data-anneau-canvas>
+    <!-- Épinglable sur téléphone (#1663 revue round 12) : barre d'outils + figure en tête ; groupes défilent dessous. -->
+    <div class="canvas-epingle">
     <div class="anneau-canvas__entete" data-figure-outils>
       <GroupeControles :label="FIGURE_ANNEAU_ECHELLE_LABEL">
         <BoutonToile
@@ -332,8 +332,7 @@ function nomGroupeAffiche(groupe: FigureAnneauSpec['groupes'][number], groupeId:
         </div>
       </div>
     </div>
-    <!-- Sur téléphone, les éditeurs par ligne vivent dans la colonne des sections (#1663 revue round 11). -->
-    <Teleport to="[data-toile-editeurs]" :disabled="!props.editeursDeplaces">
+    </div>
     <p v-if="!props.modele" class="toile-aide">{{ props.loading ? '…' : FIGURE_ANNEAU_HINT_TEXT }}</p>
 
     <section
@@ -450,7 +449,6 @@ function nomGroupeAffiche(groupe: FigureAnneauSpec['groupes'][number], groupeId:
 
     <p v-if="!groupesEcrits.length" class="toile-aide">{{ FIGURE_ANNEAU_HINT_TEXT }}</p>
     <NoteCibleToile :texte="noteCible" />
-    </Teleport>
   </div>
 </template>
 

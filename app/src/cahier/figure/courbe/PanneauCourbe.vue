@@ -573,7 +573,6 @@ const espacementFigure = computed(() => resoudreEspacementFigure(props.brouillon
       :echelle-figure="props.echelleFigure"
       :largeur-figure-reduite-px="props.largeurFigureReduitePx"
       :hauteur-figure-reduite-px="props.hauteurFigureReduitePx"
-      :editeurs-deplaces="props.editeursDeplaces"
       :cible="ctl.cibleCourbe"
       @update:spec="ctl.surPartieCourbe($event)"
       @selection="(serieId: string) => ctl.basculerSerieToile(serieId)"

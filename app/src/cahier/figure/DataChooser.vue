@@ -1320,11 +1320,6 @@ function mesurerContenuToile(): void {
   }
 }
 onMounted(() => {
-  mqlTelephone = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia('(max-width: 760px)')
-    : null
-  telephone.value = mqlTelephone?.matches ?? estTelephone()
-  mqlTelephone?.addEventListener?.('change', surChangementTelephone)
   if (typeof ResizeObserver === 'undefined') return
   mesurerZoneToile()
   mesurerContenuToile()
@@ -1342,16 +1337,10 @@ onMounted(() => {
     observateurContenu.observe(contenuToile.value)
   }
 })
-/** Le palier téléphone réactif (#1663 revue round 11) : sur téléphone, les éditeurs par ligne sont téléportés hors de la zone épinglée (voir `editeursDeplaces`). */
-const telephone = ref(estTelephone())
-let mqlTelephone: MediaQueryList | null = null
-function surChangementTelephone(e: MediaQueryListEvent): void { telephone.value = e.matches }
 onBeforeUnmount(() => {
   observateurZone?.disconnect(); observateurZone = null
   observateurCorps?.disconnect(); observateurCorps = null
   observateurContenu?.disconnect(); observateurContenu = null
-  mqlTelephone?.removeEventListener?.('change', surChangementTelephone)
-  mqlTelephone = null
 })
 /** La largeur de disposition : la taille réelle de la Figure dans le Format courant. */
 const largeurReellePx = computed(() => largeurReelleFigure(props.largeurFigure))
@@ -1685,7 +1674,6 @@ watch(() => props.open, (open) => {
           :echelle-figure="echelleToile"
           :largeur-figure-reduite-px="largeurFigureReduitePx"
           :hauteur-figure-reduite-px="hauteurFigureReduitePx"
-          :editeurs-deplaces="telephone"
           :modele="modeleBrouillon"
           :discovery="props.discovery"
           :reference="props.reference"

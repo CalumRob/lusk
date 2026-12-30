@@ -93,8 +93,6 @@ const props = defineProps<{
   echelleFigure?: number
   largeurFigureReduitePx?: number
   hauteurFigureReduitePx?: number
-  /** Sur téléphone (#1663 revue round 11), le panneau de la barre choisie est téléporté dans la colonne des sections ; sur bureau il reste sous le dessin. */
-  editeursDeplaces?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -521,6 +519,11 @@ const noteCible = computed(() => {
 
 <template>
   <div class="barres-canvas toile-canvas" data-barres-canvas :data-orientation="spec.orientation">
+    <!-- Épinglable sur téléphone (#1663 revue round 12) : slot d'outils du panneau
+         (portée du filtre), barre d'outils et figure restent ensemble en tête ;
+         les éditeurs par ligne ci-dessous défilent sous cet ensemble. -->
+    <div class="canvas-epingle">
+      <slot name="outils" />
     <div class="barres-canvas__entete toile-entete" data-figure-outils>
       <GroupeControles :label="FIGURE_BARRES_ORIENTATION_LABEL" sans-libelle>
         <BoutonToile
@@ -585,6 +588,7 @@ const noteCible = computed(() => {
         </div>
       </div>
     </div>
+    </div>
     <p
       v-if="raisonsSegmentsIndisponibles.length"
       class="barres-canvas__raisons"
@@ -594,8 +598,6 @@ const noteCible = computed(() => {
       {{ raisonsSegmentsIndisponibles.join(' · ') }}
     </p>
 
-    <!-- Sur téléphone, les éditeurs par ligne vivent dans la colonne des sections (#1663 revue round 11). -->
-    <Teleport to="[data-toile-editeurs]" :disabled="!props.editeursDeplaces">
     <section
       v-if="selectionMultiple"
       class="barres-canvas__panneau toile-panneau"
@@ -717,7 +719,6 @@ const noteCible = computed(() => {
     </section>
     <p v-else class="toile-aide">{{ FIGURE_BARRES_HINT_TEXT }}</p>
     <NoteCibleToile :texte="noteCible" />
-    </Teleport>
   </div>
 </template>
 

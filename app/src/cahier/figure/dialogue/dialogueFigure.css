@@ -138,9 +138,14 @@
   .choix-donnees__corps { grid-template-columns: 1fr; }
   .choix-donnees__liste { max-height: 40vh; }
   .choix-donnees__details { max-height: none; }
-  /* Sections sur téléphone (#1663) : toile épinglée en haut (~38 % de la hauteur
-     du corps), sections défilantes dessous ; le pied reste la rangée fixe du
-     squelette. Sans toile, les sections prennent toute la hauteur. */
-  .choix-donnees__corps--sections { grid-template-columns: 1fr; grid-template-rows: minmax(0, 38%) minmax(0, 1fr); }
-  .choix-donnees__corps--sans-toile { grid-template-rows: minmax(0, 1fr); }
+  /* Sections sur téléphone (#1663 revue round 12) : UN SEUL flux défilant —
+     le corps défile, la colonne de toile et celle des sections s'y enchaînent
+     en bloc ; seul l'ensemble barre d'outils + figure (`.canvas-epingle`,
+     toile.css) reste collé en haut pendant que éditeurs puis tiroirs défilent
+     dessous. Le pied reste la rangée fixe du squelette. Sans toile, les
+     sections prennent toute la hauteur. */
+  .choix-donnees__corps--sections { display: block; grid-template-columns: none; grid-template-rows: none; overflow-y: auto; overflow-x: hidden; }
+  .choix-donnees__corps--sans-toile { display: block; }
+  .choix-donnees__toile-gauche { display: block; overflow: visible; }
+  .choix-donnees__sections-colonne { display: block; overflow: visible; }
 }

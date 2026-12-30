@@ -217,10 +217,13 @@ const propsNuage = computed<Record<string, unknown> | null>(() => {
 <template>
   <div class="panneau-marque" data-panneau-marque="nuage">
     <section class="nuage-toile" data-nuage-canvas :aria-label="APERCU_LABEL">
-      <div class="canvas-figure" :style="stylesFigure.boite">
-        <div class="canvas-figure__contenu" data-figure-contenu :style="stylesFigure.contenu">
-          <component :is="renduNuage.composant" v-if="propsNuage" v-bind="propsNuage" />
-          <p v-else class="nuage-toile__vide">{{ FIGURE_AUCUN_POINT_TEXT }}</p>
+      <!-- Épinglable sur téléphone (#1663 revue round 12) : la figure seule, sans barre d'outils. -->
+      <div class="canvas-epingle">
+        <div class="canvas-figure" :style="stylesFigure.boite">
+          <div class="canvas-figure__contenu" data-figure-contenu :style="stylesFigure.contenu">
+            <component :is="renduNuage.composant" v-if="propsNuage" v-bind="propsNuage" />
+            <p v-else class="nuage-toile__vide">{{ FIGURE_AUCUN_POINT_TEXT }}</p>
+          </div>
         </div>
       </div>
     </section>

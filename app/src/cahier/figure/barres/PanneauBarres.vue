@@ -709,20 +709,6 @@ const libellesPartages = computed(() => {
     <!-- La portée du filtre se choisit sur la toile unique (#1663 revue round 4) :
          la barre d'outils reste au-dessus, les clics de segments dessinent la
          portée via `segmentsPortee` — plus de miniature dupliquée. -->
-    <section v-if="props.onglet === 'filtre'" class="choix-donnees__portee" data-figure-outils :aria-label="FIGURE_FILTRE_PORTEE_LABEL">
-      <div class="choix-donnees__portee-entete">
-        <span class="choix-donnees__label">{{ FIGURE_FILTRE_PORTEE_LABEL }}</span>
-        <button
-          type="button"
-          class="choix-donnees__portee-toggle"
-          data-portee-figure
-          :aria-pressed="ctl.porteeFiltre === 'figure'"
-          @click="ctl.surPorteeFigure"
-        >{{ FIGURE_FILTRE_PORTEE_FIGURE_LABEL }}</button>
-      </div>
-      <p class="choix-donnees__portee-aide">{{ FIGURE_FILTRE_PORTEE_AIDE_TEXT }}</p>
-    </section>
-
     <BarresCanvas
       :conditions-du-cahier="ctl.conditionsDuCahier()"
       class="choix-donnees__barres"
@@ -741,7 +727,6 @@ const libellesPartages = computed(() => {
       :echelle-figure="props.echelleFigure"
       :largeur-figure-reduite-px="props.largeurFigureReduitePx"
       :hauteur-figure-reduite-px="props.hauteurFigureReduitePx"
-      :editeurs-deplaces="props.editeursDeplaces"
       :segments-portee="(props.onglet === 'filtre' || props.onglet === 'territoire') ? ctl.segmentsFiltreChoisis : undefined"
       @segment-portee="(barId: string, index: number) => ctl.basculerSegmentModeleFiltre(barId, index, props.modele?.bars ?? null)"
       @update:spec="ctl.surPartieBars($event)"
@@ -749,7 +734,24 @@ const libellesPartages = computed(() => {
       @ajouter="ctl.definirCibleBarre({ kind: 'nouvelle' })"
       @empiler="(barId: string) => ctl.definirCibleBarre({ kind: 'segment', barId })"
       @ajouter-dans-groupe="(groupeId: string) => ctl.definirCibleBarre({ kind: 'groupe', groupeId })"
-    />
+    >
+      <!-- La portée du filtre vit dans l'ensemble épinglable (#1663 revue round 12) : slot outils de la toile. -->
+      <template #outils>
+        <section v-if="props.onglet === 'filtre'" class="choix-donnees__portee" data-figure-outils :aria-label="FIGURE_FILTRE_PORTEE_LABEL">
+          <div class="choix-donnees__portee-entete">
+            <span class="choix-donnees__label">{{ FIGURE_FILTRE_PORTEE_LABEL }}</span>
+            <button
+              type="button"
+              class="choix-donnees__portee-toggle"
+              data-portee-figure
+              :aria-pressed="ctl.porteeFiltre === 'figure'"
+              @click="ctl.surPorteeFigure"
+            >{{ FIGURE_FILTRE_PORTEE_FIGURE_LABEL }}</button>
+          </div>
+          <p class="choix-donnees__portee-aide">{{ FIGURE_FILTRE_PORTEE_AIDE_TEXT }}</p>
+        </section>
+      </template>
+    </BarresCanvas>
   </div>
 </template>
 

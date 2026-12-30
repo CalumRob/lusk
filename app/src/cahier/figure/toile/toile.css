@@ -11,6 +11,10 @@
    barre d'outils et éditeurs par ligne restent hors du wrapper, à 1:1. */
 .canvas-figure { min-width: 0; }
 .canvas-figure__contenu { min-width: 0; }
+/* L'ensemble épinglable (#1663 revue round 12) : barre d'outils + figure.
+   Sur bureau, simple pile ; sur téléphone (plus bas), il reste collé en haut
+   pendant que éditeurs et tiroirs défilent dessous — aucun DOM déplacé. */
+.canvas-epingle { display: grid; gap: var(--space-2); min-width: 0; }
 
 .toile-canvas {
   display: grid;
@@ -198,6 +202,18 @@
     width: 100%;
     max-width: 100%;
     text-align: left;
+  }
+  /* Racines en bloc : l'ensemble épinglable voyage dans toute la hauteur de la
+     toile (outils + figure + éditeurs), donc il peut rester collé en haut. */
+  .toile-canvas {
+    display: block;
+  }
+  .canvas-epingle {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin-bottom: var(--space-2);
+    background: var(--paper);
   }
 }
 

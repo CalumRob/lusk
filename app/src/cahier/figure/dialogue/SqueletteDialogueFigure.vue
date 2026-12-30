@@ -145,10 +145,6 @@ watch(
         class="choix-donnees__sections-colonne"
         @click.self="emit('clic-ailleurs')"
       >
-        <!-- Les éditeurs par ligne de la toile, téléportés ici sur téléphone
-             (#1663 revue round 11) : la zone épinglée ne garde que barre
-             d'outils + figure ; sur bureau ce point d'ancrage reste vide. -->
-        <div data-toile-editeurs></div>
         <section
           v-for="section in props.sections ?? []"
           :key="section.id"
