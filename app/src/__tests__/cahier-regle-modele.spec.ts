@@ -27,7 +27,6 @@ import { useRegleModele } from '../cahier/regles/useRegleModele'
 import { copieReferencePublie, identiteContenu, materialiserCopie } from '../cahier/publication'
 import { createDeviceCahierStore } from '../cahier/deviceStore'
 import { encodeCahierFragment } from '../cahier/fragment'
-import { LISTE_CONDITIONS_VIDE } from '../cahier/conditions/listeCahier'
 import DocumentEditor from '../atelier/DocumentEditor.vue'
 import { routes } from '@/router'
 import AtelierView from '@/views/AtelierView.vue'
@@ -287,19 +286,19 @@ describe('règle de Modèle — session de l’éditeur, un pas d’annulation (
   it('appliquer la Règle de Modèle puis Annuler la retire ; aucun document émis ne porte regleModele', async () => {
     const liste = ref<ListeConditionsCahier>(JSON.parse(JSON.stringify(LISTE_NIVEAU_REGION)))
     const regleModeleRef = ref<string | null>(null)
-    const synchroniser = vi.fn()
+    const synchroniser = vi.fn((..._args: unknown[]) => undefined)
     const ctx = {
       reference: ref(atelierReferenceFixture), cohorts: ref([]), discovery: ref(atelierDiscoveryFixture),
       loading: ref(false), editable: ref(true), conditionsDuCahier: liste,
       cahierId: { value: 'c-modele' }, synchroniserConditions: synchroniser,
     }
     const docInitial = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Texte' }] }] }
-    const doc = ref(docInitial as never)
+    const doc = ref<unknown>(docInitial)
     const emis: Array<{ attrs?: Record<string, unknown> }> = []
     const Harness = defineComponent({
       components: { DocumentEditor },
       setup() { return { doc } },
-      methods: { surMiseAJour(valeur: unknown) { emis.push(valeur as never); doc.value = valeur as never } },
+      methods: { surMiseAJour(valeur: unknown) { emis.push(valeur as { attrs?: Record<string, unknown> }); doc.value = valeur } },
       template: '<DocumentEditor ref="ed" :model-value="doc" :editable="true" @update:modelValue="surMiseAJour" />',
     })
     const wrapper = mount(Harness, {
