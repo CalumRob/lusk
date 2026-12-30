@@ -514,26 +514,41 @@ export function importerConditionsReferences(
 
 /* ------------------------------------------------------------ utilisations */
 
+/**
+ * Un usage d'une lettre (#1654 revue) : sa portée dans le Cahier (`clef` —
+ * figure `${pageId}:${figureId}`, segment/part dessous, Règle
+ * `${pageId}:regle`) et son libellé lecteur. La clef permet aux éditeurs
+ * d'écarter l'usage stocké de la portée en cours d'édition, que le
+ * brouillon remplace — le reste compte tel quel.
+ */
+export interface UtilisationCondition {
+  clef: string
+  libelle: string
+}
+
 /** Une expression nommée du Cahier (figure, segment ou Règle de Page), pour « utilisée par… ». */
 export interface SourceUtilisationCondition {
+  clef: string
   libelle: string
   expression: string
 }
 
 /**
- * Les utilisations de chaque lettre : lettre → libellés des expressions
- * qui la nomment (sans doublon, dans l'ordre des sources). Sert au refus
+ * Les utilisations de chaque lettre : lettre → usages des expressions qui la
+ * nomment (sans doublon de portée, dans l'ordre des sources). Sert au refus
  * de suppression et au « utilisée par… » des éditeurs — une seule loi.
  */
 export function utilisationsParLettre(
   sources: readonly SourceUtilisationCondition[],
-): Record<string, string[]> {
-  const out: Record<string, string[]> = {}
+): Record<string, UtilisationCondition[]> {
+  const out: Record<string, UtilisationCondition[]> = {}
   for (const source of sources) {
     for (const lettre of lettresReferenceesExpression(source.expression)) {
-      const libelles = out[lettre] ?? []
-      if (!libelles.includes(source.libelle)) libelles.push(source.libelle)
-      out[lettre] = libelles
+      const usages = out[lettre] ?? []
+      if (!usages.some((u) => u.clef === source.clef && u.libelle === source.libelle)) {
+        usages.push({ clef: source.clef, libelle: source.libelle })
+      }
+      out[lettre] = usages
     }
   }
   return out

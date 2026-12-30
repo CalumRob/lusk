@@ -699,6 +699,10 @@ export function conditionUtiliseeParLabel(usages: readonly string[]): string {
 }
 /** L'usage « le filtre en cours » d'un brouillon d'éditeur (#1654 revue) : le libellé du refus de suppression. */
 export const FIGURE_FILTRE_EN_COURS_LABEL = 'le filtre en cours'
+/** L'usage d'un filtre de segment encore en brouillon dans le dialogue (#1654 revue). */
+export const FIGURE_FILTRE_SEGMENT_BROUILLON_LABEL = 'un segment de cette figure'
+/** L'usage d'un filtre de part encore en brouillon dans le dialogue (#1654 revue). */
+export const FIGURE_FILTRE_PARTIE_BROUILLON_LABEL = 'une partie de cette figure'
 /** Un filtre qui nomme une Condition absente de la liste : la figure montre ce texte au lieu de données élargies (#1654 revue). */
 export const FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT = 'Une condition du filtre de cette figure est introuvable : ouvrez le filtre pour la vérifier.'
 /** Le libellé « utilisée par… » d'une Figure (#1654 revue), titre de sa Page. */
@@ -722,6 +726,10 @@ export const FIGURE_FILTRE_MINIMUM_LABEL = 'Minimum'
 export const FIGURE_FILTRE_MAXIMUM_LABEL = 'Maximum'
 export const FIGURE_FILTRE_AUCUNE_CONDITION_TEXT = 'Aucune condition : la figure n’est pas filtrée.'
 export const FIGURE_FILTRE_AUCUNE_VALEUR_TEXT = 'Aucune valeur lue pour cette variable à ce niveau pour l’instant.'
+/** Une Cellule à coordonnées permanentes incomplètes (#1654 revue) : jamais « pour l’instant » — elle ne se complétera pas seule. */
+export function figureFiltreCelluleIncompletText(coordonnees: readonly string[]): string {
+  return `Variable incomplète : il manque ${coordonnees.join(', ')}.`
+}
 export const FIGURE_FILTRE_LECTURE_EN_COURS_TEXT = 'Lecture en cours…'
 /** Filtre sans effet membres sur aucune barre (#1089 revue S6) : ligne pleine de l'aperçu, jamais un blanc. */
 export const FIGURE_FILTRE_BARRES_SANS_EFFET_TEXT = 'Ce filtre ne change pas les valeurs des barres.'

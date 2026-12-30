@@ -132,12 +132,15 @@ describe('liste des Conditions du Cahier (#1654)', () => {
   it('extrait les lettres référencées et les utilisations', () => {
     expect(lettresReferenceesExpression('A ET (AA OU NON B)')).toEqual(['A', 'AA', 'B'])
     const usages = utilisationsParLettre([
-      { libelle: 'Figure de la page « Une »', expression: 'A ET B' },
-      { libelle: 'Règle de la page « Deux »', expression: 'B' },
-      { libelle: 'Figure de la page « Une »', expression: 'A' },
+      { clef: 'p1:f1', libelle: 'Figure de la page « Une »', expression: 'A ET B' },
+      { clef: 'p2:regle', libelle: 'Règle de la page « Deux »', expression: 'B' },
+      { clef: 'p1:f1', libelle: 'Figure de la page « Une »', expression: 'A' },
     ])
-    expect(usages.A).toEqual(['Figure de la page « Une »'])
-    expect(usages.B).toEqual(['Figure de la page « Une »', 'Règle de la page « Deux »'])
+    expect(usages.A).toEqual([{ clef: 'p1:f1', libelle: 'Figure de la page « Une »' }])
+    expect(usages.B).toEqual([
+      { clef: 'p1:f1', libelle: 'Figure de la page « Une »' },
+      { clef: 'p2:regle', libelle: 'Règle de la page « Deux »' },
+    ])
   })
 })
 

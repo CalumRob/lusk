@@ -62,7 +62,7 @@ import {
 } from '@/cahier/content'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { resoudreFiltre, type FiltreSpecData } from '@/cahier/figure/core/filtre'
-import { expressionDepuisFiltreResolu, resoudrePartBarres, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
+import { expressionDepuisFiltreResolu, resoudrePartBarres, type ListeConditionsCahier, type UtilisationCondition } from '@/cahier/conditions/listeCahier'
 import { alphaEffectif, FIGURE_ALPHA_DEFAUT } from '@/cahier/figure/core/alpha'
 import { indexCohorts } from '@/cahier/figure/core/cohortes'
 import {
@@ -155,7 +155,7 @@ const props = withDefaults(defineProps<{
   /** La liste des Conditions du Cahier en brouillon (#1654). */
   conditionsDuCahier: ListeConditionsCahier
   /** Les utilisations stockées des lettres (#1654). */
-  utilisationsConditions?: Readonly<Record<string, readonly string[]>>
+  utilisationsConditions?: Readonly<Record<string, readonly UtilisationCondition[]>>
   /** Verbalisation du filtre actif de la portée courante, ou null. */
   filtreResume: string | null
   /** Le contexte FiltreEditor partagé avec l'onglet Filtre (mêmes données, même moteur). */
@@ -170,6 +170,8 @@ const props = withDefaults(defineProps<{
     chargement: boolean
     apercu: string | null
     territoire: Territoire | null
+    conditionsDuCahier?: ListeConditionsCahier
+    utilisations?: Readonly<Record<string, readonly UtilisationCondition[]>>
   }
   loading: boolean
   /** La Cellule de l'indicateur choisi dans le catalogue, pour « Utiliser l'indicateur choisi ». */

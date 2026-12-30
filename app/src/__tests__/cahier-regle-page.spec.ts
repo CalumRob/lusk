@@ -20,6 +20,7 @@ import type { CahierFigureSpec } from '../cahier/figure/types'
 import { encodeCahierFragment } from '../cahier/fragment'
 import { createDeviceCahierStore } from '../cahier/deviceStore'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
+import { documentFigures } from '../cahier/document'
 import {
   EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_CHARGEMENT_LABEL, EVALUATION_REGLE_ECHEC_TEXT,
   FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_RETENTER_LABEL, FIGURE_VALEURS_INDISPONIBLES_TEXT,
@@ -637,6 +638,65 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     expect(wrapper.text()).not.toContain('mesurée sur les communes')
   })
 
+  it('coordonnée manquante permanente : la carte dit l’incomplétude plutôt que « pour l’instant » (#1654 revue)', async () => {
+    const discoveryAnnee = [...atelierDiscoveryFixture, {
+      resource_id: 'pop_annee', label: 'Population datée', unit: 'hab.',
+      cellule: { coordinates: [{ name: 'annee', label: 'Année', values: [{ value: '2023', label: '2023' }] }], default_point: {} },
+    }] as never
+    const wrapper = mount(PanneauConditionsPage, {
+      props: {
+        regle: 'A',
+        conditionsDuCahier: {
+          entrees: { A: { condition: { kind: 'valeur', cellule: { resource: 'pop_annee', coordinates: {} }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } } },
+          allouees: 1,
+        },
+        territoire: territoireCommune,
+        reference: atelierReferenceFixture,
+        cohorts: [],
+        discovery: discoveryAnnee,
+      },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    expect(wrapper.find('[data-filtre-incomplet]').text()).toContain('Année')
+    expect(wrapper.text()).not.toContain('pour l’instant')
+  })
+
+  it('suppression : le brouillon de Règle prime sur son usage committed, les usages des autres portées comptent (#1654 revue)', async () => {
+    const wrapper = mount(PanneauConditionsPage, {
+      props: {
+        regle: 'A',
+        conditionsDuCahier: LISTE_PANNEAU,
+        clefRegle: 'p1:regle',
+        utilisations: {
+          A: [{ clef: 'p1:regle', libelle: 'Règle de la page « Page une »' }],
+          B: [{ clef: 'p2:fig9', libelle: 'Figure de la page « Autre »' }],
+        },
+        territoire: territoireCommune,
+        reference: atelierReferenceFixture,
+        cohorts: [],
+        discovery: atelierDiscoveryFixture,
+      },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    // Le brouillon nomme encore A : refus, même si l'usage committed de cette
+    // Règle ne compte pas en double.
+    await wrapper.get('[data-filtre-retirer-condition="A"]').trigger('click')
+    expect(wrapper.find('[data-filtre-condition-lettre="A"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('La condition A est encore utilisée')
+    // Brouillon vidé : A ne sert plus qu'à l'ancienne Règle committed de cette
+    // Page, que le brouillon remplace — suppression autorisée.
+    const champ = wrapper.find('[data-filtre-expression]')
+    ;(champ.element as HTMLInputElement).value = ''
+    await champ.trigger('input')
+    await wrapper.get('[data-filtre-retirer-condition="A"]').trigger('click')
+    expect(wrapper.find('[data-filtre-condition-lettre="A"]').exists()).toBe(false)
+    // B sert à une figure d'une autre Page : refus, usage nommé.
+    await wrapper.get('[data-filtre-retirer-condition="B"]').trigger('click')
+    expect(wrapper.find('[data-filtre-condition-lettre="B"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('La condition B est encore utilisée')
+    expect(wrapper.text()).toContain('Autre')
+  })
+
   it('ajouter une Condition émet une Règle valide seulement à l’application', async () => {
     const wrapper = mount(PanneauConditionsPage, {
       props: { regle: undefined, territoire: territoireCommune, reference: atelierReferenceFixture, cohorts: [], discovery: atelierDiscoveryFixture },
@@ -1086,6 +1146,64 @@ describe('Valider atomique — liste et figure dans le même pas d’annulation 
     const cond = createDeviceCahierStore(window.localStorage).load(id)?.conditions?.entrees.A?.condition
     return cond?.kind === 'valeur' && cond.condition.kind !== 'entre' ? cond.condition.valeur : undefined
   }
+  const seuilLettreStocke = (id: string, lettre: string): number | undefined => {
+    const cond = createDeviceCahierStore(window.localStorage).load(id)?.conditions?.entrees[lettre]?.condition
+    return cond?.kind === 'valeur' && cond.condition.kind !== 'entre' ? cond.condition.valeur : undefined
+  }
+  /** Les expressions de filtre stockées des figures de la première Page, dans l'ordre du document. */
+  const filtresStockes = (id: string): Array<string | undefined> => {
+    const cahier = createDeviceCahierStore(window.localStorage).load(id)
+    const page = cahier?.pages[0]
+    if (!page) return []
+    return documentFigures(page.document).map((spec) => {
+      if (!spec || typeof spec !== 'object') return undefined
+      const filtre = (spec as { filtre?: unknown }).filtre
+      return typeof filtre === 'string' ? filtre : undefined
+    })
+  }
+  const figureA = (id: string) => ({
+    type: 'figure',
+    attrs: {
+      id, width: 'full', align: 'left', height: 'normal',
+      spec: {
+        prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+        encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'population', coordinates: {} } },
+        display: {}, texts: {}, filtre: 'A',
+      },
+    },
+  })
+  const cahierDeuxFiguresA = (id: string): Cahier => ({
+    schemaVersion: CAHIER_SCHEMA_VERSION,
+    id,
+    title: 'Deux figures, une Condition',
+    territoire: { type: 'commune', id: '22001', nom: 'Commune A' },
+    conditions: listePopSeuil(20_000),
+    pages: [{
+      id: 'p1', title: 'Page figures',
+      document: { type: 'doc', content: [figureA('fig-a1'), figureA('fig-a2')] },
+    }],
+  }) as unknown as Cahier
+  async function ouvrirFiltrePremiereFigure(wrapper: Awaited<ReturnType<typeof monterAtelier>>): Promise<void> {
+    await wrapper.find('[data-cahier-figure]').trigger('click')
+    await stabiliser(wrapper)
+    const sectionDonnees = wrapper.findAll('button.ed-btn--section').find((b) => b.text().includes('Données'))!
+    await sectionDonnees.trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.find('[data-filtre-ligne]').trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-filtre-expression]').exists()).toBe(true)
+  }
+  async function fixerBorneMin(
+    wrapper: Awaited<ReturnType<typeof monterAtelier>>,
+    lettre: string,
+    valeur: string,
+  ): Promise<void> {
+    await wrapper.find(`[data-filtre-condition-lettre="${lettre}"]`).trigger('click')
+    const borne = wrapper.find('[data-filtre-borne-min]')
+    ;(borne.element as HTMLInputElement).value = valeur
+    await borne.trigger('change')
+    await stabiliser(wrapper)
+  }
 
   it('dialogue de figure : Valider change la liste ET le document ; un annuler les restaure ensemble, un rétablir les rejoue', { timeout: 30_000 }, async () => {
     const base = creerApiV2Fixture({
@@ -1152,6 +1270,75 @@ describe('Valider atomique — liste et figure dans le même pas d’annulation 
     actions.redo()
     await stabiliser(wrapper)
     await vi.waitFor(() => { expect(seuilStocke('cahier-valider-atomique')).toBe(10_000) }, { timeout: 10_000, interval: 50 })
+  })
+
+  it('Condition partagée : éditer son seuil dans une figure change les deux figures (#1654 revue)', { timeout: 30_000 }, async () => {
+    const base = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{
+        id: 'population', unit: 'hab.', composable: true,
+        parNiveau: { commune: [['22001', 25_000], ['22002', 30_000], ['29001', 5_000]] },
+      }],
+    })
+    vi.stubGlobal('fetch', base)
+    const wrapper = await monterAtelier(cahierDeuxFiguresA('cahier-condition-partagee'))
+    await vi.waitFor(() => {
+      const figures = wrapper.findAll('[data-cahier-figure]')
+      expect(figures).toHaveLength(2)
+      expect(figures[0]!.text()).toMatch(/20\s000/)
+      expect(figures[1]!.text()).toMatch(/20\s000/)
+    }, { timeout: 10_000, interval: 50 })
+
+    await ouvrirFiltrePremiereFigure(wrapper)
+    await fixerBorneMin(wrapper, 'A', '10000')
+    await wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!.trigger('click')
+    await stabiliser(wrapper)
+
+    await vi.waitFor(() => { expect(seuilStocke('cahier-condition-partagee')).toBe(10_000) }, { timeout: 10_000, interval: 50 })
+    await vi.waitFor(() => {
+      const figures = wrapper.findAll('[data-cahier-figure]')
+      expect(figures[0]!.text()).toMatch(/10\s000/)
+      expect(figures[1]!.text()).toMatch(/10\s000/)
+    }, { timeout: 10_000, interval: 50 })
+    expect(filtresStockes('cahier-condition-partagee')).toEqual(['A', 'A'])
+  })
+
+  it('« Modifier pour cette figure seulement » : seule la figure éditée change (#1654 revue)', { timeout: 30_000 }, async () => {
+    const base = creerApiV2Fixture({
+      reference: atelierReferenceFixture,
+      ressources: [{
+        id: 'population', unit: 'hab.', composable: true,
+        parNiveau: { commune: [['22001', 25_000], ['22002', 30_000], ['29001', 5_000]] },
+      }],
+    })
+    vi.stubGlobal('fetch', base)
+    const wrapper = await monterAtelier(cahierDeuxFiguresA('cahier-condition-copiee'))
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('[data-cahier-figure]')).toHaveLength(2)
+      expect(wrapper.find('[data-cahier-figure]').text()).toMatch(/20\s000/)
+    }, { timeout: 10_000, interval: 50 })
+
+    await ouvrirFiltrePremiereFigure(wrapper)
+    await wrapper.find('[data-filtre-condition-lettre="A"]').trigger('click')
+    await stabiliser(wrapper)
+    await wrapper.find('[data-filtre-copie-figure]').trigger('click')
+    await stabiliser(wrapper)
+    // La copie prend une lettre neuve, même seuil, et l'expression de CE brouillon la nomme.
+    expect((wrapper.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('B')
+    expect((wrapper.find('[data-filtre-borne-min]').element as HTMLInputElement).value).toBe('20000')
+
+    await fixerBorneMin(wrapper, 'B', '10000')
+    await wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!.trigger('click')
+    await stabiliser(wrapper)
+
+    await vi.waitFor(() => { expect(seuilLettreStocke('cahier-condition-copiee', 'B')).toBe(10_000) }, { timeout: 10_000, interval: 50 })
+    expect(seuilLettreStocke('cahier-condition-copiee', 'A')).toBe(20_000)
+    expect(filtresStockes('cahier-condition-copiee')).toEqual(['B', 'A'])
+    await vi.waitFor(() => {
+      const figures = wrapper.findAll('[data-cahier-figure]')
+      expect(figures[0]!.text()).toMatch(/10\s000/)
+      expect(figures[1]!.text()).toMatch(/20\s000/)
+    }, { timeout: 10_000, interval: 50 })
   })
 
   it('panneau des Conditions : Appliquer = un seul annuler pour la liste ET la règle (#1654 revue)', { timeout: 30_000 }, async () => {

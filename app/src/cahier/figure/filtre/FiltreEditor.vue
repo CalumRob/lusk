@@ -38,6 +38,7 @@ import {
   FIGURE_FILTRE_EFFET_AUCUN_TEXT, FIGURE_FILTRE_EFFET_BARRES_VARIE_TEXT, FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT,
   FIGURE_FILTRE_EFFET_LIBRE_TEXT, FIGURE_FILTRE_LISTE_TITRE_LABEL,
   FIGURE_FILTRE_EN_COURS_LABEL, FIGURE_FILTRE_MODIFIER_CONDITION_LABEL, FIGURE_FILTRE_CONDITION_NIVEAU_TEXT,
+  figureFiltreCelluleIncompletText,
   FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE, FIGURE_FILTRE_RETIRER_CONDITION_LABEL,
   FIGURE_FILTRE_SUPPRIMER_CONDITION_LABEL, FIGURE_FILTRE_TOUTES_CONDITIONS_LABEL,
   FIGURE_FILTRE_UTILISER_CONDITION_LABEL,
@@ -49,6 +50,7 @@ import {
 } from '@/cahier/content'
 import type { Territoire } from '@/payload/types'
 import { bornesDepuisCondition, conditionDepuisBornes, etatLibre } from '@/cahier/conditions/bornes'
+import { coordonneesManquantes } from '@/cahier/conditions/celluleIncomplet'
 import CartesConditions from '@/cahier/conditions/CartesConditions.vue'
 import ChampExpression from '@/cahier/conditions/ChampExpression.vue'
 import DetailCondition from '@/cahier/conditions/DetailCondition.vue'
@@ -57,7 +59,7 @@ import {
   ajouterCondition, copierCondition, entreeFiltreDepuisTest,
   lettresDeLaListe, modifierConditionDuCahier,
   resoudreFiltreDepuisListe, retirerCondition as retirerDeLaListe,
-  testDepuisEntreeFiltre, type ListeConditionsCahier,
+  testDepuisEntreeFiltre, type ListeConditionsCahier, type UtilisationCondition,
 } from '@/cahier/conditions/listeCahier'
 import {
   ajouterLettreExpression, lettresReferenceesExpression, renommerLettresExpression,
@@ -86,7 +88,7 @@ const props = withDefaults(defineProps<{
   /** La liste des Conditions du Cahier (lecture seule : tout changement sort en événement). */
   conditions: ListeConditionsCahier
   /** Les utilisations déjà connues de chaque lettre (« utilisée par… »), libellés fournis par l'hôte. */
-  utilisations?: Readonly<Record<string, readonly string[]>>
+  utilisations?: Readonly<Record<string, readonly UtilisationCondition[]>>
   niveauLignes: FigureLevel
   /**
    * Barres : niveau COMMUN des territoires de segments — l'effet se juge contre
@@ -199,11 +201,15 @@ function nomVariablePourLettre(lettre: string): string {
     || ressource?.label?.trim()
     || FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL
 }
+/** Les libellés « utilisée par… » d'une lettre (les usages arrivent structurés, filtrés par l'hôte). */
+const libellesUtilisation = (lettre: string): string[] =>
+  (props.utilisations[lettre] ?? []).map((usage) => usage.libelle)
+
 const entreesCartes = computed(() => lettresReferenceesCourantes.value.map((lettre) => ({
   lettre,
   ligne: lignePourLettre(lettre),
   nom: nomVariablePourLettre(lettre),
-  valeurTexte: conditionUtiliseeParLabel(props.utilisations[lettre] ?? []),
+  valeurTexte: conditionUtiliseeParLabel(libellesUtilisation(lettre)),
 })))
 const phraseEffet = computed(() => {
   const sel = selectionnee.value
@@ -281,8 +287,8 @@ function modifierDepuisListe(lettre: string): void {
 function supprimerDepuisListe(lettre: string): void {
   const usages: string[] = []
   if (lettresReferenceesExpression(props.modelValue).includes(lettre)) usages.push(FIGURE_FILTRE_EN_COURS_LABEL)
-  for (const usage of props.utilisations[lettre] ?? []) {
-    if (!usages.includes(usage)) usages.push(usage)
+  for (const libelle of libellesUtilisation(lettre)) {
+    if (!usages.includes(libelle)) usages.push(libelle)
   }
   if (usages.length) {
     refusSuppression.value = conditionEncoreUtiliseeLabel(lettre, usages)
@@ -475,6 +481,21 @@ const etendueSelection = computed(() => {
   return e && e.nombre ? { minimum: e.minimum, maximum: e.maximum } : null
 })
 const indexCohortes = computed(() => indexCohorts(props.cohorts))
+/** Coordonnées requises manquantes de la sélection (#1654 revue) : jamais « pour l'instant ». */
+const coordonneesIncompletes = computed(() => {
+  const entree = entreeFiltreSelection.value
+  return entree && entree.source.kind === 'cellule'
+    ? coordonneesManquantes(entree.source.cellule, props.discovery)
+    : []
+})
+const texteIncomplet = computed(() => (coordonneesIncompletes.value.length
+  ? figureFiltreCelluleIncompletText(coordonneesIncompletes.value)
+  : null))
+const etatDetailNumerique = computed<'pret' | 'chargement' | 'aucune-valeur' | 'incomplet'>(() => {
+  if (props.chargement && !cohorteSelection.value) return 'chargement'
+  if (coordonneesIncompletes.value.length) return 'incomplet'
+  return etendueSelection.value ? 'pret' : 'aucune-valeur'
+})
 const texteRetenuSelection = computed<string | null>(() => {
   const entree = entreeFiltreSelection.value
   if (!entree || entree.libre) return null
@@ -601,9 +622,9 @@ function basculerCategorie(cle: string, coche: boolean): void {
               <span class="filtre-editeur__lettre">{{ lettre }}</span>
               <span class="filtre-editeur__liste-texte">
                 {{ lignePourLettre(lettre) }}<span
-                  v-if="conditionUtiliseeParLabel(utilisations[lettre] ?? [])"
+                  v-if="conditionUtiliseeParLabel(libellesUtilisation(lettre))"
                   class="filtre-editeur__condition-valeur"
-                > · {{ conditionUtiliseeParLabel(utilisations[lettre] ?? []) }}</span>
+                > · {{ conditionUtiliseeParLabel(libellesUtilisation(lettre)) }}</span>
               </span>
               <span class="filtre-editeur__liste-actions">
                 <button
@@ -651,7 +672,8 @@ function basculerCategorie(cle: string, coche: boolean): void {
             :reference="reference"
             :valeurs="selectionnee.entree.condition.kind === 'attribut' ? selectionnee.entree.condition.valeurs : []"
             :territoire-focal="territoire"
-            :etat-numerique="chargement && !cohorteSelection ? 'chargement' : !etendueSelection ? 'aucune-valeur' : 'pret'"
+            :etat-numerique="etatDetailNumerique"
+            :texte-incomplet="texteIncomplet"
             :etendue-complete="etendueSelectionComplete"
             :bornes="bornesSelection"
             :texte-retenus="texteRetenuSelection"

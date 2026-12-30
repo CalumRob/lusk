@@ -25,6 +25,9 @@ import type { FiltreSpecData } from '@/cahier/figure/core/filtreNotions'
 import { displayedByDefault } from '@/cahier/figure/types'
 import { cellKey } from '@/atelier/state'
 import { apiV2DepuisDecouverte, type FakeFetchV2 } from './helpers/v2ApiFixture'
+import OngletTerritoire from '@/cahier/figure/territoire/OngletTerritoire.vue'
+import { cleCibleSegment, idBarre, sousBarres } from '@/cahier/figure/barres/types'
+import { parseCahier } from '@/cahier/cahier'
 
 const reference: Territoire[] = [
   { territoire: '22001', type: 'commune', nom: 'Commune A', epci: '200000001', departement: '22', classe_densite_code: '7', classe_densite_libelle_public: 'Rural dispersé', littoral_code: 'NC' },
@@ -153,13 +156,19 @@ async function attendreAcquisitions(): Promise<void> {
   for (let i = 0; i < 5; i++) { await flushPromises(); await nextTick() }
 }
 
-function monterChoix(spec: CahierFigureSpec, targetEncoding: 'filtre' | 'x' | 'y' | 'size' | 'colour' | null = 'filtre', conditionsDuCahier?: ListeConditionsCahier) {
+function monterChoix(
+  spec: CahierFigureSpec,
+  targetEncoding: 'filtre' | 'x' | 'y' | 'size' | 'colour' | null = 'filtre',
+  conditionsDuCahier?: ListeConditionsCahier,
+  supplement?: Record<string, unknown>,
+) {
   const wrapper = mount(DataChooser, {
     props: {
       open: true, discovery, loading: false, error: null,
       level: 'commune', spec, targetEncoding,
       conditionsDuCahier: conditionsDuCahier ?? (spec.filtre ? LISTE_AB : LISTE_CONDITIONS_VIDE),
       prereglages: FIGURE_PREREGLAGES, reference, territoire: reference[4]!,
+      ...supplement,
     },
   })
   montages.push(wrapper)
@@ -1003,5 +1012,153 @@ describe('prédicat relatif au territoire dans l’éditeur (#1463)', () => {
     montages.push(w)
     await attendreAcquisitions()
     expect(w.find('[data-filtre-categorie="@territoire"]').exists()).toBe(true)
+  })
+})
+
+describe('liste du Cahier dans le dialogue (#1654 revue)', () => {
+  it('vue de toute la liste : une Condition hors expression y est listée et utilisable', async () => {
+    const w = mount(FiltreEditor, {
+      props: {
+        modelValue: 'A', conditions: LISTE_AB, niveauLignes: 'commune', mode: 'nuage',
+        discovery, reference, cohorts: [],
+      },
+    })
+    montages.push(w)
+    await w.find('[data-filtre-toutes-conditions]').trigger('click')
+    expect(w.find('[data-filtre-liste]').exists()).toBe(true)
+    expect(w.find('[data-filtre-utiliser-condition="B"]').exists()).toBe(true)
+    await w.find('[data-filtre-utiliser-condition="B"]').trigger('click')
+    expect(derniereExpression(w)).toContain('B')
+  })
+
+  it('suppression : le brouillon courant prime sur l’usage committed de cette figure, les autres usages comptent', async () => {
+    const w = monterChoix(specNuage(''), 'filtre', LISTE_AB, {
+      clefFigure: 'p1:fig1',
+      utilisationsConditions: {
+        A: [{ clef: 'p1:fig1', libelle: 'Figure de la page « Données »' }],
+        B: [
+          { clef: 'p1:fig1', libelle: 'Figure de la page « Données »' },
+          { clef: 'p2:fig9', libelle: 'Figure de la page « Autre »' },
+        ],
+      },
+    })
+    await attendreAcquisitions()
+    await w.find('[data-filtre-toutes-conditions]').trigger('click')
+    // A n'est plus utilisée par le brouillon (expression vide) et son seul usage
+    // committed est cette figure : suppression autorisée.
+    await w.find('[data-filtre-supprimer-condition="A"]').trigger('click')
+    await attendreAcquisitions()
+    expect(w.find('[data-filtre-supprimer-condition="A"]').exists()).toBe(false)
+    // B reste utilisée par une autre figure : refus, usages listés.
+    await w.find('[data-filtre-supprimer-condition="B"]').trigger('click')
+    await attendreAcquisitions()
+    expect(w.find('[data-filtre-supprimer-condition="B"]').exists()).toBe(true)
+    expect(w.find('[data-filtre-liste]').text()).toContain('Autre')
+  })
+
+  it('suppression : un filtre de segment encore en brouillon compte comme un usage', async () => {
+    const w = monterChoix(specBarres(''), null, LISTE_AB, {
+      clefFigure: 'p1:fig1',
+      utilisationsConditions: {},
+    })
+    await attendreAcquisitions()
+    // Porter un filtre de segment 'B' dans le brouillon du panneau Barres.
+    const ongletTerritoireBtn = w.findAll('button').find((b) => b.text().includes('Territoire'))!
+    await ongletTerritoireBtn.trigger('click')
+    await attendreAcquisitions()
+    const territoireTab = w.findComponent(OngletTerritoire)
+    expect(territoireTab.exists()).toBe(true)
+    const barsRendus = territoireTab.props('bars') as Parameters<typeof sousBarres>[0]
+    const sous = sousBarres(barsRendus)
+    const cle = cleCibleSegment(idBarre(sous[0]!.barre, sous[0]!.indexPlat), 0)
+    await territoireTab.vm.$emit('maj-portee-filtre', [cle])
+    await attendreAcquisitions()
+    await w.findAll('button').find((b) => b.text().includes('Filtre'))!.trigger('click')
+    await attendreAcquisitions()
+    const editor = w.findComponent(FiltreEditor)
+    await editor.vm.$emit('update:modelValue', 'B')
+    await attendreAcquisitions()
+    // Retour en portée figure : le buffer de segment est commité au brouillon.
+    await w.findAll('button').find((b) => b.text().includes('Figure entière'))!.trigger('click')
+    await attendreAcquisitions()
+    await w.find('[data-filtre-toutes-conditions]').trigger('click')
+    await w.find('[data-filtre-supprimer-condition="B"]').trigger('click')
+    await attendreAcquisitions()
+    expect(w.find('[data-filtre-supprimer-condition="B"]').exists()).toBe(true)
+    expect(w.find('[data-filtre-liste]').text()).toContain('un segment de cette figure')
+  })
+
+  it('supprimer une inutilisée, Valider, recharger : sa lettre n’est jamais réattribuée', async () => {
+    const w = monterChoix(specNuage('A'), 'filtre', LISTE_AB)
+    await attendreAcquisitions()
+    await w.find('[data-filtre-toutes-conditions]').trigger('click')
+    await w.find('[data-filtre-supprimer-condition="B"]').trigger('click')
+    await attendreAcquisitions()
+    await boutonParTexte(w, 'Valider').trigger('click')
+    const sauvegarde = w.emitted('save')!.at(-1)!
+    const listeSauvegardee = sauvegarde[2] as ListeConditionsCahier
+    expect(Object.keys(listeSauvegardee.entrees)).toEqual(['A'])
+    expect(listeSauvegardee.allouees).toBe(2)
+
+    const w2 = monterChoix(sauvegarde[0] as CahierFigureSpec, 'filtre', listeSauvegardee)
+    await attendreAcquisitions()
+    await w2.find('[data-filtre-ajouter-condition]').trigger('click')
+    await w2.find('[data-filtre-choix-cellule="population"]').trigger('click')
+    await attendreAcquisitions()
+    const editor2 = w2.findComponent(FiltreEditor)
+    const liste2 = editor2.emitted('update:conditions')!.at(-1)![0] as ListeConditionsCahier
+    expect(Object.keys(liste2.entrees).sort()).toEqual(['A', 'C'])
+  })
+
+  it('brouillon ⇔ stockage : Valider puis recharger redonne la même expression et le même seuil', async () => {
+    const w = monterChoix(specNuage('A'), 'filtre', LISTE_A_POP)
+    await attendreAcquisitions()
+    await w.find('[data-filtre-condition-lettre="A"]').trigger('click')
+    const borne = w.find('[data-filtre-borne-min]')
+    ;(borne.element as HTMLInputElement).value = '10000'
+    await borne.trigger('change')
+    await attendreAcquisitions()
+    await boutonParTexte(w, 'Valider').trigger('click')
+    const sauvegarde = w.emitted('save')!.at(-1)!
+    const specSauvee = sauvegarde[0] as CahierFigureSpec
+    const listeSauvee = sauvegarde[2] as ListeConditionsCahier
+    expect(specSauvee.filtre).toBe('A')
+
+    const relu = parseCahier({
+      schemaVersion: 3, id: 'cahier-roundtrip', title: 'Aller-retour', conditions: listeSauvee,
+      pages: [{
+        id: 'p1', title: 'Page',
+        document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: specSauvee } }] },
+      }],
+    })
+    expect(relu.ok).toBe(true)
+    if (!relu.ok) return
+    const w2 = monterChoix(specSauvee, 'filtre', relu.cahier.conditions)
+    await attendreAcquisitions()
+    expect((w2.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
+    await w2.find('[data-filtre-condition-lettre="A"]').trigger('click')
+    expect((w2.find('[data-filtre-borne-min]').element as HTMLInputElement).value).toBe('10000')
+  })
+
+  it('coordonnée manquante permanente : le détail dit l’incomplétude au lieu de « pour l’instant » (#1654 revue)', async () => {
+    const discoveryAnnee = [...discovery, {
+      resource_id: 'pop_annee', label: 'Population datée', unit: 'hab.', theme_id: 'demographie',
+      allowed_levels: ['commune', 'epci'],
+      cellule: { coordinates: [{ name: 'annee', label: 'Année', values: [{ value: '2023', label: '2023' }] }], default_point: {} },
+    }] as any
+    const w = mount(FiltreEditor, {
+      props: {
+        modelValue: 'A',
+        conditions: {
+          entrees: { A: { condition: { kind: 'valeur', cellule: { resource: 'pop_annee', coordinates: {} }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } } },
+          allouees: 1,
+        },
+        niveauLignes: 'commune', mode: 'nuage', discovery: discoveryAnnee, reference, cohorts: [],
+      },
+    })
+    montages.push(w)
+    expect(w.find('[data-filtre-incomplet]').exists()).toBe(true)
+    expect(w.find('[data-filtre-incomplet]').text()).toContain('Année')
+    expect(w.text()).not.toContain('pour l’instant')
   })
 })

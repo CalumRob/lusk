@@ -55,8 +55,10 @@ const props = withDefaults(defineProps<{
   valeurs?: readonly string[]
   /** Le territoire focal, pour l'entrée relative « même … que le territoire ». */
   territoireFocal?: Territoire | null
-  /** Mode numérique : chargement en cours sans cohorte, aucune valeur lue, ou lecture en échec. */
-  etatNumerique?: 'pret' | 'chargement' | 'aucune-valeur' | 'erreur'
+  /** Mode numérique : chargement en cours sans cohorte, aucune valeur lue, lecture en échec, ou Cellule incomplète. */
+  etatNumerique?: 'pret' | 'chargement' | 'aucune-valeur' | 'erreur' | 'incomplet'
+  /** Le texte de l'incomplétude (coordonnées manquantes nommées), fourni par l'éditeur parent. */
+  texteIncomplet?: string | null
   /**
    * Le texte de l'échec de lecture, fourni par l'éditeur parent (la Règle
    * nomme ses données, le Filtre de figure les siennes) ; absent = le texte
@@ -76,6 +78,7 @@ const props = withDefaults(defineProps<{
   valeurs: () => [],
   territoireFocal: null,
   etatNumerique: 'pret',
+  texteIncomplet: null,
   texteErreur: null,
   etendueComplete: null,
   bornes: null,
@@ -282,6 +285,7 @@ function surGlissiereChangement(ev: Event, borne: 'minimum' | 'maximum'): void {
   <div v-else class="filtre-editeur__numerique">
     <p v-if="etatNumerique === 'chargement'" class="filtre-editeur__vide" data-filtre-lecture>{{ FIGURE_FILTRE_LECTURE_EN_COURS_TEXT }}</p>
     <p v-else-if="etatNumerique === 'erreur'" class="filtre-editeur__vide" data-filtre-erreur>{{ texteErreur ?? FIGURE_VALEURS_INDISPONIBLES_TEXT }}</p>
+    <p v-else-if="etatNumerique === 'incomplet'" class="filtre-editeur__vide" data-filtre-incomplet>{{ texteIncomplet }}</p>
     <p v-else-if="etatNumerique === 'aucune-valeur' || !etendueSelection" class="filtre-editeur__vide">{{ FIGURE_FILTRE_AUCUNE_VALEUR_TEXT }}</p>
     <template v-else>
       <p class="filtre-editeur__etendue" data-filtre-etendue>{{ texteEtendue }}</p>

@@ -467,6 +467,11 @@ function enregistrerFigure(spec: CahierFigureSpec, options?: { nue?: boolean }, 
   }
   constructeurOuvert.value = false
 }
+/** La portée de la Figure en édition (`${pageId}:${figureId}`) pour les usages du brouillon (#1654 revue). */
+const clefFigureEnEdition = computed(() => {
+  const id = (editorRef.value?.toolbarState as { figureAttrs?: { id?: string } } | undefined)?.figureAttrs?.id
+  return id ? `${pageCourante.value.id}:${id}` : undefined
+})
 function appliquerFigure(spec: CahierFigureSpec, _options?: unknown, liste?: ListeConditionsCahier) {
   if (editorRef.value) {
     // Même transaction que la Figure (#1654 revue) : la liste suit dans le même pas.
@@ -905,7 +910,7 @@ onBeforeRouteLeave(async () => { await flush() })
         :conditions-du-cahier="conditionsCahier"
         :utilisations-conditions="utilisationsConditions"
         @retry="() => evaluation.reessayer()"
-        @save="enregistrerFigure" 
+        @save="enregistrerFigure"
         @cancel="constructeurOuvert = false"
       />
     </CahierDialog>
@@ -923,8 +928,9 @@ onBeforeRouteLeave(async () => { await flush() })
         :territoire="territoire"
         :conditions-du-cahier="conditionsCahier"
         :utilisations-conditions="utilisationsConditions"
+        :clef-figure="clefFigureEnEdition"
         @retry="() => evaluation.reessayer()"
-        @save="appliquerFigure" 
+        @save="appliquerFigure"
         @cancel="figureEditOuvert = false; figureEditEncoding = null"
       />
     </CahierDialog>

@@ -19,11 +19,11 @@ import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, figureDeLaPageLabel, regleDeL
 import { CAHIER_SCHEMA_VERSION, documentHasSources, documentFigures, documentInvalidPath, emptyDocument, type CahierDocument } from './document'
 import { convertLegacyCahier, parseLegacyV1V2, upgradeV3FigureNodes } from './conversion'
 import type { CahierFigureSpec, CahierFigureSpecResolu } from './figure/types'
-import { groupesDesBarres } from './figure/barres/types'
+import { cleCibleSegment, idBarre, sousBarres } from './figure/barres/types'
 import { listeConditionsInvalidePath, regleSpecInvalidePath } from './regles/validation'
 import {
   LISTE_CONDITIONS_VIDE, resoudreSpecFigure, utilisationsParLettre,
-  type ListeConditionsCahier, type SourceUtilisationCondition,
+  type ListeConditionsCahier, type SourceUtilisationCondition, type UtilisationCondition,
 } from './conditions/listeCahier'
 
 export type { ListeConditionsCahier }
@@ -243,34 +243,67 @@ export function cahierFigures(cahier: Cahier): CahierFigureSpecResolu[] {
  * filtres de figures et de leurs segments/parts, Règles de Page — chacune
  * libellée pour l'auteur (« utilisée par… », refus de suppression).
  */
+/** Les Figures d'un document avec leurs ids de nœud, dans l'ordre du document. */
+function figuresAvecIds(document: CahierDocument): Array<{ id: string; spec: CahierFigureSpec }> {
+  const out: Array<{ id: string; spec: CahierFigureSpec }> = []
+  const visite = (noeud: unknown): void => {
+    if (!noeud || typeof noeud !== 'object') return
+    const rec = noeud as { type?: string; attrs?: { id?: unknown; spec?: unknown }; content?: unknown[] }
+    if (rec.type === 'figure') {
+      out.push({ id: String(rec.attrs?.id ?? ''), spec: rec.attrs?.spec as CahierFigureSpec })
+    }
+    if (Array.isArray(rec.content)) {
+      for (const enfant of rec.content) visite(enfant)
+    }
+  }
+  visite(document)
+  return out
+}
+
 export function expressionsDuCahier(cahier: Cahier): SourceUtilisationCondition[] {
   const out: SourceUtilisationCondition[] = []
   for (const page of cahier.pages) {
     const libelleFigure = figureDeLaPageLabel(page.title)
-    if (page.regle?.trim()) out.push({ libelle: regleDeLaPageLabel(page.title), expression: page.regle })
-    for (const spec of documentFigures(page.document) as CahierFigureSpec[]) {
-      if (spec.filtre?.trim()) out.push({ libelle: libelleFigure, expression: spec.filtre })
-      for (const groupe of spec.bars ? groupesDesBarres(spec.bars) : []) {
-        for (const barre of groupe.barres) {
-          for (const segment of barre.segments) {
-            if (segment.filtre?.trim()) out.push({ libelle: libelleFigure, expression: segment.filtre })
-          }
+    if (page.regle?.trim()) {
+      out.push({ clef: `${page.id}:regle`, libelle: regleDeLaPageLabel(page.title), expression: page.regle })
+    }
+    for (const { id: figureId, spec } of figuresAvecIds(page.document)) {
+      const clefFigure = `${page.id}:${figureId}`
+      if (spec.filtre?.trim()) out.push({ clef: clefFigure, libelle: libelleFigure, expression: spec.filtre })
+      if (spec.bars) {
+        for (const sous of sousBarres(spec.bars)) {
+          const barId = idBarre(sous.barre, sous.indexPlat)
+          sous.barre.segments.forEach((segment, indexSegment) => {
+            if (segment.filtre?.trim()) {
+              out.push({
+                clef: `${clefFigure}:seg:${cleCibleSegment(barId, indexSegment)}`,
+                libelle: libelleFigure,
+                expression: segment.filtre,
+              })
+            }
+          })
         }
       }
-      for (const groupe of spec.anneau?.groupes ?? []) {
-        for (const ring of groupe.rings) {
-          for (const part of ring.parts) {
-            if (part.filtre?.trim()) out.push({ libelle: libelleFigure, expression: part.filtre })
-          }
-        }
-      }
+      ;(spec.anneau?.groupes ?? []).forEach((groupe, indexGroupe) => {
+        groupe.rings.forEach((ring, indexRing) => {
+          ring.parts.forEach((part, indexPart) => {
+            if (part.filtre?.trim()) {
+              out.push({
+                clef: `${clefFigure}:part:${indexGroupe}:${indexRing}:${indexPart}`,
+                libelle: libelleFigure,
+                expression: part.filtre,
+              })
+            }
+          })
+        })
+      })
     }
   }
   return out
 }
 
-/** Les utilisations de chaque lettre dans le Cahier : lettre → libellés (« utilisée par… »). */
-export function utilisationsConditionsDuCahier(cahier: Cahier): Record<string, string[]> {
+/** Les utilisations de chaque lettre dans le Cahier : lettre → usages (« utilisée par… »). */
+export function utilisationsConditionsDuCahier(cahier: Cahier): Record<string, UtilisationCondition[]> {
   return utilisationsParLettre(expressionsDuCahier(cahier))
 }
 

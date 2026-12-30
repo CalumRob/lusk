@@ -32,6 +32,7 @@ import {
   FIGURE_SANS_UNITE_TEXT, FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
   figureReferenceIndisponiblePourNiveauxText,
   FIGURE_FILTRE_AUCUN_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH,
+  FIGURE_FILTRE_PARTIE_BROUILLON_LABEL, FIGURE_FILTRE_SEGMENT_BROUILLON_LABEL,
   FIGURE_SELECTION_MULTIPLE_LABEL, FIGURE_SELECTION_VIDER_LABEL,
   figureDeselectionnerLabel, figureSelectionNombreLabel, figureSelectionnerLabel,
 } from '@/cahier/content'
@@ -62,12 +63,13 @@ import OngletTerritoire from './territoire/OngletTerritoire.vue'
 import {
   texteAppercuFiltre, verbaliserFiltre, type FiltreSpecData,
 } from './core/filtre'
+import { lettresReferenceesExpression } from './core/filtreNotions'
 import { estChoixSourceCouleur, estReferenceCouleur } from './core/source'
 import {
   copieFiltre, partieAnneauVide, partieBarsVide, partieCourbeVide,
 } from './panneaux'
 import {
-  clonerListeConditions, expressionDepuisFiltreResolu, LISTE_CONDITIONS_VIDE,
+  clonerListeConditions, expressionDepuisFiltreResolu, LISTE_CONDITIONS_VIDE, type UtilisationCondition,
   resoudreFiltreDepuisListe, resoudreSpecFigure, type ListeConditionsCahier,
 } from '../conditions/listeCahier'
 import { MODES_TERRITOIRE, type ModeTerritoire } from './core/territoireOnglet'
@@ -101,8 +103,10 @@ const props = withDefaults(defineProps<{
   /** La liste des Conditions du Cahier (#1654) : le brouillon de filtre la porte par copie. */
   conditionsDuCahier?: ListeConditionsCahier
   /** Les utilisations stockées des lettres, pour « utilisée par… » et les refus de suppression. */
-  utilisationsConditions?: Readonly<Record<string, readonly string[]>>
-}>(), { spec: null, targetEncoding: null, mode: 'figure', initiale: null, prereglages: () => FIGURE_PREREGLAGES, reference: () => [], territoire: null, conditionsDuCahier: () => LISTE_CONDITIONS_VIDE, utilisationsConditions: () => ({}) })
+  utilisationsConditions?: Readonly<Record<string, readonly UtilisationCondition[]>>
+  /** La portée de la figure en édition (`${pageId}:${figureId}`, #1654 revue) : ses usages stockés sont remplacés par le brouillon courant. */
+  clefFigure?: string
+}>(), { spec: null, targetEncoding: null, mode: 'figure', initiale: null, prereglages: () => FIGURE_PREREGLAGES, reference: () => [], territoire: null, conditionsDuCahier: () => LISTE_CONDITIONS_VIDE, utilisationsConditions: () => ({}), clefFigure: undefined })
 
 const emit = defineEmits<{
   save: [spec: CahierFigureSpec, options?: OptionsInsertionFigure, liste?: ListeConditionsCahier]
@@ -257,6 +261,39 @@ const filtreFigureTerritoire = computed<FiltreSpecData>(() => copieFiltre(filtre
 /** Le filtre effectif de chaque segment (Barres) pour l'aperçu du dialogue Développer. */
 const filtresSegmentsTerritoire = computed<Record<string, FiltreSpecData>>(() =>
   controleurActif.value.filtresSegmentsTerritoire?.() ?? {})
+
+/**
+ * Les usages donnés aux éditeurs de filtre (#1654 revue) : les usages stockés
+ * de toutes les portées SAUF celle de la figure en édition (son brouillon la
+ * remplace — l'éditeur compte son expression courante), PLUS les brouillons de
+ * segments/parts de cette session, qui comptent comme des usages à part entière.
+ */
+const utilisationsEditeur = computed<Record<string, UtilisationCondition[]>>(() => {
+  const out: Record<string, UtilisationCondition[]> = {}
+  const ajoute = (lettre: string, clef: string, libelle: string): void => {
+    const entrees = out[lettre] ?? []
+    if (!entrees.some((u) => u.clef === clef && u.libelle === libelle)) entrees.push({ clef, libelle })
+    out[lettre] = entrees
+  }
+  const clefFigure = props.clefFigure
+  for (const [lettre, entrees] of Object.entries(props.utilisationsConditions)) {
+    for (const entree of entrees) {
+      if (clefFigure && (entree.clef === clefFigure || entree.clef.startsWith(`${clefFigure}:`))) continue
+      ajoute(lettre, entree.clef, entree.libelle)
+    }
+  }
+  const libelleBrouillon = panelActif.value === 'anneau'
+    ? FIGURE_FILTRE_PARTIE_BROUILLON_LABEL
+    : FIGURE_FILTRE_SEGMENT_BROUILLON_LABEL
+  for (const [cle, filtre] of Object.entries(filtresSegmentsTerritoire.value)) {
+    const expression = expressionDepuisFiltreResolu(filtre)
+    if (!expression) continue
+    for (const lettre of lettresReferenceesExpression(expression)) {
+      ajoute(lettre, `${clefFigure ?? 'figure'}:brouillon:${cle}`, libelleBrouillon)
+    }
+  }
+  return out
+})
 /** Les territoires résolus des segments (Barres) ou séries (Courbe), jamais le niveau de lignes. */
 const territoiresSegments = computed<Territoire[]>(() => controleurActif.value.territoiresSegments?.() ?? [])
 /** Le niveau commun des segments, s'il est unique : celui contre lequel l'effet se juge ; null = mixte. */
@@ -332,7 +369,7 @@ const contexteFiltreTerritoire = computed(() => ({
   apercu: apercuFiltreBrouillon.value,
   territoire: props.territoire,
   conditionsDuCahier: draftListe.value,
-  utilisations: props.utilisationsConditions,
+  utilisations: utilisationsEditeur.value,
 }))
 
 const ongletsActifs = computed<readonly OngletDonnee[]>(() => controleurActif.value.onglets)
@@ -1403,7 +1440,7 @@ watch(() => props.open, (open) => {
         class="choix-donnees__filtre"
         :model-value="draftExpression"
         :conditions="draftListe"
-        :utilisations="props.utilisationsConditions"
+        :utilisations="utilisationsEditeur"
         @update:model-value="surDraftFiltre"
         @update:conditions="surDraftListe"
         :niveau-lignes="niveauActif"
@@ -1435,7 +1472,7 @@ watch(() => props.open, (open) => {
         :filtres-segments="filtresSegmentsTerritoire"
         :expression-courante="draftExpression"
         :conditions-du-cahier="draftListe"
-        :utilisations-conditions="props.utilisationsConditions"
+        :utilisations-conditions="utilisationsEditeur"
         :filtre-resume="resumeFiltrePortee"
         :contexte-filtre="contexteFiltreTerritoire"
         :loading="valeursChargement"

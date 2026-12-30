@@ -29,6 +29,7 @@ import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { CelluleRefRead } from '@/cellules'
 import { bornesDepuisCondition, conditionDepuisBornes, etatLibre } from '../conditions/bornes'
+import { coordonneesManquantes } from '../conditions/celluleIncomplet'
 import CartesConditions, { type CarteCondition } from '../conditions/CartesConditions.vue'
 import ChampExpression from '../conditions/ChampExpression.vue'
 import DetailCondition, { type EtendueComplete, type ModeDetailCondition } from '../conditions/DetailCondition.vue'
@@ -38,7 +39,7 @@ import {
   FIGURE_FILTRE_AJOUTER_CONDITION_LABEL, FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL,
   FIGURE_FILTRE_CONDITIONS_LABEL, FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES, FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS,
   FIGURE_FILTRE_EXPRESSION_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH,
-  FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
+  FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL, figureFiltreCelluleIncompletText,
   NIVEAU_SINGULIER_LABELS,
   REGLE_NIVEAU_MESURE_ARTICULE, REGLE_VALEUR_LIBRE_LABEL,
   REGLE_APPLIQUER_LABEL,
@@ -66,7 +67,7 @@ import { evaluerConditions, resoudreRegle } from './evaluer'
 import {
   ajouterCondition, clonerListeConditions, lettresDeLaListe,
   LISTE_CONDITIONS_VIDE, modifierConditionDuCahier, retirerCondition as retirerDeLaListe,
-  type ListeConditionsCahier,
+  type ListeConditionsCahier, type UtilisationCondition,
 } from '../conditions/listeCahier'
 import { lettresReferenceesExpression } from '../figure/core/filtreNotions'
 import {
@@ -80,7 +81,9 @@ const props = withDefaults(defineProps<{
   /** La liste des Conditions du Cahier (#1654) : le panneau l'édite en brouillon partagé. */
   conditionsDuCahier?: ListeConditionsCahier
   /** Les utilisations stockées de chaque lettre, pour refuser une suppression encore utilisée. */
-  utilisations?: Readonly<Record<string, readonly string[]>>
+  utilisations?: Readonly<Record<string, readonly UtilisationCondition[]>>
+  /** La portée de la Règle de cette Page (`${pageId}:regle`) : son usage stocké est remplacé par le brouillon (#1654 revue). */
+  clefRegle?: string
   territoire?: Territoire | null
   reference?: readonly Territoire[]
   cohorts?: readonly AdmittedCohort[]
@@ -200,7 +203,8 @@ function retirerCondition(lettre: string): void {
   const usages: string[] = []
   if (lettresReferenceesExpression(brouillonExpression.value).includes(lettre)) usages.push(REGLE_PAGE_UTILISATION_LABEL)
   for (const usage of props.utilisations[lettre] ?? []) {
-    if (!usages.includes(usage)) usages.push(usage)
+    if (usage.clef === props.clefRegle) continue
+    if (!usages.includes(usage.libelle)) usages.push(usage.libelle)
   }
   if (usages.length) {
     refusSuppression.value = conditionEncoreUtiliseeLabel(lettre, usages)
@@ -409,9 +413,18 @@ const lectureBrouillonSelectionEnCours = computed(() => {
   if (!condition || condition.kind !== 'valeur') return false
   return lecturesBrouillonEnCours.value.includes(cleIndexCohorte(condition.cellule, condition.niveauMesure))
 })
+/** Coordonnées requises manquantes de la sélection (#1654 revue) : permanentes, jamais « pour l'instant ». */
+const coordonneesIncompletes = computed(() => {
+  const condition = selectionnee.value?.entree.condition
+  return condition?.kind === 'valeur' ? coordonneesManquantes(condition.cellule, props.discovery) : []
+})
+const texteIncomplet = computed(() => (coordonneesIncompletes.value.length
+  ? figureFiltreCelluleIncompletText(coordonneesIncompletes.value)
+  : null))
 /** L'état numérique du détail : lecture de brouillon en vol, en échec, ou prête — jamais l'état de la Page. */
-const etatDetailNumerique = computed<'pret' | 'chargement' | 'aucune-valeur' | 'erreur'>(() => {
+const etatDetailNumerique = computed<'pret' | 'chargement' | 'aucune-valeur' | 'erreur' | 'incomplet'>(() => {
   if (lectureBrouillonSelectionEnCours.value) return 'chargement'
+  if (coordonneesIncompletes.value.length) return 'incomplet'
   // L'échec de LA lecture de la sélection prime sur le chargement global du
   // brouillon (#1654) : le brouillon hérite de toute la liste du Cahier, donc
   // une Condition héritée encore en lecture ne doit pas masquer l'échec de la
@@ -540,6 +553,7 @@ function retirerRegle(): void {
               :valeurs="selectionnee.entree.condition.kind === 'attribut' ? selectionnee.entree.condition.valeurs : []"
               :territoire-focal="territoire"
               :etat-numerique="etatDetailNumerique"
+              :texte-incomplet="texteIncomplet"
               :texte-erreur="erreurLecture"
               :etendue-complete="etendueSelection"
               :bornes="bornesSelection"

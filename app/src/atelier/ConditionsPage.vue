@@ -15,7 +15,7 @@ import type { CelluleRefRead } from '@/cellules'
 import { composantConditionsPage } from '@/cahier/chargerComposantConditionsPage'
 import type { CahierPage } from '@/cahier/cahier'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
-import { LISTE_CONDITIONS_VIDE, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
+import { LISTE_CONDITIONS_VIDE, type ListeConditionsCahier, type UtilisationCondition } from '@/cahier/conditions/listeCahier'
 import type { ApplicationReglePage } from '@/cahier/regles/types'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
@@ -38,7 +38,7 @@ const territoire = computed(() => territoireInjecte?.value ?? null)
 const contexte = inject<ContexteFigureAtelier | null>('cahierFigureContext', null)
 const conditionsInjectees = inject<Ref<ListeConditionsCahier> | null>('conditionsCahier', null)
 const conditions = computed(() => conditionsInjectees?.value ?? LISTE_CONDITIONS_VIDE)
-const utilisationsInjectees = inject<Ref<Readonly<Record<string, readonly string[]>>> | null>('utilisationsConditions', null)
+const utilisationsInjectees = inject<Ref<Readonly<Record<string, readonly UtilisationCondition[]>>> | null>('utilisationsConditions', null)
 const appliquer = inject<((application: ApplicationReglePage) => void) | null>('appliquerReglePage', null)
 </script>
 
@@ -48,6 +48,7 @@ const appliquer = inject<((application: ApplicationReglePage) => void) | null>('
     v-if="composantConditionsPage && page"
     :regle="page.regle ?? null"
     :conditions-du-cahier="conditions"
+    :clef-regle="`${page.id}:regle`"
     :utilisations="utilisationsInjectees?.value ?? {}"
     :territoire="territoire"
     :reference="contexte?.reference.value ?? []"
