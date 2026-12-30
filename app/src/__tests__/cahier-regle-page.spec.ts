@@ -538,8 +538,11 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
     await wrapper.get('[data-filtre-choix-cellule="densite"]').trigger('click')
     await flushPromises()
-    // Une seule demande, à la Cellule et au niveau mesuré ; en vol : lecture en cours.
-    expect(demanderLectures).toHaveBeenCalledTimes(1)
+    // Ouverture = demande vide (prérequis référence/catalogue, round 6) ;
+    // puis une seule demande de lecture, à la Cellule et au niveau mesuré ;
+    // en vol : lecture en cours.
+    expect(demanderLectures).toHaveBeenCalledTimes(2)
+    expect(demanderLectures.mock.calls[0]?.[0]).toEqual([])
     expect(demandes).toEqual([{ cell: celluleDensite, level: 'commune' }])
     expect(wrapper.find('[data-filtre-lecture]').exists()).toBe(true)
     expect(wrapper.find('[data-filtre-borne-min]').exists()).toBe(false)
@@ -550,12 +553,12 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     await flushPromises()
     expect(wrapper.find('[data-filtre-borne-min]').exists()).toBe(true)
     expect(wrapper.find('[data-filtre-etendue]').text()).toMatch(/30\s000/)
-    expect(demanderLectures).toHaveBeenCalledTimes(1)
+    expect(demanderLectures).toHaveBeenCalledTimes(2)
 
     // « Mesurée sur » passe aux EPCI : nouvelle demande, lecture en cours, puis étendue EPCI.
     await wrapper.get('[data-filtre-niveau]').setValue('epci')
     await flushPromises()
-    expect(demanderLectures).toHaveBeenCalledTimes(2)
+    expect(demanderLectures).toHaveBeenCalledTimes(3)
     expect(demandes.at(-1)).toEqual({ cell: celluleDensite, level: 'epci' })
     expect(wrapper.find('[data-filtre-lecture]').exists()).toBe(true)
     resoudreLecture!()
@@ -606,8 +609,9 @@ describe('règle de Page — panneau des Conditions (composant)', () => {
     await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
     await wrapper.get('[data-filtre-choix-cellule="densite"]').trigger('click')
     await flushPromises()
-    // Lire n'est pas évaluer : la lecture part même sans territoire courant.
-    expect(demanderLectures).toHaveBeenCalledTimes(1)
+    // Lire n'est pas évaluer : la lecture part même sans territoire courant
+    // (ouverture = demande vide de prérequis, round 6).
+    expect(demanderLectures).toHaveBeenCalledTimes(2)
     await wrapper.setProps({ cohorts: cohorteCommune })
     await flushPromises()
     expect(wrapper.find('[data-filtre-borne-min]').exists()).toBe(true)
