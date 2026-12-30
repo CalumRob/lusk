@@ -59,6 +59,13 @@ onMounted(() => {
   void nextTick(() => { racine.value?.scrollIntoView?.({ block: 'start', behavior: 'auto' }) })
 })
 
+/** Les kinds supplémentaires offerts : la recherche les filtre comme les attributs. */
+const kindsOfferts = computed(() => {
+  const requete = recherche.value
+  return props.kindsSupplementaires.filter((kind) =>
+    !requete.trim() || matchesText(requete, kind.label))
+})
+
 const attributsOffers = computed(() => {
   const requete = recherche.value
   return ATTRIBUTS_REFERENCE.filter((attribut) =>
@@ -145,9 +152,9 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
         :placeholder="FIGURE_RECHERCHER_INDICATEUR_LABEL"
       />
     </label>
-    <div v-if="kindsSupplementaires.length" class="filtre-editeur__references">
+    <div v-if="kindsOfferts.length" class="filtre-editeur__references">
       <button
-        v-for="kind in kindsSupplementaires" :key="kind.id" type="button"
+        v-for="kind in kindsOfferts" :key="kind.id" type="button"
         class="filtre-editeur__choix"
         :data-condition-kind="kind.id"
         @click="emit('choisirKind', kind.id)"

@@ -11,7 +11,9 @@
  * du moteur de figure (`FiltreConditionEntree`) est la seule couture entre
  * les deux mondes, jamais une seconde grammaire.
  */
-import { borneManquanteLabel, FIGURE_FILTRE_CONDITION_NIVEAU_TEXT } from '../content'
+import { TYPES_TERRITOIRE } from '@/payload/types'
+
+import { borneManquanteLabel, FIGURE_FILTRE_CONDITION_NIVEAU_TEXT, territoireManquantLabel } from '../content'
 import {
   expressionAutomatique, lettresReferenceesExpression, parserExpressionFiltre, renommerLettresExpression,
   type FiltreConditionEntree,
@@ -19,7 +21,7 @@ import {
 } from '../figure/core/filtreNotions'
 import { groupesDesBarres } from '../figure/barres/types'
 import type { CahierFigureSpec, CahierFigureSpecResolu } from '../figure/types'
-import { predicatAttribut, predicatValeur } from '../regles/registreConditions'
+import { predicatAttribut, predicatTerritoire, predicatValeur } from '../regles/registreConditions'
 import type { ConditionRegleEntree, ConditionRegleStockee } from '../regles/types'
 
 export type { ConditionRegleEntree, ConditionRegleStockee }
@@ -88,13 +90,32 @@ export function lettresSansBorne(liste: ListeConditionsCahier): string[] {
 }
 
 /**
+ * Les Conditions Territoire sans aucun territoire choisi, dans l'ordre des
+ * lettres (#1665) : même garde que `lettresSansBorne` — une telle liste ne se
+ * stocke jamais (le validateur fermé la refuse et le rechargement jetterait
+ * le Cahier entier).
+ */
+export function lettresSansTerritoire(liste: ListeConditionsCahier): string[] {
+  return lettresDeLaListe(liste).filter((lettre) => {
+    const test = liste.entrees[lettre]!.condition
+    return test.kind === 'territoire' && (!Array.isArray(test.territoires) || test.territoires.length === 0)
+  })
+}
+
+/**
  * La couture d'écriture de la liste de session : une liste portant une
- * Condition sans borne n'entre jamais dans le Cahier. Les dialogues l'empêchent
- * en désactivant Valider / Appliquer ; ceci est l'assertion de dernier recours.
+ * Condition sans borne (ou sans territoire choisi) n'entre jamais dans le
+ * Cahier. Les dialogues l'empêchent en désactivant Valider / Appliquer ;
+ * ceci est l'assertion de dernier recours.
  */
 export function verifierListeStockable(liste: ListeConditionsCahier): void {
   const sansBorne = lettresSansBorne(liste)
-  if (sansBorne.length) throw new Error(`Liste de Conditions non stockable : ${borneManquanteLabel(sansBorne)} (Condition sans borne : ${sansBorne.join(', ')})`)
+  const sansTerritoire = lettresSansTerritoire(liste)
+  if (!sansBorne.length && !sansTerritoire.length) return
+  const raisons: string[] = []
+  if (sansBorne.length) raisons.push(`${borneManquanteLabel(sansBorne)} (Condition sans borne : ${sansBorne.join(', ')})`)
+  if (sansTerritoire.length) raisons.push(`${territoireManquantLabel(sansTerritoire)} (Condition sans territoire choisi : ${sansTerritoire.join(', ')})`)
+  throw new Error(`Liste de Conditions non stockable : ${raisons.join(' ')}`)
 }
 
 /* ------------------------------------------------------------ mutations */
@@ -208,6 +229,12 @@ export function entreeFiltreDepuisTest(test: ConditionRegleStockee): FiltreCondi
       ...(predicat.libre ? { libre: true } : {}),
     }
   }
+  if (test.kind === 'territoire') {
+    // Même conversion que l'évaluation des Règles (`predicatTerritoire` du
+    // registre) : une seule couture test → prédicat du moteur.
+    const predicat = predicatTerritoire(test)
+    return { source: predicat.source, condition: predicat.condition }
+  }
   return null
 }
 
@@ -217,6 +244,18 @@ export function entreeFiltreDepuisTest(test: ConditionRegleStockee): FiltreCondi
  * Valeur. Les autres combinaisons n'existent pas dans les éditeurs : null.
  */
 export function testDepuisEntreeFiltre(entree: FiltreConditionEntree): ConditionRegleStockee | null {
+  if (entree.source.kind === 'territoire') {
+    if (entree.condition.kind !== 'dans') return null
+    const territoires: Array<{ type: (typeof TYPES_TERRITOIRE)[number]; territoire: string }> = []
+    for (const cle of entree.condition.valeurs) {
+      const separateur = cle.indexOf(':')
+      const type = separateur > 0 ? cle.slice(0, separateur) : ''
+      const id = separateur > 0 ? cle.slice(separateur + 1) : ''
+      if (!(TYPES_TERRITOIRE as readonly string[]).includes(type) || !id) return null
+      territoires.push({ type: type as (typeof TYPES_TERRITOIRE)[number], territoire: id })
+    }
+    return { kind: 'territoire', territoires }
+  }
   if (entree.source.kind === 'reference') {
     if (entree.condition.kind !== 'dans') return null
     return {
@@ -258,6 +297,21 @@ export function resoudreFiltreDepuisListe(
     return { filtre: { conditions: {}, expression: '', auto: true }, erreur: null }
   }
   const referencees = lettresReferenceesExpression(texte)
+  for (const lettre of referencees) {
+    const test = liste.entrees[lettre]?.condition
+    // Une Condition Territoire nommée sans aucun territoire choisi (#1665) :
+    // erreur nommée plutôt qu'un filtre inerte — sans territoire, elle ne se
+    // stocke pas, et le dialogue bloque Valider sur cette erreur.
+    if (test?.kind === 'territoire' && (!Array.isArray(test.territoires) || test.territoires.length === 0)) {
+      return {
+        filtre: { conditions: {}, expression: texte, auto: false },
+        erreur: {
+          message: territoireManquantLabel([lettre]),
+          position: Math.max(0, texte.toUpperCase().indexOf(lettre)),
+        },
+      }
+    }
+  }
   for (const lettre of referencees) {
     if (liste.entrees[lettre]?.condition.kind === 'niveau') {
       return {

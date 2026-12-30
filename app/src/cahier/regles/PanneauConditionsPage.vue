@@ -33,6 +33,7 @@ import { coordonneesManquantes } from '../conditions/celluleIncomplet'
 import CartesConditions, { type CarteCondition } from '../conditions/CartesConditions.vue'
 import ChampExpression from '../conditions/ChampExpression.vue'
 import DetailCondition, { type EtendueComplete, type ModeDetailCondition } from '../conditions/DetailCondition.vue'
+import SelecteurTerritoiresCondition from '../conditions/SelecteurTerritoiresCondition.vue'
 import SelecteurVariableCondition, { type KindSupplementaire } from '../conditions/SelecteurVariableCondition.vue'
 import {
   ANNULER_LABEL, borneManquanteLabel,
@@ -44,7 +45,7 @@ import {
   REGLE_NIVEAU_MESURE_ARTICULE, REGLE_VALEUR_LIBRE_LABEL,
   REGLE_APPLIQUER_LABEL,
   REGLE_AUCUNE_CONDITION_TEXT,
-  REGLE_CONDITION_NOM_LABEL,
+  REGLE_CONDITION_NOM_LABEL, REGLE_CONDITION_TERRITOIRE_LABEL,
   conditionEncoreUtiliseeLabel,
   REGLE_CONDITION_RETIRER_LABEL,
   REGLE_CONDITIONS_PAGE_LABEL,
@@ -74,7 +75,7 @@ import {
   cellulesLuesConditions, descripteurCondition, validerCondition, valeurLueCondition, verbaliserCondition,
 } from './registreConditions'
 import { contexteEvaluationRegles, lettresInutiliseesRegle } from './visibilitePage'
-import { CONDITION_KINDS, type ApplicationReglePage, type ConditionRegleStockee } from './types'
+import { CONDITION_KINDS, type ApplicationReglePage, type ConditionRegleStockee, type TerritoireChoisi } from './types'
 
 const props = withDefaults(defineProps<{
   regle?: string | null
@@ -170,6 +171,7 @@ function ligneCondition(lettre: string): { ligne: string; nom: string } {
   const baseBrute = verbaliserCondition(condition, ctxVerbalisation.value)
   const base = nomCondition ? `${nomCondition} — ${baseBrute}` : baseBrute
   if (condition.kind === 'niveau') return { ligne: base, nom: base }
+  if (condition.kind === 'territoire') return { ligne: base, nom: REGLE_CONDITION_TERRITOIRE_LABEL }
   // L'ancêtre du territoire lui-même (« son EPCI »), jamais le pluriel du Filtre.
   const suffixe = ` — mesurée sur ${REGLE_NIVEAU_MESURE_ARTICULE[condition.niveauMesure]}`
   if (condition.kind === 'attribut') {
@@ -296,7 +298,7 @@ const modeDetail = computed<ModeDetailCondition>(() => {
 })
 
 function niveauxOptions(condition: ConditionRegleStockee): FigureLevel[] {
-  if (condition.kind === 'niveau') return []
+  if (condition.kind === 'niveau' || condition.kind === 'territoire') return []
   let options: FigureLevel[]
   if (condition.kind === 'attribut') {
     const attribut = attributReference(condition.attribut)
@@ -312,7 +314,7 @@ function niveauxOptions(condition: ConditionRegleStockee): FigureLevel[] {
 
 function surNiveau(niveau: FigureLevel): void {
   const sel = selectionnee.value
-  if (!sel || sel.entree.condition.kind === 'niveau') return
+  if (!sel || sel.entree.condition.kind === 'niveau' || sel.entree.condition.kind === 'territoire') return
   const condition = sel.entree.condition
   if (condition.kind === 'attribut') {
     const attribut = attributReference(condition.attribut)
@@ -340,6 +342,21 @@ function basculerNiveau(lettre: string, niveau: string): void {
   // Ordre territorial stable, jamais l'ordre de clic.
   const ordonnes = arbre.flatMap((n) => (suivants.includes(n as never) ? [n as never] : []))
   remplacerCondition(lettre, { kind: 'niveau', niveaux: ordonnes })
+}
+
+/** Le sélecteur de territoires (#1665) : coche un territoire choisi, décoche le retire. */
+function basculerTerritoire(choisi: TerritoireChoisi, coche: boolean): void {
+  const sel = selectionnee.value
+  if (!sel || sel.entree.condition.kind !== 'territoire') return
+  const present = sel.entree.condition.territoires.some(
+    (t) => t.type === choisi.type && t.territoire === choisi.territoire,
+  )
+  const territoires = coche
+    ? (present ? sel.entree.condition.territoires : [...sel.entree.condition.territoires, choisi])
+    : sel.entree.condition.territoires.filter(
+      (t) => !(t.type === choisi.type && t.territoire === choisi.territoire),
+    )
+  remplacerCondition(sel.lettre, { ...sel.entree.condition, territoires })
 }
 
 function basculerCategorie(cle: string, coche: boolean): void {
@@ -550,7 +567,7 @@ function retirerRegle(): void {
               :lettre="selectionnee.lettre"
               :titre-ligne="ligneCondition(selectionnee.lettre).ligne"
               :mode-detail="modeDetail"
-              :niveau="selectionnee.entree.condition.kind === 'niveau' ? undefined : selectionnee.entree.condition.niveauMesure"
+              :niveau="selectionnee.entree.condition.kind === 'niveau' || selectionnee.entree.condition.kind === 'territoire' ? undefined : selectionnee.entree.condition.niveauMesure"
               :niveaux-options="niveauxOptions(selectionnee.entree.condition)"
               :libelles-niveaux="REGLE_NIVEAU_MESURE_ARTICULE"
               :attribut-key="selectionnee.entree.condition.kind === 'attribut' ? selectionnee.entree.condition.attribut : null"
@@ -577,8 +594,8 @@ function retirerRegle(): void {
                   />
                 </label>
               </template>
-              <template v-if="selectionnee.entree.condition.kind === 'niveau'" #personnalise>
-                <div class="regle-panneau__cases" role="group">
+              <template #personnalise>
+                <div v-if="selectionnee.entree.condition.kind === 'niveau'" class="regle-panneau__cases" role="group">
                   <label
                     v-for="niveau in TYPES_TERRITOIRE"
                     :key="niveau"
@@ -592,6 +609,12 @@ function retirerRegle(): void {
                     {{ NIVEAU_SINGULIER_LABELS[niveau] }}
                   </label>
                 </div>
+                <SelecteurTerritoiresCondition
+                  v-else-if="selectionnee.entree.condition.kind === 'territoire'"
+                  :reference="reference"
+                  :selection="selectionnee.entree.condition.territoires"
+                  @basculer="basculerTerritoire"
+                />
               </template>
             </DetailCondition>
 
