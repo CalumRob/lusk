@@ -239,7 +239,7 @@ describe('#1539 step C - onglet Couleur Barres/Courbe', () => {
     const wrapper = mountChooser(base, 'bar')
     await clickTab(wrapper, 'Couleur')
     await clickResource(wrapper, 'Population') // coords complètes (default_point), non confirmé
-    await clickTab(wrapper, 'Barres')
+    await wrapper.find('[data-onglet="toile"]').trigger('click')
 
     const valider = wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!
     expect(valider.attributes('disabled')).toBeDefined()

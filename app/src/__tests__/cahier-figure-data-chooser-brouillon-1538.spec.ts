@@ -85,7 +85,11 @@ async function valider(wrapper: ReturnType<typeof mount>) {
 }
 
 async function cliquerPrereglage(wrapper: ReturnType<typeof mount>, label: string) {
-  const byText = wrapper.findAll('button').find((b) => b.text().trim().includes(label))
+  // Le Type est un tiroir (#1663 revue) : l'ouvrir avant de choisir, et ne
+  // chercher que parmi ses choix (l'en-tête résume aussi le Type courant).
+  const enteteType = wrapper.find('[data-onglet="type"]')
+  if (enteteType.exists() && enteteType.attributes('aria-expanded') !== 'true') await enteteType.trigger('click')
+  const byText = wrapper.findAll('[data-type-choix]').find((b) => b.text().trim().includes(label))
   expect(byText, `préréglage ${label}`).toBeTruthy()
   await byText!.trigger('click')
 }
@@ -335,14 +339,10 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     await editor.vm.$emit('update:conditions', LISTE_A)
     await w.vm.$nextTick()
     // Changer de marque vers Courbe (doit commettre le buffer dans le brouillon Barres).
-    const btnCourbe = w.findAll('button').find((b) => b.text().includes('Courbe'))
-    expect(btnCourbe, 'bouton Courbe').toBeTruthy()
-    await btnCourbe!.trigger('click')
+    await cliquerPrereglage(w, 'Courbe')
     await w.vm.$nextTick()
     // Revenir sur Barres.
-    const btnBarres = w.findAll('button').find((b) => b.text().includes('Barres'))
-    expect(btnBarres, 'bouton Barres').toBeTruthy()
-    await btnBarres!.trigger('click')
+    await cliquerPrereglage(w, 'Barres')
     await w.vm.$nextTick()
     await valider(w)
     const saved = dernierSave(w)
@@ -405,9 +405,9 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     // Switch onglet puis marque pendant que le filtre est invalide (buffer UI, pas commis).
     await w.find('[data-onglet="toile"]').trigger('click')
     await w.vm.$nextTick()
-    await w.findAll('button').find((b) => b.text().includes('Courbe'))!.trigger('click')
+    await cliquerPrereglage(w, 'Courbe')
     await w.vm.$nextTick()
-    await w.findAll('button').find((b) => b.text().includes('Barres'))!.trigger('click')
+    await cliquerPrereglage(w, 'Barres')
     await w.vm.$nextTick()
 
     // Revenir sur Filtre : le buffer garde le texte invalide.

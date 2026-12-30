@@ -79,12 +79,12 @@ async function valider(wrapper: ReturnType<typeof mount>) {
 }
 
 async function cliquerPrereglage(wrapper: ReturnType<typeof mount>, id: string) {
-  const btn = wrapper.find(`[data-prereglage-id="${id}"]`)
-  if (btn.exists()) { await btn.trigger('click'); return }
-  const labels: Record<string, string> = { barres: 'Barres', courbe: 'Courbe', nuage: 'Nuage de points' }
-  const byText = wrapper.findAll('button').find((b) => b.text().trim() === labels[id])
-  expect(byText, `préréglage ${id}`).toBeTruthy()
-  await byText!.trigger('click')
+  // Le Type est un tiroir (#1663 revue) : l'ouvrir avant de choisir.
+  const enteteType = wrapper.find('[data-onglet="type"]')
+  if (enteteType.exists() && enteteType.attributes('aria-expanded') !== 'true') await enteteType.trigger('click')
+  const btn = wrapper.find(`[data-type-choix="${id}"]`)
+  expect(btn.exists(), `préréglage ${id}`).toBe(true)
+  await btn.trigger('click')
 }
 
 function dernierSave(wrapper: ReturnType<typeof mount>): CahierFigureSpec {
@@ -112,6 +112,7 @@ describe('DataChooser brouillon nuage (#1537)', () => {
   it('equivalence : changement de niveau (UI) == operation toolbox puis commit', async () => {
     const start = specBase()
     const w = mountChooser({ spec: start, level: 'commune' })
+    await w.find('[data-onglet="type"]').trigger('click')
     const select = w.find('select')
     expect(select.exists()).toBe(true)
     await select.setValue('epci')

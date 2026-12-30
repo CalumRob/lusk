@@ -1597,14 +1597,14 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
   it('Barres et Courbe : les toiles ne portent plus le toggle Demi-teinte (#1489)', async () => {
     const wBarres = monterChoix(docBarres([groupe('g1', [barre('b1', [segment(CELL, FIXED_REGION)])])]))
     await attendreAcquisitions()
-    await wBarres.findAll('button').find((b) => b.text() === 'Barres')!.trigger('click')
+    await wBarres.find('[data-onglet="type"]').trigger('click')
+    await wBarres.find('[data-type-choix="barres"]').trigger('click')
     expect(wBarres.find('[data-demi-teinte]').exists()).toBe(false)
 
     const wCourbe = monterChoix(docCourbe([serie('s1', FIXED_REGION)]))
     await attendreAcquisitions()
-    const onglets = wCourbe.findAll('button').filter((b) => /Courbe|Barres/.test(b.text()))
-    const barres = onglets.find((b) => b.text() === 'Barres' || b.text() === 'Courbe')
-    if (barres) await barres.trigger('click')
+    await wCourbe.find('[data-onglet="type"]').trigger('click')
+    await wCourbe.find('[data-type-choix="barres"]').trigger('click')
     expect(wCourbe.find('[data-demi-teinte]').exists()).toBe(false)
   })
 
@@ -1626,13 +1626,10 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     expect((filtre.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
 
     // Passage au Nuage puis retour aux Barres : le brouillon du segment ne doit pas être écrasé.
-    const nuage = w.findAll('button').find((b) => b.text().includes('Nuage'))
-    expect(nuage, 'prereglage nuage').toBeTruthy()
-    await nuage!.trigger('click')
+    await w.find('[data-onglet="type"]').trigger('click')
+    await w.find('[data-type-choix="nuage"]').trigger('click')
     await w.vm.$nextTick()
-    const barres = w.findAll('button').find((b) => b.text().includes('Barres'))
-    expect(barres, 'prereglage barres').toBeTruthy()
-    await barres!.trigger('click')
+    await w.find('[data-type-choix="barres"]').trigger('click')
     await w.vm.$nextTick()
 
     await boutonTexte(w, 'Valider').trigger('click')
@@ -1839,6 +1836,7 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     const spec = docAnneau([{ id: 'r1', parts: [partAnneau(CELL, CAHIER)], tourComplet: { kind: 'somme' } }])
     const w = monterChoix(spec)
     await attendreAcquisitions()
+    await w.find('[data-onglet="type"]').trigger('click')
     expect(w.findAll('button').some((b) => b.text() === 'Anneaux')).toBe(true)
     const ongletToile = w.find('[data-onglet="toile"]')
     // #1663 : la section de la toile s'appelle « Données » (son résumé compte les anneaux).

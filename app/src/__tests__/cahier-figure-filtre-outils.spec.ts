@@ -470,8 +470,8 @@ describe('niveau par défaut des figures neuves (#1089 revue J)', () => {
     })
     montages.push(w)
     await attendreAcquisitions()
-    const typeBarres = w.findAll('button').find((b) => b.text() === 'Barres')!
-    await typeBarres.trigger('click')
+    await w.find('[data-onglet="type"]').trigger('click')
+    await w.find('[data-type-choix="barres"]').trigger('click')
     await attendreAcquisitions()
     const item = w.findAll('.choix-donnees__item').find((b) => b.text().includes('Population'))!
     await item.trigger('click')
@@ -493,8 +493,9 @@ describe('niveau par défaut des figures neuves (#1089 revue J)', () => {
     await attendreAcquisitions()
     const itemX = w.findAll('.choix-donnees__item').find((b) => b.text().includes('Indicateur X'))!
     await itemX.trigger('click')
+    await w.find('[data-onglet="type"]').trigger('click')
     await w.find('.choix-donnees__niveau select').setValue('epci')
-    await w.findAll('button').find((b) => b.text() === 'Barres')!.trigger('click')
+    await w.find('[data-type-choix="barres"]').trigger('click')
     await attendreAcquisitions()
     const itemPop = w.findAll('.choix-donnees__item').find((b) => b.text().includes('Population'))!
     await itemPop.trigger('click')
@@ -502,11 +503,11 @@ describe('niveau par défaut des figures neuves (#1089 revue J)', () => {
     // Un clic seul ne saute plus dans le brouillon (#1578).
     await w.find('[data-selection-multiple-barre] [data-selection-ajouter]').trigger('click')
     await attendreAcquisitions()
-    await w.findAll('button').find((b) => b.text() === 'Nuage de points')!.trigger('click')
+    await w.find('[data-type-choix="nuage"]').trigger('click')
     await attendreAcquisitions()
     expect(w.find('[data-onglet="x"]').text()).toContain('Indicateur X')
     expect((w.find('.choix-donnees__niveau select').element as HTMLSelectElement).value).toBe('epci')
-    await w.findAll('button').find((b) => b.text() === 'Barres')!.trigger('click')
+    await w.find('[data-type-choix="barres"]').trigger('click')
     await attendreAcquisitions()
     expect(w.find('[data-onglet="toile"]').text()).toContain('1 barre')
     await boutonParTexte(w, 'Valider').trigger('click')
@@ -518,8 +519,8 @@ describe('niveau par défaut des figures neuves (#1089 revue J)', () => {
   it('édition d’une Barres existante : le niveau stocké est conservé', async () => {
     const w = monterChoix(specBarres(), null)
     await attendreAcquisitions()
-    const typeBarres = w.findAll('button').find((b) => b.text() === 'Barres')!
-    await typeBarres.trigger('click')
+    await w.find('[data-onglet="type"]').trigger('click')
+    await w.find('[data-type-choix="barres"]').trigger('click')
     await attendreAcquisitions()
     await boutonParTexte(w, 'Valider').trigger('click')
     const sauvegarde = w.emitted('save')?.at(-1)?.[0] as CahierFigureSpec

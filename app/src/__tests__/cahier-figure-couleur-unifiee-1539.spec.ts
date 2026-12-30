@@ -320,7 +320,8 @@ describe('#1539 - Couleur unifiee', () => {
     })
 
     // Passe sur Nuage.
-    const nuageBtn = wrapper.findAll('button').find((b) => b.text().trim() === 'Nuage')
+    await wrapper.find('[data-onglet="type"]').trigger('click')
+    const nuageBtn = wrapper.find('[data-type-choix="nuage"]')
     expect(nuageBtn, 'bouton Nuage').toBeTruthy()
     await nuageBtn!.trigger('click')
     expect(wrapper.find('.choix-donnees__barres').exists()).toBe(false)
@@ -346,7 +347,7 @@ describe('#1539 - Couleur unifiee', () => {
     expect(nuageCommise.colours?.mark).toBe('#aa0000')
 
     // Revient sur Barres : la couleur est conservée.
-    const barBtn = wrapper.findAll('button').find((b) => b.text().trim() === 'Barres')
+    const barBtn = wrapper.find('[data-type-choix="barres"]')
     expect(barBtn, 'bouton Barres').toBeTruthy()
     await barBtn!.trigger('click')
     const ongletCouleurBarres = wrapper.findAll('button').find((b) => b.text().toLowerCase().includes('couleur'))

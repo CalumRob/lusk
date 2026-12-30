@@ -71,9 +71,12 @@ function mountChooser(props: Record<string, unknown> = {}) {
 
 async function cliquerPrereglage(wrapper: ReturnType<typeof mount>, markId: 'point' | 'bar' | 'line') {
   const p = FIGURE_PREREGLAGES.find((x) => x.mark === markId)!
-  const btn = wrapper.findAll('button').find((b) => b.text().trim() === p.label)
-  expect(btn, `préréglage ${p.label}`).toBeTruthy()
-  await btn!.trigger('click')
+  // Le Type est un tiroir (#1663 revue) : l'ouvrir avant de choisir.
+  const enteteType = wrapper.find('[data-onglet="type"]')
+  if (enteteType.exists() && enteteType.attributes('aria-expanded') !== 'true') await enteteType.trigger('click')
+  const btn = wrapper.find(`[data-type-choix="${p.id}"]`)
+  expect(btn.exists(), `préréglage ${p.label}`).toBe(true)
+  await btn.trigger('click')
   await wrapper.vm.$nextTick()
   await wrapper.vm.$nextTick()
 }
