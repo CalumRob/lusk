@@ -17,7 +17,7 @@ import {
   CONDITION_TERRITOIRE_AUCUN_LABEL, CONDITION_TERRITOIRE_CHOISIS_LABEL,
   CONDITION_TERRITOIRE_RECHERCHER_LABEL, conditionTerritoireRetirerLabel,
 } from '../content'
-import { indexReference } from '../figure/referencesCouleur'
+import { indexReference, parTypeEtId } from '../figure/referencesCouleur'
 import type { TerritoireChoisi } from '../regles/types'
 
 const props = withDefaults(defineProps<{
@@ -36,7 +36,7 @@ const resultats = computed(() => rechercherTerritoires(props.reference, recherch
 
 const parCle = computed(() => indexReference(props.reference))
 
-const cleDe = (t: { type: string; territoire: string }): string => `${t.type}:${t.territoire}`
+const cleDe = parTypeEtId
 
 const estChoisi = (t: { type: string; territoire: string }): boolean =>
   props.selection.some((choisi) => cleDe(choisi) === cleDe(t))

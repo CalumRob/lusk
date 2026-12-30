@@ -20,7 +20,7 @@ import {
   type ContexteFiltre, type FiltrePredicat,
 } from '../figure/core/filtreNotions'
 import { cleIndexCohorte, resolveCohortValue } from '../figure/core/cohortes'
-import { attributReference } from '../figure/referencesCouleur'
+import { attributReference, parTypeEtId } from '../figure/referencesCouleur'
 
 export type { ContexteFiltre, ContexteVerbalisationFiltre }
 export type { ValeurTriFiltre }
@@ -319,7 +319,7 @@ export function predicatTerritoire(condition: ConditionTerritoire): FiltrePredic
     condition: {
       kind: 'dans',
       valeurs: (Array.isArray(condition.territoires) ? condition.territoires : [])
-        .map((t) => `${t.type}:${t.territoire}`),
+        .map((t) => parTypeEtId(t.type, t.territoire)),
     },
   }
 }
@@ -339,7 +339,7 @@ function validerTerritoires(condition: ConditionTerritoire): string[] {
       erreurs.push('Un territoire choisi nomme un type et un identifiant de territoire.')
       continue
     }
-    const cle = `${type}:${id}`
+    const cle = parTypeEtId(type, id)
     if (vus.has(cle)) erreurs.push('Territoire répété dans la Condition.')
     vus.add(cle)
   }
@@ -359,14 +359,13 @@ const entreeTerritoire: EntreeRegistreCondition<ConditionTerritoire> = {
   },
   clesAutorisees: ['kind', 'territoires'],
   valider: validerTerritoires,
-  evaluer: (condition, territoire) => {
-    // Identité inconnue (pas d'identifiant porté) : Inconnu, jamais un
-    // Oui/Non inventé — même garde que les autres kinds.
-    if (!territoire?.territoire || !estNiveauTerritorial(territoire.type)) return 'inconnu'
+  evaluer: (condition, territoire, ctx) => {
     if (!Array.isArray(condition.territoires)) return 'inconnu'
-    return condition.territoires.some(
-      (t) => t?.type === territoire.type && t?.territoire === territoire.territoire,
-    ) ? 'oui' : 'non'
+    // Même résolution de prédicat sur un territoire que le Filtre de population
+    // (revue #1675 : une seule loi) — identité inconnue = Inconnu dans le moteur.
+    return resoudrePredicatSurTerritoire(
+      predicatTerritoire(condition), territoire, ctx, indexDe(ctx.reference).parTypeId, new Map(),
+    )
   },
   cellulesLues: () => [],
   verbaliser: (condition, ctx) => {
