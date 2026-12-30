@@ -677,6 +677,8 @@ export const FIGURE_TERRITOIRE_FILTRE_VIDE_TEXT = 'Sélectionnez un segment ou u
 /* ------------------------------------------ Filtre de population (#1089) */
 
 export const FIGURE_SECTION_FILTRE_LABEL = 'Filtre'
+/** La section Population de l'Éditeur de figure (#1663) : l'ancien onglet Filtre, renommé pour le lecteur. */
+export const FIGURE_SECTION_POPULATION_LABEL = 'Population'
 /** La portée éditée dans l'onglet Filtre des Barres : figure entière ou segments choisis (#1488). */
 export const FIGURE_FILTRE_PORTEE_LABEL = 'Portée du filtre'
 export const FIGURE_FILTRE_PORTEE_FIGURE_LABEL = 'Figure entière'

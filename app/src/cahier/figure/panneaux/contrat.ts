@@ -151,6 +151,12 @@ export interface EnvironnementPanneau {
  * le contrat d'une autre avec des constantes vides.
  */
 export interface ControleurPanneau {
+  /**
+   * La marque rend une toile d'édition dans son panneau (Barres, Courbe, Anneaux, #1663) :
+   * l'Éditeur de figure lui réserve alors la colonne de gauche. Sans toile (Nuage), la
+   * colonne de sections prend toute la largeur utile.
+   */
+  readonly aToile?: boolean
   readonly onglets: readonly OngletDonnee[]
   readonly niveauVisible: boolean
   readonly ariaLabelOnglets: string | undefined

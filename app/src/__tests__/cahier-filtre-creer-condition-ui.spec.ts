@@ -380,7 +380,7 @@ describe('Valider refuse une Condition sans borne (#1654, revue de PR round 5 â€
     const w = monter(COMMISE_AB)
     await attendre()
     await creerConditionPopulation(w)
-    const entete = w.findAll('.choix-donnees__enc-valeur').at(-1)!.text()
+    const entete = w.find('[data-onglet="filtre"] .choix-donnees__section-resume').text()
     expect(entete).toContain('C')
     expect(entete).toContain('sans borne')
     expect(entete).not.toMatch(/aucun/i)

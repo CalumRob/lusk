@@ -845,7 +845,14 @@ function basculerCategorie(cle: string, coche: boolean): void {
 </template>
 
 <style scoped>
-.filtre-editeur { display: grid; gap: var(--space-3); min-width: 0; max-width: 100%; color: var(--editorial-ink, var(--ink)); }
+.filtre-editeur { display: grid; gap: var(--space-3); min-width: 0; max-width: 100%; color: var(--editorial-ink, var(--ink)); container-type: inline-size; }
+/* Colonne étroite (section Population de l'Éditeur de figure, #1663) : les deux
+   colonnes internes s'empilent, comme sur téléphone, au lieu d'être serrées
+   côte à côte. La requête de conteneur juge la largeur réellement occupée,
+   pas celle de la fenêtre (le panneau de Règle de Page reste large). */
+@container (max-width: 640px) {
+  .filtre-editeur__colonnes { grid-template-columns: 1fr; }
+}
 .filtre-editeur__entete { display: flex; }
 .filtre-editeur__toutes { min-height: 2.2rem; padding: 0.35rem 0.8rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 600 0.9rem/1.3 var(--font-body); cursor: pointer; }
 .filtre-editeur__toutes:hover { font-weight: 700; }

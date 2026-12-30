@@ -1048,10 +1048,10 @@ onBeforeRouteLeave(async () => { await flush() })
 }
 .bouton-reessayer:hover { color: var(--accent-hover); }
 .bouton-reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
-/* La modale du choix de données porte la toile, le panneau Territoire(s) et
-   l'éditeur de filtre côte à côte : elle prend la largeur bureau disponible
-   (#1489 ronde 2) ; sous 760px elle reste pleine largeur (palier plus bas). */
-.atelier-dialog-figure { max-width: min(1120px, 96vw); width: min(1120px, 96vw); }
+/* La modale de l'Éditeur de figure porte la toile à gauche et les sections à
+   droite (#1663) : quasi plein écran sur bureau ; sous 760px elle reste pleine
+   largeur (palier plus bas). */
+.atelier-dialog-figure { max-width: min(1440px, 96vw); width: min(1440px, 96vw); }
 /* Le dialogue de Figure borne sa hauteur : l'en-tête garde sa taille, la rangée
    du choix des données est `minmax(0, 1fr)` et peut donc rétrécir sous son
    contenu. Le pied reste hors du flux qui grandit (rangée auto du choix), et le

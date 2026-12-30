@@ -340,7 +340,7 @@ describe('dialogue — onglet Filtre (#1089 revue)', () => {
     expect(w.text()).toContain('mesurée sur les communes')
     expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A ET B')
     // La rangée de l'onglet Nuage est là, à côté des encodages.
-    expect(w.find('[data-filtre-onglet]').exists()).toBe(true)
+    expect(w.find('[data-onglet="filtre"]').exists()).toBe(true)
   })
 
   it('« + Condition » ajoute C via le navigateur de variables ; l’expression auto suit', async () => {
@@ -437,7 +437,7 @@ describe('dialogue — onglet Filtre (#1089 revue)', () => {
     await attendreAcquisitions()
     expect(w.find('[data-onglet="toile"]').exists()).toBe(true)
     expect(w.find('[data-onglet="toile"]').text()).toContain('barre')
-    expect(w.find('[data-filtre-onglet]').exists()).toBe(true)
+    expect(w.find('[data-onglet="filtre"]').exists()).toBe(true)
     expect(w.find('[data-filtre-condition-lettre="A"]').exists()).toBe(true)
     expect(w.find('[data-filtre-effet]').text()).toContain('dans chaque barre')
   })
@@ -1075,7 +1075,7 @@ describe('liste du Cahier dans le dialogue (#1654 revue)', () => {
     const cle = cleCibleSegment(idBarre(sous[0]!.barre, sous[0]!.indexPlat), 0)
     await territoireTab.vm.$emit('maj-portee-filtre', [cle])
     await attendreAcquisitions()
-    await w.findAll('button').find((b) => b.text().includes('Filtre'))!.trigger('click')
+    await w.find('[data-onglet="filtre"]').trigger('click')
     await attendreAcquisitions()
     const editor = w.findComponent(FiltreEditor)
     await editor.vm.$emit('update:modelValue', 'B')
