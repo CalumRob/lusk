@@ -33,7 +33,14 @@ const props = withDefaults(defineProps<{
   discovery: readonly FigureDiscoveryResource[]
   reference: readonly Territoire[]
   kindsSupplementaires?: readonly KindSupplementaire[]
-}>(), { kindsSupplementaires: () => [] })
+  /**
+   * Intégré à une colonne qui défile déjà (le dialogue du Filtre, revue
+   * propriétaire BUG 3) : aucun défilement propre, aucun recadrage au montage —
+   * l'hôte décide ce qu'il montre et où va le focus. Absent : le panneau de
+   * Règle de Page garde son cadre de 420 px qui défile.
+   */
+  integre?: boolean
+}>(), { kindsSupplementaires: () => [], integre: false })
 
 const emit = defineEmits<{
   choisirReference: [attributKey: string]
@@ -48,6 +55,7 @@ const coordsChoisies = ref<Record<string, string>>({})
 
 onMounted(() => {
   // Le sélecteur est sa propre vue du panneau de droite : retour en haut, jamais au milieu des réglages.
+  if (props.integre) return
   void nextTick(() => { racine.value?.scrollIntoView?.({ block: 'start', behavior: 'auto' }) })
 })
 
@@ -128,7 +136,7 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
 </script>
 
 <template>
-  <div ref="racine" class="filtre-editeur__selecteur">
+  <div ref="racine" class="filtre-editeur__selecteur" :class="{ 'filtre-editeur__selecteur--integre': integre }" data-filtre-selecteur>
     <p class="filtre-editeur__label">{{ FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL }}</p>
     <label class="filtre-editeur__champ">
       <span>{{ FIGURE_RECHERCHER_INDICATEUR_LABEL }}</span>
@@ -194,6 +202,8 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
 .filtre-editeur__choix[aria-pressed="true"] { background: color-mix(in srgb, var(--red) 8%, transparent); }
 .filtre-editeur__champ { display: grid; gap: 2px; font: var(--type-figure-label); color: var(--text-secondary); min-width: 0; }
 .filtre-editeur__input { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 2.2rem; padding: 0.4rem 0.55rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 400 0.95rem/1.35 var(--font-body); }
+/* Intégré : la colonne n'a qu'un défilement, celui du dialogue — jamais deux zones imbriquées. */
+.filtre-editeur__selecteur--integre { max-height: none; overflow: visible; }
 @media (max-width: 760px) {
   .filtre-editeur__selecteur { max-height: none; }
 }

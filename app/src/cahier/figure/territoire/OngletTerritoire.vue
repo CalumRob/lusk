@@ -186,6 +186,8 @@ const emit = defineEmits<{
   'update:anneau': [spec: FigureAnneauSpec]
   'maj-filtre': [expression: string]
   'maj-conditions': [liste: ListeConditionsCahier]
+  /** La Condition dont le détail est ouvert : l'hôte lit sa Cellule même hors expression. */
+  'selection-filtre': [lettre: string | null]
   'maj-portee-filtre': [clesSegments: string[]]
 }>()
 
@@ -1191,6 +1193,7 @@ function confirmerDialogue(): void {
           :utilisations="utilisationsConditions ?? {}"
           @update:model-value="majFiltre"
           @update:conditions="majConditions"
+          @selectionnee="(lettre) => emit('selection-filtre', lettre)"
           v-bind="contexteFiltre"
         />
       </section>

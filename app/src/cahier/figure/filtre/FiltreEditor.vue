@@ -56,9 +56,9 @@ import ChampExpression from '@/cahier/conditions/ChampExpression.vue'
 import DetailCondition from '@/cahier/conditions/DetailCondition.vue'
 import SelecteurVariableCondition from '@/cahier/conditions/SelecteurVariableCondition.vue'
 import {
-  ajouterCondition, copierCondition, entreeFiltreDepuisTest,
+  ajouterCondition, copierCondition, entreeFiltreDepuisTest, indiceLettre,
   lettresDeLaListe, modifierConditionDuCahier,
-  resoudreFiltreDepuisListe, retirerCondition as retirerDeLaListe,
+  resoudreFiltreDepuisListe, retirerConditionDuBrouillon,
   testDepuisEntreeFiltre, type ListeConditionsCahier, type UtilisationCondition,
 } from '@/cahier/conditions/listeCahier'
 import {
@@ -89,6 +89,14 @@ const props = withDefaults(defineProps<{
   conditions: ListeConditionsCahier
   /** Les utilisations déjà connues de chaque lettre (« utilisée par… »), libellés fournis par l'hôte. */
   utilisations?: Readonly<Record<string, readonly UtilisationCondition[]>>
+  /**
+   * Le compteur de lettres de la liste COMMISE à l'ouverture du brouillon
+   * (#1654, revue propriétaire) : une lettre est permanente une fois commise
+   * (Valider) ; au-delà, une Condition créée dans ce brouillon puis retirée
+   * rend sa lettre. Absent : toutes les lettres de la liste comptent pour
+   * commises (rien n'est rendu).
+   */
+  lettresCommises?: number
   niveauLignes: FigureLevel
   /**
    * Barres : niveau COMMUN des territoires de segments — l'effet se juge contre
@@ -120,7 +128,13 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [expression: string]
   'update:conditions': [liste: ListeConditionsCahier]
+  /** La Condition dont le détail est montré (null : aucune) : l'hôte lit sa Cellule même hors expression. */
+  selectionnee: [lettre: string | null]
 }>()
+
+const racine = ref<HTMLElement | null>(null)
+/** Le compteur commis : lettres rendues au-delà, jamais en deçà. */
+const commises = computed(() => props.lettresCommises ?? props.conditions.allouees)
 
 const ctxVerbalisation = computed(() => ({ discovery: props.discovery, reference: props.reference }))
 const lettresListe = computed(() => lettresDeLaListe(props.conditions))
@@ -154,6 +168,7 @@ const selectionnee = computed<{ lettre: string; entree: ConditionRegleEntree } |
   }
   return null
 })
+watch(() => selectionnee.value?.lettre ?? null, (lettre) => emit('selectionnee', lettre), { immediate: true })
 /** L'entrée du moteur de filtre de la sélection (null pour une Condition de niveau). */
 const entreeFiltreSelection = computed<FiltreConditionEntree | null>(() =>
   selectionnee.value ? entreeFiltreDepuisTest(selectionnee.value.entree.condition) : null)
@@ -167,9 +182,18 @@ function surExpression(texte: string): void {
   emit('update:modelValue', texte)
 }
 
+/**
+ * × sur une carte : la Condition quitte l'expression de cette portée. Une
+ * Condition créée dans ce brouillon (lettre au-delà des lettres déjà
+ * commises) que plus aucune autre portée ne nomme est abandonnée : sa lettre
+ * est rendue, rien n'est consommé dans le Cahier (revue propriétaire BUG 2).
+ */
 function retirerCarte(lettre: string): void {
   emit('update:modelValue', retirerLettreExpression(props.modelValue, lettre))
   if (lettreSelectionnee.value === lettre) lettreSelectionnee.value = null
+  if (indiceLettre(lettre) >= commises.value && !libellesUtilisation(lettre).length) {
+    emit('update:conditions', retirerConditionDuBrouillon(props.conditions, lettre, commises.value))
+  }
 }
 
 /* ---------------------------------------------------------- lignes de conditions */
@@ -268,9 +292,39 @@ function copierPourCetteFigure(): void {
 const vueListeOuverte = ref(false)
 const refusSuppression = ref<string | null>(null)
 
+/**
+ * Montre la vue demandée et y pose le focus (clavier), sans toucher à
+ * aucune autre liste : le sélecteur n'a plus de défilement propre
+ * (revue propriétaire BUG 3), seul le dialogue défile.
+ */
+function reveler(selecteur: string): void {
+  void nextTick(() => {
+    const cible = racine.value?.querySelector<HTMLElement>(selecteur)
+    if (!cible) return
+    cible.scrollIntoView?.({ block: 'nearest', behavior: 'auto' })
+    // Le champ d'expression est collant en bas : « nearest » ignore ce recouvrement,
+    // une cible cachée dessous est alors alignée en haut de la zone qui défile.
+    const collante = racine.value?.querySelector('.filtre-editeur__expression')
+    if (collante && cible.getBoundingClientRect().bottom > collante.getBoundingClientRect().top) {
+      cible.scrollIntoView?.({ block: 'start', behavior: 'auto' })
+    }
+    cible.focus?.({ preventScroll: true })
+  })
+}
+
+/** « Toutes les conditions du Cahier » : la vue de la liste, rien d'autre dans la colonne. */
 function ouvrirListe(): void {
   vueListeOuverte.value = true
+  selecteurOuvert.value = null
   refusSuppression.value = null
+  reveler('[data-filtre-liste-titre]')
+}
+/** « + Condition » : le sélecteur de variable seul dans la colonne de droite, comme avant la liste du Cahier. */
+function ouvrirAjout(): void {
+  vueListeOuverte.value = false
+  refusSuppression.value = null
+  selecteurOuvert.value = { mode: 'ajout' }
+  reveler('[data-filtre-selecteur] input[type="search"]')
 }
 function fermerListe(): void {
   vueListeOuverte.value = false
@@ -295,7 +349,7 @@ function supprimerDepuisListe(lettre: string): void {
     return
   }
   refusSuppression.value = null
-  emit('update:conditions', retirerDeLaListe(props.conditions, lettre))
+  emit('update:conditions', retirerConditionDuBrouillon(props.conditions, lettre, commises.value))
   if (lettreSelectionnee.value === lettre) lettreSelectionnee.value = null
 }
 
@@ -307,11 +361,10 @@ function ouvrirPourLettre(lettre: string): void {
   lettreSelectionnee.value = lettre
   vueListeOuverte.value = false
   selecteurOuvert.value = { mode: 'remplacement', lettre }
+  reveler('[data-filtre-selecteur] input[type="search"]')
 }
 function revenirAuDetail(): void {
-  void nextTick(() => {
-    document.querySelector('[data-filtre-detail]')?.scrollIntoView?.({ block: 'start', behavior: 'auto' })
-  })
+  reveler('[data-filtre-detail]')
 }
 function niveauxPublies(ressource: FigureDiscoveryResource): FigureLevel[] {
   const autorises = ressource.allowed_levels
@@ -336,12 +389,12 @@ function commettreVariable(entree: FiltreConditionEntree): void {
     const ajout = ajouterCondition(props.conditions, test)
     lettre = ajout.lettre
     emit('update:conditions', ajout.liste)
-    // Une Valeur libre (aucun seuil posé) n'entre pas encore dans
-    // l'expression — l'ancienne expression automatique l'excluait ; elle y
-    // entre quand la borne se pose (`appliquerBornes`).
-    if (!(test.kind === 'valeur' && test.libre)) {
-      emit('update:modelValue', ajouterLettreExpression(props.modelValue, lettre))
-    }
+    // La Condition créée est nommée par l'expression de cette portée dès sa
+    // création, libre ou non : sa carte apparaît dans la liste de la figure et
+    // sa Cellule est lue pour offrir les bornes (revue propriétaire BUG 1).
+    // Une Valeur libre y est inerte — elle ne filtre rien, n'entre pas dans le
+    // sous-titre — jusqu'à ce qu'une borne soit posée.
+    emit('update:modelValue', ajouterLettreExpression(props.modelValue, lettre))
   }
   lettreSelectionnee.value = lettre
   selecteurOuvert.value = null
@@ -585,7 +638,7 @@ function basculerCategorie(cle: string, coche: boolean): void {
 </script>
 
 <template>
-  <div class="filtre-editeur">
+  <div ref="racine" class="filtre-editeur">
     <div class="filtre-editeur__entete">
       <button
         type="button"
@@ -606,7 +659,7 @@ function basculerCategorie(cle: string, coche: boolean): void {
         @selectionner="(lettre) => (lettreSelectionnee = lettre)"
         @choisir-variable="ouvrirPourLettre"
         @retirer="retirerCarte"
-        @ajouter="ouvrirListe"
+        @ajouter="ouvrirAjout"
       />
 
       <section
@@ -615,7 +668,7 @@ function basculerCategorie(cle: string, coche: boolean): void {
         data-filtre-detail
       >
         <div v-if="vueListeOuverte" class="filtre-editeur__liste" data-filtre-liste>
-          <p class="filtre-editeur__label">{{ FIGURE_FILTRE_LISTE_TITRE_LABEL }}</p>
+          <p class="filtre-editeur__label" tabindex="-1" data-filtre-liste-titre>{{ FIGURE_FILTRE_LISTE_TITRE_LABEL }}</p>
           <p v-if="!lettresListe.length" class="filtre-editeur__vide">{{ FIGURE_FILTRE_AUCUNE_CONDITION_TEXT }}</p>
           <ul v-else class="filtre-editeur__liste-lignes">
             <li v-for="lettre in lettresListe" :key="lettre" class="filtre-editeur__liste-ligne">
@@ -650,14 +703,13 @@ function basculerCategorie(cle: string, coche: boolean): void {
             </li>
           </ul>
           <p v-if="refusSuppression" class="filtre-editeur__erreur" role="alert">{{ refusSuppression }}</p>
-          <p class="filtre-editeur__label">{{ FIGURE_FILTRE_CREER_CONDITION_LABEL }}</p>
-          <SelecteurVariableCondition
-            :discovery="discovery"
-            :reference="reference"
-            @choisir-reference="(cle) => { selecteurOuvert = { mode: 'ajout' }; choisirReference(cle) }"
-            @choisir-cellule="(r, c) => { selecteurOuvert = { mode: 'ajout' }; onChoisirCellule(r, c) }"
-          />
-          <button type="button" class="filtre-editeur__liste-bouton" @click="fermerListe">{{ ANNULER_LABEL }}</button>
+          <div class="filtre-editeur__liste-pied">
+            <button
+              type="button" class="filtre-editeur__liste-bouton" data-filtre-creer-condition
+              @click="ouvrirAjout"
+            >{{ FIGURE_FILTRE_CREER_CONDITION_LABEL }}</button>
+            <button type="button" class="filtre-editeur__liste-bouton" @click="fermerListe">{{ ANNULER_LABEL }}</button>
+          </div>
         </div>
 
         <template v-else>
@@ -704,13 +756,18 @@ function basculerCategorie(cle: string, coche: boolean): void {
             </template>
           </DetailCondition>
 
-          <SelecteurVariableCondition
-            v-if="selecteurOuvert"
-            :discovery="discovery"
-            :reference="reference"
-            @choisir-reference="choisirReference"
-            @choisir-cellule="onChoisirCellule"
-          />
+          <template v-if="selecteurOuvert">
+            <SelecteurVariableCondition
+              integre
+              :discovery="discovery"
+              :reference="reference"
+              @choisir-reference="choisirReference"
+              @choisir-cellule="onChoisirCellule"
+            />
+            <div class="filtre-editeur__liste-pied">
+              <button type="button" class="filtre-editeur__liste-bouton" data-filtre-selecteur-annuler @click="selecteurOuvert = null">{{ ANNULER_LABEL }}</button>
+            </div>
+          </template>
         </template>
       </section>
     </div>
@@ -751,6 +808,7 @@ function basculerCategorie(cle: string, coche: boolean): void {
 .filtre-editeur__lettre { flex: 0 0 auto; font: 700 0.95rem/1.2 var(--font-body); color: var(--red); }
 .filtre-editeur__condition-valeur { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .filtre-editeur__liste { display: grid; gap: var(--space-3); min-width: 0; }
+.filtre-editeur__liste-pied { display: flex; flex-wrap: wrap; gap: 8px; }
 .filtre-editeur__liste-lignes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .filtre-editeur__liste-ligne { display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 0.35rem 0.25rem; border-bottom: 1px solid var(--red-soft); }
 .filtre-editeur__liste-texte { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font: 400 0.9rem/1.35 var(--font-body); }

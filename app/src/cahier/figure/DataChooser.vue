@@ -43,7 +43,7 @@ import { matchesText } from './search'
 import { niveauAutorise, type FigureDiscoveryResource } from './discovery'
 import { FIGURE_PREREGLAGES, type FigurePrereglage } from './prereglages'
 import type {
-  CahierFigureSpec, FigureBarsSpec, FigureCell, FigureColourSource, FigureCourbeSpec, FigureEncoding,
+  CahierFigureSpec, CahierFigureSpecResolu, FigureBarsSpec, FigureCell, FigureColourSource, FigureCourbeSpec, FigureEncoding,
   FigureLevel, FigureMark, OptionsInsertionFigure,
 } from './types'
 import type { FigureAnneauSpec } from './anneau/types'
@@ -68,7 +68,7 @@ import {
   copieFiltre, partieAnneauVide, partieBarsVide, partieCourbeVide,
 } from './panneaux'
 import {
-  clonerListeConditions, expressionDepuisFiltreResolu, LISTE_CONDITIONS_VIDE, utilisationsHorsPortee,
+  clonerListeConditions, entreeFiltreDepuisTest, expressionDepuisFiltreResolu, LISTE_CONDITIONS_VIDE, utilisationsHorsPortee,
   resoudreFiltreDepuisListe, resoudreSpecFigure,
   type ListeConditionsCahier, type SourceUtilisationCondition, type UtilisationCondition,
 } from '../conditions/listeCahier'
@@ -355,6 +355,7 @@ const contexteFiltreTerritoire = computed(() => ({
   territoire: props.territoire,
   conditionsDuCahier: draftListe.value,
   utilisations: utilisationsEditeur.value,
+  lettresCommises: props.conditionsDuCahier.allouees,
 }))
 
 const ongletsActifs = computed<readonly OngletDonnee[]>(() => controleurActif.value.onglets)
@@ -1259,6 +1260,7 @@ function initFromProps(): void {
     marqueActive.value = MARQUE_DEFAUT
     draftExpression.value = ''
     draftListe.value = clonerListeConditions(props.conditionsDuCahier)
+    lettreFiltreSelectionnee.value = null
     onglet.value = 'donnees'
     activeEncoding.value = 'colour'
     resetDetail()
@@ -1268,6 +1270,7 @@ function initFromProps(): void {
 
   draftExpression.value = props.spec?.filtre ?? ''
   draftListe.value = clonerListeConditions(props.conditionsDuCahier)
+  lettreFiltreSelectionnee.value = null
   for (const c of controleurs.values()) c.synchroniserFiltreFigure?.(copieFiltre(filtreResoluCourant.value))
   onglet.value = props.targetEncoding === 'filtre' ? 'filtre' : 'donnees'
   if (s) {
@@ -1296,10 +1299,36 @@ function initFromProps(): void {
 
 let controleurValeurs: AbortController | null = null
 let sequenceValeurs = 0
+/**
+ * La Condition dont le détail est ouvert dans l'éditeur de filtre (portée de
+ * figure ou de segment) : sa Cellule est lue même quand aucune expression ne la
+ * nomme — « Modifier » depuis la liste du Cahier, carte retirée —, sinon son
+ * détail n'a aucune étendue à offrir (revue propriétaire BUG 1).
+ */
+const lettreFiltreSelectionnee = ref<string | null>(null)
+function surSelectionFiltre(lettre: string | null): void { lettreFiltreSelectionnee.value = lettre }
+
+/** La spec résolue du brouillon, plus la Condition sélectionnée si l'expression ne la nomme pas : pour le plan de lecture seulement. */
+function specPourLectures(): CahierFigureSpecResolu {
+  const resolue = resoudreSpecFigure(specBrouillonActif(), draftListe.value)
+  const lettre = lettreFiltreSelectionnee.value
+  const entree = lettre ? draftListe.value.entrees[lettre] : undefined
+  const convertie = entree ? entreeFiltreDepuisTest(entree.condition) : null
+  if (!lettre || !convertie || resolue.filtre?.conditions[lettre]) return resolue
+  return {
+    ...resolue,
+    filtre: {
+      conditions: { ...(resolue.filtre?.conditions ?? {}), [lettre]: convertie },
+      expression: resolue.filtre?.expression ?? '',
+      auto: resolue.filtre?.auto ?? false,
+    },
+  }
+}
+
 async function acquerirValeurs(): Promise<void> {
   if (props.mode === 'variable') return
   const { missing, kept } = planifierLecturesFigures(
-    [resoudreSpecFigure(specBrouillonActif(), draftListe.value)], draftCohorts.value, props.territoire?.type ?? 'region', props.discovery,
+    [specPourLectures()], draftCohorts.value, props.territoire?.type ?? 'region', props.discovery,
   )
   if (kept.length !== draftCohorts.value.length || kept.some((c, i) => c !== draftCohorts.value[i])) {
     draftCohorts.value = kept
@@ -1328,7 +1357,7 @@ async function acquerirValeurs(): Promise<void> {
  */
 function signatureLectures(): string {
   const { wantedKeys } = planifierLecturesFigures(
-    [resoudreSpecFigure(specBrouillonActif(), draftListe.value)], [], props.territoire?.type ?? 'region', props.discovery,
+    [specPourLectures()], [], props.territoire?.type ?? 'region', props.discovery,
   )
   return [...wantedKeys].sort().join('|')
 }
@@ -1428,6 +1457,8 @@ watch(() => props.open, (open) => {
         :utilisations="utilisationsEditeur"
         @update:model-value="surDraftFiltre"
         @update:conditions="surDraftListe"
+        @selectionnee="surSelectionFiltre"
+        :lettres-commises="props.conditionsDuCahier.allouees"
         :niveau-lignes="niveauActif"
         :niveau-segment="niveauSegmentBarres"
         :territoires-segments="territoiresSegments"
@@ -1467,6 +1498,7 @@ watch(() => props.open, (open) => {
         @update:anneau="surAnneau"
         @maj-filtre="surDraftFiltre"
         @maj-conditions="surDraftListe"
+        @selection-filtre="surSelectionFiltre"
         @maj-portee-filtre="surSelectionTerritoireFiltre"
       />
       <div v-else-if="branchePleine === 'debut'" class="choix-donnees__debut">

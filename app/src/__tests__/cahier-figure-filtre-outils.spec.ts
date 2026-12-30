@@ -772,9 +772,11 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     await w.find('[data-filtre-choix-cellule="population"]').trigger('click')
     let listeEmise = derniereListe(w)
     expect(listeEmise.entrees.A!.condition).toMatchObject({ kind: 'valeur', libre: true })
-    expect(derniereExpression(w)).toBe('')
+    // Revue propriétaire (BUG 1/2) : la Condition fraîche est nommée dès sa création
+    // (carte visible dans la liste de la figure, Cellule lue) ; libre, elle est inerte.
+    expect(derniereExpression(w)).toBe('A')
     // Le parent réel répercute le brouillon émis.
-    await w.setProps({ modelValue: '', conditions: listeEmise })
+    await w.setProps({ modelValue: 'A', conditions: listeEmise })
     const min = w.find('[data-filtre-borne-min]')
     ;(min.element as HTMLInputElement).value = '10000'
     await min.trigger('change')

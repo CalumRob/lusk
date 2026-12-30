@@ -141,6 +141,27 @@ export function retirerCondition(liste: ListeConditionsCahier, lettre: string): 
   return { entrees, allouees: liste.allouees }
 }
 
+/**
+ * Retire une Condition d'un BROUILLON de liste (#1654, revue propriétaire).
+ * Une lettre n'est permanente qu'une fois COMMISE (Valider, ADR-0060) :
+ * `commises` est le compteur de la liste commise à l'ouverture du brouillon.
+ * Une lettre au-delà de ce compteur n'a jamais existé dans le Cahier — retirée,
+ * elle est rendue, jusqu'à la plus haute lettre encore présente (une lettre
+ * au-dessous d'une présente reste un trou, jamais réattribuée en dessous
+ * d'elle). Une lettre déjà commise, elle, ne revient jamais : c'est
+ * `retirerCondition`, compteur inchangé.
+ */
+export function retirerConditionDuBrouillon(
+  liste: ListeConditionsCahier,
+  lettre: string,
+  commises: number,
+): ListeConditionsCahier {
+  const retiree = retirerCondition(liste, lettre)
+  if (retiree === liste || indiceLettre(lettre) < commises) return retiree
+  const plusHaute = Math.max(-1, ...Object.keys(retiree.entrees).map(indiceLettre))
+  return { entrees: retiree.entrees, allouees: Math.min(liste.allouees, Math.max(commises, plusHaute + 1)) }
+}
+
 /* --------------------------------------------------- couture avec le Filtre */
 
 /**
