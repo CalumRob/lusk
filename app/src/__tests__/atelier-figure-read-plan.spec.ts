@@ -5,9 +5,9 @@ import { describe, expect, it } from 'vitest'
 
 import { planifierLecturesFigures } from '@/atelier/figureReadPlan'
 import type { AdmittedCohort } from '@/atelier/types'
-import type { CahierFigureSpec } from '@/cahier/figure/types'
+import type { CahierFigureSpecResolu } from '@/cahier/figure/types'
 
-function spec(enc: Partial<CahierFigureSpec['encodings']>): CahierFigureSpec {
+function spec(enc: Partial<CahierFigureSpecResolu['encodings']>): CahierFigureSpecResolu {
   return { prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' }, encodings: enc, display: { }, texts: {} }
 }
 function cohort(resource: string, coordinates: Record<string, string>, level: 'commune' | 'epci' = 'commune'): AdmittedCohort {
@@ -43,7 +43,7 @@ describe('planifierLecturesFigures', () => {
 
   it('un repère variable se planifie au niveau du territoire focal, pas sans territoire (#1369 r16)', () => {
     const celluleRepere = { resource: 'rep', coordinates: { detail: 'median' } }
-    const avecRepere: CahierFigureSpec = {
+    const avecRepere: CahierFigureSpecResolu = {
       ...spec({ x: { resource: 'a', coordinates: {} }, y: { resource: 'b', coordinates: {} } }),
       reperes: { y: { cellule: celluleRepere } },
     }
@@ -56,7 +56,7 @@ describe('planifierLecturesFigures', () => {
 
   it('le repère variable des Barres se planifie au niveau par défaut du Cahier (#1369 r16)', () => {
     const celluleRepere = { resource: 'rep', coordinates: {} }
-    const barres: CahierFigureSpec = {
+    const barres: CahierFigureSpecResolu = {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
       display: { }, texts: {},
       bars: {

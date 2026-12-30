@@ -78,8 +78,9 @@ function estFiltreVide(filtre: CahierFigureSpec['filtre'] | null | undefined): b
  * Un filtre sans aucune condition est l'absence de filtre (ADR-0058 amendement 2026-12-16).
  */
 function sansFiltreVide(spec: CahierFigureSpec): CahierFigureSpec {
-  if (!spec.filtre) return spec
-  if (!estFiltreVide(spec.filtre)) return spec
+  // `filtre: ''` (expression vide stockée) est un filtre vide comme l'ancien
+  // objet sans conditions : il se retire, jamais conservé tel quel (#1654).
+  if (spec.filtre === undefined || !estFiltreVide(spec.filtre)) return spec
   const next: CahierFigureSpec = { ...spec }
   delete next.filtre
   return next
