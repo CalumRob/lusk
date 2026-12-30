@@ -78,10 +78,6 @@ async function cliquerPrereglage(wrapper: ReturnType<typeof mount>, markId: 'poi
   await wrapper.vm.$nextTick()
 }
 
-async function bouton(wrapper: ReturnType<typeof mount>, texte: string) {
-  return wrapper.findAll('button').find((b) => b.text().trim() === texte || b.text().includes(texte))
-}
-
 /**
  * Pose un filtre de SEGMENT invalide dans Barres : sélection du segment via
  * l'onglet Territoire(s), puis saisie d'une expression invalide dans le
