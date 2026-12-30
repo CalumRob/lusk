@@ -467,6 +467,7 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     definirCibleAnneau(cible: CibleAnneau): void { cibleAnneau.value = cible; refusAjout.value = null },
     retourAjoutRefuse(): string | null { return refusAjout.value },
     conditionsDuCahier: () => env.conditionsDuCahier(),
+    get selectionCiblesDepuisToile() { return [...new Set(sourcesSelectionnees())] },
     get partieAnneau() { return anneauActif() },
     surPartieAnneau(anneau: FigureAnneauSpec): void {
       env.appliquerAuBrouillon((spec) => definirPartieAnneau(spec, anneau))

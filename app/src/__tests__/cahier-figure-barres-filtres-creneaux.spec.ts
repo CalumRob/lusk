@@ -875,7 +875,7 @@ async function attendreApercu(): Promise<void> {
   await attendreAcquisitions()
 }
 
-const barreCanva = (w: any, id: string) => w.find(`[data-canvas-portee] [data-barre-id="${id}"]`)
+const barreCanva = (w: any, id: string) => w.find(`[data-barres-canvas] [data-barre-id="${id}"]`)
 const segmentCanva = (w: any, id: string, index = 0) =>
   barreCanva(w, id).find(`.cahier-barres__segment[data-segment-index="${index}"]`)
 
@@ -902,7 +902,7 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     expect(toggle.exists()).toBe(true)
     expect(toggle.text()).toContain('Figure entière')
     expect(toggle.attributes('aria-pressed')).toBe('true')
-    expect(w.find('[data-canvas-portee]').exists()).toBe(true)
+    expect(w.find('[data-barres-canvas]').exists()).toBe(true)
     expect(barreCanva(w, 'b1').exists()).toBe(true)
     expect(barreCanva(w, 'b2').exists()).toBe(true)
     expect(w.findAll('.cahier-barres__segment--choisi')).toHaveLength(0)
@@ -1223,7 +1223,9 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     expect(boutonParTexte(w, 'Valider').attributes('disabled')).toBeDefined()
     // Passer à b1 seule (vraie barre filtrante, valeur absente ici) charge le
     // brouillon valide de b1 : l'erreur stockée de b2 (non éditée) ne s'affiche plus.
-    await choisirViaTerritoire(w, ['b1::0'])
+    // (La sélection précédente est restaurée à la réouverture #1663 revue round 4 :
+    // on la retire d'abord, puis on choisit b1.)
+    await choisirViaTerritoire(w, ['b2::0', 'b1::0'])
     expect(w.find('[data-filtre-erreur]').exists()).toBe(false)
     await attendreApercu()
     const apercu = w.find('[data-filtre-apercu]')
@@ -1269,7 +1271,7 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     let apercu = w.find('[data-filtre-apercu]')
     expect(apercu.text()).toContain('2 communes retenues sur 3')
     expect(apercu.text()).not.toContain('1 commune retenue')
-    await choisirViaTerritoire(w, ['b1::1'])
+    await choisirViaTerritoire(w, ['b1::0', 'b1::1'])
     await attendreApercu()
     apercu = w.find('[data-filtre-apercu]')
     expect(apercu.text()).toContain('1 commune retenue sur 3')
@@ -1296,7 +1298,7 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     await choisirViaTerritoire(w, ['b1::0'])
     expect(w.find('[data-filtre-erreur]').text()).toContain('Z')
     expect(boutonParTexte(w, 'Valider').attributes('disabled')).toBeDefined()
-    await choisirViaTerritoire(w, ['b1::1'])
+    await choisirViaTerritoire(w, ['b1::0', 'b1::1'])
     expect(w.find('[data-filtre-erreur]').exists()).toBe(false)
     await attendreApercu()
     const apercu = w.find('[data-filtre-apercu]')

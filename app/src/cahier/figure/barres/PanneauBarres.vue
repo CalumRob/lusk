@@ -566,6 +566,7 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
   }
 
   const controleur: ControleurPanneauBarres = {
+    get selectionCiblesDepuisToile() { return segmentsFiltreChoisis.value },
     get onglets() { return onglets() },
     niveauVisible: false,
     ariaLabelOnglets: undefined,

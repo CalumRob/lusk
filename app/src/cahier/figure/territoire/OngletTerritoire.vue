@@ -166,8 +166,15 @@ const props = withDefaults(defineProps<{
   loading: boolean
   /** La Cellule de l'indicateur choisi dans le catalogue, pour « Utiliser l'indicateur choisi ». */
   celluleCourante?: FigureCell | null
+  /**
+   * Les cibles choisies depuis la toile unique de gauche (#1663 revue round 4),
+   * quand le panneau les expose (`selectionCiblesDepuisToile`) : elles
+   * synchronisent la sélection des lignes. Absent = sélection interne seule.
+   */
+  selectionExterne?: readonly string[]
 }>(), {
   celluleCourante: null,
+  selectionExterne: undefined,
 })
 
 const emit = defineEmits<{
@@ -190,6 +197,21 @@ const cibles = computed<CibleTerritoire[]>(() => {
 })
 
 const selection = ref<string[]>([])
+
+// La sélection portée par la toile de gauche (#1663 revue round 4) : même jeu
+// de clés que les clics de lignes — quand elle change depuis la toile, les
+// lignes la reflètent (garde d'égalité d'ensemble : pas de boucle avec
+// `maj-portee-filtre`, qui renvoie les mêmes clés au contrôleur).
+watch(
+  () => props.selectionExterne,
+  (cles) => {
+    if (!cles) return
+    const actuel = new Set(selection.value)
+    if (cles.length === actuel.size && cles.every((cle) => actuel.has(cle))) return
+    selection.value = [...cles]
+  },
+  { immediate: true },
+)
 
 function basculerCible(cle: string): void {
   const ensemble = new Set(selection.value)

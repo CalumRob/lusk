@@ -1679,6 +1679,7 @@ watch(() => props.open, (open) => {
         :contexte-filtre="contexteFiltreTerritoire"
         :loading="valeursChargement"
         :cellule-courante="celluleCouranteTerritoire"
+        :selection-externe="controleurActif.selectionCiblesDepuisToile"
         @update:bars="surBars"
         @update:courbe="surCourbe"
         @update:anneau="surAnneau"

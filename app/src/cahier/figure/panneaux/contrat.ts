@@ -152,6 +152,15 @@ export interface EnvironnementPanneau {
  * le contrat d'une autre avec des constantes vides.
  */
 export interface ControleurPanneau {
+  /**
+   * Les clés des cibles choisies DEPUIS LA TOILE (Barres : segments de la portée
+   * de filtre ; Anneau : parts sélectionnées sur la toile), synchronisées vers
+   * les lignes de l'onglet Territoire(s) (#1663 revue round 4) : la toile unique
+   * de gauche porte le choix de segment, la section Territoire(s) le reflète.
+   * Absent quand la toile ne porte pas ce choix (Courbe : les lignes restent
+   * le mécanisme, la toile garde sa propre sélection d'insertion).
+   */
+  readonly selectionCiblesDepuisToile?: readonly string[]
   readonly onglets: readonly OngletDonnee[]
   readonly niveauVisible: boolean
   readonly ariaLabelOnglets: string | undefined
