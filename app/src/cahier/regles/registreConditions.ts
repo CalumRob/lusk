@@ -4,14 +4,14 @@ import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 
 import {
   NIVEAU_SINGULIER_LABELS,
-  REGLE_CONDITION_ATTRIBUT_LABEL, REGLE_CONDITION_NIVEAU_LABEL, REGLE_CONDITION_VALEUR_LABEL,
+  REGLE_CONDITION_ATTRIBUT_LABEL, REGLE_CONDITION_NIVEAU_LABEL, REGLE_CONDITION_TERRITOIRE_LABEL, REGLE_CONDITION_VALEUR_LABEL,
   REGLE_VALEUR_LIBRE_LABEL,
 } from '../content'
 import { etatLibre } from '../conditions/bornes'
 import type { FigureCell, FigureLevel } from '../figure/types'
 import type {
   ConditionAttribut, ConditionKind, ConditionNiveau, ConditionRegleEntree, ConditionRegleStockee,
-  ConditionValeur,
+  ConditionTerritoire, ConditionValeur, TerritoireChoisi,
 } from './types'
 
 import type { ContexteVerbalisationFiltre } from '../figure/core/filtreNotions'
@@ -20,7 +20,7 @@ import {
   type ContexteFiltre, type FiltrePredicat,
 } from '../figure/core/filtreNotions'
 import { cleIndexCohorte, resolveCohortValue } from '../figure/core/cohortes'
-import { attributReference, VALEUR_RELATIVE_TERRITOIRE } from '../figure/referencesCouleur'
+import { attributReference, parTypeEtId, VALEUR_RELATIVE_TERRITOIRE } from '../figure/referencesCouleur'
 
 export type { ContexteFiltre, ContexteVerbalisationFiltre }
 export type { ValeurTriFiltre }
@@ -306,10 +306,82 @@ const entreeValeur: EntreeRegistreCondition<ConditionValeur> = {
   },
 }
 
+/**
+ * Le prédicat du moteur de Filtre d'une Condition Territoire (#1665) : même
+ * couture que `predicatAttribut`/`predicatValeur` — la liste choisie voyage en
+ * valeurs « dans » (`type:identifiant`, la clé d'index de la référence), la
+ * source ne porte aucun niveau : le territoire est jugé sur lui-même.
+ */
+export function predicatTerritoire(condition: ConditionTerritoire): FiltrePredicat {
+  return {
+    kind: 'predicat',
+    source: { kind: 'territoire' },
+    condition: {
+      kind: 'dans',
+      valeurs: (Array.isArray(condition.territoires) ? condition.territoires : [])
+        .map((t) => parTypeEtId(t.type, t.territoire)),
+    },
+  }
+}
+
+function validerTerritoires(condition: ConditionTerritoire): string[] {
+  const erreurs: string[] = []
+  const liste = condition.territoires as unknown
+  if (!Array.isArray(liste) || liste.length === 0) {
+    erreurs.push('Une Condition Territoire nomme au moins un territoire.')
+    return erreurs
+  }
+  const vus = new Set<string>()
+  for (const entre of liste as TerritoireChoisi[]) {
+    const type = (entre as TerritoireChoisi | undefined)?.type
+    const id = (entre as TerritoireChoisi | undefined)?.territoire
+    if (!estNiveauTerritorial(type) || typeof id !== 'string' || !id) {
+      erreurs.push('Un territoire choisi nomme un type et un identifiant de territoire.')
+      continue
+    }
+    const cle = parTypeEtId(type, id)
+    if (vus.has(cle)) erreurs.push('Territoire répété dans la Condition.')
+    vus.add(cle)
+  }
+  return erreurs
+}
+
+const entreeTerritoire: EntreeRegistreCondition<ConditionTerritoire> = {
+  kind: 'territoire',
+  libelleKind: REGLE_CONDITION_TERRITOIRE_LABEL,
+  editeur: {
+    // Aucun territoire choisi encore : le panneau bloque l'application tant
+    // qu'elle dure (validateur ci-dessus), comme une Attribut sans valeur.
+    defaut: () => ({ kind: 'territoire', territoires: [] }),
+    entreeSelecteur: 'kind',
+    valeurLue: (_condition, territoire) =>
+      (territoire.territoire ? (territoire.nom?.trim() || null) : null),
+  },
+  clesAutorisees: ['kind', 'territoires'],
+  valider: validerTerritoires,
+  evaluer: (condition, territoire, ctx) => {
+    if (!Array.isArray(condition.territoires)) return 'inconnu'
+    // Même résolution de prédicat sur un territoire que le Filtre de population
+    // (revue #1675 : une seule loi) — identité inconnue = Inconnu dans le moteur.
+    return resoudrePredicatSurTerritoire(
+      predicatTerritoire(condition), territoire, ctx, indexDe(ctx.reference).parTypeId, new Map(),
+    )
+  },
+  cellulesLues: () => [],
+  verbaliser: (condition, ctx) => {
+    const predicat = predicatTerritoire(condition)
+    return libelleConditionFiltre(
+      { source: predicat.source, condition: predicat.condition },
+      ctx,
+    )
+  },
+}
+
 export const REGISTRE_CONDITIONS: RegistreConditions = {
   niveau: entreeNiveau,
   attribut: entreeAttribut,
   valeur: entreeValeur,
+  territoire: entreeTerritoire,
 }
 
 /* ------------------------------------------------------------ dispatch */
@@ -384,7 +456,8 @@ export function verbaliserCondition(
  * Vrai quand l'évaluation de la Condition exige la référence territoriale
  * (#1653, #1645) : Attribut lit la référence ; Valeur résout le territoire
  * mesuré (lui-même ou un ancêtre) dans la référence. Niveau ne lit que le
- * type du territoire focal — jamais la référence.
+ * type du territoire focal — jamais la référence ; Territoire ne compare que
+ * l'identité portée par le territoire lui-même — jamais la référence non plus.
  */
 export function conditionDependDeLaReference(condition: ConditionRegleStockee): boolean {
   return condition.kind === 'attribut' || condition.kind === 'valeur'

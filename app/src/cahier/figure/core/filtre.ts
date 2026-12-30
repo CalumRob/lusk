@@ -45,6 +45,9 @@ export function effetPredicatFiltre(
   niveauCible: FigureLevel,
   mode: 'nuage' | 'barres' | 'courbe' | 'anneau',
 ): EffetFiltre {
+  // Territoire (#1665) : aucun niveau mesuré — jugé sur le territoire lui-même,
+  // donc l'effet d'un prédicat à son propre niveau, jamais membres ni ancêtre.
+  if (predicat.source.kind === 'territoire') return compositionPourMode(mode).effetPredicatHaut
   const rang = rangNiveau(predicat.source.niveau)
   const cible = rangNiveau(niveauCible)
   if (rang < cible) return 'membres'
@@ -72,9 +75,15 @@ export function analyserFiltrePourCible(
   const feuillesApplicables = predicatsFiltre(filtre).filter(applicable)
   if (feuillesApplicables.length === 0) return aucun
 
-  const aMembres = feuillesApplicables.some((p) => rangNiveau(p.source.niveau) < rangNiveau(niveauCible))
+  // Territoire (#1665) : aucun niveau membre — il ne rend jamais l'analyse « membres ».
+  const aMembres = feuillesApplicables.some(
+    (p) => p.source.kind !== 'territoire' && rangNiveau(p.source.niveau) < rangNiveau(niveauCible),
+  )
   const niveauCandidats = aMembres
-    ? feuillesApplicables.map((p) => p.source.niveau).sort((x, y) => rangNiveau(x) - rangNiveau(y))[0]!
+    ? feuillesApplicables
+      .filter((p) => p.source.kind !== 'territoire')
+      .map((p) => (p.source as Exclude<FiltrePredicat['source'], { kind: 'territoire' }>).niveau)
+      .sort((x, y) => rangNiveau(x) - rangNiveau(y))[0]!
     : niveauCible
   const candidats = aMembres ? descendantsAuNiveau(cible, niveauCandidats, ctx.reference) : [cible]
   // Index territorial mémoïsé par référence (#1089 revue S4) : jamais reconstruit par cible.
@@ -83,6 +92,10 @@ export function analyserFiltrePourCible(
   const cacheRelatif = new Map<string, string | null>()
   const resoudrePour = (candidat: Territoire) => (predicat: FiltrePredicat): ValeurFiltreCible => {
     if (!applicable(predicat) || predicat.libre) return 'neutre'
+    // Territoire (#1665) : jugé sur le candidat lui-même, quel que soit son niveau.
+    if (predicat.source.kind === 'territoire') {
+      return resoudrePredicatSurTerritoire(predicat, candidat, ctx, parId, cacheRelatif)
+    }
     const niveau = predicat.source.niveau
     if (niveau === candidat.type) return resoudrePredicatSurTerritoire(predicat, candidat, ctx, parId, cacheRelatif)
     if (rangNiveau(niveau) > rangNiveau(candidat.type as FigureLevel)) {

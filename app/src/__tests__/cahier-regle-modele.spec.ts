@@ -24,6 +24,8 @@ import type { ListeConditionsCahier } from '../cahier/conditions/listeCahier'
 import PanneauConditionsPage from '../cahier/regles/PanneauConditionsPage.vue'
 import { cleIndexCohorte } from '../cahier/figure/core/cohortes'
 import { contexteEvaluationRegles } from '../cahier/regles/visibilitePage'
+import { conditionRelativeAuTerritoire } from '../cahier/regles/registreConditions'
+import type { ConditionTerritoire } from '../cahier/regles/types'
 import { useRegleModele } from '../cahier/regles/useRegleModele'
 import { copieReferencePublie, identiteContenu, materialiserCopie } from '../cahier/publication'
 import { createDeviceCahierStore } from '../cahier/deviceStore'
@@ -711,6 +713,69 @@ describe('règle — une Condition relative au territoire citée est refusée pa
   it('la même Condition relative reste légitime dans la liste (un Filtre peut la citer)', () => {
     const resultat = parseCahier(cahierBrut({ conditions: LISTE_RELATIVE }))
     expect(resultat.ok).toBe(true)
+  })
+})
+
+/* ---------------- Condition Territoire (#1665) dans les Règles : pas relative (intégration round 7) */
+
+describe('Condition Territoire — jamais relative au sens de l’ADR-0060 décision 3', () => {
+  const CONDITION_TERRITOIRE: ConditionTerritoire = { kind: 'territoire', territoires: [{ type: 'commune', territoire: '22001' }] }
+  const LISTE_TERRITOIRE: ListeConditionsCahier = {
+    entrees: { A: { condition: { ...CONDITION_TERRITOIRE } } },
+    allouees: 1,
+  }
+
+  it('le prédicat unique ne la dit pas relative (identité propre, jamais « même que le territoire »)', () => {
+    expect(conditionRelativeAuTerritoire({ ...CONDITION_TERRITOIRE })).toBe(false)
+  })
+
+  it('citée par la Règle de Modèle : fichier accepté par le validateur fermé', () => {
+    const resultat = parseCahier(cahierBrut({ regle: 'A', conditions: LISTE_TERRITOIRE }))
+    expect(resultat.ok).toBe(true)
+  })
+
+  it('le sélecteur du panneau l’offre, y compris pendant le chargement des métadonnées', async () => {
+    const wrapper = mount(PanneauConditionsPage, {
+      props: {
+        portee: 'page',
+        regle: null,
+        territoire: territoireCommune,
+        reference: [],
+        cohorts: [],
+        discovery: [],
+        metadonneesEnChargement: true,
+      },
+    })
+    await wrapper.get('[data-conditions-page-ouvrir]').trigger('click')
+    await wrapper.get('[data-filtre-ajouter-condition]').trigger('click')
+    expect(wrapper.find('[data-condition-kind="territoire"]').exists()).toBe(true)
+    expect(wrapper.find('[data-metadonnees-chargement]').exists()).toBe(true)
+  })
+
+  it('Règle de Modèle = la lettre Territoire (commune 22001 dans la liste) : Oui, les Pages gardent leurs Règles', { timeout: 60_000 }, async () => {
+    vi.stubGlobal('fetch', creerApiV2Fixture({ reference: atelierReferenceFixture, ressources: [] }))
+    const liste: ListeConditionsCahier = {
+      entrees: {
+        A: { condition: { kind: 'niveau', niveaux: ['commune'] } },
+        B: { condition: { kind: 'attribut', attribut: 'littoral', niveauMesure: 'commune', valeurs: ['C'] } },
+        C: { condition: { ...CONDITION_TERRITOIRE } },
+      },
+      allouees: 3,
+    }
+    const pages: CahierPage[] = [
+      { ...pageP1(), id: 'p1', title: 'Page une', regle: 'A ET B' },
+      { ...pageP1(), id: 'p2', title: 'Page deux', regle: 'A ET NON B' },
+    ]
+    const wrapper = await monterAtelier(cahierAtelier({ regle: 'C', conditions: liste, pages }))
+    await attendreQue(() => wrapper.find('[data-page="p1"]').exists())
+    await stabiliser(wrapper)
+    expect(wrapper.text()).not.toContain(REGLE_MODELE_BANDEAU_ATELIER_TEXT)
+    expect(wrapper.find('[data-page="p1"]').classes()).not.toContain('atelier-page--estompee-regle')
+    const lienP2 = wrapper.findAll('[data-sommaire-id="p2"] a').at(-1)
+    if (!lienP2) throw new Error('Lien sommaire p2 introuvable')
+    await lienP2.trigger('click')
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-page="p2"]').classes()).toContain('atelier-page--estompee-regle')
   })
 })
 

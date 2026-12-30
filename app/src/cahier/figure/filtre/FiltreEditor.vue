@@ -36,13 +36,13 @@ import {
   FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES, FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS, FIGURE_FILTRE_EXPRESSION_LABEL,
   FIGURE_FILTRE_EXPRESSION_MAX_LENGTH, FIGURE_FILTRE_EXPRESSION_VIDE_AIDE_TEXT,
   FIGURE_FILTRE_EFFET_AUCUN_TEXT, FIGURE_FILTRE_EFFET_BARRES_VARIE_TEXT, FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT,
-  FIGURE_FILTRE_EFFET_LIBRE_TEXT, FIGURE_FILTRE_LISTE_TITRE_LABEL,
+  FIGURE_FILTRE_EFFET_LIBRE_TEXT, FIGURE_FILTRE_EFFET_TERRITOIRE_VIDE_TEXT, FIGURE_FILTRE_LISTE_TITRE_LABEL,
   FIGURE_FILTRE_EN_COURS_LABEL, FIGURE_FILTRE_MODIFIER_CONDITION_LABEL, FIGURE_FILTRE_CONDITION_NIVEAU_TEXT,
   figureFiltreCelluleIncompletText,
   FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE, FIGURE_FILTRE_RETIRER_CONDITION_LABEL,
   FIGURE_FILTRE_SUPPRIMER_CONDITION_LABEL, FIGURE_FILTRE_TOUTES_CONDITIONS_LABEL,
   FIGURE_FILTRE_UTILISER_CONDITION_LABEL,
-  REGLE_CONDITION_NOM_LABEL,
+  REGLE_CONDITION_NOM_LABEL, REGLE_CONDITION_TERRITOIRE_LABEL,
   conditionEncoreUtiliseeLabel, conditionUtiliseeParLabel,
   figureFiltreEffetInclusionAutreNiveauLabel, figureFiltreEffetInclusionMemeNiveauLabel,
   figureFiltreEffetMembresBarresLabel, figureFiltreEffetMembresCourbesLabel, figureFiltreEffetRecalculLabel, figureFiltreRetientLabel,
@@ -54,7 +54,8 @@ import { coordonneesManquantes } from '@/cahier/conditions/celluleIncomplet'
 import CartesConditions from '@/cahier/conditions/CartesConditions.vue'
 import ChampExpression from '@/cahier/conditions/ChampExpression.vue'
 import DetailCondition from '@/cahier/conditions/DetailCondition.vue'
-import SelecteurVariableCondition from '@/cahier/conditions/SelecteurVariableCondition.vue'
+import SelecteurTerritoiresCondition from '@/cahier/conditions/SelecteurTerritoiresCondition.vue'
+import SelecteurVariableCondition, { type KindSupplementaire } from '@/cahier/conditions/SelecteurVariableCondition.vue'
 import {
   ajouterCondition, copierCondition, entreeFiltreDepuisTest, indiceLettre,
   lettresDeLaListe, modifierConditionDuCahier,
@@ -65,8 +66,8 @@ import {
   ajouterLettreExpression, lettresReferenceesExpression, renommerLettresExpression,
   retirerLettreExpression,
 } from '../core/filtreNotions'
-import type { ConditionRegleEntree } from '@/cahier/regles/types'
-import { verbaliserCondition } from '@/cahier/regles/registreConditions'
+import { CONDITION_KINDS, type ConditionRegleEntree, type ConditionRegleStockee, type TerritoireChoisi } from '@/cahier/regles/types'
+import { descripteurCondition, verbaliserCondition } from '@/cahier/regles/registreConditions'
 
 import type { FigureDiscoveryResource } from '../discovery'
 import { cleIndexCohorte, indexCohorts } from '../core/cohortes'
@@ -202,7 +203,7 @@ function lignePourLettre(lettre: string): string {
   const entree = props.conditions.entrees[lettre]
   if (!entree) return lettre
   const nom = entree.nom?.trim()
-  const suffixeNiveau = entree.condition.kind === 'niveau'
+  const suffixeNiveau = entree.condition.kind === 'niveau' || entree.condition.kind === 'territoire'
     ? ''
     : ` — mesurée sur ${FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE[entree.condition.niveauMesure]}`
   const convertie = entreeFiltreDepuisTest(entree.condition)
@@ -220,6 +221,7 @@ function nomVariablePourLettre(lettre: string): string {
   if (converted.source.kind === 'reference') {
     return attributReference(converted.source.attribut)?.label ?? FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL
   }
+  if (converted.source.kind === 'territoire') return REGLE_CONDITION_TERRITOIRE_LABEL
   const ressource = resourceForCell(props.discovery, converted.source.cellule.resource)
   return (ressource ? celluleTexte(ressource, converted.source.cellule) : '')
     || ressource?.label?.trim()
@@ -243,7 +245,7 @@ const phraseEffet = computed(() => {
   if (!entree) return FIGURE_FILTRE_CONDITION_NIVEAU_TEXT
   if (entree.libre) return FIGURE_FILTRE_EFFET_LIBRE_TEXT
   if (entree.condition.kind === 'dans' && entree.condition.valeurs.length === 0) {
-    return FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT
+    return entree.source.kind === 'territoire' ? FIGURE_FILTRE_EFFET_TERRITOIRE_VIDE_TEXT : FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT
   }
   // Barres (#1453 revue) : l'effet se juge contre le niveau des territoires
   // RÉSOLUS des segments, jamais contre le niveau de lignes. Niveau commun
@@ -251,17 +253,20 @@ const phraseEffet = computed(() => {
   if (props.mode !== 'nuage' && !props.niveauSegment) {
     return FIGURE_FILTRE_EFFET_BARRES_VARIE_TEXT
   }
-  const mesure = entree.source.niveau
+  // Territoire (#1665) : aucun niveau mesuré (null) — jugé sur le territoire
+  // lui-même, donc l'effet d'un prédicat à son propre niveau.
+  const mesure = entree.source.kind === 'territoire' ? null : entree.source.niveau
   const niveauEffet = props.mode !== 'nuage' ? props.niveauSegment! : props.niveauLignes
   const effet = effetPredicatFiltre({ kind: 'predicat', ...entree }, niveauEffet, props.mode)
   if (effet === 'membres') {
-    if (props.mode === 'courbe') return figureFiltreEffetMembresCourbesLabel(mesure)
+    const niveauMesure = mesure ?? props.niveauLignes
+    if (props.mode === 'courbe') return figureFiltreEffetMembresCourbesLabel(niveauMesure)
     return props.mode === 'barres' || props.mode === 'anneau'
-      ? figureFiltreEffetMembresBarresLabel(mesure)
-      : figureFiltreEffetRecalculLabel(props.niveauLignes, mesure)
+      ? figureFiltreEffetMembresBarresLabel(niveauMesure)
+      : figureFiltreEffetRecalculLabel(props.niveauLignes, niveauMesure)
   }
   if (effet === 'inclusion') {
-    return mesure === props.niveauLignes
+    return mesure === null || mesure === props.niveauLignes
       ? figureFiltreEffetInclusionMemeNiveauLabel(props.niveauLignes)
       : figureFiltreEffetInclusionAutreNiveauLabel(props.niveauLignes, mesure)
   }
@@ -411,10 +416,35 @@ function niveauxPublies(ressource: FigureDiscoveryResource): FigureLevel[] {
  * Condition (nouvelle lettre permanente, nommée par l'expression) ; en
  * remplacement le test de la Condition choisie (partagé partout, nom gardé).
  */
+/**
+ * Les kinds sans variable publiée offerts dans le filtre (#1665) : ceux du
+ * registre (`entreeSelecteur: 'kind'`) que la couture convertit en entrée de
+ * filtre — Territoire oui, Niveau non (il sert aux Règles, pas au filtre).
+ * Jamais une liste écrite ici : le registre reste la source des kinds.
+ */
+const kindsSupplementaires = computed<KindSupplementaire[]>(() =>
+  CONDITION_KINDS
+    .filter((kind) => {
+      const descripteur = descripteurCondition(kind)
+      return descripteur?.editeur.entreeSelecteur === 'kind'
+        && entreeFiltreDepuisTest(descripteur.editeur.defaut()) !== null
+    })
+    .map((kind) => ({ id: kind, label: descripteurCondition(kind)!.libelleKind })))
+
+function onChoisirKind(id: string): void {
+  const descripteur = descripteurCondition(id)
+  if (descripteur) commettreTest(descripteur.editeur.defaut())
+}
+
 function commettreVariable(entree: FiltreConditionEntree): void {
   const test = testDepuisEntreeFiltre(entree)
+  if (test) commettreTest(test)
+}
+
+/** Une Condition choisie devient le test de la portée : ajout ou remplacement. */
+function commettreTest(test: ConditionRegleStockee): void {
   const cible = selecteurOuvert.value
-  if (!test || !cible) return
+  if (!cible) return
   let lettre: string
   if (cible.mode === 'remplacement') {
     lettre = cible.lettre
@@ -604,6 +634,8 @@ const texteRetenuSelection = computed<string | null>(() => {
   const entree = entreeFiltreSelection.value
   if (!entree || entree.libre) return null
   const { source } = entree
+  // Territoire (#1665) : aucun niveau mesuré, aucun compte de retenus à dire.
+  if (source.kind === 'territoire') return null
   if (source.kind === 'cellule') {
     const cohort = indexCohortes.value.get(cleIndexCohorte(source.cellule, source.niveau))
     if (!cohort || cohort.availability.status !== 'available') return null
@@ -647,6 +679,8 @@ function replaceTest(lettre: string, condition: ConditionRegleEntree['condition'
 /* ---------------------------------------------------------- « mesurée sur » et catégories */
 
 function niveauxOptions(entree: FiltreConditionEntree): FigureLevel[] {
+  // Territoire (#1665) : aucun niveau mesuré à offrir.
+  if (entree.source.kind === 'territoire') return []
   let options: FigureLevel[]
   if (entree.source.kind === 'reference') {
     const attribut = attributReference(entree.source.attribut)
@@ -661,7 +695,7 @@ function niveauxOptions(entree: FiltreConditionEntree): FigureLevel[] {
 }
 function surNiveau(niveau: FigureLevel): void {
   const sel = selectionnee.value
-  if (!sel || sel.entree.condition.kind === 'niveau') return
+  if (!sel || sel.entree.condition.kind === 'niveau' || sel.entree.condition.kind === 'territoire') return
   const test = sel.entree.condition
   if (test.kind === 'attribut') {
     const attribut = attributReference(test.attribut)
@@ -676,6 +710,18 @@ function surNiveau(niveau: FigureLevel): void {
     return
   }
   replaceTest(sel.lettre, { ...test, niveauMesure: niveau })
+}
+
+/** Le sélecteur de territoires (#1665) : coche un territoire choisi, décoche le retire. */
+function basculerTerritoire(choisi: TerritoireChoisi, coche: boolean): void {
+  const sel = selectionnee.value
+  if (!sel || sel.entree.condition.kind !== 'territoire') return
+  const test = sel.entree.condition
+  const present = test.territoires.some((t) => t.type === choisi.type && t.territoire === choisi.territoire)
+  const territoires = coche
+    ? (present ? test.territoires : [...test.territoires, choisi])
+    : test.territoires.filter((t) => !(t.type === choisi.type && t.territoire === choisi.territoire))
+  replaceTest(sel.lettre, { ...test, territoires })
 }
 
 function basculerCategorie(cle: string, coche: boolean): void {
@@ -771,7 +817,7 @@ function basculerCategorie(cle: string, coche: boolean): void {
             :lettre="selectionnee.lettre"
             :titre-ligne="lignePourLettre(selectionnee.lettre)"
             :mode-detail="selectionnee.entree.condition.kind === 'attribut' ? 'categories' : selectionnee.entree.condition.kind === 'valeur' ? 'numerique' : 'personnalise'"
-            :niveau="selectionnee.entree.condition.kind === 'niveau' ? undefined : selectionnee.entree.condition.niveauMesure"
+            :niveau="selectionnee.entree.condition.kind === 'niveau' || selectionnee.entree.condition.kind === 'territoire' ? undefined : selectionnee.entree.condition.niveauMesure"
             :niveaux-options="entreeFiltreSelection ? niveauxOptions(entreeFiltreSelection) : []"
             :attribut-key="selectionnee.entree.condition.kind === 'attribut' ? selectionnee.entree.condition.attribut : null"
             :reference="reference"
@@ -804,8 +850,14 @@ function basculerCategorie(cle: string, coche: boolean): void {
                 @click="copierPourCetteFigure"
               >{{ FIGURE_FILTRE_COPIE_FIGURE_LABEL }}</button>
             </template>
-            <template v-if="selectionnee.entree.condition.kind === 'niveau'" #personnalise>
-              <p class="filtre-editeur__vide">{{ FIGURE_FILTRE_CONDITION_NIVEAU_TEXT }}</p>
+            <template #personnalise>
+              <p v-if="selectionnee.entree.condition.kind === 'niveau'" class="filtre-editeur__vide">{{ FIGURE_FILTRE_CONDITION_NIVEAU_TEXT }}</p>
+              <SelecteurTerritoiresCondition
+                v-else-if="selectionnee.entree.condition.kind === 'territoire'"
+                :reference="reference"
+                :selection="selectionnee.entree.condition.territoires"
+                @basculer="basculerTerritoire"
+              />
             </template>
           </DetailCondition>
 
@@ -814,8 +866,10 @@ function basculerCategorie(cle: string, coche: boolean): void {
               integre
               :discovery="discovery"
               :reference="reference"
+              :kinds-supplementaires="kindsSupplementaires"
               @choisir-reference="choisirReference"
               @choisir-cellule="onChoisirCellule"
+              @choisir-kind="onChoisirKind"
             />
             <div class="filtre-editeur__liste-pied">
               <button type="button" class="filtre-editeur__liste-bouton" data-filtre-selecteur-annuler @click="selecteurOuvert = null">{{ ANNULER_LABEL }}</button>

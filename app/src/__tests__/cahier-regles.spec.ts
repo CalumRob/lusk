@@ -145,6 +145,33 @@ describe('règles — Condition Niveau', () => {
   })
 })
 
+/* ------------------------------------------------------------ Territoire */
+
+describe('règles — Condition Territoire (#1665)', () => {
+  it('Oui si le territoire est dans la liste choisie, Non sinon, Inconnu si son identité est inconnue', () => {
+    const cond: ConditionRegleStockee = {
+      kind: 'territoire',
+      territoires: [
+        { type: 'commune', territoire: '22001' },
+        { type: 'epci', territoire: '200000001' },
+      ],
+    }
+    expect(evalue(cond, communeA)).toBe('oui') // 22001 est dans la liste
+    expect(evalue(cond, epciX)).toBe('oui') // 200000001 est dans la liste
+    expect(evalue(cond, communeC)).toBe('non') // 29001 n’y est pas
+    expect(evalue(cond, departement22)).toBe('non')
+    expect(evalue(cond, { ...communeA, territoire: '' })).toBe('inconnu') // identité inconnue : jamais Oui/Non inventés
+    expect(validerCondition(cond)).toEqual([])
+    expect(validerCondition({ kind: 'territoire', territoires: [] })).not.toEqual([])
+    expect(validerCondition({
+      kind: 'territoire',
+      territoires: [{ type: 'commune', territoire: '22001' }, { type: 'commune', territoire: '22001' }],
+    })).not.toEqual([])
+    expect(verbaliserCondition(cond, ctx)).toContain('Commune A')
+    expect(cellulesLuesCondition(cond)).toEqual([])
+  })
+})
+
 /* ------------------------------------------------------------ Attribut */
 
 describe('règles — Condition Attribut', () => {
@@ -656,17 +683,17 @@ describe('règles — le registre est le seul endroit qui regarde les kinds', ()
     expect(evaluer).not.toMatch(/'(niveau|attribut|valeur)'\s*:/)
     expect(evaluer).toContain('evaluerCondition(')
     expect(evaluer).toContain('parserExpressionLettres')
-    // Et le registre est bien l’endroit qui déclare les trois kinds.
+    // Et le registre est bien l’endroit qui déclare les kinds.
     const registre = readFileSync(join(process.cwd(), 'src/cahier/regles/registreConditions.ts'), 'utf8')
-    for (const kind of ['niveau', 'attribut', 'valeur']) {
+    for (const kind of ['niveau', 'attribut', 'valeur', 'territoire']) {
       expect(registre).toContain(`kind: '${kind}'`)
     }
   })
 })
 
 describe('règles — registre des Conditions (structure)', () => {
-  it('trois entrées, chacune avec validateur, évaluateur, Cellules lues, verbalisation et éditeur', () => {
-    expect(Object.keys(REGISTRE_CONDITIONS).sort()).toEqual(['attribut', 'niveau', 'valeur'])
+  it('chaque kind inscrit, chacun avec validateur, évaluateur, Cellules lues, verbalisation et éditeur', () => {
+    expect(Object.keys(REGISTRE_CONDITIONS).sort()).toEqual(['attribut', 'niveau', 'territoire', 'valeur'])
     for (const entree of Object.values(REGISTRE_CONDITIONS)) {
       expect(typeof entree.valider).toBe('function')
       expect(typeof entree.evaluer).toBe('function')
