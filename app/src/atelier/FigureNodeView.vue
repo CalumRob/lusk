@@ -53,12 +53,14 @@ export interface FigureContext {
   /** La liste des Conditions du Cahier (#1654) : les expressions des figures se résolvent dessus. */
   conditionsDuCahier?: { value: ListeConditionsCahier }
   /**
-   * Synchronise la liste (et la Règle de Page) portées par les attributs du
-   * nœud racine de l'éditeur vers le Cahier (#1654 revue) : appelée à chaque
-   * transaction qui les change — Valider, panneau, collage, annuler/rétablir —
-   * pour que l'annulation Tiptap restaure liste et document ensemble.
+   * Synchronise la liste (et les Règles de Page et de Modèle) portées par
+   * les attributs du nœud racine de l'éditeur vers le Cahier (#1654 revue,
+   * #1655) : appelée à chaque transaction qui les change — Valider, panneau,
+   * collage, annuler/rétablir — pour que l'annulation Tiptap restaure liste
+   * et document ensemble. Le troisième argument n’est présent que quand
+   * l’hôte porte une Règle de Modèle.
    */
-  synchroniserConditions?: (liste: ListeConditionsCahier, regle: string | null) => void
+  synchroniserConditions?: (liste: ListeConditionsCahier, regle: string | null, regleModele?: string | null) => void
   /** L'identité du Cahier courant (presse-papiers de figures, #1654 revue). */
   cahierId?: { value: string }
   erreurFigure?: (spec: CahierFigureSpecResolu) => ErreurFigure | null

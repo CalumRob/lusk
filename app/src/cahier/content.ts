@@ -846,6 +846,49 @@ export const NIVEAU_SINGULIER_LABELS: Record<FigureLevel, string> = {
 export const REGLE_CONDITION_NIVEAU_LABEL = 'Niveau'
 export const REGLE_CONDITION_ATTRIBUT_LABEL = 'Attribut'
 export const REGLE_CONDITION_VALEUR_LABEL = 'Valeur'
+export const REGLE_CONDITION_RANG_LABEL = 'Rang'
+/** Le libellé du groupe de la bascule Valeur | Rang du détail d'une Condition d'indicateur (#1656). */
+export const REGLE_MODE_JUGE_LABEL = 'Valeur ou rang'
+
+/* --------------------------------------- Condition Rang (#1656, ADR-0060 décision 5) */
+
+/** Les étapes du mode Rang dans l'éditeur (l'indicateur est l'étape partagée amont, jamais un second sélecteur). */
+export const REGLE_RANG_PARMI_LABEL = 'Parmi'
+export const REGLE_RANG_COMPARAISON_LABEL = 'Comparaison'
+export const REGLE_RANG_TOP_POURCENT_LABEL = 'N % premiers'
+export const REGLE_RANG_BOTTOM_POURCENT_LABEL = 'N % derniers'
+export const REGLE_RANG_MAX_LABEL = 'N premiers'
+export const REGLE_RANG_BAS_MAX_LABEL = 'N derniers'
+export const REGLE_RANG_POURCENTAGE_LABEL = 'Pourcentage'
+export const REGLE_RANG_VALEUR_LABEL = 'Nombre'
+/** La carte d'un Rang incomplet dans le panneau : rien à juger tant qu'il n'est pas réglé. */
+export const REGLE_RANG_INCOMPLET_LABEL = 'Rang incomplet'
+/** La lecture du rang du territoire courant dans l'éditeur du Rang. */
+export const REGLE_RANG_LECTURE_LABEL = 'Rang du territoire'
+/** La lecture du rang pour l'auteur (« rang 3 sur 4 »), même loi que l'évaluation (#1656). */
+export function regleRangSurLabel(rang: number, total: number): string {
+  return `rang ${formaterNombreFR(rang)} sur ${formaterNombreFR(total)}`
+}
+/** La comparaison d'un Rang verbalisée pour l'auteur (« dans les 10 premiers % », « rang ≤ 3 »). */
+export function regleRangComparaisonLabel(comparaison: import('./regles/types').ConditionComparaisonRang): string {
+  if (comparaison.kind === 'top-pourcent') return `dans les ${formaterNombreFR(comparaison.pourcentage, 2)} premiers %`
+  if (comparaison.kind === 'bottom-pourcent') return `dans les ${formaterNombreFR(comparaison.pourcentage, 2)} derniers %`
+  if (comparaison.kind === 'rang-max') return `rang ≤ ${formaterNombreFR(comparaison.rang)}`
+  if (comparaison.kind === 'rang-bas-max') return `dernier rang ≤ ${formaterNombreFR(comparaison.rang)}`
+  if (comparaison.kind === 'rang-min') return `rang ≥ ${formaterNombreFR(comparaison.rang)}`
+  return ''
+}
+/**
+ * Les raisons pour lesquelles une Condition Rang ne peut pas être stockée
+ * (#1656, même loi que la borne manquante d'une Valeur) : un motif par champ
+ * manquant, le message nomme la lettre.
+ */
+export type MotifIncompletRang = 'indicateur' | 'comparaison'
+export function rangIncompletLabel(lettre: string, motif: MotifIncompletRang): string {
+  if (motif === 'indicateur') return `Choisissez un indicateur pour le rang ${lettre}, ou retirez-le.`
+  return `Complétez la comparaison du rang ${lettre}, ou retirez-le.`
+}
+
 export const REGLE_CONDITION_TERRITOIRE_LABEL = 'Territoire'
 /** Le sélecteur de liste d'une Condition Territoire (#1665), partagé Filtre et Règle. */
 export const CONDITION_TERRITOIRE_RECHERCHER_LABEL = 'Rechercher un territoire'
@@ -866,13 +909,9 @@ export function territoireManquantLabel(lettres: readonly string[]): string {
 
 /* --------------------------------------- Règle de Page (#1631, ADR-0059 §6–8) */
 
-/** La commande de la boîte à outils qui ouvre le panneau des Conditions de la Page. */
-export const REGLE_CONDITIONS_PAGE_LABEL = 'Conditions de la Page…'
-/** Le titre du dialogue du panneau : sans l'ellipsis de la commande d'ouverture. */
-export const REGLE_CONDITIONS_PAGE_TITRE_LABEL = 'Conditions de la Page'
 export const REGLE_INDICATEUR_LABEL = 'Indicateur'
 export const REGLE_SEUIL_LABEL = 'Seuil'
-/** Le préfixe de la Règle verbalisée sous le titre de la Page en « Modifier ». */
+/** Le nom de la Règle de Page dans les libellés d’usage (« utilisée par la règle de la page ») ; l’étiquette affichée est « S’applique si : … » (#1655). */
 export const REGLE_PAGE_PREFIXE_LABEL = 'Règle de la page'
 /** L'usage d'une Condition par la Règle de la Page en cours d'édition (refus de suppression, aligné sur le préfixe). */
 export const REGLE_PAGE_UTILISATION_LABEL = `la ${REGLE_PAGE_PREFIXE_LABEL.charAt(0).toLowerCase()}${REGLE_PAGE_PREFIXE_LABEL.slice(1)}`
@@ -898,6 +937,8 @@ export const EVALUATION_CHARGEMENT_LABEL = 'Chargement…'
 export const EVALUATION_REFERENCE_ECHEC_TEXT = 'La liste des territoires est indisponible.'
 export const EVALUATION_CATALOGUE_ECHEC_TEXT = 'Le catalogue des données est indisponible.'
 export const EVALUATION_REGLE_ECHEC_TEXT = 'Les données nécessaires à la règle de la page sont indisponibles.'
+/** L’échec de lecture propre à la Règle de Modèle (#1655) : nommée comme celle de la Page, jamais confondues. */
+export const EVALUATION_REGLE_MODELE_ECHEC_TEXT = 'Les données nécessaires à la règle du modèle sont indisponibles.'
 /** Les valeurs d’une Condition sur le territoire courant, dans le panneau. */
 export const REGLE_OUI_LABEL = 'Oui'
 export const REGLE_NON_LABEL = 'Non'
@@ -905,7 +946,7 @@ export const REGLE_INCONNU_LABEL = 'Inconnu'
 export const REGLE_SANS_TERRITOIRE_LABEL = 'Sans territoire'
 /** Une Condition Valeur sans seuil encore posé (brouillon libre, comme au Filtre) : rien à juger tant qu’elle n’est pas réglée. */
 export const REGLE_VALEUR_LIBRE_LABEL = 'Choisissez un seuil'
-/** Les commandes du panneau des Conditions de la Page. */
+/** Les commandes de l’éditeur de Règle « S’applique si… » (#1655). */
 export const REGLE_CONDITION_AJOUTER_LABEL = 'Ajouter une condition'
 export const REGLE_CONDITION_RETIRER_LABEL = 'Retirer la condition'
 export const REGLE_CONDITION_NOM_LABEL = 'Nom (optionnel)'
@@ -925,6 +966,29 @@ export const REGLE_NIVEAU_MESURE_ARTICULE: Record<FigureLevel, string> = {
 export const REGLE_APPLIQUER_LABEL = 'Appliquer'
 export const REGLE_RETIRER_LABEL = 'Retirer la règle de cette page'
 export const REGLE_PANNEAU_AIDE_TEXT = 'La page ne paraît — sommaire, pagination, Aperçu et chaque Format — que là où sa Règle est Oui. Sans territoire, elle paraît partout.'
+/** L’étiquette « S’applique si » (#1655, ADR-0060 décisions 2–4) : celle qui ouvre l’éditeur d’une Règle de Page ou de Modèle, près du titre. */
+export const REGLE_APPLIQUE_SI_LABEL = 'S’applique si'
+export function regleAppliqueSiLabel(texte: string | null | undefined): string {
+  return texte?.trim() ? `${REGLE_APPLIQUE_SI_LABEL} : ${texte}` : `${REGLE_APPLIQUE_SI_LABEL}…`
+}
+/** Le titre du dialogue de l’éditeur de Règle (les deux portées) : l’étiquette sans le détail verbalisé. */
+export const REGLE_PANNEAU_TITRE_LABEL = 'S’applique si…'
+/** Le bandeau de l’Atelier quand le Modèle ne serait pas Oui pour le territoire choisi (#1655). */
+export const REGLE_MODELE_BANDEAU_ATELIER_TEXT = 'Ce modèle ne serait pas proposé pour ce territoire'
+/** Le message du Cahier publié ouvert pour un territoire où sa Règle de Modèle n’est pas Oui (#1655). */
+export const REGLE_MODELE_PUBLIE_TEXT = 'Ce modèle ne s’applique pas à ce territoire'
+/** Le libellé « utilisée par… » d’une Règle de Modèle (#1655). */
+export function regleDuModeleLabel(titreModele: string): string {
+  return `Règle du modèle « ${titreModele} »`
+}
+/** L’usage d’une Condition par la Règle du Modèle en cours d’édition (refus de suppression). */
+export const REGLE_MODELE_UTILISATION_LABEL = 'la règle du modèle'
+export const REGLE_MODELE_RETIRER_LABEL = 'Retirer la règle de ce modèle'
+export const REGLE_PANNEAU_AIDE_MODELE_TEXT = 'Le modèle n’est proposé pour un territoire que là où sa Règle est Oui. Sans territoire, rien n’est évalué.'
+/** L’ajout d’une Condition depuis l’éditeur de Règle (#1655) : « + Nouvelle condition ». */
+export const REGLE_NOUVELLE_CONDITION_LABEL = '+ Nouvelle condition'
+/** Une Condition relative au territoire (« même EPCI que le territoire »…) citée par une Règle : refusée dans l’éditeur (#1655, ADR-0060 décision 3). */
+export const REGLE_CONDITION_RELATIVE_EXCLUE_TEXT = 'Une condition relative au territoire ne peut pas être utilisée dans une Règle.'
 export const REGLE_AUCUNE_CONDITION_TEXT = 'Aucune condition pour l’instant : ajoutez-en une pour que la Règle puisse être Oui quelque part.'
 export const REGLE_SEUIL_AU_MOINS_LABEL = 'au moins'
 export const REGLE_SEUIL_AU_PLUS_LABEL = 'au plus'
@@ -938,9 +1002,6 @@ export function regleConditionInutiliseeLabel(lettres: readonly string[]): strin
   return lettres.length > 1
     ? `Conditions ${lettres.join(', ')} non utilisées dans l’expression.`
     : `Condition ${lettres[0] ?? ''} non utilisée dans l’expression.`
-}
-export function reglePageVerbaliseeLabel(texte: string): string {
-  return `${REGLE_PAGE_PREFIXE_LABEL} : ${texte}`
 }
 const FORMAT_COMPTE_FILTRE = new Intl.NumberFormat('fr-FR')
 

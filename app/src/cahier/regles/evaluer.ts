@@ -72,16 +72,21 @@ export function resoudreRegle(
   return resolu.ok ? { arbre: resolu.arbre, erreur: null } : { arbre: null, erreur: resolu.erreur }
 }
 
-/** La valeur (Oui / Non / Inconnu) de chaque Condition lettrée sur ce territoire. */
+/**
+ * La valeur (Oui / Non / Inconnu) de chaque Condition lettrée sur ce territoire.
+ * `liste` est la liste du Cahier, threadée telle quelle au registre — jamais
+ * synthétisée depuis le record.
+ */
 export function evaluerConditions(
   conditions: Record<string, ConditionRegleEntree>,
   territoire: Territoire,
   ctx: ContexteFiltre,
+  liste: ListeConditionsCahier,
   registre?: RegistreConditions,
 ): Record<string, ValeurTriFiltre> {
   const valeurs: Record<string, ValeurTriFiltre> = {}
   for (const lettre of Object.keys(conditions).sort()) {
-    valeurs[lettre] = evaluerCondition(conditions[lettre]!.condition, territoire, ctx, registre)
+    valeurs[lettre] = evaluerCondition(conditions[lettre]!.condition, territoire, ctx, liste, registre, lettre)
   }
   return valeurs
 }
@@ -112,7 +117,7 @@ export function evaluerRegle(
   registre?: RegistreConditions,
 ): ResultatRegle {
   if (!territoire) return { kind: 'sans-territoire' }
-  const conditions = evaluerConditions(entreesReferenceesRegle(expression ?? '', liste), territoire, ctx, registre)
+  const conditions = evaluerConditions(entreesReferenceesRegle(expression ?? '', liste), territoire, ctx, liste, registre)
   const { arbre, erreur } = resoudreRegle(expression, liste)
   if (!arbre) {
     return {
@@ -165,11 +170,15 @@ export type ResultatChoix =
  * gagnante, « Sinon » (la dernière Branche, son expression n'est jamais
  * évaluée) sinon. Sans territoire : rien n'est évalué, « Sinon » est
  * désignée pour l'Aperçu — résultat distinct, jamais Inconnu.
+ * `liste` est la liste RÉELLE du Cahier (requise, revue 2) : un Rang de
+ * Branche résout son « Parmi » contre elle, et les Branches se parsient sur
+ * ses lettres — jamais une liste synthétique du seul record du Choix.
  */
 export function evaluerChoix(
   choix: ChoixSpecData,
   territoire: Territoire | null | undefined,
   ctx: ContexteFiltre,
+  liste: ListeConditionsCahier,
   registre?: RegistreConditions,
 ): ResultatChoix {
   const branches = choix.branches ?? []
@@ -177,13 +186,26 @@ export function evaluerChoix(
   if (!territoire) {
     return { kind: 'sans-territoire', brancheIndex: indexSinon, indexSinon, conditions: {} }
   }
-  const conditions = evaluerConditions(choix.conditions, territoire, ctx, registre)
+  // Une seule liste (ADR-0060 décisions 1–2) : les Conditions évaluées sont
+  // le sous-ensemble des lettres DU CAHIER que les Branches citent — jamais
+  // un record local au Choix (revue round 3).
+  const conditionsCiteesParLesBranches: Record<string, ConditionRegleEntree> = {}
+  for (const branche of branches) {
+    for (const lettre of lettresReferenceesExpression(branche.expression ?? '')) {
+      if (!conditionsCiteesParLesBranches[lettre] && liste.entrees[lettre]) {
+        conditionsCiteesParLesBranches[lettre] = liste.entrees[lettre]
+      }
+    }
+  }
+  const conditions = evaluerConditions(conditionsCiteesParLesBranches, territoire, ctx, liste, registre)
   const valeurs: ValeurTriFiltre[] = []
   const erreursExpressions: Record<number, string> = {}
   for (let index = 0; index < branches.length - 1; index += 1) {
+    const branche = branches[index]
+    if (!branche) { valeurs.push('inconnu'); continue }
     const resolu = parserExpressionLettres<ConditionRegleEntree, FeuilleExpressionRegle>(
-      branches[index]!.expression ?? '',
-      choix.conditions,
+      branche.expression ?? '',
+      liste.entrees,
       (lettre) => ({ kind: 'predicat', lettre }),
       { exigerToutesLesLettres: false },
     )

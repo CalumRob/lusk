@@ -96,6 +96,15 @@
   font: var(--type-figure-legend);
 }
 
+/* La Règle verbalisée sous le titre de la Page (#1655 revue : une seule
+   définition, partagée par `PresentationPage` et le repli production du
+   wrapper « S’applique si » — jamais deux copies scopées). */
+.atelier-page__regle {
+  margin: 0 0 var(--space-3, 12px);
+  color: var(--editorial-muted, var(--muted, #666));
+  font-size: 13px;
+}
+
 /* ---------------------------------------------------------- mes cahiers */
 
 .atelier-mes-cahiers {

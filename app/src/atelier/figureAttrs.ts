@@ -10,13 +10,14 @@ import { verifierListeStockable, type ListeConditionsCahier } from '@/cahier/con
 import { META_FIGURE_AUTO_SUPPRESS } from './editorSchema'
 
 /**
- * Pose les attributs du nœud racine (liste des Conditions, Règle de Page)
- * dans la transaction en cours (#1654 revue) : `setDocAttribute` de ProseMirror,
- * le changement voyage dans le pas d'annulation de la transaction.
+ * Pose les attributs du nœud racine (liste des Conditions, Règles de Page
+ * et de Modèle) dans la transaction en cours (#1654 revue, #1655) :
+ * `setDocAttribute` de ProseMirror, le changement voyage dans le pas
+ * d'annulation de la transaction.
  */
 export function remplacerAttributsDoc(
   tr: Transaction,
-  attrs: { conditions?: ListeConditionsCahier | null; regle?: string | null },
+  attrs: { conditions?: ListeConditionsCahier | null; regle?: string | null; regleModele?: string | null },
 ): Transaction {
   // La couture d'écriture unique de la liste de session (insertion, édition, panneau) :
   // une Condition sans borne ne s'y écrit jamais (#1654, round 5).
@@ -50,7 +51,7 @@ export function setFigureAttrs(
   ed: Editor,
   pos: number,
   attrs: Record<string, unknown>,
-  docAttrs?: { conditions?: ListeConditionsCahier | null; regle?: string | null },
+  docAttrs?: { conditions?: ListeConditionsCahier | null; regle?: string | null; regleModele?: string | null },
 ): void {
   let tr = ed.state.tr.setNodeMarkup(pos, undefined, attrs)
   // Même transaction (#1654 revue) : la liste des Conditions portée par le

@@ -132,7 +132,8 @@ export function compterMembresGenerateur(
     reference,
     cohorts: options.cohorts ?? new Map(),
     discovery: options.discovery ?? [],
-    territoireFocal: options.territoireFocal ?? options.cahier ?? null,
+    // Focal explicite (y compris null) prime ; absent seulement, celui du Cahier.
+    territoireFocal: options.territoireFocal !== undefined ? options.territoireFocal : (options.cahier ?? null),
   }
   const { candidats, passants } = membresAuNiveau(filtreEffectif, sourceResolu.territoire, niveau, ctx)
   return { eligibles: candidats, retenus: passants }

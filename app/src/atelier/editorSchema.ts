@@ -36,6 +36,7 @@ import {
 
 import { isRecord } from '@/payload/semanticRows'
 import { entreeListeInvalidePath } from '@/cahier/regles/validation'
+import { indiceLettre, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
 import FigureNodeView from './FigureNodeView.vue'
 import FigureLegendEntryNodeView from './FigureLegendEntryNodeView.vue'
 import { figureSelectionTactilePlugin } from './figureSelection'
@@ -552,9 +553,15 @@ function refConditionsDepuisHtml(el: HTMLElement): unknown {
   const { cahierId, entrees } = valeur
   if (typeof cahierId !== 'string' || !cahierId || !isRecord(entrees)) return null
   // Forme fermée (même loi que le fichier du Cahier) : une seule entrée
-  // invalide refuse toute la charge, jamais une liste partielle.
+  // invalide refuse toute la charge, jamais une liste partielle. Le contexte
+  // est la référence copiée entière, passée au validateur de chaque entrée.
+  // Le compteur couvre les lettres présentes (jamais réattribuée en dessous).
+  const listeRef: ListeConditionsCahier = {
+    entrees: entrees as ListeConditionsCahier['entrees'],
+    allouees: Math.max(-1, ...Object.keys(entrees).filter((l) => /^[A-Z]+$/.test(l)).map(indiceLettre)) + 1,
+  }
   for (const [lettre, entree] of Object.entries(entrees)) {
-    if (entreeListeInvalidePath(lettre, entree, 'conditionsRef') !== null) return null
+    if (entreeListeInvalidePath(lettre, entree, 'conditionsRef', listeRef) !== null) return null
   }
   return { cahierId, entrees }
 }
@@ -784,16 +791,19 @@ const FigureTextAutoExt = Extension.create({
 
 /**
  * Le nœud racine : il porte, le temps de la session d'édition, la liste des
- * Conditions du Cahier et la Règle de la Page (#1654 revue) — là où l'historique
- * Tiptap les couvre, pour qu'un Valider (figure + liste) soit UN pas d'annulation.
+ * Conditions du Cahier et les Règles de la Page et du Modèle (#1654 revue,
+ * #1655) — là où l'historique Tiptap les couvre, pour qu'un Valider
+ * (figure + liste) soit UN pas d'annulation.
  * Ces attributs ne sont jamais émis dans le document stocké (retirés à la sortie
- * de l'éditeur) : la source au repos reste `Cahier.conditions` / `CahierPage.regle`.
+ * de l'éditeur) : la source au repos reste `Cahier.conditions` /
+ * `CahierPage.regle` / `Cahier.regle`.
  */
 const CahierDocumentNode = TiptapDocument.extend({
   addAttributes() {
     return {
       conditions: { default: null },
       regle: { default: null },
+      regleModele: { default: null },
     }
   },
 })

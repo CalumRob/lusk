@@ -13,7 +13,10 @@
  */
 import { TYPES_TERRITOIRE } from '@/payload/types'
 
-import { borneManquanteLabel, FIGURE_FILTRE_CONDITION_NIVEAU_TEXT, territoireManquantLabel } from '../content'
+import {
+  borneManquanteLabel, FIGURE_FILTRE_CONDITION_NIVEAU_TEXT, rangIncompletLabel, territoireManquantLabel,
+  type MotifIncompletRang,
+} from '../content'
 import {
   expressionAutomatique, lettresReferenceesExpression, parserExpressionFiltre, renommerLettresExpression,
   type FiltreConditionEntree,
@@ -21,7 +24,9 @@ import {
 } from '../figure/core/filtreNotions'
 import { groupesDesBarres } from '../figure/barres/types'
 import type { CahierFigureSpec, CahierFigureSpecResolu } from '../figure/types'
-import { predicatAttribut, predicatTerritoire, predicatValeur } from '../regles/registreConditions'
+import { motifIncompletRang, predicatAttribut, predicatTerritoire, predicatValeur } from '../regles/registreConditions'
+
+export { resoudreGroupeRang, type GroupeRangResolu } from '../regles/registreConditions'
 import type { ConditionRegleEntree, ConditionRegleStockee } from '../regles/types'
 
 export type { ConditionRegleEntree, ConditionRegleStockee }
@@ -76,17 +81,72 @@ export function lettresDeLaListe(liste: ListeConditionsCahier): string[] {
   return Object.keys(liste.entrees).sort((a, b) => indiceLettre(a) - indiceLettre(b))
 }
 
+/** Une Condition incomplète de la liste : sa lettre, le motif et le message lecteur (#1656). */
+export interface ConditionIncomplete {
+  lettre: string
+  motif: 'borne-manquante' | 'territoire-manquant' | MotifIncompletRang
+  message: string
+}
+
+/**
+ * Les Conditions incomplètes de la liste, dans l'ordre des lettres — qu'une
+ * expression les cite ou non. UNE loi pour tous les kinds (#1656, #1665) : une
+ * Valeur sans borne (« libre »), une Territoire sans territoire choisi et un
+ * Rang auquel il manque un champ (indicateur, « Parmi » illisible ou
+ * cyclique, comparaison) sont « incomplets » au même titre. Le Filtre et le panneau les gardent en
+ * brouillon ; une telle Condition ne se stocke jamais (le validateur fermé
+ * du stockage la refuse et le rechargement jetterait le Cahier entier).
+ * Les dialogues désactivent Valider / Appliquer via `premiereConditionIncomplete` (construite sur cette loi).
+ */
+export function conditionsIncompletes(liste: ListeConditionsCahier): ConditionIncomplete[] {
+  const out: ConditionIncomplete[] = []
+  for (const lettre of lettresDeLaListe(liste)) {
+    const test = liste.entrees[lettre]!.condition
+    if (test.kind === 'valeur' && test.libre === true) {
+      out.push({ lettre, motif: 'borne-manquante', message: borneManquanteLabel([lettre]) })
+    } else if (test.kind === 'territoire' && (!Array.isArray(test.territoires) || test.territoires.length === 0)) {
+      out.push({ lettre, motif: 'territoire-manquant', message: territoireManquantLabel([lettre]) })
+    } else if (test.kind === 'rang') {
+      const motif = motifIncompletRang(test)
+      if (motif) out.push({ lettre, motif: motif.motif, message: rangIncompletLabel(lettre, motif.motif) })
+    }
+  }
+  return out
+}
+
+/** Les lettres incomplètes de la liste (toute kind), dans l'ordre permanent. */
+export function lettresIncompletes(liste: ListeConditionsCahier): string[] {
+  return conditionsIncompletes(liste).map((incomplete) => incomplete.lettre)
+}
+
+/**
+ * La raison unique affichée par Valider / Appliquer tant qu'une Condition est
+ * incomplète : les Valeurs sans borne groupées en une phrase (« Posez une
+ * borne pour B et D… »), puis chaque Rang incomplet nommé par son champ.
+ */
+export function raisonConditionsIncompletes(liste: ListeConditionsCahier): string | null {
+  const incompletes = conditionsIncompletes(liste)
+  if (!incompletes.length) return null
+  const parties: string[] = []
+  const sansBorne = incompletes.filter((i) => i.motif === 'borne-manquante').map((i) => i.lettre)
+  if (sansBorne.length) parties.push(borneManquanteLabel(sansBorne))
+  const sansTerritoire = incompletes.filter((i) => i.motif === 'territoire-manquant').map((i) => i.lettre)
+  if (sansTerritoire.length) parties.push(territoireManquantLabel(sansTerritoire))
+  for (const incomplete of incompletes) {
+    if (incomplete.motif !== 'borne-manquante' && incomplete.motif !== 'territoire-manquant') parties.push(incomplete.message)
+  }
+  return parties.join(' ')
+}
+
 /**
  * Les Conditions de Valeur dont aucune borne n'est posée (« libres »), dans
- * l'ordre des lettres — qu'une expression les cite ou non. Le Filtre les garde
- * en brouillon ; une telle Condition ne se stocke jamais (le validateur fermé
- * du stockage la refuse et le rechargement jetterait le Cahier entier).
+ * l'ordre des lettres — cas particulier de `conditionsIncompletes` (#1656) :
+ * le nom survit pour les appelants qui ne jugent que des bornes.
  */
 export function lettresSansBorne(liste: ListeConditionsCahier): string[] {
-  return lettresDeLaListe(liste).filter((lettre) => {
-    const test = liste.entrees[lettre]!.condition
-    return test.kind === 'valeur' && test.libre === true
-  })
+  return conditionsIncompletes(liste)
+    .filter((incomplete) => incomplete.motif === 'borne-manquante')
+    .map((incomplete) => incomplete.lettre)
 }
 
 /**
@@ -96,55 +156,61 @@ export function lettresSansBorne(liste: ListeConditionsCahier): string[] {
  * le Cahier entier).
  */
 export function lettresSansTerritoire(liste: ListeConditionsCahier): string[] {
-  return lettresDeLaListe(liste).filter((lettre) => {
-    const test = liste.entrees[lettre]!.condition
-    return test.kind === 'territoire' && (!Array.isArray(test.territoires) || test.territoires.length === 0)
-  })
+  return conditionsIncompletes(liste)
+    .filter((incomplete) => incomplete.motif === 'territoire-manquant')
+    .map((incomplete) => incomplete.lettre)
 }
 
-export interface ConditionIncomplete {
-  /** Les lettres incomplètes du type de la première, dans l'ordre des lettres. */
+export interface PremiereConditionIncomplete {
+  /** Les lettres incomplètes de la famille de la première, dans l'ordre des lettres. */
   lettres: string[]
-  /** La raison lecteur nommée par lettres pour ce type. */
+  /** La raison lecteur nommée par lettres pour cette famille. */
   raison: string
 }
 
 /**
- * La première Condition incomplète de la liste (revue #1675) : celle dont la
- * lettre vient en premier — Valeur sans borne ou Territoire sans territoire
- * choisi, citée ou non par une expression — et sa raison lecteur. UNE seule
- * loi pour le dialogue de figure (Valider) et le panneau de Règle (Appliquer) :
- * une telle Condition ne se stocke jamais (le validateur fermé la refuse et
- * le rechargement jetterait le Cahier entier).
+ * La première Condition incomplète de la liste (revue #1675, étendue aux Rang
+ * #1656) : celle dont la lettre vient en premier — Valeur sans borne,
+ * Territoire sans territoire choisi ou Rang incomplet, citée ou non par une
+ * expression — et la raison lecteur de SA famille. Construite sur l'unique
+ * loi `conditionsIncompletes` : le dialogue de figure (Valider) et le panneau
+ * de Règle (Appliquer) lisent la même garde, et une telle Condition ne se
+ * stocke jamais (le validateur fermé la refuse et le rechargement jetterait
+ * le Cahier entier).
  */
-export function premiereConditionIncomplete(liste: ListeConditionsCahier): ConditionIncomplete | null {
-  const groupes: Array<{ premier: number; lettres: string[]; raison: string }> = []
-  const sansBorne = lettresSansBorne(liste)
-  if (sansBorne.length) {
-    groupes.push({ premier: indiceLettre(sansBorne[0]!), lettres: sansBorne, raison: borneManquanteLabel(sansBorne) })
+export function premiereConditionIncomplete(liste: ListeConditionsCahier): PremiereConditionIncomplete | null {
+  const incompletes = conditionsIncompletes(liste)
+  const premiere = incompletes[0]
+  if (!premiere) return null
+  if (premiere.motif === 'borne-manquante') {
+    const lettres = lettresSansBorne(liste)
+    return { lettres, raison: borneManquanteLabel(lettres) }
   }
-  const sansTerritoire = lettresSansTerritoire(liste)
-  if (sansTerritoire.length) {
-    groupes.push({ premier: indiceLettre(sansTerritoire[0]!), lettres: sansTerritoire, raison: territoireManquantLabel(sansTerritoire) })
+  if (premiere.motif === 'territoire-manquant') {
+    const lettres = lettresSansTerritoire(liste)
+    return { lettres, raison: territoireManquantLabel(lettres) }
   }
-  if (!groupes.length) return null
-  groupes.sort((a, b) => a.premier - b.premier)
-  return groupes[0]!
+  const rangs = incompletes.filter((i) => i.motif !== 'borne-manquante' && i.motif !== 'territoire-manquant')
+  return { lettres: rangs.map((i) => i.lettre), raison: rangs.map((i) => i.message).join(' ') }
 }
 
 /**
  * La couture d'écriture de la liste de session : une liste portant une
- * Condition sans borne (ou sans territoire choisi) n'entre jamais dans le
- * Cahier. Les dialogues l'empêchent en désactivant Valider / Appliquer ;
- * ceci est l'assertion de dernier recours.
+ * Condition incomplète (sans borne, sans territoire choisi, ou Rang sans
+ * champ) n'entre jamais dans le Cahier. Les dialogues l'empêchent en
+ * désactivant Valider / Appliquer ; ceci est l'assertion de dernier recours,
+ * construite sur l'unique loi `conditionsIncompletes`.
  */
 export function verifierListeStockable(liste: ListeConditionsCahier): void {
-  const sansBorne = lettresSansBorne(liste)
-  const sansTerritoire = lettresSansTerritoire(liste)
-  if (!sansBorne.length && !sansTerritoire.length) return
+  const incompletes = conditionsIncompletes(liste)
+  if (!incompletes.length) return
   const raisons: string[] = []
+  const sansBorne = incompletes.filter((i) => i.motif === 'borne-manquante').map((i) => i.lettre)
   if (sansBorne.length) raisons.push(`${borneManquanteLabel(sansBorne)} (Condition sans borne : ${sansBorne.join(', ')})`)
+  const sansTerritoire = incompletes.filter((i) => i.motif === 'territoire-manquant').map((i) => i.lettre)
   if (sansTerritoire.length) raisons.push(`${territoireManquantLabel(sansTerritoire)} (Condition sans territoire choisi : ${sansTerritoire.join(', ')})`)
+  const rangs = incompletes.filter((i) => i.motif !== 'borne-manquante' && i.motif !== 'territoire-manquant')
+  for (const incomplete of rangs) raisons.push(`${incomplete.message} (Condition Rang incomplète : ${incomplete.lettre})`)
   throw new Error(`Liste de Conditions non stockable : ${raisons.join(' ')}`)
 }
 
@@ -238,13 +304,24 @@ export function retirerConditionDuBrouillon(
 
 /* --------------------------------------------------- couture avec le Filtre */
 
+/** Le contexte de conversion d'un Rang vers le moteur de filtre (#1656) : sa lettre et sa liste. */
+export interface ContexteConversionRang {
+  lettre: string
+  liste: ListeConditionsCahier
+}
+
 /**
  * Le test d'une Condition de la liste en entrée du moteur de Filtre de
- * population : Attribut → référence + « dans », Valeur → Cellule + seuil.
+ * population : Attribut → référence + « dans », Valeur → Cellule + seuil,
+ * Rang → prédicat Rang résolu par le registre (incomplet = libre, inerte).
  * Une Condition de niveau n'a pas d'équivalent en population (toutes les
  * lignes d'une figure partagent un niveau) : null, jamais un prédicat inventé.
+ * Un Rang sans `contexte` (lettre + liste) ne peut pas être converti : null.
  */
-export function entreeFiltreDepuisTest(test: ConditionRegleStockee): FiltreConditionEntree | null {
+export function entreeFiltreDepuisTest(
+  test: ConditionRegleStockee,
+  contexte?: ContexteConversionRang,
+): FiltreConditionEntree | null {
   // Même conversion que l'évaluation des Règles (`predicatAttribut`/`predicatValeur`
   // du registre, libre compris) : une seule couture test → prédicat du moteur.
   if (test.kind === 'attribut') {
@@ -265,6 +342,20 @@ export function entreeFiltreDepuisTest(test: ConditionRegleStockee): FiltreCondi
     const predicat = predicatTerritoire(test)
     return { source: predicat.source, condition: predicat.condition }
   }
+  if (test.kind === 'rang') {
+    if (!contexte) return null
+    const incomplet = motifIncompletRang(test) !== null
+    return {
+      source: {
+        kind: 'rang', rang: test,
+        niveau: test.niveauMesure, liste: contexte.liste,
+      },
+      // Le seuil factice n'est jamais lu : la branche Rang du moteur juge le
+      // Rang lui-même ; `libre` (incomplet) le rend inerte comme une Valeur libre.
+      condition: { kind: 'au-moins', valeur: 0 },
+      ...(incomplet ? { libre: true } : {}),
+    }
+  }
   return null
 }
 
@@ -274,6 +365,7 @@ export function entreeFiltreDepuisTest(test: ConditionRegleStockee): FiltreCondi
  * Valeur. Les autres combinaisons n'existent pas dans les éditeurs : null.
  */
 export function testDepuisEntreeFiltre(entree: FiltreConditionEntree): ConditionRegleStockee | null {
+  if (entree.source.kind === 'rang') return entree.source.rang
   if (entree.source.kind === 'territoire') {
     if (entree.condition.kind !== 'dans') return null
     const territoires: Array<{ type: (typeof TYPES_TERRITOIRE)[number]; territoire: string }> = []
@@ -357,7 +449,7 @@ export function resoudreFiltreDepuisListe(
   for (const lettre of referencees) {
     const entree = liste.entrees[lettre]
     if (!entree) continue
-    const converted = entreeFiltreDepuisTest(entree.condition)
+    const converted = entreeFiltreDepuisTest(entree.condition, { lettre, liste })
     if (converted) conditions[lettre] = converted
   }
   const resolu = parserExpressionFiltre(texte, conditions, { exigerToutesLesLettres: false })

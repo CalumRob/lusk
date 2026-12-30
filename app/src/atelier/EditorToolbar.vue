@@ -450,10 +450,6 @@ const encodingLabel = (enc: FigureEncoding): string => {
         <button type="button" class="ed-btn" :disabled="!canRedo" title="Rétablir" aria-label="Rétablir" @mousedown.prevent @click="emit('redo')"><Redo2 :size="16" /></button>
       </div>
 
-      <!-- Entrée « Conditions de la Page… » (#1631) : fournie par l'hôte
-           derrière le chargeur dev-only — la boîte à outils ne connaît que
-           l'emplacement, jamais le panneau ni son libellé. -->
-      <slot name="conditions-page" />
     </div>
 
     <div v-if="isFigure" class="ed-toolbar__context ed-toolbar__context--figure" role="group" aria-label="Figure">

@@ -48,8 +48,15 @@ Modèles the reader picks from.
    and opening the Modèle directly for that territory says it does not apply. In the Atelier the
    Modèle stays editable, with a notice.
 
-5. **Rang** is written as Indicateur → Parmi (a Filtre over the Cahier's Conditions, evaluated
-   relative to the Modèle's territory) → Comparaison; the ADR-0053 law is unchanged.
+5. **Rang** is a way of judging an Indicateur Condition, not a kind of its own in the selector:
+   Indicateur → Valeur \| Rang; in Rang mode, Parmi → Comparaison replaces the bounds.
+   Switching keeps the Indicateur (and its measured level) and resets the rest. **Parmi** is
+   a territorial scope relative to the territory being ranked itself: the territories of the
+   measured level sharing its own values for the chosen published reference categories
+   (none = the level entire). It is not an expression over Condition letters — authors no
+   longer create Conditions just to describe the group (owner design decision, #1656 round 11,
+   superseding the Filtre-over-letters wording above; UX shape from round 6). The ADR-0053
+   law is unchanged.
 
 6. **Choix in « Modifier »: one Branche at a time, by tabs.** The default tab is the Branche that
    applies to the current territory, so « Modifier » and « Aperçu » paginate alike; the author

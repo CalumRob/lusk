@@ -192,7 +192,7 @@ describe('filtre — analyse pour une cible (inclusion, membres, aucun)', () => 
     cohorte(population, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
     cohorte(population, 'epci', [['200000001', 35_000], ['200000002', 25_000]]),
   ]
-  const ctx = { reference, cohorts: indexCohorts(cohorts), discovery }
+  const ctx = { reference, cohorts: indexCohorts(cohorts), discovery, territoireFocal: null }
   const communeA = reference.find((t) => t.territoire === '22001')!
   const epciX = reference.find((t) => t.territoire === '200000001')!
   const bretagne = reference.find((t) => t.territoire === '53')!
@@ -250,6 +250,7 @@ describe('filtre — analyse pour une cible (inclusion, membres, aucun)', () => 
       { kind: 'territoire', territoires: [{ type: 'commune', territoire: '22001' }] },
       epciX,
       ctx,
+      liste,
     )).toBe('non')
     const gros = analyserFiltrePourCible(arbre, epciX, 'nuage', ctx)
     expect(gros.passants).toEqual([])
@@ -418,7 +419,7 @@ describe('filtre — analyse pour une cible (inclusion, membres, aucun)', () => 
 })
 
 describe('filtre — verbalisation du sous-titre auto', () => {
-  const ctx = { reference, discovery }
+  const ctx = { reference, discovery , territoireFocal: null }
   const rural: FiltrePredicat = {
     kind: 'predicat',
     source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' },
@@ -482,7 +483,7 @@ describe('filtre — prédicats relatifs au territoire (#1463)', () => {
   const communeC = reference.find((t) => t.territoire === '29001')!
   const bretagne = reference.find((t) => t.territoire === '53')!
   const ctxFocal = { reference, cohorts: indexCohorts([]), discovery, territoireFocal: communeA }
-  const ctxSansFocal = { reference, cohorts: indexCohorts([]), discovery }
+  const ctxSansFocal = { reference, cohorts: indexCohorts([]), discovery, territoireFocal: null }
   const relatif = (attribut: string, valeurs: string[]): FiltreExpression => ({
     kind: 'predicat',
     source: { kind: 'reference', attribut, niveau: 'commune' },
@@ -537,7 +538,7 @@ describe('filtre — prédicats relatifs au territoire (#1463)', () => {
   })
 
   it('verbalisation : le libellé relatif en toutes lettres, jamais le sentinelle ni un code', () => {
-    const ctx = { reference, discovery }
+    const ctx = { reference, discovery , territoireFocal: null }
     const epci = enSpec(relatif('epci', ['@territoire']) as FiltrePredicat)
     expect(verbaliserFiltre(epci, ctx)).toBe('Même EPCI que le territoire')
     expect(verbaliserFiltre(enSpec(relatif('classe-densite', ['@territoire']) as FiltrePredicat), ctx))
@@ -780,7 +781,7 @@ describe('filtre Nuage — membres et EPCI entiers', () => {
   })
 
   it('verbalisation : libellé irrésolu ⇒ générique honnête, jamais un code', () => {
-    const ctxV = { discovery: discoveryNuage, reference }
+    const ctxV = { discovery: discoveryNuage, reference , territoireFocal: null }
     const inconnu = enSpec(pred({ source: { kind: 'cellule', cellule: { resource: 'ressource-inconnue-xyz', coordinates: {} }, niveau: 'commune' } }))
     const texteInconnu = verbaliserFiltre(inconnu, ctxV) ?? ''
     expect(texteInconnu).toContain('Variable indisponible')
@@ -1401,7 +1402,7 @@ describe('filtre — ancêtres sur référence multi-régions', () => {
     const commune = referenceSansLien.find((t) => t.territoire === '56001')!
     expect(contrepartieAuNiveau(commune, 'region', referenceSansLien)).toBeNull()
     const cohortsRegion: AdmittedCohort[] = [cohorte(population, 'region', [['53', 100_000], ['52', 100_000]])]
-    const ctxSansLien = { reference: referenceSansLien, cohorts: indexCohorts(cohortsRegion), discovery }
+    const ctxSansLien = { reference: referenceSansLien, cohorts: indexCohorts(cohortsRegion), discovery, territoireFocal: null }
     const predicatRegion = pred({ source: { kind: 'cellule', cellule: population, niveau: 'region' }, condition: { kind: 'au-moins', valeur: 50_000 } })
     const analyse = analyserFiltrePourCible(predicatRegion, commune, 'nuage', ctxSansLien)
     expect(analyse.effet).toBe('aucun')
@@ -1412,7 +1413,7 @@ describe('filtre — ancêtres sur référence multi-régions', () => {
     const commune = reference.find((t) => t.territoire === '22001')!
     expect(contrepartieAuNiveau(commune, 'region', reference)?.territoire).toBe('53')
     const cohortsRegion: AdmittedCohort[] = [cohorte(population, 'region', [['53', 100_000]])]
-    const ctxMono = { reference, cohorts: indexCohorts(cohortsRegion), discovery }
+    const ctxMono = { reference, cohorts: indexCohorts(cohortsRegion), discovery, territoireFocal: null }
     const predicatRegion = pred({ source: { kind: 'cellule', cellule: population, niveau: 'region' }, condition: { kind: 'au-moins', valeur: 50_000 } })
     const analyse = analyserFiltrePourCible(predicatRegion, commune, 'nuage', ctxMono)
     expect(analyse.effet).toBe('inclusion')
@@ -1433,7 +1434,7 @@ describe('filtre — ancêtres sur référence multi-régions', () => {
     // Sa région reste unique (les deux départements pointent la même).
     expect(contrepartieAuNiveau(epci, 'region', referenceDeuxDeps)?.territoire).toBe('53')
     const cohortsDeps: AdmittedCohort[] = [cohorte(population, 'departement', [['22', 100_000], ['29', 100_000]])]
-    const ctxDeux = { reference: referenceDeuxDeps, cohorts: indexCohorts(cohortsDeps), discovery }
+    const ctxDeux = { reference: referenceDeuxDeps, cohorts: indexCohorts(cohortsDeps), discovery , territoireFocal: null }
     const predicatDep = pred({ source: { kind: 'cellule', cellule: population, niveau: 'departement' }, condition: { kind: 'au-moins', valeur: 50_000 } })
     const analyse = analyserFiltrePourCible(predicatDep, epci, 'nuage', ctxDeux)
     expect(analyse.effet).toBe('aucun')
@@ -1445,7 +1446,7 @@ describe('filtre — ancêtres sur référence multi-régions', () => {
       cohorte(population, 'epci', [['200000001', 35_000], ['200000002', 25_000]]),
       cohorte(population, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
     ]
-    const ctxBretagne = { reference, cohorts: indexCohorts(cohorts), discovery }
+    const ctxBretagne = { reference, cohorts: indexCohorts(cohorts), discovery , territoireFocal: null }
     const bretagne = reference.find((t) => t.territoire === '53')!
     const predicatEpci = pred({ source: { kind: 'cellule', cellule: population, niveau: 'epci' }, condition: { kind: 'au-moins', valeur: 30_000 } })
     const analyse = analyserFiltrePourCible(predicatEpci, bretagne, 'nuage', ctxBretagne)
@@ -1458,7 +1459,7 @@ describe('filtre — ancêtres sur référence multi-régions', () => {
     const cohortsMulti: AdmittedCohort[] = [
       cohorte(population, 'region', [['53', 100_000]]),
     ]
-    const ctxMulti = { reference, cohorts: indexCohorts(cohortsMulti), discovery }
+    const ctxMulti = { reference, cohorts: indexCohorts(cohortsMulti), discovery , territoireFocal: null }
     const bretagne = reference.find((t) => t.territoire === '53')!
     const predicatRegion = pred({ source: { kind: 'cellule', cellule: population, niveau: 'region' }, condition: { kind: 'au-moins', valeur: 50_000 } })
     const analyse = analyserFiltrePourCible(predicatRegion, bretagne, 'nuage', ctxMulti)
@@ -1474,7 +1475,7 @@ describe('filtre — prédicats sans effet neutres, exclusion par une seule éva
     cohorte(population, 'epci', [['200000001', 35_000], ['200000002', 25_000]]),
     cohorte(population, 'region', [['53', 100_000]]),
   ]
-  const ctx = { reference, cohorts: indexCohorts(cohorts), discovery }
+  const ctx = { reference, cohorts: indexCohorts(cohorts), discovery, territoireFocal: null }
   const bretagne = reference.find((t) => t.territoire === '53')!
   const epciX = reference.find((t) => t.territoire === '200000001')!
   const predRegion = pred({ source: { kind: 'cellule', cellule: population, niveau: 'region' }, condition: { kind: 'au-moins', valeur: 50_000 } })
