@@ -421,6 +421,16 @@ describe('toile de Barres groupées (#1452)', () => {
     expect(wrapper.emitted('update:spec')).toBeUndefined()
   })
 
+  it('figure réduite : seul le dessin est disposé à la taille réelle puis réduit (#1663 revue round 11)', () => {
+    const w = monter(specSimple(), modeleSimple(), {
+      largeurFigurePx: 1010, echelleFigure: 0.5, largeurFigureReduitePx: 505, hauteurFigureReduitePx: 170,
+    })
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('width: 1010px')
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('transform: scale(0.5)')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('width: 505px')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('height: 170px')
+  })
+
   it('un petit déplacement au clic ne réordonne rien dans la spec (#1452 revue)', async () => {
     const wrapper = monter(specSimple(), modeleSimple())
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement

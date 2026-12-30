@@ -1767,3 +1767,41 @@ describe('rangée Données — Retirer ne retire que le filtre de figure (#1453)
     expect(specFigure().bars!.bars[0]!.barres[1]!.segments[0]!.filtre).toBe('A')
   })
 })
+
+describe('toile — la figure réduite traverse hôte → panneau → toile (#1663 revue round 11)', () => {
+  it('les props atteignent le dessin rendu et la hauteur d’outils (marges comprises) est retranchée de la hauteur utile', async () => {
+    // Tailles simulées : colonne 2000×300, boîte de figure à 40 px du haut du
+    // contenu (outils + interstices), contenu de figure 340. L'échelle attendue
+    // est donc (300-40)/340 — sans la soustraction elle vaudrait 300/340.
+    const proto = HTMLElement.prototype
+    const restaurations: Array<() => void> = []
+    const stub = (prop: 'clientWidth' | 'clientHeight' | 'offsetHeight' | 'offsetTop', get: (el: HTMLElement) => number) => {
+      const ancienne = Object.getOwnPropertyDescriptor(proto, prop)
+      Object.defineProperty(proto, prop, { configurable: true, get() { return get(this as HTMLElement) } })
+      restaurations.push(() => {
+        delete (proto as Record<string, unknown>)[prop]
+        if (ancienne) Object.defineProperty(proto, prop, ancienne)
+      })
+    }
+    stub('clientWidth', (el) => el.classList.contains('choix-donnees__toile-gauche') ? 2000 : el.classList.contains('choix-donnees__corps--sections') ? 2400 : 0)
+    stub('clientHeight', (el) => el.classList.contains('choix-donnees__toile-gauche') ? 300 : 0)
+    stub('offsetHeight', (el) => el.hasAttribute('data-figure-contenu') ? 340 : 0)
+    stub('offsetTop', (el) => el.classList.contains('canvas-figure') ? 40 : 0)
+    const ancienRO = (globalThis as Record<string, unknown>).ResizeObserver
+    ;(globalThis as Record<string, unknown>).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }
+    try {
+      const w = monterChoix(specUI({ groupes: [groupePop('g1', 'Créneau', [barrePopUI('b1', littoralC)])] }))
+      await nextTick()
+      const contenu = w.find('[data-figure-contenu]')
+      expect(contenu.exists()).toBe(true)
+      expect(contenu.attributes('style')).toContain('width: 1010px')
+      expect(contenu.attributes('style')).toContain('transform: scale(0.7647058823529411)')
+      const boite = w.find('.canvas-figure')
+      expect(boite.attributes('style')).toContain('width: 772px')
+      expect(boite.attributes('style')).toContain('height: 260px')
+    } finally {
+      restaurations.forEach((r) => r())
+      ;(globalThis as Record<string, unknown>).ResizeObserver = ancienRO
+    }
+  })
+})

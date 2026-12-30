@@ -145,7 +145,7 @@ function monterAnneau(spec: CahierFigureSpec) {
   return { w, modele }
 }
 
-function monterToile(spec: CahierFigureSpec, options: { withModel?: boolean; celluleCourante?: FigureAnneauPart['cell'] | null; attach?: boolean } = {}) {
+function monterToile(spec: CahierFigureSpec, options: { withModel?: boolean; celluleCourante?: FigureAnneauPart['cell'] | null; attach?: boolean; figure?: Record<string, unknown> } = {}) {
   const modele = composer(spec).anneau!
   const w = mount(AnneauCanvas, {
     ...(options.attach ? { attachTo: document.body } : {}),
@@ -158,6 +158,7 @@ function monterToile(spec: CahierFigureSpec, options: { withModel?: boolean; cel
       discovery,
       cible: { kind: 'anneau', anneauId: spec.anneau!.groupes[0]?.rings[0]?.id ?? 'r1' },
       celluleCourante: options.celluleCourante ?? null,
+      ...options.figure,
     },
   })
   return { w, modele }
@@ -749,6 +750,17 @@ describe('Anneau — Total d’un indicateur de bout en bout (#1581)', () => {
 })
 
 describe('AnneauCanvas — groupes, unité par anneau et sélection (#1575, #1581)', () => {
+  it('figure réduite : seul le dessin est disposé à la taille réelle puis réduit (#1663 revue round 11)', () => {
+    const spec = specAnneau({ groupes: [groupe([ring('r1', [part(cellA)])], 'g1')] })
+    const { w } = monterToile(spec, {
+      figure: { largeurFigurePx: 1010, echelleFigure: 0.5, largeurFigureReduitePx: 505, hauteurFigureReduitePx: 170 },
+    })
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('width: 1010px')
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('transform: scale(0.5)')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('width: 505px')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('height: 170px')
+  })
+
   it('un groupe plein (3 anneaux) offre un nouveau groupe au lieu d’un quatrième anneau', () => {
     const spec = specAnneau({
       groupes: [groupe([

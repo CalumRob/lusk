@@ -231,6 +231,18 @@ function monterPanneau(composant: unknown, controleur: ControleurPanneau, etat: 
 const cell: FigureCell = { resource: 'simple', coordinates: {} }
 
 describe('PanneauNuage monté seul (#1556)', () => {
+  it('figure réduite : seul le dessin est disposé à la taille réelle puis réduit (#1663 revue round 11)', () => {
+    const { env, etat } = creerHote(figurePourPrereglage('nuage', 'commune')!, ['x', 'y'])
+    const controleur = creerPanneauNuage(env)
+    const w = monterPanneau(PanneauNuage, controleur, etat, {
+      largeurFigurePx: 1010, echelleFigure: 0.5, largeurFigureReduitePx: 505, hauteurFigureReduitePx: 170,
+    })
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('width: 1010px')
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('transform: scale(0.5)')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('width: 505px')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('height: 170px')
+  })
+
   it('choisit une ressource : un encodage simple entre dans le brouillon et passe au requis suivant', () => {
     const { env, etat } = creerHote(figurePourPrereglage('nuage', 'commune')!, ['x', 'y'])
     etat.activeEncoding = 'x'
