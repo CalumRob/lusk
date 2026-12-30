@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { pourcentageLargeurFigure } from '@/cahier/document'
-import { echellePourTenir, largeurColonneToileFigure, largeurReelleFigure } from '@/cahier/figure/dialogue/toile'
+import { echellePourTenir, largeurColonneToileFigure, largeurReelleFigure, stylesFigureReduite } from '@/cahier/figure/dialogue/toile'
 
 describe('largeurReelleFigure (#1667 absorbé dans #1663, revue round 6)', () => {
   it('la fraction de la colonne du Format courant (Web), sans réduction', () => {
@@ -58,6 +58,26 @@ describe('largeurColonneToileFigure (#1663 revue round 9)', () => {
     expect(largeurColonneToileFigure(0, 505)).toBe(0)
     expect(largeurColonneToileFigure(1400, 0)).toBe(0)
     expect(largeurColonneToileFigure(Number.NaN, 505)).toBe(0)
+  })
+})
+
+describe('stylesFigureReduite (#1663 revue round 10)', () => {
+  it('à l’échelle 1 : le contenu à la largeur réelle, la boîte à la taille réduite', () => {
+    const styles = stylesFigureReduite({ largeurReellePx: 1010, largeurReduitePx: 1010, hauteurReduitePx: 340, echelle: 1 })
+    expect(styles.contenu).toEqual({ width: '1010px' })
+    expect(styles.boite).toEqual({ width: '1010px', height: '340px' })
+  })
+
+  it('réduite : transform uniforme sur le contenu, boîte à la place exacte', () => {
+    const styles = stylesFigureReduite({ largeurReellePx: 1010, largeurReduitePx: 505, hauteurReduitePx: 170, echelle: 0.5 })
+    expect(styles.contenu).toEqual({ width: '1010px', transform: 'scale(0.5)', transformOrigin: 'top left' })
+    expect(styles.boite).toEqual({ width: '505px', height: '170px' })
+  })
+
+  it('rien quand la taille réelle n’est pas mesurée (tests, montage)', () => {
+    const styles = stylesFigureReduite({ largeurReellePx: 0, largeurReduitePx: 0, hauteurReduitePx: 0, echelle: 1 })
+    expect(styles.boite).toBeUndefined()
+    expect(styles.contenu).toBeUndefined()
   })
 })
 

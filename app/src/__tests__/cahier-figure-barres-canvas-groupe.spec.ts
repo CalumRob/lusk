@@ -269,24 +269,25 @@ describe('toile de Barres groupées (#1452)', () => {
     const wrapper = monter(spec, { ...modele([groupeModele('g1', [membre])]), sharedName: 'Indicateur' })
     await wrapper.find('[data-barre-id="b1::22001"]').trigger('click')
     const bouton = () => wrapper.find('[data-afficher-nom-barre]')
-    expect(bouton().attributes('aria-pressed')).toBe('true')
-    await bouton().trigger('click')
+    const cochee = () => (bouton().element as HTMLInputElement).checked
+    expect(cochee()).toBe(true)
+    await bouton().trigger('change')
     const masque = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
     expect(masque.bars[0]!.barres[0]!.showName).toBe(false)
     await wrapper.setProps({ spec: masque })
-    expect(bouton().attributes('aria-pressed')).toBe('false')
-    await bouton().trigger('click')
+    expect(cochee()).toBe(false)
+    await bouton().trigger('change')
     const visible = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
     expect(visible.bars[0]!.barres[0]!.showName).toBe(true)
     await wrapper.setProps({ spec: visible })
-    expect(bouton().attributes('aria-pressed')).toBe('true')
+    expect(cochee()).toBe(true)
   })
 
   it('le panneau règle l’affichage du nom de la barre et du libellé du créneau (#1564)', async () => {
     const wrapper = monter(specSimple(), modeleSimple())
     await wrapper.find('[data-barre-id="a"]').trigger('click')
-    expect(wrapper.find('[data-afficher-nom-barre]').attributes('aria-pressed')).toBe('true')
-    await wrapper.find('[data-afficher-nom-barre]').trigger('click')
+    expect((wrapper.find('[data-afficher-nom-barre]').element as HTMLInputElement).checked).toBe(true)
+    await wrapper.find('[data-afficher-nom-barre]').trigger('change')
     const apresBarre = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
     expect(apresBarre.bars[0]!.barres[0]!.showName).toBe(false)
     expect(apresBarre.bars[1]!.barres[0]!.showName).toBeUndefined()
@@ -302,8 +303,8 @@ describe('toile de Barres groupées (#1452)', () => {
     await groupe.find('[data-barre-id="a"]').trigger('click')
     // Dans un créneau multiple, le dessin trace le libellé du créneau : pas de bascule par barre.
     expect(groupe.find('[data-afficher-nom-barre]').exists()).toBe(false)
-    expect(groupe.find('[data-afficher-nom-groupe]').attributes('aria-pressed')).toBe('true')
-    await groupe.find('[data-afficher-nom-groupe]').trigger('click')
+    expect((groupe.find('[data-afficher-nom-groupe]').element as HTMLInputElement).checked).toBe(true)
+    await groupe.find('[data-afficher-nom-groupe]').trigger('change')
     const apresGroupe = groupe.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
     expect(apresGroupe.bars[0]!.showName).toBe(false)
     // La surcharge du créneau prime sur celle de ses barres.
@@ -316,8 +317,8 @@ describe('toile de Barres groupées (#1452)', () => {
     }
     const precedent = monter(avecPrecedence, modele([groupeModele('ga', [sousBarreModele('a', 50, 'ga'), sousBarreModele('b', 20, 'ga')])]))
     await precedent.find('[data-barre-id="a"]').trigger('click')
-    expect(precedent.find('[data-afficher-nom-groupe]').attributes('aria-pressed')).toBe('false')
-    await precedent.find('[data-afficher-nom-groupe]').trigger('click')
+    expect((precedent.find('[data-afficher-nom-groupe]').element as HTMLInputElement).checked).toBe(false)
+    await precedent.find('[data-afficher-nom-groupe]').trigger('change')
     expect((precedent.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec).bars[0]!.showName).toBe(true)
   })
 
