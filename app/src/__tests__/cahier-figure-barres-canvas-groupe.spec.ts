@@ -4,7 +4,7 @@
  * du créneau, ajout dans le groupe, hors du groupe) — une écriture par dépôt.
  */
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import BarresCanvas from '@/cahier/figure/barres/BarresCanvas.vue'
 import type {
@@ -382,6 +382,24 @@ describe('toile de Barres groupées (#1452)', () => {
     await wrapper.find('[data-barre-id="a"]').trigger('click')
     expect(wrapper.find('[data-panneau]').exists()).toBe(true)
     expect(wrapper.find('[data-panneau]').attributes('aria-label')).toBe('Barre 1')
+  })
+
+  it('la capture du pointeur ne s’arme qu’au seuil de glisser : un appui simple reste un clic sur le segment (#1663 revue round 8)', async () => {
+    const wrapper = monter(specSimple(), modeleSimple())
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    svg.getBoundingClientRect = () => domRect({ width: 640, height: 340 })
+    const groupe = wrapper.find('[data-barre-id="a"]').element as unknown as Element & { setPointerCapture?: (id: number) => void }
+    const capture = vi.fn()
+    groupe.setPointerCapture = capture
+    // Appui simple, sans déplacement : aucune capture — le clic qui suit vise
+    // encore le rectangle du segment (sinon le navigateur reciblerait le clic
+    // sur le <g> et la sélection de segment ne se ferait jamais au pointeur réel).
+    await wrapper.find('[data-barre-id="a"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 7, clientX: 200, clientY: 100 })
+    expect(capture).not.toHaveBeenCalled()
+    // Au-delà du seuil de 4 px, le glisser s’arme et la capture suit le geste.
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { pointerId: 7, clientX: 320, clientY: 100 })
+    expect(capture).toHaveBeenCalledWith(7)
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup', { clientX: 320, clientY: 100 })
   })
 
   it('un petit déplacement au clic ne réordonne rien dans la spec (#1452 revue)', async () => {
