@@ -813,7 +813,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect(wRegion.find('[data-developper]').attributes('disabled')).toBeUndefined()
   })
 
-  it('Courbe : clic sur une série du dessin la sélectionne sur la toile ; les lignes restent le mécanisme de la section (#1663 revue round 4)', async () => {
+  it('Courbe : clic sur une série du dessin bascule sa sélection Territoire(s) sur la toile unique (#1488 restauré, #1663 revue round 5)', async () => {
     const spec = docCourbe([serie('s1', FIXED_REGION), serie('s2', FIXED_EPCI_X)])
     const w = monterChoix(spec)
     await attendreAcquisitions()
@@ -822,12 +822,13 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect(serieDessin.exists()).toBe(true)
     await serieDessin.trigger('click')
     expect(serieDessin.classes()).toContain('cahier-courbe__serie--choisie')
-    await w.find('[data-territoire-cible="s1"]').trigger('click')
     expect(w.find('[data-territoire-cible="s1"]').attributes('aria-pressed')).toBe('true')
     await w.find('[data-territoire-cible="s2"]').trigger('click')
     expect(w.find('[data-territoire-cible="s2"]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-territoire-cible="s1"]').attributes('aria-pressed')).toBe('true')
-    expect(w.find('[data-serie-id="s1"]').classes()).toContain('cahier-courbe__serie--choisie')
+    await serieDessin.trigger('click')
+    expect(w.find('[data-territoire-cible="s1"]').attributes('aria-pressed')).toBe('false')
+    expect(w.find('[data-territoire-cible="s2"]').attributes('aria-pressed')).toBe('true')
   })
 
   it('Dialogue Développer : CahierDialog natif, focus initial sur Annuler, fermeture rendant le focus au déclencheur', async () => {
