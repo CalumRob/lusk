@@ -133,21 +133,6 @@ describe('Squelette partagé des dialogues de figure (#1606)', () => {
     expect(w.find('.choix-donnees__back').exists()).toBe(false)
   })
 
-  it('mode plein : une vue pleine largeur sans colonnes liste / détail', () => {
-    const w = monter({ mode: 'plein' }, {
-      plein: '<section class="plein-essai">Filtre</section>',
-      liste: '<div class="liste-essai">Liste</div>',
-      detail: '<div class="detail-essai">Détail</div>',
-    })
-
-    expect(w.find('.choix-donnees__corps .plein-essai').exists()).toBe(true)
-    expect(w.find('.choix-donnees__corps > .plein-essai').exists()).toBe(true)
-    expect(w.find('.choix-donnees__gauche').exists()).toBe(false)
-    expect(w.find('.choix-donnees__droite').exists()).toBe(false)
-    expect(w.find('.liste-essai').exists()).toBe(false)
-    expect(w.find('.detail-essai').exists()).toBe(false)
-  })
-
   it('mode état : l’état remplace le corps et la toile, le pied reste', () => {
     const w = monter({ mode: 'etat' }, {
       etat: '<p class="etat-essai">Chargement</p>',

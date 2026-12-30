@@ -1841,7 +1841,9 @@ describe('Territoire(s) — lignes partagées Barres / Anneaux (#1581)', () => {
     await attendreAcquisitions()
     expect(w.findAll('button').some((b) => b.text() === 'Anneaux')).toBe(true)
     const ongletToile = w.find('[data-onglet="toile"]')
-    expect(ongletToile.text()).toContain('Anneaux')
+    // #1663 : la section de la toile s'appelle « Données » (son résumé compte les anneaux).
+    expect(ongletToile.text()).toContain('Données')
+    expect(ongletToile.text()).toContain('anneau')
   })
 
   it('les deux marques partagent le même composant de ligne et le même en-tête de groupe (aucune copie par marque)', () => {

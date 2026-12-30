@@ -118,9 +118,9 @@ describe('DataChooser (#1327)', () => {
     expect(w.text()).toContain('Boulangerie')
     expect(w.text()).toContain('Suivant : Y')
     // did not jump to Y encoding selection state (Y still empty)
-    const encButtons = w.findAll('.choix-donnees__enc')
+    const encButtons = w.findAll('[data-onglet]')
     const xBtn = encButtons.find((b) => b.text().includes('X'))!
-    expect(xBtn.classes()).toContain('choix-donnees__enc--actif')
+    expect(xBtn.classes()).toContain('choix-donnees__section-entete--actif')
   })
 
   it('le Valider du pied applique les details en attente', async () => {
@@ -241,20 +241,20 @@ describe('DataChooser (#1327)', () => {
       texts: {},
     }
     const parEncodage = (w: ReturnType<typeof mountChooser>, nom: string) =>
-      w.findAll('.choix-donnees__enc-cell').find((cell) => cell.find('.choix-donnees__enc-nom').text().startsWith(nom))!
+      w.findAll('.choix-donnees__section').find((cell) => cell.find('.choix-donnees__section-nom').text().startsWith(nom))!
 
     const w = mountChooser({ spec, targetEncoding: 'x' })
     // nuage : X et Y requis (jamais retirables), Taille et Couleur optionnels.
-    expect(parEncodage(w, 'X').find('.choix-donnees__enc-retirer').exists()).toBe(false)
-    expect(parEncodage(w, 'Y').find('.choix-donnees__enc-retirer').exists()).toBe(false)
-    expect(parEncodage(w, 'Taille').find('.choix-donnees__enc-retirer').exists()).toBe(false) // pas de valeur
-    expect(parEncodage(w, 'Couleur').find('.choix-donnees__enc-retirer').exists()).toBe(true)
+    expect(parEncodage(w, 'X').find('.choix-donnees__section-retirer').exists()).toBe(false)
+    expect(parEncodage(w, 'Y').find('.choix-donnees__section-retirer').exists()).toBe(false)
+    expect(parEncodage(w, 'Taille').find('.choix-donnees__section-retirer').exists()).toBe(false) // pas de valeur
+    expect(parEncodage(w, 'Couleur').find('.choix-donnees__section-retirer').exists()).toBe(true)
 
     // Le même document avec un Prereglage qui ne requiert que Y : X devient optionnel.
     const customPrereglage = { id: 'custom', label: 'Perso', description: 'desc', mark: 'point' as const, encodings: ['y'] as const }
     const w2 = mountChooser({ spec: { ...spec, prereglage: 'custom' }, prereglages: [customPrereglage], targetEncoding: 'x' })
-    expect(parEncodage(w2, 'X').find('.choix-donnees__enc-retirer').exists()).toBe(true)
-    expect(parEncodage(w2, 'Y').find('.choix-donnees__enc-retirer').exists()).toBe(false)
+    expect(parEncodage(w2, 'X').find('.choix-donnees__section-retirer').exists()).toBe(true)
+    expect(parEncodage(w2, 'Y').find('.choix-donnees__section-retirer').exists()).toBe(false)
   })
 
   it('re-valider un Nuage avec repères via le dialogue les conserve après commit cohérence (#1536)', async () => {
@@ -290,7 +290,7 @@ describe('DataChooser (#1327)', () => {
     }
     const suivant = (w: ReturnType<typeof mountChooser>) => w.findAll('button').find((b) => b.text().startsWith('Suivant'))
     const encBouton = (w: ReturnType<typeof mountChooser>, nom: string) =>
-      w.findAll('.choix-donnees__enc').find((b) => b.find('.choix-donnees__enc-nom').text().startsWith(nom))!
+      w.findAll('[data-onglet]').find((b) => b.find('.choix-donnees__section-nom').text().startsWith(nom))!
     async function choisirAedar(w: ReturnType<typeof mountChooser>) {
       const item = w.findAll('.choix-donnees__item').find((b) => b.text().toLowerCase().includes('quipements') || b.text().toLowerCase().includes('boulangerie'))
       expect(item, 'aedar item').toBeTruthy()
@@ -457,12 +457,12 @@ describe('Éditeur de figure en sections (#1663)', () => {
 })
 
 describe('Modale du choix de données élargie sur bureau, inchangée sur téléphone (#1489 ronde 2)', () => {
-  it('le dialogue et la toile font min(1120px, …) sur bureau ; le palier 760px garde le pleine largeur téléphone', () => {
+  it('le dialogue et la toile font min(1440px, …) sur bureau (#1663) ; le palier 760px garde le pleine largeur téléphone', () => {
     const atelier = readFileSync(resolve(process.cwd(), 'src/views/AtelierView.vue'), 'utf8').replace(/\r\n/g, '\n')
     // La coquille du dialogue Données vit désormais dans le squelette partagé (#1606).
     const chooser = readFileSync(resolve(process.cwd(), 'src/cahier/figure/dialogue/dialogueFigure.css'), 'utf8').replace(/\r\n/g, '\n')
-    expect(atelier).toContain('.atelier-dialog-figure { max-width: min(1120px, 96vw); width: min(1120px, 96vw); }')
-    expect(chooser).toContain('width: min(1120px, 100%)')
+    expect(atelier).toContain('.atelier-dialog-figure { max-width: min(1440px, 96vw); width: min(1440px, 96vw); }')
+    expect(chooser).toContain('width: min(1440px, 100%)')
     // Téléphone inchangé : les règles du palier existant restent entières des deux côtés.
     expect(atelier).toContain('@media (max-width: 760px) {\n  .atelier-dialog-figure { max-width: 100vw; width: 100vw;')
     expect(chooser).toContain('@media (max-width: 760px) {')

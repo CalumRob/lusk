@@ -399,6 +399,7 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
   }
 
   const controleur: ControleurPanneauCourbe = {
+    aToile: true,
     get onglets() { return onglets() },
     niveauVisible: false,
     ariaLabelOnglets: undefined,

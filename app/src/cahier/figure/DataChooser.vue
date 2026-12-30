@@ -2,12 +2,15 @@
 /**
  * Choix des données d'une Figure (#1327, #1556).
  *
- * Un seul choix pour toute la figure : type, puis les onglets partagés
- * (Données / Filtre / Territoire(s) / Couleur). Le parcours de sélection de
+ * Un seul choix pour toute la figure : type, puis les sections de la marque
+ * (Données / Population / Territoire(s) / Couleur, #1663 — les anciens onglets
+ * du panneau, renommés et ordonnés pour le lecteur). Le parcours de sélection de
  * chaque marque vit dans son panneau (`PanneauNuage`, `PanneauBarres`,
- * `PanneauCourbe`) ; ce composant n'est que l'hôte : le sélecteur de type, le
- * brouillon actif, les onglets partagés, le commit unique au « Valider » et la
- * recherche partagée du catalogue. Le choix n'entre dans le document qu'au
+ * `PanneauCourbe`, `PanneauAnneau`) ; ce composant n'est que l'hôte : le sélecteur
+ * de type, le brouillon actif, les sections, le commit unique au « Valider » et la
+ * recherche partagée du catalogue. La toile de la marque occupe la colonne de
+ * gauche du squelette ; les sections défilent à droite (unique zone de
+ * défilement pour `FiltreEditor`). Le choix n'entre dans le document qu'au
  * « Valider ».
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
@@ -27,7 +30,7 @@ import {
   FIGURE_REFERENCES_LABEL, FIGURE_REPERE_CHOISIR_VARIABLE_LABEL,
   FIGURE_COULEUR_PAR_TERRITOIRE_LABEL, FIGURE_COULEUR_PAR_INDICATEUR_LABEL,
   FIGURE_COULEUR_COORDONNEES_INCOMPLETES_LABEL,
-  FIGURE_SECTION_DONNEES_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
+  FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_POPULATION_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
   FIGURE_NUE_LABEL,
   FIGURE_SANS_UNITE_TEXT, FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
   figureReferenceIndisponiblePourNiveauxText,
@@ -194,6 +197,14 @@ const draftCoords = ref<Record<string, string>>({})
 const searchQuery = ref('')
 const detailFilters = ref<Record<string, string>>({})
 const mobileStep = ref<'list' | 'details'>('list')
+/** Le bloc détail du catalogue, cible du défilement téléphone (#1663) : sur
+ * téléphone liste et détail sont empilés dans la colonne des sections, choisir
+ * une ressource fait donc défiler la colonne jusqu'à son détail. */
+const detailCatalogue = ref<HTMLElement | null>(null)
+watch(mobileStep, (step) => {
+  if (step !== 'details' || !estTelephone()) return
+  void nextTick(() => { detailCatalogue.value?.scrollIntoView?.({ block: 'start' }) })
+})
 
 const prereglage = computed<FigurePrereglage>(() =>
   props.prereglages.find((p) => p.id === brouillonActif.value.prereglage) ?? props.prereglages[0]!)
@@ -365,7 +376,6 @@ const contexteFiltreTerritoire = computed(() => ({
 }))
 
 const ongletsActifs = computed<readonly OngletDonnee[]>(() => controleurActif.value.onglets)
-const ariaLabelOnglets = computed<string | undefined>(() => controleurActif.value.ariaLabelOnglets)
 const niveauVisible = computed(() => controleurActif.value.niveauVisible)
 function estModeTerritoire(mode: string): mode is ModeTerritoire {
   return (MODES_TERRITOIRE as readonly string[]).includes(mode)
@@ -1162,22 +1172,60 @@ function startInsert(): void {
 
 const isInsertStart = computed(() => !props.spec && activeEncoding.value === null && !(descActif.value?.aTerritoire ?? false))
 
-/** La vue pleine largeur du corps, dans l'ordre du dialogue : Filtre, Territoire(s), début d'insertion. */
-const branchePleine = computed<'filtre' | 'territoire' | 'debut' | null>(() => {
-  if (props.mode === 'figure' && onglet.value === 'filtre') return 'filtre'
-  if (
-    props.mode === 'figure' && onglet.value === 'territoire'
-    && modeTerritoireActif.value !== null && (descActif.value?.aTerritoire ?? false)
-  ) return 'territoire'
-  if (isInsertStart.value) return 'debut'
-  return null
+/** La section Territoire(s) existe quand la marque la déclare (#1663). */
+const territoireVisible = computed(() =>
+  props.mode === 'figure' && modeTerritoireActif.value !== null && (descActif.value?.aTerritoire ?? false))
+
+/**
+ * Les sections de l'Éditeur (#1663) : les onglets du panneau actif, renommés
+ * pour le lecteur (« Filtre » → « Population », la toile → « Données ») et
+ * ordonnés Données, Population, Territoire(s), Couleur. Le détail des sections
+ * (titres, rangs) sera déclaré par la marque en #1666 ; ici, l'hôte ne fait
+ * que présenter les dimensions que le panneau déclare déjà.
+ */
+const RANG_SECTION: Readonly<Record<string, number>> = { filtre: 1, territoire: 2, colour: 3 }
+const sectionsAffichees = computed<readonly OngletDonnee[]>(() =>
+  ongletsActifs.value
+    .map((entree, index) => ({
+      ...entree,
+      label: entree.id === 'filtre'
+        ? FIGURE_SECTION_POPULATION_LABEL
+        : entree.id === 'toile'
+          ? FIGURE_SECTION_DONNEES_LABEL
+          : entree.label,
+      actif: entree.actif || (isInsertStart.value && index === 0),
+    }))
+    .slice()
+    .sort((a, b) => (RANG_SECTION[a.id] ?? 0) - (RANG_SECTION[b.id] ?? 0)))
+
+/** Mode variable (#1663) : une seule section, le catalogue de la Cellule choisie. */
+const sectionVariable = computed<readonly OngletDonnee[]>(() => [{
+  id: 'variable',
+  label: FIGURE_SECTION_DONNEES_LABEL,
+  choix: encodingStateLabel('colour'),
+  actif: true,
+}])
+const sectionsPourSquelette = computed(() =>
+  props.mode === 'variable' ? sectionVariable.value : sectionsAffichees.value)
+
+/** La marque active rend-elle une toile d'édition dans la colonne de gauche ? */
+const aToileActive = computed(() => controleurActif.value.aToile ?? false)
+
+/**
+ * La section qui porte le catalogue (liste + détail) : celle de la dimension de
+ * données active — l'encodage courant du Nuage, la toile ou la Couleur des
+ * marques à toile. Nulle hors de l'onglet Données (Population / Territoire(s)
+ * prennent alors le corps de leur section).
+ */
+const sectionCatalogueId = computed<string | null>(() => {
+  if (props.mode === 'variable') return 'variable'
+  if (onglet.value !== 'donnees') return null
+  return ongletsActifs.value.find((entree) => entree.actif)?.id ?? null
 })
 
-/** Le mode du corps du squelette : état (chargement / erreur), vue pleine ou colonnes liste / détail. */
-const modeCorps = computed<'colonnes' | 'plein' | 'etat'>(() => {
-  if (props.loading || props.error) return 'etat'
-  return branchePleine.value ? 'plein' : 'colonnes'
-})
+/** Le mode du corps du squelette : état (chargement / erreur) ou sections. */
+const modeCorps = computed<'sections' | 'etat'>(() =>
+  props.loading || props.error ? 'etat' : 'sections')
 
 function onLevelChange(next: FigureLevel): void {
   appliquerAuBrouillonActif((spec) => {
@@ -1408,17 +1456,14 @@ watch(() => props.open, (open) => {
     aria-modal="true"
     :aria-label="FIGURE_SECTION_DONNEES_LABEL"
     :type-label="mode !== 'variable' ? FIGURE_TYPE_LABEL : null"
-    :onglets="mode !== 'variable' ? ongletsActifs : null"
-    :aria-label-onglets="ariaLabelOnglets"
-    :mobile-step="mobileStep"
-    :back-label="FIGURE_INDICATEUR_LABEL"
+    :sections="sectionsPourSquelette"
+    :sans-toile="mode === 'variable' || !aToileActive"
     :mode="modeCorps"
     @click.capture="annulerClicDiffere"
     @input.capture="annulerClicDiffere"
     @keydown.capture="annulerClicDiffere"
     @click.self="surClicAilleurs"
     @clic-ailleurs="surClicAilleurs"
-    @back="mobileStep = 'list'"
     @select="surOnglet"
     @retirer="(id: string) => retirerEncodage(id as FigureEncoding)"
   >
@@ -1466,10 +1511,9 @@ watch(() => props.open, (open) => {
       />
     </template>
 
-    <template #plein>
+    <template #section="{ id }">
       <FiltreEditor
-        v-if="branchePleine === 'filtre'"
-        class="choix-donnees__filtre"
+        v-if="id === 'filtre' && onglet !== 'territoire'"
         :model-value="draftExpression"
         :conditions="draftListe"
         :utilisations="utilisationsEditeur"
@@ -1489,8 +1533,7 @@ watch(() => props.open, (open) => {
         :territoire="props.territoire"
       />
       <OngletTerritoire
-        v-else-if="branchePleine === 'territoire' && modeTerritoireActif !== null"
-        class="choix-donnees__territoire"
+        v-else-if="id === 'territoire' && onglet !== 'filtre' && territoireVisible && modeTerritoireActif !== null"
         :mode="modeTerritoireActif"
         :bars="partieBarsActive"
         :courbe="partieCourbeActive"
@@ -1519,13 +1562,12 @@ watch(() => props.open, (open) => {
         @selection-filtre="surSelectionFiltre"
         @maj-portee-filtre="surSelectionTerritoireFiltre"
       />
-      <div v-else-if="branchePleine === 'debut'" class="choix-donnees__debut">
+      <div v-else-if="isInsertStart && id === sectionsPourSquelette[0]?.id" class="choix-donnees__debut">
         <p class="choix-donnees__debut-texte">{{ prereglage.description }}</p>
         <button type="button" class="choix-donnees__btn choix-donnees__btn--principal" @click="startInsert">{{ FIGURE_CHOISIR_LABEL }}</button>
       </div>
-    </template>
-
-    <template #liste>
+      <div v-else-if="id === sectionCatalogueId" class="choix-donnees__catalogue">
+        <div class="choix-donnees__catalogue-liste">
       <div v-if="mode !== 'variable' && activeEncoding === 'colour' && sourcesCouleur.length" class="choix-donnees__references" data-couleur-source-choix>
         <button
           v-for="source in sourcesCouleur"
@@ -1654,9 +1696,8 @@ watch(() => props.open, (open) => {
         </div>
         <p v-if="!groupesAffiches.length" class="choix-donnees__vide">{{ FIGURE_AUCUN_INDICATEUR_TEXT }}</p>
       </div>
-    </template>
-
-    <template #detail>
+        </div>
+        <div ref="detailCatalogue" class="choix-donnees__catalogue-detail">
       <template v-if="selectedResource">
         <div class="choix-donnees__resultat">
           <p class="choix-donnees__label">{{ FIGURE_RESULTAT_LABEL }}</p>
@@ -1737,6 +1778,8 @@ watch(() => props.open, (open) => {
         <p class="choix-donnees__vide">{{ FIGURE_INDICATEUR_LABEL }}</p>
         <button v-if="activeEncoding && !isRequired(activeEncoding) && encodagesActifs[activeEncoding] && !(activeEncoding === 'colour' && couleurEstDefautMarque)" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="retirerEncodage(activeEncoding!)">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
       </template>
+        </div>
+      </div>
     </template>
 
     <template #pied>
