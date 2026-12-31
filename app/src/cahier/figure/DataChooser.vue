@@ -13,8 +13,8 @@
  * défilement pour `FiltreEditor`). Le choix n'entre dans le document qu'au
  * « Valider ».
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Check, Plus } from 'lucide-vue-next'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
+import { Check, FileText, Monitor, Presentation, Plus, Smartphone } from 'lucide-vue-next'
 
 import { celluleCoordinateLabel, celluleCoordinateName, celluleLabel, celluleTexte } from '@/atelier/celluleLabels'
 import { acquireCelluleRefs } from '@/cellules'
@@ -30,6 +30,7 @@ import {
   FIGURE_REFERENCES_LABEL, FIGURE_REPERE_CHOISIR_VARIABLE_LABEL,
   FIGURE_COULEUR_PAR_TERRITOIRE_LABEL, FIGURE_COULEUR_PAR_INDICATEUR_LABEL,
   FIGURE_COULEUR_COORDONNEES_INCOMPLETES_LABEL,
+  FORMAT_APERCU_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_ICONE, FIGURE_SECTION_POPULATION_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
   FIGURE_NUE_LABEL,
   FIGURE_SANS_UNITE_TEXT, FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
@@ -65,7 +66,7 @@ import FiltreEditor from './filtre/FiltreEditor.vue'
 import { iconeMarque } from './dialogue/EnteteDimension.vue'
 import { type OngletDonnee } from './OngletsDonnees.vue'
 import SqueletteDialogueFigure from './dialogue/SqueletteDialogueFigure.vue'
-import { echellePourTenir, largeurColonneToileFigure, largeurDispositionFigure, plafondEpinglePx } from './dialogue/toile'
+import { colonneEtEchelleToileFigure, formatApercuParDefaut, formatsApercuDisponibles, largeurDispositionFigure, largeurFigurePourFormat } from './dialogue/toile'
 import { estTelephone, REQUETE_TELEPHONE } from './dialogue/telephone'
 import { useMediaQuery } from '@/composables/useMediaQuery'
 import OngletTerritoire from './territoire/OngletTerritoire.vue'
@@ -1281,7 +1282,7 @@ const sansToile = computed(() => props.mode === 'variable')
 /* La taille de la figure dans la toile (#1663 revue round 10, ADR-0062 §5 ;
    addendum téléphone round 12) : SEULE la figure (le dessin de la marque,
    `data-figure-contenu`) est disposée puis réduite uniformément
-   (`echellePourTenir`) pour tenir dans la hauteur restant après la barre
+   (`colonneEtEchelleToileFigure`) pour tenir dans la hauteur restant après la barre
    d'outils (`data-figure-outils`, à 1:1) — jamais reflowée, jamais rognée.
    La disposition (`largeurDispositionFigure`, loi unique de `dialogue/toile.ts`) :
    taille réelle du Format sur bureau ; sur téléphone, la colonne disponible
@@ -1292,6 +1293,26 @@ const sansToile = computed(() => props.mode === 'variable')
    1 et la figure prend sa largeur de disposition. */
 /** Le palier téléphone réactif (#1663 revue round 12, addendum propriétaire) : breakpoint partagé, disposition à la largeur de colonne. */
 const telephone = useMediaQuery(REQUETE_TELEPHONE)
+/**
+ * Le Format d'aperçu de la toile (#1667, décision propriétaire 2026-12-30) :
+ * seuls les Formats disponibles de `FORMATS` (Web, Téléphone aujourd'hui),
+ * défaut = Format courant du Cahier, réinitialisé à la fermeture — choix
+ * d'aperçu seul, ni stocké, ni dans le Brouillon, sans effet sur le Cahier.
+ * Sur téléphone le sélecteur est masqué : la disposition téléphone y est
+ * déjà la loi (ci-dessous). L'icône suit le Format, jamais son libellé.
+ */
+const formatsApercu = formatsApercuDisponibles()
+const formatApercu = ref(formatApercuParDefaut())
+watch(() => props.open, (open) => { if (!open) formatApercu.value = formatApercuParDefaut() })
+const ICONES_FORMAT_APERCU: Readonly<Record<string, Component>> = {
+  web: Monitor,
+  telephone: Smartphone,
+  a4: FileText,
+  diapositives: Presentation,
+}
+function iconeFormatApercu(idFormat: string): Component {
+  return ICONES_FORMAT_APERCU[idFormat] ?? Monitor
+}
 const zoneToile = ref<HTMLElement | null>(null)
 const contenuToile = ref<HTMLElement | null>(null)
 const tailleZoneToile = ref<{ largeur: number; hauteur: number; largeurCorps: number; hauteurCorps: number }>({ largeur: 0, hauteur: 0, largeurCorps: 0, hauteurCorps: 0 })
@@ -1325,7 +1346,13 @@ function mesurerContenuToile(): void {
   const boite = figure?.closest<HTMLElement>('.canvas-figure')
   const epingle = figure?.closest<HTMLElement>('.canvas-epingle')
   if (boite && epingle) {
-    hauteurOutilsToile.value = Math.max(0, boite.getBoundingClientRect().top - epingle.getBoundingClientRect().top)
+    // Bureau (#1667) : le sélecteur de Format d'aperçu, au-dessus de l'ensemble
+    // épinglable dans la toile, fait partie de la hauteur retranchée — on
+    // mesure depuis le haut de la toile. Sur téléphone il est masqué et la
+    // toile n'a pas de boîte (`display: contents`) : l'ensemble épinglable
+    // reste la référence.
+    const debut = !telephone.value && racine ? racine : epingle
+    hauteurOutilsToile.value = Math.max(0, boite.getBoundingClientRect().top - debut.getBoundingClientRect().top)
   } else {
     let outils = 0
     racine?.querySelectorAll<HTMLElement>('[data-figure-outils]').forEach((el) => { outils += el.offsetHeight })
@@ -1377,7 +1404,7 @@ onMounted(() => {
 // Changement de palier, de panneau ou d'onglet : l'ensemble épinglable rendu
 // change (nouvelle boîte, bascule contents ↔ boîte, barre de portée du filtre
 // qui apparaît avec Population) — on remesure et on ré-observe la boîte réelle.
-watch([telephone, panneauComposantActif, onglet], async () => {
+watch([telephone, panneauComposantActif, onglet, formatApercu], async () => {
   await nextTick()
   mesurerZoneToile()
   mesurerContenuToile()
@@ -1390,27 +1417,39 @@ onBeforeUnmount(() => {
   observateurContenu?.disconnect(); observateurContenu = null
 })
 /**
- * La largeur de disposition du dessin : taille réelle du Format sur bureau ;
- * sur téléphone, la colonne disponible × fraction (décision propriétaire).
+ * La largeur de disposition du dessin : sur téléphone (appareil), la colonne
+ * disponible × fraction, comme la page (décision propriétaire) ; sur bureau,
+ * la taille réelle dans le Format d'APERÇU choisi (#1667) — Web par défaut
+ * (le Format courant, loi inchangée), Téléphone à la colonne téléphone de
+ * `FORMATS`, même fraction — réduite ensuite pour tenir, jamais reflowée.
  */
-const largeurDispositionPx = computed(() => largeurDispositionFigure(
-  telephone.value,
-  tailleZoneToile.value.largeur,
-  props.largeurFigure,
-))
+const largeurDispositionPx = computed(() => telephone.value
+  ? largeurDispositionFigure(true, tailleZoneToile.value.largeur, props.largeurFigure)
+  : largeurFigurePourFormat(formatApercu.value, props.largeurFigure))
 /**
- * L'échelle uniforme de tenue de la FIGURE dans la zone restante (après la
- * barre d'outils) : sur bureau la hauteur de la colonne de toile ; sur
- * téléphone la hauteur du corps défilant (la zone épinglée tient dans le
- * viewport). Sur téléphone la disposition épouse déjà la largeur : seule la
- * hauteur peut encore réduire.
+ * La disposition conjointe de la toile (#1667 revue, loi unique
+ * `colonneEtEchelleToileFigure` de `dialogue/toile.ts`) : échelle uniforme et
+ * largeur de colonne calculées ensemble depuis le corps et les hauteurs
+ * mesurées — jamais depuis la colonne courante, qui dépend de la figure
+ * réduite et piégeait la toile à la colonne téléphone après un aller-retour
+ * d'aperçu. Hauteur disponible : sur bureau, la hauteur de la colonne de
+ * gauche moins barre d'outils et sélecteur ; sur téléphone, le budget
+ * épinglable du corps moins les outils (la disposition y épouse déjà la
+ * largeur : seule la hauteur peut encore réduire). La hauteur du contenu ne
+ * mesure que le dessin : les éditeurs sous la figure défilent dans la
+ * colonne, hors budget.
  */
-const echelleToile = computed(() => echellePourTenir(
-  telephone.value ? largeurDispositionPx.value : tailleZoneToile.value.largeur,
-  Math.max(0, (telephone.value ? plafondEpinglePx(tailleZoneToile.value.hauteurCorps) : tailleZoneToile.value.hauteur) - hauteurOutilsToile.value),
-  largeurDispositionPx.value,
-  hauteurFigureToile.value,
-))
+const dispositionToile = computed(() => colonneEtEchelleToileFigure({
+  telephone: telephone.value,
+  largeurCorpsPx: tailleZoneToile.value.largeurCorps,
+  hauteurCorpsPx: tailleZoneToile.value.hauteurCorps,
+  hauteurZonePx: tailleZoneToile.value.hauteur,
+  hauteurOutilsPx: hauteurOutilsToile.value,
+  largeurDispositionPx: largeurDispositionPx.value,
+  hauteurContenuPx: hauteurFigureToile.value,
+}))
+/** L'échelle uniforme de tenue de la FIGURE dans la zone restante. */
+const echelleToile = computed(() => dispositionToile.value.echelle)
 /** La place exacte de la figure réduite dans la colonne (largeur × échelle). */
 const largeurFigureReduitePx = computed(() => Math.floor(largeurDispositionPx.value * echelleToile.value))
 /** La place exacte de la figure réduite dans la colonne (hauteur × échelle) :
@@ -1418,15 +1457,13 @@ const largeurFigureReduitePx = computed(() => Math.floor(largeurDispositionPx.va
  *  réduit, libellés d'axe compris, jamais rognée d'un pixel d'arrondi. */
 const hauteurFigureReduitePx = computed(() => Math.ceil(hauteurFigureToile.value * echelleToile.value))
 /**
- * La largeur de la colonne de toile (#1663 revue round 9) : la loi unique
- * `largeurColonneToileFigure`, appliquée à la largeur RÉDUITE de la figure
- * (réelle × échelle) — le CSS ne fait que consommer la variable. Le téléphone
- * ignore la variable (règle d'empilement dédiée). Sans mesure (tests), repli
- * CSS du squelette.
+ * La largeur de la colonne de toile (#1663 revue round 9, #1667 revue) : la
+ * colonne de la disposition conjointe ci-dessus — le CSS ne fait que
+ * consommer la variable. Le téléphone ignore la variable (règle d'empilement
+ * dédiée). Sans mesure (tests), repli CSS du squelette.
  */
 const styleCorpsToile = computed<Record<string, string> | undefined>(() => {
-  const reduite = Math.round(largeurDispositionPx.value * echelleToile.value)
-  const px = largeurColonneToileFigure(tailleZoneToile.value.largeurCorps, reduite)
+  const px = dispositionToile.value.largeurColonnePx
   return px > 0 ? { '--choix-toile-largeur': `${px}px` } : undefined
 })
 /** Le corps d'une section est-il le catalogue partagé ? */
@@ -1727,6 +1764,27 @@ watch(() => props.open, (open) => {
     <template #toile>
       <div ref="zoneToile" class="choix-donnees__canvas">
         <div ref="contenuToile" class="choix-donnees__canvas-contenu">
+        <!-- Format d'aperçu (#1667) : haut-droit de la toile, aperçu seul.
+             Masqué sur téléphone (la disposition y est déjà celle du téléphone). -->
+        <div
+          v-if="!telephone && formatsApercu.length > 1"
+          class="choix-donnees__canvas-format"
+          role="group"
+          :aria-label="FORMAT_APERCU_LABEL"
+        >
+          <button
+            v-for="format in formatsApercu"
+            :key="format.id"
+            type="button"
+            class="choix-donnees__canvas-format-btn"
+            :data-format-apercu="format.id"
+            :aria-pressed="format.id === formatApercu"
+            @click="formatApercu = format.id"
+          >
+            <AppIcon :icone="iconeFormatApercu(format.id)" :taille="14" />
+            {{ format.label }}
+          </button>
+        </div>
         <component
           :is="panneauComposantActif"
           :controleur="controleurActif"

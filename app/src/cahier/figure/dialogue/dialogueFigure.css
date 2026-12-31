@@ -47,6 +47,14 @@
    tient pas, le contenu garde sa taille réelle. */
 .choix-donnees__canvas { width: 100%; min-width: 0; margin-inline: auto; }
 .choix-donnees__canvas-contenu { width: 100%; min-width: 0; }
+/* Le Format d'aperçu (#1667) : haut-droit de la toile, même langue que la
+   barre d'outils au-dessus du dessin (boutons `--entete` de `toile.css`) —
+   cadre fin, état pressé plein encre. Aperçu seul : aucun effet stocké. */
+.choix-donnees__canvas-format { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 4px; margin-bottom: var(--space-2); }
+.choix-donnees__canvas-format-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 1.9rem; padding: 0.15rem 0.6rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.85rem/1.3 var(--font-body); cursor: pointer; white-space: nowrap; }
+.choix-donnees__canvas-format-btn:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--editorial-ink, var(--ink)); }
+.choix-donnees__canvas-format-btn:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.choix-donnees__canvas-format-btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .choix-donnees__sections-colonne { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; display: grid; align-content: start; }
 /* Tiroirs compacts (#1663 revue, prototype « Pile de calques ») : ni boîte ni
    cadre — un filet fin sépare les sections ; l'en-tête lui-même (icône, libellé,
