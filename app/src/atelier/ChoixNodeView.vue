@@ -35,6 +35,7 @@ import { figureReads } from '@/cahier/figure/read'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { ApplicationReglePage } from '@/cahier/regles/types'
 import { remplacerAttributsDoc } from './figureAttrs'
+import { META_BRANCHE_ACCUEIL_VIDE } from './pmJson'
 import type { FigureContext } from './FigureNodeView.vue'
 
 const props = defineProps(nodeViewProps)
@@ -109,18 +110,23 @@ watch(indexAppliquee, (index) => {
   if (index === null) return
   if (reaarmageTerritoireEnAttente) {
     reaarmageTerritoireEnAttente = false
-    allerABranche(index)
+    // Règlement tardif (r4) : même loi que le changement de territoire —
+    // l'onglet bascule toujours, la sélection ne suit que si elle est
+    // encore dans CE Choix, dans une Branche qui n'est plus montrée.
+    allerABranche(index, false, true)
     return
   }
   ongletActif.value = index
 }, { immediate: true })
 
 /**
- * Tout changement de territoire ramène l'onglet ET la sélection à la Branche
- * appliquée — même quand c'est la même Branche qu'avant (revue) : l'onglet
- * manuel ne survit jamais à un changement de territoire, et la Branche
- * montrée est toujours celle qui tient le curseur. En attente des faits,
- * le repli est « Sinon » jusqu'au règlement (drapeau ci-dessus).
+ * Tout changement de territoire ramène l'onglet à la Branche appliquée —
+ * même quand c'est la même Branche qu'avant : l'onglet manuel ne survit
+ * jamais à un changement de territoire. La sélection, elle, ne suit que
+ * conditionnellement (`allerABranche(..., true)`, r4) : un curseur posé
+ * ailleurs dans la Page — ou déjà dans la Branche appliquée — n'est jamais
+ * volé. En attente des faits, l'onglet montre « Sinon » en repli sans
+ * déplacer la sélection (drapeau ci-dessus, consommé au règlement).
  */
 const cleTerritoire = computed(() => {
   const t = territoire.value
@@ -128,8 +134,13 @@ const cleTerritoire = computed(() => {
 })
 watch(cleTerritoire, () => {
   const appliquee = indexAppliquee.value
-  reaarmageTerritoireEnAttente = appliquee === null
-  allerABranche(appliquee ?? Math.max(0, branches.value.length - 1))
+  if (appliquee === null) {
+    reaarmageTerritoireEnAttente = true
+    ongletActif.value = Math.max(0, branches.value.length - 1)
+    return
+  }
+  reaarmageTerritoireEnAttente = false
+  allerABranche(appliquee, false, true)
 })
 watch(branches, (bs) => {
   if (ongletActif.value > bs.length - 1) ongletActif.value = Math.max(0, bs.length - 1)
@@ -235,6 +246,19 @@ function demanderLecturesBranche(index: number): void {
   if (reads.length) void ctx.demanderLectures(reads)
 }
 
+/** Le rang de la Branche qui tient la sélection, si elle est dans CE Choix. */
+function brancheDeSelection(): number | null {
+  const posChoix = typeof props.getPos === 'function' ? props.getPos() : null
+  if (typeof posChoix !== 'number') return null
+  const $from = props.editor.state.selection.$from
+  for (let d = $from.depth; d > 1; d -= 1) {
+    if ($from.node(d).type.name === 'branche' && $from.before(d - 1) === posChoix) {
+      return $from.index(d - 1)
+    }
+  }
+  return null
+}
+
 /**
  * Aller à une Branche : onglet montré ET sélection ProseMirror dedans — une
  * seule source de vérité pour « la Branche en cours d'édition », celle que
@@ -242,20 +266,46 @@ function demanderLecturesBranche(index: number): void {
  * Branche montrée). Choix de schéma (revue r3) : le contenu d'une Branche
  * reste `*` — une Branche vide est licite au validateur, au stockage et au
  * collage — mais une sélection ne se pose pas dans le vide : à la demande,
- * un paragraphe neuf y est créé dans la même transaction (retiré ensuite,
- * la Branche redevient vide, toujours valide). `Selection.near` seul
- * échapperait à la Branche vide vers la suivante.
+ * un paragraphe neuf y est créé dans la même transaction. `Selection.near`
+ * seul échapperait à la Branche vide vers la suivante.
+ *
+ * Un clic d'onglet n'édite jamais le document (revue r4) : le paragraphe
+ * créé l'est HORS historique (`addToHistory: false`, aucun pas d'annulation)
+ * et le point d'émission unique (`projectionEmise`, DocumentEditor) retire
+ * un paragraphe seul et vide de sa Branche avant toute émission — un clic
+ * sans frappe n'émet donc rien (ni « modifié », ni sauvegarde) et le
+ * document stocké reste identique octet pour octet. La première frappe
+ * écrit dans ce paragraphe en un pas d'annulation ordinaire, qui couvre le
+ * texte seul (le paragraphe, lui, ne voyage jamais jusqu'au parent).
+ *
+ * `conditionnelle` (territoire, règlement des faits) : l'onglet bascule
+ * toujours, mais la sélection ne suit que si elle est encore dans CE Choix,
+ * dans une Branche autre que celle montrée — ailleurs dans la Page, elle
+ * est laissée exactement où l'auteur l'a posée.
  */
-function allerABranche(index: number, focaliser = false): void {
+function allerABranche(index: number, focaliser = false, conditionnelle = false): void {
   ongletActif.value = index
+  if (conditionnelle) {
+    const actuelle = brancheDeSelection()
+    if (actuelle === null || actuelle === index) {
+      demanderLecturesBranche(index)
+      return
+    }
+  }
   const cible = positionsBranches()?.[index]
   if (cible) {
     const ed = props.editor
     let tr = ed.state.tr
+    let paragrapheCree = false
     if (cible.node.childCount === 0) {
       const typeParagraphe = ed.state.schema.nodes.paragraph
-      if (typeParagraphe) tr = tr.insert(cible.pos + 1, typeParagraphe.create())
+      if (typeParagraphe) {
+        tr = tr.insert(cible.pos + 1, typeParagraphe.create())
+        paragrapheCree = true
+      }
     }
+    // Hors historique et sans émission : le paragraphe d'accueil n'est pas une édition.
+    if (paragrapheCree) tr = tr.setMeta('addToHistory', false).setMeta(META_BRANCHE_ACCUEIL_VIDE, true)
     const pos = Math.min(cible.pos + 1, tr.doc.content.size)
     tr.setSelection(Selection.near(tr.doc.resolve(pos), 1))
     ed.view.dispatch(tr)
@@ -272,18 +322,10 @@ function selectionner(index: number): void {
 
 /** Le curseur entré au clavier dans une autre Branche fait suivre l'onglet. */
 watch(tick, () => {
-  const posChoix = typeof props.getPos === 'function' ? props.getPos() : null
-  if (typeof posChoix !== 'number') return
-  const $from = props.editor.state.selection.$from
-  for (let d = $from.depth; d > 1; d -= 1) {
-    if ($from.node(d).type.name === 'branche' && $from.before(d - 1) === posChoix) {
-      const index = $from.index(d - 1)
-      if (index !== ongletActif.value) {
-        ongletActif.value = index
-        demanderLecturesBranche(index)
-      }
-      return
-    }
+  const index = brancheDeSelection()
+  if (index !== null && index !== ongletActif.value) {
+    ongletActif.value = index
+    demanderLecturesBranche(index)
   }
 })
 

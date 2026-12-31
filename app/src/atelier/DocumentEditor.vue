@@ -52,7 +52,7 @@ import {
   type ListeConditionsCahier, type RefConditionsCopiees,
 } from '@/cahier/conditions/listeCahier'
 import { lettresReferenceesExpression, renommerLettresExpression } from '@/cahier/figure/core/filtreNotions'
-import { insererChoix, mettreSelectionSousCondition, typesAncetres } from './pmJson'
+import { insererChoix, META_BRANCHE_ACCUEIL_VIDE, mettreSelectionSousCondition, typesAncetres } from './pmJson'
 import { estBrancheSinon, nouveauChoixDoc } from '@/cahier/regles/projectionChoix'
 import {
   CHOIX_REFUS_FIGURE_LABEL, CHOIX_REFUS_IMBRIQUE_LABEL, CHOIX_REFUS_LISTE_LABEL, CHOIX_REFUS_TABLEAU_LABEL,
@@ -284,6 +284,40 @@ interface ProjectionEmise {
   regleModele: string | null
 }
 
+/** Un paragraphe sans texte ni attribut posé : le paragraphe d'accueil d'une Branche vide (r4). */
+function estParagrapheVide(noeud: JSONContent): boolean {
+  if (noeud.type !== 'paragraph') return false
+  if (noeud.content && noeud.content.length > 0) return false
+  if (!noeud.attrs) return true
+  return Object.values(noeud.attrs).every((valeur) => valeur === null || valeur === undefined)
+}
+
+/**
+ * Retire, dans le JSON émis, le paragraphe seul et vide qu'un clic d'onglet
+ * a créé dans une Branche vide (#1657 revue r4) : ce paragraphe n'existe
+ * que dans l'éditeur (hors historique, voir `ChoixNodeView.allerABranche`),
+ * jamais dans le document stocké — la Branche redevient vide, forme licite
+ * au validateur. Un paragraphe seul et vide écrit par l'auteur au même
+ * endroit est indiscernable de celui-là et partage le même sort : une
+ * Branche sans contenu ne rend rien dans les deux cas.
+ */
+function sansParagrapheSeulVide(noeud: JSONContent): JSONContent {
+  if (!noeud.content) return noeud
+  const content = noeud.content.map(sansParagrapheSeulVide)
+  if (noeud.type === NOM_NOEUD_BRANCHE && content.length === 1) {
+    const seul = content[0]
+    // Sans clé `content` : la forme JSON d'une Branche vide dans l'éditeur,
+    // celle du document de départ — la projection retombe alors exactement
+    // sur le document stocké avant le clic (r4).
+    if (seul && estParagrapheVide(seul)) {
+      const { content: _contenuRetire, ...sansContenu } = noeud
+      void _contenuRetire
+      return sansContenu
+    }
+  }
+  return content.every((enfant, i) => enfant === noeud.content?.[i]) ? noeud : { ...noeud, content }
+}
+
 /**
  * Le document émis au parent, sans effet de bord : le JSON de l'éditeur privé
  * des attributs de session du nœud racine (la source au repos reste le
@@ -298,7 +332,7 @@ function projectionEmise(ed: Editor): ProjectionEmise {
   void _attrsSession
   const racine: JSONContent = Object.keys(autresAttrs).length ? { ...sansAttrs, attrs: autresAttrs } : sansAttrs
   return {
-    doc: sansConditionsRef(racine) as CahierDocument,
+    doc: sansParagrapheSeulVide(sansConditionsRef(racine)) as CahierDocument,
     conditions: conditions ?? null,
     regle: regle ?? null,
     regleModele: regleModele ?? null,
@@ -521,11 +555,17 @@ const editor = useEditor({
   onBeforeCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = true },
   onCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = false; syncFigureDefaults(ed) },
   onTransaction: () => { selTick.value++ },
-  onUpdate: ({ editor: ed }) => {
+  onUpdate: ({ editor: ed, transaction }) => {
+    // Le paragraphe d'accueil d'une Branche vide (r4) : transaction marquée,
+    // projection identique au document stocké (paragraphe retiré à
+    // l'émission) — aucune émission, donc ni « modifié » ni sauvegarde.
+    // Les autres transactions émettent comme avant, session comprise.
+    if (transaction.getMeta(META_BRANCHE_ACCUEIL_VIDE)) return
     const json = docEmis(ed)
-    emisRecemment.push(JSON.stringify(json))
+    const chaine = JSON.stringify(json)
+    emisRecemment.push(chaine)
     if (emisRecemment.length > 12) emisRecemment.shift()
-    emit('update:modelValue', json as CahierDocument)
+    emit('update:modelValue', json)
   },
 })
 

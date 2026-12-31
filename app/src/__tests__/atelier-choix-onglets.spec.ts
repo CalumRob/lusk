@@ -71,9 +71,18 @@ interface Montage {
   vm: InstanceType<typeof DocumentEditor>
   doc: Ref<CahierDocument>
   territoire: Ref<Territoire>
+  /** L'état réglé des faits, pilotable par les tests de règlement tardif (r4). */
+  faits: Ref<boolean>
+  /** Nombre d'émissions `update:modelValue` reçues par le harnais. */
+  emissions: Ref<number>
 }
 
-async function monterEditeur(docInitial: CahierDocument, territoireInitial: Territoire = commune): Promise<Montage> {
+interface OptionsMontage {
+  faitsRegles?: boolean
+  liste?: ListeConditionsCahier
+}
+
+async function monterEditeur(docInitial: CahierDocument, territoireInitial: Territoire = commune, options: OptionsMontage = {}): Promise<Montage> {
   const requeteMedia = {
     matches: false,
     media: '',
@@ -87,10 +96,17 @@ async function monterEditeur(docInitial: CahierDocument, territoireInitial: Terr
   Object.defineProperty(window, 'matchMedia', { value: () => requeteMedia, configurable: true })
   const doc = ref<CahierDocument>(docInitial)
   const territoire = ref<Territoire>(territoireInitial)
+  const faits = ref(options.faitsRegles ?? true)
+  const emissions = ref(0)
   const Harness = defineComponent({
     components: { DocumentEditor },
-    setup() { return { doc } },
-    template: '<DocumentEditor ref="ed" :model-value="doc" :editable="true" @update:modelValue="doc = $event" />',
+    setup() {
+      return {
+        doc,
+        surMaj(nouveauDoc: CahierDocument) { emissions.value += 1; doc.value = nouveauDoc },
+      }
+    },
+    template: '<DocumentEditor ref="ed" :model-value="doc" :editable="true" @update:modelValue="surMaj" />',
   })
   const contexteFigure = {
     reference: ref(atelierReferenceFixture),
@@ -98,9 +114,10 @@ async function monterEditeur(docInitial: CahierDocument, territoireInitial: Terr
     discovery: ref([]),
     loading: ref(false),
     editable: ref(true),
-    conditionsDuCahier: ref(LISTE),
+    conditionsDuCahier: ref(options.liste ?? LISTE),
     cahierId: ref('cahier-choix-test'),
     territoire,
+    faitsRegles: () => ({ referenceReglee: faits.value, celluleReglee: () => faits.value }),
     demanderLectures: async () => undefined,
   }
   const wrapper = mount(Harness, {
@@ -123,7 +140,7 @@ async function monterEditeur(docInitial: CahierDocument, territoireInitial: Terr
   const vm = wrapper.findComponent(DocumentEditor).vm
   const ed = vm.editor
   if (!ed) throw new Error('éditeur non prêt')
-  return { wrapper, ed, vm, doc, territoire }
+  return { wrapper, ed, vm, doc, territoire, faits, emissions }
 }
 
 /** Normalise comme le stockage émis par l'éditeur (attributs null et contenus vides omis). */
@@ -569,6 +586,131 @@ describe('Choix — revue r3 : Branche vide, territoire et sélection, collage d
     expect(documentInvalidPath(doc.value)).toBeNull()
     expect(compterType(ed, 'figure')).toBe(2)
     expect(JSON.stringify(doc.value)).toContain('Beta')
+  })
+})
+
+describe('Choix — revue r4 : un clic d’onglet n’édite pas, un territoire ne vole pas le curseur', () => {
+  const docSinonVideR4 = (): CahierDocument => ({
+    type: 'doc',
+    content: [
+      texte('Avant'),
+      {
+        type: 'choix',
+        content: [
+          { type: 'branche', attrs: { expression: 'A' }, content: [texte('Cas commune')] },
+          { type: 'branche', attrs: { nom: 'Grand cas' }, content: [texte('Autre cas')] },
+          { type: 'branche', content: [] },
+        ],
+      },
+      texte('Après'),
+    ],
+  })
+
+  // Une Condition « valeur » dépend de la référence territoriale : ses faits
+  // non réglés mettent le Choix en attente (une Condition « niveau » n'en
+  // dépend jamais — le règlement tardif ne se jouerait pas).
+  const LISTE_TARD: ListeConditionsCahier = {
+    entrees: {
+      A: { nom: 'Population', condition: { kind: 'valeur', cellule: { resource: 'population', coordinates: {} }, niveauMesure: 'commune', condition: { kind: 'au-moins', valeur: 1 } } },
+    },
+    allouees: 1,
+  }
+
+  function posTexte(ed: Editor, texteCherche: string): number {
+    let trouve = -1
+    ed.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text === texteCherche && trouve < 0) trouve = pos + 1
+      return true
+    })
+    return requis(trouve >= 0 ? trouve : undefined, `texte ${texteCherche}`)
+  }
+
+  it('clic sur l’onglet « Sinon » vide sans frappe : ni annulation, ni émission, document stocké identique ; la frappe est UN pas d’annulation', async () => {
+    const { wrapper, ed, vm, doc, emissions } = await monterEditeur(docSinonVideR4())
+    const avantJson = JSON.stringify(doc.value)
+    const avantEmissions = emissions.value
+    const undoAvant = ed.can().undo()
+    await requis(wrapper.findAll('[data-choix-onglet]')[2], 'onglet 3').trigger('click')
+    await settle()
+    // Le curseur est bien DANS « Sinon » (la boîte l'édite, l'onglet tient)…
+    expect(wrapper.find('[data-choix-onglet][aria-selected="true"]').text()).toContain('Sinon')
+    expect(vm.toolbarState.choix ?? null).toMatchObject({ indexBranche: 2, estSinon: true })
+    // …mais rien d'autre n'a bougé : pas d'émission vers le parent (donc ni
+    // « modifié » ni sauvegarde), pas de pas d'annulation, octet pour octet.
+    expect(emissions.value).toBe(avantEmissions)
+    expect(JSON.stringify(doc.value)).toBe(avantJson)
+    expect(ed.can().undo()).toBe(undoAvant)
+    // La frappe (transaction d'insertion de texte que ProseMirror produit)
+    // écrit dans la Branche et voyage en UN seul pas d'annulation.
+    ed.view.dispatch(ed.state.tr.insertText('Texte du repli', ed.state.selection.from, ed.state.selection.to))
+    await settle()
+    expect(JSON.stringify(doc.value)).toContain('Texte du repli')
+    expect(ed.can().undo()).toBe(true)
+    ed.commands.undo()
+    await settle()
+    expect(JSON.stringify(doc.value)).not.toContain('Texte du repli')
+    expect(normalise(doc.value)).toEqual(normalise(JSON.parse(avantJson)))
+    expect(ed.can().undo()).toBe(undoAvant)
+    expect(documentInvalidPath(doc.value)).toBeNull()
+  })
+
+  it('territoire : curseur HORS du Choix — l’onglet bascule, le curseur ne bouge pas', async () => {
+    const { wrapper, ed, vm, territoire } = await monterEditeur(docAvecChoix())
+    ed.commands.setTextSelection(posTexte(ed, 'Après'))
+    await settle()
+    const selAvant = { from: ed.state.selection.from, to: ed.state.selection.to }
+    territoire.value = region
+    await settle()
+    expect(wrapper.find('[data-choix-onglet][aria-selected="true"]').text()).toContain('Sinon')
+    expect({ from: ed.state.selection.from, to: ed.state.selection.to }).toEqual(selAvant)
+    expect(vm.toolbarState.choix ?? null).toBeNull()
+  })
+
+  it('territoire : curseur déjà dans la Branche appliquée — il ne bouge pas d’un cran', async () => {
+    const { wrapper, ed, vm, territoire } = await monterEditeur(docAvecChoix())
+    ed.commands.setTextSelection(requis(positionsBranche(ed)[0], 'branche 1').pos + 3)
+    await settle()
+    const selAvant = { from: ed.state.selection.from, to: ed.state.selection.to }
+    territoire.value = requis(atelierReferenceFixture.find((t) => t.territoire === '22002'), 'commune B')
+    await settle()
+    const actif = wrapper.find('[data-choix-onglet][aria-selected="true"]')
+    expect(actif.attributes('data-branche-appliquee')).toBeDefined()
+    expect(actif.text()).toContain('Branche 1')
+    expect({ from: ed.state.selection.from, to: ed.state.selection.to }).toEqual(selAvant)
+    expect(vm.toolbarState.choix?.indexBranche).toBe(0)
+  })
+
+  it('faits réglés TARD : l’auteur a quitté le Choix entre-temps — le règlement ne ramène pas le curseur', async () => {
+    const { wrapper, ed, vm, territoire, faits } = await monterEditeur(docAvecChoix(), commune, { faitsRegles: false, liste: LISTE_TARD })
+    ed.commands.setTextSelection(requis(positionsBranche(ed)[0], 'branche 1').pos + 2)
+    territoire.value = region
+    await settle()
+    // Pendant l'attente, l'auteur pose son curseur dans « Après », hors du Choix.
+    ed.commands.setTextSelection(posTexte(ed, 'Après'))
+    await settle()
+    const selAvant = { from: ed.state.selection.from, to: ed.state.selection.to }
+    faits.value = true
+    await settle()
+    const actif = wrapper.find('[data-choix-onglet][aria-selected="true"]')
+    expect(actif.text()).toContain('Sinon')
+    expect(actif.attributes('data-branche-appliquee')).toBeDefined()
+    expect({ from: ed.state.selection.from, to: ed.state.selection.to }).toEqual(selAvant)
+    expect(vm.toolbarState.choix ?? null).toBeNull()
+  })
+
+  it('faits réglés TARD : le curseur est resté dans le Choix — il suit la Branche appliquée', async () => {
+    const { wrapper, ed, vm, territoire, faits } = await monterEditeur(docAvecChoix(), commune, { faitsRegles: false, liste: LISTE_TARD })
+    ed.commands.setTextSelection(requis(positionsBranche(ed)[0], 'branche 1').pos + 2)
+    territoire.value = region
+    await settle()
+    faits.value = true
+    await settle()
+    expect(wrapper.find('[data-choix-onglet][aria-selected="true"]').text()).toContain('Sinon')
+    expect(vm.toolbarState.choix ?? null).toMatchObject({ indexBranche: 2, estSinon: true })
+    const sinon = requis(positionsBranche(ed)[2], 'branche Sinon')
+    const noeudSinon = requis(ed.state.doc.nodeAt(sinon.pos), 'nœud Sinon')
+    expect(ed.state.selection.from).toBeGreaterThan(sinon.pos)
+    expect(ed.state.selection.from).toBeLessThan(sinon.pos + noeudSinon.nodeSize)
   })
 })
 

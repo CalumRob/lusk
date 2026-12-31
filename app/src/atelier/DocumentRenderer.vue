@@ -35,7 +35,15 @@ import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { projeterDocumentChoix } from '@/cahier/regles/projectionChoix'
 import { contexteEvaluationRegles, type FaitsRegles } from '@/cahier/regles/visibilitePage'
 import type { Territoire } from '@/payload/types'
+import { isRecord } from '@/payload/semanticRows'
 import '@/cahier/figure/marks/grilleGroupes.css'
+
+/** Les faits réglés reçus en prop, reconnus par leur forme fermée (revue r4 : aucune assertion). */
+function estFaitsRegles(valeur: unknown): valeur is FaitsRegles {
+  return isRecord(valeur)
+    && typeof valeur.referenceReglee === 'boolean'
+    && typeof valeur.celluleReglee === 'function'
+}
 import './cahierDoc.css'
 
 const props = defineProps<{
@@ -93,7 +101,7 @@ function styleObjectFromString(styleStr: string): Record<string, string> {
 const CahierDocNodes = defineComponent({
   name: 'CahierDocNodes',
   props: {
-    nodes: { type: Array as PropType<readonly any[]>, default: () => [] },
+    nodes: { type: Array as PropType<readonly CahierNode[]>, default: () => [] },
     reference: { type: Array as PropType<readonly any[]>, default: () => [] },
     cohorts: { type: Array as PropType<readonly any[]>, default: () => [] },
     discovery: { type: Array as PropType<readonly any[]>, default: () => [] },
@@ -102,7 +110,7 @@ const CahierDocNodes = defineComponent({
     conditions: { type: Object as PropType<ListeConditionsCahier>, required: true },
     surReessayer: { type: Function as PropType<() => void>, default: undefined },
     territoire: { type: Object as PropType<Territoire | null>, default: null },
-    faitsRegles: { type: Object as PropType<FaitsRegles | undefined>, default: undefined },
+    faitsRegles: { type: Object, default: undefined },
     liensPublies: { type: Boolean, default: false },
   },
   setup(props) {
@@ -112,14 +120,15 @@ const CahierDocNodes = defineComponent({
      * des faits, rien. Une seule projection, la même qu'au plan de lecture.
      */
     const noeudsProjetes = computed(() => {
-      const doc: CahierDocument = { type: 'doc', content: (props.nodes ?? []) as CahierNode[] }
+      const doc: CahierDocument = { type: 'doc', content: [...(props.nodes ?? [])] }
       const ctx = contexteEvaluationRegles({
         reference: props.reference,
         cohorts: props.cohorts,
         discovery: props.discovery,
         territoire: props.territoire ?? null,
       })
-      return projeterDocumentChoix(doc, props.territoire ?? null, ctx, props.conditions, props.faitsRegles).content ?? []
+      const faits = estFaitsRegles(props.faitsRegles) ? props.faitsRegles : undefined
+      return projeterDocumentChoix(doc, props.territoire ?? null, ctx, props.conditions, faits).content ?? []
     })
     const figureSizeStyle = (attrs: any) => {
       const w = String(attrs?.width ?? LARGEUR_FIGURE_DEFAUT)
@@ -466,7 +475,7 @@ const CahierDocNodes = defineComponent({
         default: return null
       }
     }
-    return () => h('div', { class: 'cahier-doc' }, noeudsProjetes.value.map((n: any, i: number) => block(n, i)))
+    return () => h('div', { class: 'cahier-doc' }, noeudsProjetes.value.map((n, i) => block(n, i)))
   }
 })
 </script>

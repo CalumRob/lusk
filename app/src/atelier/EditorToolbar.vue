@@ -126,6 +126,11 @@ const emit = defineEmits<{
 /** Choix et Règles : création et édition sur le serveur de développement seulement (ADR-0059 décision 7). */
 const choixDev = import.meta.env.DEV
 
+/** La valeur saisie dans l'<input> qui a émis l'événement, lue sans assertion (revue r4). */
+function valeurSaisie(event: Event): string {
+  return event.currentTarget instanceof HTMLInputElement ? event.currentTarget.value : ''
+}
+
 const ouvert = ref('')
 /** Aucune section ouverte par défaut (#1391 retour propriétaire) : Données comprise ; tout s'ouvre au clic. */
 const figureSectionsOuvertes = ref<Set<string>>(new Set())
@@ -654,7 +659,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
           data-choix-nom-branche
           :maxlength="BRANCHE_NOM_LONGUEUR_MAX"
           :value="choix.nom"
-          @input="emit('renameBranche', ($event.target as HTMLInputElement).value)"
+          @input="(event) => emit('renameBranche', valeurSaisie(event))"
         />
       </label>
       <button

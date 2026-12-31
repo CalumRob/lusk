@@ -4,6 +4,13 @@ import type { ResolvedPos, Slice } from '@tiptap/pm/model'
 
 import { choixPeutVivreIci, type CahierNode } from '@/cahier/document'
 
+/**
+ * Méta de la transaction qui crée le paragraphe d'accueil d'une Branche
+ * vide (#1657 revue r4) : hors historique côté ChoixNodeView, sans émission
+ * côté DocumentEditor — un clic d'onglet sans frappe n'édite rien.
+ */
+export const META_BRANCHE_ACCUEIL_VIDE = 'cahierBrancheAccueilVide'
+
 /** Slice ProseMirror -> JSON de fragments. */
 export function fragmentJson(slice: Slice): CahierNode[] {
   return slice.content.toJSON()

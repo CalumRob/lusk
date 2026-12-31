@@ -106,7 +106,7 @@ export const BRANCHE_EXPRESSION_LONGUEUR_MAX = 500
  * prédicat ci-dessous — validateur, garde de schéma, insertion, boîte et
  * collage passent tous par `choixPeutVivreIci`, jamais une seconde copie.
  */
-const CONTENEURS_SANS_CHOIX = ['choix', 'branche', 'tableCell', 'tableHeader', 'listItem'] as const
+const CONTENEURS_SANS_CHOIX: ReadonlySet<string> = new Set(['choix', 'branche', 'tableCell', 'tableHeader', 'listItem'])
 
 /** La vraie raison d'un refus de destination pour un Choix (#1657 revue). */
 export type RaisonRefusChoix = 'tableau' | 'liste' | 'figure' | 'imbrique'
@@ -121,7 +121,7 @@ export function raisonRefusChoix(ancetres: readonly string[]): RaisonRefusChoix 
     const type = ancetres[i]
     if (!type) continue
     if (type === 'table') return 'tableau'
-    if ((CONTENEURS_SANS_CHOIX as readonly string[]).includes(type)) {
+    if (CONTENEURS_SANS_CHOIX.has(type)) {
       return type === 'tableCell' || type === 'tableHeader'
         ? 'tableau'
         : type === 'listItem'
