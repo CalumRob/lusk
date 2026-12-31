@@ -65,6 +65,7 @@ import {
   REGLE_NOUVELLE_CONDITION_LABEL,
   REGLE_OUI_LABEL,
   REGLE_PAGE_UTILISATION_LABEL,
+  REGLE_BRANCHE_RETIRER_LABEL, REGLE_BRANCHE_UTILISATION_LABEL, REGLE_PANNEAU_AIDE_BRANCHE_TEXT,
   REGLE_PANNEAU_AIDE_MODELE_TEXT,
   REGLE_PANNEAU_AIDE_TEXT,
   REGLE_PANNEAU_TITRE_LABEL,
@@ -92,8 +93,10 @@ import { contexteEvaluationRegles, lettresInutiliseesRegle, verbaliserRegle } fr
 import type { ApplicationReglePage, ConditionRegleStockee, TerritoireChoisi } from './types'
 
 const props = withDefaults(defineProps<{
-  /** La portée de la Règle éditée (#1655) : Page (défaut) ou Modèle — libellés d’entrée, d’aide et de retrait seulement. */
-  portee?: 'page' | 'modele'
+  /** La portée de la Règle éditée (#1655, #1657) : Page (défaut), Modèle ou Branche d'un Choix — libellés d’entrée, d’aide et de retrait seulement. */
+  portee?: 'page' | 'modele' | 'branche'
+  /** Le texte du déclencheur quand l'appelant le compose (l'onglet d'une Branche, #1657) ; absent = l'étiquette « S'applique si… » de la portée. */
+  etiquetteOuvrir?: string
   regle?: string | null
   /** La liste des Conditions du Cahier (#1654) : le panneau l'édite en brouillon partagé. */
   conditionsDuCahier?: ListeConditionsCahier
@@ -124,13 +127,14 @@ const props = withDefaults(defineProps<{
 }>(), { portee: 'page', regle: null, conditionsDuCahier: () => LISTE_CONDITIONS_VIDE, utilisations: () => ({}), territoire: null, reference: () => [], cohorts: () => [], discovery: () => [], chargement: false, erreurLecture: null, metadonneesEnChargement: false, erreurReference: null, erreurCatalogue: null })
 
 const estModele = computed(() => props.portee === 'modele')
+const estBranche = computed(() => props.portee === 'branche')
 /** L’étiquette du déclencheur (#1655) : « S’applique si : <Règle verbalisée> », ou l’invitation sans Règle. */
 const etiquetteRegle = computed(() => regleAppliqueSiLabel(
   props.regle ? verbaliserRegle(props.regle, props.conditionsDuCahier, ctxVerbalisation.value) || null : null,
 ))
-const aideTexte = computed(() => (estModele.value ? REGLE_PANNEAU_AIDE_MODELE_TEXT : REGLE_PANNEAU_AIDE_TEXT))
-const retirerLabel = computed(() => (estModele.value ? REGLE_MODELE_RETIRER_LABEL : REGLE_RETIRER_LABEL))
-const utilisationLabel = computed(() => (estModele.value ? REGLE_MODELE_UTILISATION_LABEL : REGLE_PAGE_UTILISATION_LABEL))
+const aideTexte = computed(() => (estBranche.value ? REGLE_PANNEAU_AIDE_BRANCHE_TEXT : estModele.value ? REGLE_PANNEAU_AIDE_MODELE_TEXT : REGLE_PANNEAU_AIDE_TEXT))
+const retirerLabel = computed(() => (estBranche.value ? REGLE_BRANCHE_RETIRER_LABEL : estModele.value ? REGLE_MODELE_RETIRER_LABEL : REGLE_RETIRER_LABEL))
+const utilisationLabel = computed(() => (estBranche.value ? REGLE_BRANCHE_UTILISATION_LABEL : estModele.value ? REGLE_MODELE_UTILISATION_LABEL : REGLE_PAGE_UTILISATION_LABEL))
 
 const emit = defineEmits<{ appliquer: [application: ApplicationReglePage] }>()
 
@@ -630,10 +634,11 @@ function retirerRegle(): void {
     <button
       type="button"
       class="regle-panneau__ouvrir"
-      :data-conditions-page-ouvrir="estModele ? undefined : ''"
+      :data-conditions-page-ouvrir="!estModele && !estBranche ? '' : undefined"
       :data-regle-modele-ouvrir="estModele ? '' : undefined"
+      :data-choix-regle-ouvrir="estBranche ? '' : undefined"
       @click="ouvrir"
-    >{{ etiquetteRegle }}</button>
+    >{{ etiquetteOuvrir ?? etiquetteRegle }}</button>
 
     <CahierDialog
       v-if="ouvert"
@@ -786,8 +791,9 @@ function retirerRegle(): void {
           <button
             type="button"
             class="regle-panneau__appliquer"
-            :data-conditions-page-appliquer="estModele ? undefined : ''"
+            :data-conditions-page-appliquer="!estModele && !estBranche ? '' : undefined"
             :data-regle-appliquer="estModele ? '' : undefined"
+            :data-choix-regle-appliquer="estBranche ? '' : undefined"
             :disabled="erreurs.length > 0"
             :aria-describedby="erreurs.length ? erreursId : undefined"
             @click="appliquer"

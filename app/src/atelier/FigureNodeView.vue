@@ -21,6 +21,7 @@ import { cohortKey } from '@/atelier/figureReadPlan'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import { hauteurDessinFigurePx, scatterAxisTitleGeometry, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { FIGURE_VALEURS_CHARGEMENT_TEXT, figurePlotLabel } from '@/cahier/content'
+import type { FaitsRegles } from '@/cahier/regles/visibilitePage'
 import { descripteurRenduOptionnel, styleVariablesGlyphesLegende } from '@/cahier/figure/renduMarque'
 import { resoudreEspacementFigure } from '@/cahier/figure/espacement'
 
@@ -63,11 +64,21 @@ export interface FigureContext {
   synchroniserConditions?: (liste: ListeConditionsCahier, regle: string | null, regleModele?: string | null) => void
   /** L'identité du Cahier courant (presse-papiers de figures, #1654 revue). */
   cahierId?: { value: string }
+  /** Le territoire du Cahier courant (#1657) : les Choix l'évaluent sur lui. */
+  territoire?: { value: Territoire | null }
+  /** Les faits réglés de l'Évaluation (#1657) : « en attente » d'un Choix, même loi que les Règles. */
+  faitsRegles?: () => FaitsRegles
   erreurFigure?: (spec: CahierFigureSpecResolu) => ErreurFigure | null
   /** Chargement propre aux lectures de brouillon du panneau — jamais celui de la Page (round 10). */
   loadingBrouillon?: { value: boolean }
   /** Erreur propre aux lectures de brouillon, montrée dans le panneau seulement. */
   erreurBrouillon?: { value: string | null }
+  /** Réchauffement des métadonnées par le panneau de Règle (#1657, même seam que la Page). */
+  assurerMetadonnees?: () => Promise<void>
+  referenceEnChargement?: { value: boolean }
+  catalogueEnChargement?: { value: boolean }
+  erreurReference?: { value: string | null }
+  erreurCatalogue?: { value: string | null }
 }
 
 const props = defineProps(nodeViewProps)

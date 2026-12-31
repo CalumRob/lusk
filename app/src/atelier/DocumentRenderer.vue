@@ -32,8 +32,18 @@ import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } fr
 import type { AdmittedCohort } from '@/atelier/types'
 
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import { projeterDocumentChoix } from '@/cahier/regles/projectionChoix'
+import { contexteEvaluationRegles, type FaitsRegles } from '@/cahier/regles/visibilitePage'
 import type { Territoire } from '@/payload/types'
+import { isRecord } from '@/payload/semanticRows'
 import '@/cahier/figure/marks/grilleGroupes.css'
+
+/** Les faits réglés reçus en prop, reconnus par leur forme fermée (revue r4 : aucune assertion). */
+function estFaitsRegles(valeur: unknown): valeur is FaitsRegles {
+  return isRecord(valeur)
+    && typeof valeur.referenceReglee === 'boolean'
+    && typeof valeur.celluleReglee === 'function'
+}
 import './cahierDoc.css'
 
 const props = defineProps<{
@@ -60,6 +70,13 @@ const props = defineProps<{
   surReessayer?: () => void
   territoire?: Territoire | null
   /**
+   * Les faits réglés de l'Évaluation du Cahier (#1657) : tant qu'un fait d'une
+   * expression de Branche n'est ni lu ni en échec, le Choix ne rend rien —
+   * jamais une Branche devinée. Absent (tests purs) : les cohortes fournies
+   * font foi, l'absence vaut fait absent.
+   */
+  faitsRegles?: FaitsRegles
+  /**
    * Les liens ordinaires ne se rendent que dans un fichier publié du dépôt
    * (#1279) : le texte d'un lecteur ne rend jamais de lien.
    */
@@ -84,7 +101,7 @@ function styleObjectFromString(styleStr: string): Record<string, string> {
 const CahierDocNodes = defineComponent({
   name: 'CahierDocNodes',
   props: {
-    nodes: { type: Array as PropType<readonly any[]>, default: () => [] },
+    nodes: { type: Array as PropType<readonly CahierNode[]>, default: () => [] },
     reference: { type: Array as PropType<readonly any[]>, default: () => [] },
     cohorts: { type: Array as PropType<readonly any[]>, default: () => [] },
     discovery: { type: Array as PropType<readonly any[]>, default: () => [] },
@@ -93,9 +110,26 @@ const CahierDocNodes = defineComponent({
     conditions: { type: Object as PropType<ListeConditionsCahier>, required: true },
     surReessayer: { type: Function as PropType<() => void>, default: undefined },
     territoire: { type: Object as PropType<Territoire | null>, default: null },
+    faitsRegles: { type: Object, default: undefined },
     liensPublies: { type: Boolean, default: false },
   },
   setup(props) {
+    /**
+     * La projection des Choix (#1657) : le lecteur ne voit que la Branche qui
+     * s'applique au territoire (ou « Sinon » sans territoire) ; en attente
+     * des faits, rien. Une seule projection, la même qu'au plan de lecture.
+     */
+    const noeudsProjetes = computed(() => {
+      const doc: CahierDocument = { type: 'doc', content: [...(props.nodes ?? [])] }
+      const ctx = contexteEvaluationRegles({
+        reference: props.reference,
+        cohorts: props.cohorts,
+        discovery: props.discovery,
+        territoire: props.territoire ?? null,
+      })
+      const faits = estFaitsRegles(props.faitsRegles) ? props.faitsRegles : undefined
+      return projeterDocumentChoix(doc, props.territoire ?? null, ctx, props.conditions, faits).content ?? []
+    })
     const figureSizeStyle = (attrs: any) => {
       const w = String(attrs?.width ?? LARGEUR_FIGURE_DEFAUT)
       const a = String(attrs?.align ?? ALIGNEMENT_FIGURE_DEFAUT)
@@ -428,7 +462,7 @@ const CahierDocNodes = defineComponent({
         default: return null
       }
     }
-    return () => h('div', { class: 'cahier-doc' }, (props.nodes || []).map((n: any, i: number) => block(n, i)))
+    return () => h('div', { class: 'cahier-doc' }, noeudsProjetes.value.map((n, i) => block(n, i)))
   }
 })
 </script>
@@ -445,6 +479,7 @@ const CahierDocNodes = defineComponent({
       :conditions="conditionsDuCahier"
       :sur-reessayer="surReessayer"
       :territoire="territoire ?? null"
+      :faits-regles="faitsRegles"
       :liens-publies="liensPublies ?? false"
     />
   </div>

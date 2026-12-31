@@ -18,13 +18,13 @@
  */
 import { computed, onUnmounted, ref, watch, watchEffect, type ComputedRef, type Ref } from 'vue'
 
-import { lecturesRegleModele, lecturesReglePage, planifierLecturesCritiques } from '@/atelier/acquisition'
+import { lecturesRegleModele, lecturesReglePage, lecturesReglesChoix, planifierLecturesCritiques, type ProjectionChoixPlan } from '@/atelier/acquisition'
 import { cohortKey, planifierLecturesFigures } from '@/atelier/figureReadPlan'
 import { acquireCelluleRefs, planCelluleRefs, type CelluleRefRead } from '@/cellules'
 import type { AdmittedCohort } from '@/cellules'
 import { LISTE_CONDITIONS_VIDE, pageFigures, type Cahier, type CahierPage } from '@/cahier/cahier'
 import {
-  EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_REFERENCE_ECHEC_TEXT, EVALUATION_REGLE_ECHEC_TEXT, EVALUATION_REGLE_MODELE_ECHEC_TEXT,
+  EVALUATION_CATALOGUE_ECHEC_TEXT, EVALUATION_CHOIX_ECHEC_TEXT, EVALUATION_REFERENCE_ECHEC_TEXT, EVALUATION_REGLE_ECHEC_TEXT, EVALUATION_REGLE_MODELE_ECHEC_TEXT,
   FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT,
   FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
 } from '@/cahier/content'
@@ -38,8 +38,9 @@ import { chargerContours, type NiveauContour } from '@/geo/chargerMasques'
 import type { CollectionMasque } from '@/geo/types'
 import type { Territoire } from '@/payload/types'
 import { entreesReferenceesRegle } from '@/cahier/regles/evaluer'
+import { documentChoixEnAttente, documentContientChoix, pagesProjeteesChoix } from '@/cahier/regles/projectionChoix'
 import { conditionDependDeLaReference } from '@/cahier/regles/registreConditions'
-import { pageRegleEnAttente, regleModeleEnAttente } from '@/cahier/regles/visibilitePage'
+import { contexteEvaluationRegles, pageRegleEnAttente, regleModeleEnAttente, type FaitsRegles } from '@/cahier/regles/visibilitePage'
 
 export type { NiveauContour }
 
@@ -94,6 +95,8 @@ export interface EvaluationCahier {
   /** Vrai quand une lecture nécessaire à la Règle de Modèle est en échec — ses Cellules, ou la référence territoriale quand la Règle la lit (#1655 revue round 2) : l’échec prime sur Non. */
   regleModeleEnEchec: ComputedRef<boolean>
   etatCellule: (cell: FigureCell, level: FigureLevel) => EtatFait | undefined
+  /** Les faits réglés courants (#1657) : la même loi « en attente » pour les Choix, consommée par les vues. */
+  faitsRegles: () => FaitsRegles
   /**
    * L'échec propre à une figure (#1653 revue) : texte des valeurs de figure si
    * une de ses Cellules (par `lectures()`, inchangée) est en échec, sinon null.
@@ -234,13 +237,39 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
    * par l'unique planificateur (`planifierLecturesCritiques`). Les Figures des
    * autres Pages sont le plan suivant, lancé quand les critiques sont réglées.
    */
+  /** Les cohortes lues à l'instant — la même source que le computed `cohorts` ci-dessous, lisible dès le plan. */
+  const cohortsLues = (): AdmittedCohort[] =>
+    [...cellules.value.values()].flatMap((etat) => (etat.etat === 'lu' && etat.cohorte ? [etat.cohorte] : []))
+
+  /** Les faits réglés à l'instant (#1657) : référence lue/échec, Cellules lues/échec — la loi `FaitsRegles` des Règles et des Choix. */
+  function faitsRegles(): FaitsRegles {
+    return {
+      referenceReglee: etatReference.value === 'lu' || etatReference.value === 'echec',
+      celluleReglee,
+    }
+  }
+
+  /**
+   * La projection des Choix pour le plan (#1657) : territoire et référence
+   * courants, faits de la session. Les Figures planifiées sont celles de la
+   * Branche appliquée ; les Conditions de toutes les Branches sont lues
+   * pour la connaître (elles entrent au plan comme les Règles de Page).
+   */
+  function projectionChoix(): ProjectionChoixPlan {
+    return {
+      territoire: sources.territoire() ?? null,
+      reference: reference.value ?? [],
+      faits: faitsRegles(),
+    }
+  }
+
   const demandesCritiques = (avecBrouillon: readonly CelluleRefRead[]): CelluleRefRead[] => {
     const cahier = sources.cahier()
     if (!cahier) return []
     const niveau = sources.territoire()?.type ?? null
     const { missing } = planifierLecturesCritiques(
-      cahier.pages, sources.pageCritique?.() ?? null, [], niveau, discovery.value ?? undefined, avecBrouillon,
-      cahier.conditions ?? LISTE_CONDITIONS_VIDE,
+      cahier.pages, sources.pageCritique?.() ?? null, cohortsLues(), niveau, discovery.value ?? undefined, avecBrouillon,
+      cahier.conditions ?? LISTE_CONDITIONS_VIDE, projectionChoix(),
     )
     // La Règle de Modèle (#1655) est critique comme celles des Pages : ses
     // Cellules entrent dans le même plan dédupliqué.
@@ -257,7 +286,12 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     const critiqueId = sources.pageCritique?.() ?? null
     if (!cahier || critiqueId === null || !discovery.value) return []
     const niveau = sources.territoire()?.type ?? null
-    const autres = cahier.pages.filter((page) => page.id !== critiqueId).flatMap((page) => pageFigures(page, cahier.conditions ?? LISTE_CONDITIONS_VIDE))
+    const liste = cahier.conditions ?? LISTE_CONDITIONS_VIDE
+    const territoire = sources.territoire() ?? null
+    const ctx = contexteEvaluationRegles({ reference: reference.value ?? [], cohorts: cohortsLues(), discovery: discovery.value, territoire })
+    const autres = pagesProjeteesChoix(
+      cahier.pages.filter((page) => page.id !== critiqueId), territoire, ctx, liste, faitsRegles(),
+    ).flatMap((page) => pageFigures(page, liste))
     return planifierLecturesFigures(autres, [], niveau, discovery.value).missing
   })
 
@@ -278,20 +312,27 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
   const demandesReglesEtBrouillon = (): CelluleRefRead[] => {
     const cahier = sources.cahier()
     if (!cahier) return []
-    const regles = cahier.pages.flatMap((page) => lecturesReglePage(page, cahier.conditions ?? LISTE_CONDITIONS_VIDE))
-    regles.push(...lecturesRegleModele(cahier, cahier.conditions ?? LISTE_CONDITIONS_VIDE))
+    const liste = cahier.conditions ?? LISTE_CONDITIONS_VIDE
+    const regles = cahier.pages.flatMap((page) => [
+      ...lecturesReglePage(page, liste),
+      ...lecturesReglesChoix(page, liste),
+    ])
+    regles.push(...lecturesRegleModele(cahier, liste))
     return planCelluleRefs([...regles, ...brouillon.value.values()]).map((demande) => ({
       cell: demande.cell, level: demande.level, scope: demande.scope,
     }))
   }
 
-  /** Toutes les Cellules de figures du Cahier, planifiées sans découverte. */
+  /** Toutes les Cellules des figures projetées du Cahier, planifiées sans découverte (#1657 : Branche appliquée seule). */
   const demandesFiguresToutes = (): CelluleRefRead[] => {
     const cahier = sources.cahier()
     if (!cahier) return []
+    const liste = cahier.conditions ?? LISTE_CONDITIONS_VIDE
     const niveau = sources.territoire()?.type ?? null
+    const territoire = sources.territoire() ?? null
+    const ctx = contexteEvaluationRegles({ reference: reference.value ?? [], cohorts: cohortsLues(), discovery: discovery.value ?? [], territoire })
     return planifierLecturesFigures(
-      cahier.pages.flatMap((page) => pageFigures(page, cahier.conditions ?? LISTE_CONDITIONS_VIDE)), [], niveau, discovery.value ?? undefined,
+      pagesProjeteesChoix(cahier.pages, territoire, ctx, liste, faitsRegles()).flatMap((page) => pageFigures(page, liste)), [], niveau, discovery.value ?? undefined,
     ).missing
   }
 
@@ -362,7 +403,8 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     const cahier = sources.cahier()
     if (!cahier) return
     const aFigures = cahier.pages.some((page) => pageFigures(page).length > 0)
-    const aRegles = cahier.pages.some((page) => page.regle) || Boolean(cahier.regle)
+    const aChoix = cahier.pages.some((page) => documentContientChoix(page.document))
+    const aRegles = cahier.pages.some((page) => page.regle) || Boolean(cahier.regle) || aChoix
     if (aFigures || aRegles || brouillon.value.size > 0) {
       void assurerReference()
       void assurerCatalogue()
@@ -386,17 +428,14 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
 
   /* ---------------------------------------------------------- états lus */
 
-  const cohorts = computed<AdmittedCohort[]>(() =>
-    [...cellules.value.values()]
-      .filter((etat) => etat.etat === 'lu' && etat.cohorte)
-      .map((etat) => etat.cohorte!),
-  )
+  const cohorts = computed<AdmittedCohort[]>(cohortsLues)
 
   const enAttente = computed<boolean>(() => {
     const cahier = sources.cahier()
     if (!cahier) return false
     const aFigures = cahier.pages.some((page) => pageFigures(page).length > 0)
     const aRegles = cahier.pages.some((page) => page.regle) || Boolean(cahier.regle)
+      || cahier.pages.some((page) => documentContientChoix(page.document))
     if (aFigures || aRegles) {
       if (etatReference.value === 'en-cours' || etatCatalogue.value === 'en-cours') return true
       if (etatCatalogue.value === 'absent' || etatReference.value === 'absent') return true
@@ -414,6 +453,12 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
   const clesRegles = computed<ReadonlySet<string>>(() => {
     const cahier = sources.cahier()
     return new Set(cahier ? cahier.pages.flatMap((page) => lecturesReglePage(page, cahier.conditions ?? LISTE_CONDITIONS_VIDE)).map(cleDe) : [])
+  })
+
+  /** Les clés des Cellules lues par les expressions des Choix (#1657), nommées à part comme celles des Règles. */
+  const clesChoix = computed<ReadonlySet<string>>(() => {
+    const cahier = sources.cahier()
+    return new Set(cahier ? cahier.pages.flatMap((page) => lecturesReglesChoix(page, cahier.conditions ?? LISTE_CONDITIONS_VIDE)).map(cleDe) : [])
   })
 
   /** Les clés des Cellules lues par la Règle de Modèle (#1655), nommées à part. */
@@ -459,6 +504,10 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
       (demande) => clesRegles.value.has(cleDe(demande)) && cellules.value.get(cleDe(demande))?.etat === 'echec',
     )
     if (regleEnEchec) return EVALUATION_REGLE_ECHEC_TEXT
+    const choixEnEchec = demandesCritiquesHorsBrouillon.value.some(
+      (demande) => clesChoix.value.has(cleDe(demande)) && cellules.value.get(cleDe(demande))?.etat === 'echec',
+    )
+    if (choixEnEchec) return EVALUATION_CHOIX_ECHEC_TEXT
     return regleModeleEnEchec.value ? EVALUATION_REGLE_MODELE_ECHEC_TEXT : null
   })
 
@@ -533,10 +582,13 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
 
   function pageEnAttente(page: CahierPage): boolean {
     if (!sources.territoire()) return false
-    return pageRegleEnAttente(page, {
-      referenceReglee: etatReference.value === 'lu' || etatReference.value === 'echec',
-      celluleReglee,
-    }, sources.cahier()?.conditions ?? LISTE_CONDITIONS_VIDE)
+    const liste = sources.cahier()?.conditions ?? LISTE_CONDITIONS_VIDE
+    const faits = faitsRegles()
+    // La même loi « en attente » pour la Règle de la Page et pour les
+    // expressions des Choix qu'elle porte (#1657) : tant qu'un fait n'est
+    // ni lu ni en échec, la Page garde sa place et rien n'est décidé.
+    return pageRegleEnAttente(page, faits, liste)
+      || documentChoixEnAttente(page.document, sources.territoire(), liste, faits)
   }
 
   function regleModeleEnAttenteEvaluation(): boolean {
@@ -639,6 +691,7 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
     regleModeleEnAttente: regleModeleEnAttenteEvaluation,
     regleModeleEnEchec,
     etatCellule,
+    faitsRegles,
     erreurFigure,
     demanderLectures,
     demanderContour,
