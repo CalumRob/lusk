@@ -1,4 +1,4 @@
-import { FORMATS } from '../../content'
+import { FORMATS, type ChoixFormat, type IdFormat } from '../../content'
 import { fractionLargeurFigure, margesAlignementFigure, type AlignementFigure, type LargeurFigure } from '../../document'
 
 /**
@@ -9,18 +9,54 @@ import { fractionLargeurFigure, margesAlignementFigure, type AlignementFigure, t
  * à la colonne du Format (`FORMATS`, entrée Web) — puis réduite UNIFORMÉMENT
  * (`echellePourTenir`) pour tenir dans la zone de gauche. Jamais reflowée à la
  * colonne : les largeurs relatives et les retours d'étiquettes restent ceux de
- * la page, seule l'échelle change. Le sélecteur de Format d'aperçu reste #1667 :
- * il fournira la colonne du Format choisi à ce même calcul.
+ * la page, seule l'échelle change. Le sélecteur de Format d'aperçu (#1667,
+ * décision propriétaire 2026-12-30) liste les seuls Formats disponibles de
+ * `FORMATS` — Web et Téléphone aujourd'hui ; A4 et Diapositives y entreront
+ * d'eux-mêmes quand `FORMATS` les marquera disponibles avec leur colonne —
+ * et fournit la colonne du Format choisi à ce même calcul, sans jamais
+ * être stocké ni changer le Format du Cahier.
  */
 
-/** La largeur en px de la colonne du Format courant (Web, seul Format disponible aujourd'hui). */
+/**
+ * Les Formats d'aperçu proposés sur la toile (#1667) : dérivés de `FORMATS`,
+ * jamais d'une liste recopiée — disponibles et porteurs de leur colonne.
+ */
+export function formatsApercuDisponibles(): readonly ChoixFormat[] {
+  return FORMATS.filter((format) => format.disponible && (format.largeurColonnePx ?? 0) > 0)
+}
+
+/** Le Format d'aperçu par défaut : le Format courant du Cahier (premier Format du Cahier disponible). */
+export function formatApercuParDefaut(): IdFormat {
+  const formats = formatsApercuDisponibles()
+  return formats.find((format) => !format.apercuSeul)?.id ?? formats[0]?.id ?? 'web'
+}
+
+/** La largeur en px de la colonne du Format, 0 tant qu'il n'est pas disponible avec sa colonne. */
+export function largeurColonneFormatPx(idFormat: IdFormat): number {
+  const format = FORMATS.find((entree) => entree.id === idFormat)
+  return format?.disponible ? (format.largeurColonnePx ?? 0) : 0
+}
+
+/** La largeur en px de la colonne du Format courant (Web, seul Format du Cahier disponible aujourd'hui). */
 export function largeurColonneFormatCourantPx(): number {
-  return FORMATS.find((format) => format.id === 'web')?.largeurColonnePx ?? 0
+  return largeurColonneFormatPx('web')
+}
+
+/**
+ * La largeur en px de la Figure dans le Format donné, avant réduction pour la
+ * toile : la fraction de sa catégorie appliquée à la colonne du Format —
+ * la même loi pour le Web (taille réelle) et pour le Téléphone en aperçu
+ * (la colonne téléphone, comme la page et la toile sur téléphone).
+ */
+export function largeurFigurePourFormat(idFormat: IdFormat, largeur: LargeurFigure): number {
+  const colonnePx = largeurColonneFormatPx(idFormat)
+  if (!(colonnePx > 0)) return 0
+  return Math.round(colonnePx * fractionLargeurFigure(largeur))
 }
 
 /** La largeur en px de la Figure dans le Format courant, avant réduction pour la toile. */
 export function largeurReelleFigure(largeur: LargeurFigure): number {
-  return Math.round(largeurColonneFormatCourantPx() * fractionLargeurFigure(largeur))
+  return largeurFigurePourFormat('web', largeur)
 }
 
 /**
@@ -55,6 +91,59 @@ export const LARGEUR_MIN_COLONNE_TOILE_PX = 260
 export function largeurColonneToileFigure(corpsPx: number, largeurReduitePx: number): number {
   if (!Number.isFinite(corpsPx) || corpsPx <= 0 || !Number.isFinite(largeurReduitePx) || largeurReduitePx <= 0) return 0
   return Math.max(LARGEUR_MIN_COLONNE_TOILE_PX, Math.min(largeurReduitePx, Math.floor(corpsPx / 2)))
+}
+
+/**
+ * Le plafond de la colonne de toile sur bureau (#1667 revue) : la moitié du
+ * corps, minimum sensible compris — la plus large place que la colonne peut
+ * prendre, indépendamment de sa largeur COURANTE. C'est lui, et non la
+ * colonne mesurée du moment, qui borne l'échelle de largeur ci-dessous :
+ * juger l'échelle à la colonne courante piège la toile — la colonne dérivant
+ * de la figure réduite, toute largeur est alors un point fixe, et la colonne
+ * téléphone (358 px) traversée en aperçu ne laisserait jamais la figure Web
+ * regagner sa place (mesuré : échelle 0,354 collée, colonne effondrée).
+ */
+export function plafondColonneToileFigure(corpsPx: number): number {
+  if (!Number.isFinite(corpsPx) || corpsPx <= 0) return 0
+  return Math.max(LARGEUR_MIN_COLONNE_TOILE_PX, Math.floor(corpsPx / 2))
+}
+
+export interface ColonneEtEchelleToileFigure {
+  echelle: number
+  largeurColonnePx: number
+}
+
+/**
+ * La disposition conjointe de la toile (#1667 revue) : UNE loi pour l'échelle
+ * et la colonne, calculées ensemble depuis des entrées indépendantes de la
+ * colonne courante — corps, hauteur de zone (bureau : la colonne de gauche
+ * entre en-tête et pied, moins barre d'outils et sélecteur d'aperçu ; les
+ * éditeurs sous la figure défilent dans la colonne et n'entrent ni dans la
+ * hauteur disponible ni dans la hauteur du contenu, qui ne mesure que le
+ * dessin) et hauteur du dessin. Sur bureau, l'échelle de largeur se juge au
+ * plafond du corps (`plafondColonneToileFigure`) ; sur téléphone, la
+ * disposition épouse déjà la largeur et seule la hauteur épinglable réduit.
+ * Corps non mesuré : colonne 0 (repli CSS du squelette), échelle par la
+ * hauteur seule.
+ */
+export function colonneEtEchelleToileFigure(entree: {
+  telephone: boolean
+  largeurCorpsPx: number
+  hauteurCorpsPx: number
+  hauteurZonePx: number
+  hauteurOutilsPx: number
+  largeurDispositionPx: number
+  hauteurContenuPx: number
+}): ColonneEtEchelleToileFigure {
+  const { telephone, largeurCorpsPx, hauteurCorpsPx, hauteurZonePx, hauteurOutilsPx, largeurDispositionPx, hauteurContenuPx } = entree
+  const hauteurDisponiblePx = Math.max(0, (telephone ? plafondEpinglePx(hauteurCorpsPx) : hauteurZonePx) - hauteurOutilsPx)
+  const echelle = telephone
+    ? echellePourTenir(largeurDispositionPx, hauteurDisponiblePx, largeurDispositionPx, hauteurContenuPx)
+    : echellePourTenir(plafondColonneToileFigure(largeurCorpsPx), hauteurDisponiblePx, largeurDispositionPx, hauteurContenuPx)
+  return {
+    echelle,
+    largeurColonnePx: largeurColonneToileFigure(largeurCorpsPx, Math.round(largeurDispositionPx * echelle)),
+  }
 }
 
 export interface StylesFigureReduite {

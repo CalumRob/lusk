@@ -775,8 +775,9 @@ onBeforeRouteLeave(async () => { await flush() })
         <div class="atelier-format" role="group" :aria-label="FORMAT_LABEL">
           <span class="atelier-format__label" aria-hidden="true">{{ FORMAT_LABEL }}</span>
           <div class="atelier-format__groupe">
+            <!-- Les Formats du Cahier seuls : Téléphone n'existe qu'en aperçu d'éditeur (#1667, `apercuSeul`). -->
             <button
-              v-for="format in FORMATS"
+              v-for="format in FORMATS.filter((f) => !f.apercuSeul)"
               :key="format.id"
               type="button"
               class="atelier-format__choix"
