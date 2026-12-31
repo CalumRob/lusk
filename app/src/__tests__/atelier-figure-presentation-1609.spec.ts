@@ -293,6 +293,26 @@ describe('Éditeur — section Mise en page (#1609, #1666)', () => {
     expect(options.presentation).toMatchObject({ largeur: 'third', hauteur: 'compact', alignement: 'center' })
     expect(largeurAvant).toContain('width:')
   })
+
+  it('Hauteur du brouillon : la boîte de la toile se remesure et suit la hauteur disposée (#1666 revue)', async () => {
+    const w = monterDialog({ figureNode: figureNode(specBarres()) })
+    await choisirDimension(w, 'mise-en-page')
+    // happy-dom ne dispose rien : la hauteur disposée du dessin est simulée
+    // sur l'élément mesuré ; le changement de hauteur du brouillon doit
+    // déclencher la remesure et la boîte doit suivre, jamais rester en arrière.
+    let hauteurDispo = 367
+    const contenuEl = w.find('[data-figure-contenu]').element as HTMLElement
+    Object.defineProperty(contenuEl, 'offsetHeight', { configurable: true, get: () => hauteurDispo })
+    const hauteurBoite = () => w.find('.canvas-figure').attributes('style') ?? ''
+
+    await cliquerOption(w, 'mise-hauteur', 'compact')
+    expect(hauteurBoite()).toContain('height: 367px')
+
+    hauteurDispo = 520
+    await cliquerOption(w, 'mise-hauteur', 'tall')
+    expect(hauteurBoite()).toContain('height: 520px')
+    expect(hauteurBoite()).not.toContain('height: 367px')
+  })
 })
 
 describe('Éditeur — section Style (#1609, #1666)', () => {

@@ -1843,11 +1843,19 @@ function mesurerContenuToile(): void {
  * barre de portée du filtre apparaît dans l'ensemble épinglable, la hauteur
  * d'outils restait périmée et l'ensemble dépassait son budget. On observe la
  * boîte réelle : `.canvas-epingle` sur téléphone, le contenu sur bureau.
+ * Revue #1666 : on observe en priorité le DESSIN lui-même
+ * (`[data-figure-contenu]`) — sa taille de disposition change quand le
+ * brouillon grandit (hauteur, largeur, espacement, éléments présents), alors
+ * que le wrapper ne prend que la taille de la boîte, c'est-à-dire la SORTIE de
+ * la mesure : un changement de hauteur seul ne le redimensionnait jamais et
+ * la boîte restait à l'ancienne hauteur, le dessin débordant sur les
+ * éditeurs de ligne. Repli wrapper/épinglé quand le dessin n'est pas encore là.
  */
 function cibleContenuToile(): HTMLElement | null {
   const racine = contenuToile.value
   if (!racine) return null
-  return telephone.value ? racine.querySelector<HTMLElement>('.canvas-epingle') : racine
+  return racine.querySelector<HTMLElement>('[data-figure-contenu]')
+    ?? (telephone.value ? racine.querySelector<HTMLElement>('.canvas-epingle') : racine)
 }
 function rattacherObservateurContenu(): void {
   if (typeof ResizeObserver === 'undefined') return
@@ -1886,6 +1894,16 @@ watch([telephone, panneauComposantActif, onglet], async () => {
   mesurerZoneToile()
   mesurerContenuToile()
   rattacherObservateurZone()
+  rattacherObservateurContenu()
+})
+// Tout changement du dessin du brouillon re-mesure la figure (#1666 revue) :
+// hauteur/largeur du brouillon, sa spec (espacement, données) et ses éléments
+// présents changent la taille disposée du dessin — le ResizeObserver sur le
+// dessin la voit, et ce watcher couvre les montages sans RO (tests) comme les
+// cas où l'élément observé vient d'être remplacé par le panneau.
+watch([hauteurBrouillon, largeurBrouillon, elementsPresents, brouillonLecture], async () => {
+  await nextTick()
+  mesurerContenuToile()
   rattacherObservateurContenu()
 })
 onBeforeUnmount(() => {
