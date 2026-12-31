@@ -16,7 +16,9 @@
  */
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
-import { Selection, TextSelection } from '@tiptap/pm/state'
+import { Selection } from '@tiptap/pm/state'
+import type { Node as PMNode } from '@tiptap/pm/model'
+import { isRecord } from '@/payload/semanticRows'
 
 import type { Territoire } from '@/payload/types'
 import type { CahierNode } from '@/cahier/document'
@@ -63,7 +65,7 @@ const branches = computed<BrancheVue[]>(() => {
   const out: BrancheVue[] = []
   for (let i = 0; i < props.node.childCount; i += 1) {
     const child = props.node.child(i)
-    const attrs = child.attrs as { nom?: string | null; expression?: string | null }
+    const attrs = child.attrs
     out.push({
       index: i,
       nom: typeof attrs.nom === 'string' ? attrs.nom.trim() : '',
@@ -84,7 +86,7 @@ const contexte = computed(() => contexteEvaluationRegles({
 
 const evaluation = computed(() => {
   void tick.value
-  const json = props.node.toJSON() as CahierNode
+  const json: CahierNode = props.node.toJSON()
   return evaluerNoeudChoix(json, territoire.value, contexte.value, liste.value, ctx?.faitsRegles?.())
 })
 
@@ -97,22 +99,37 @@ const ongletActif = ref(0)
  * territoire, faits réglés, expression éditée), l'onglet actif la rejoint.
  * Un clic manuel tient jusqu'au prochain changement de Branche appliquée.
  */
+/**
+ * Réarmage de territoire en attente de ses faits : le watcher de territoire
+ * pose le drapeau, celui de la Branche appliquée consomme le règlement en
+ * déplaçant la sélection une fois la Branche connue.
+ */
+let reaarmageTerritoireEnAttente = false
 watch(indexAppliquee, (index) => {
-  if (index !== null) ongletActif.value = index
+  if (index === null) return
+  if (reaarmageTerritoireEnAttente) {
+    reaarmageTerritoireEnAttente = false
+    allerABranche(index)
+    return
+  }
+  ongletActif.value = index
 }, { immediate: true })
 
 /**
- * Tout changement de territoire ramène l'onglet à la Branche appliquée —
- * même quand c'est la même Branche qu'avant (revue) : l'onglet manuel ne
- * survit jamais à un changement de territoire. En attente des faits, le
- * repli est « Sinon » jusqu'au règlement, qui réarme le watcher ci-dessus.
+ * Tout changement de territoire ramène l'onglet ET la sélection à la Branche
+ * appliquée — même quand c'est la même Branche qu'avant (revue) : l'onglet
+ * manuel ne survit jamais à un changement de territoire, et la Branche
+ * montrée est toujours celle qui tient le curseur. En attente des faits,
+ * le repli est « Sinon » jusqu'au règlement (drapeau ci-dessus).
  */
 const cleTerritoire = computed(() => {
   const t = territoire.value
   return t ? `${t.type}:${t.territoire}` : ''
 })
 watch(cleTerritoire, () => {
-  ongletActif.value = indexAppliquee.value ?? Math.max(0, branches.value.length - 1)
+  const appliquee = indexAppliquee.value
+  reaarmageTerritoireEnAttente = appliquee === null
+  allerABranche(appliquee ?? Math.max(0, branches.value.length - 1))
 })
 watch(branches, (bs) => {
   if (ongletActif.value > bs.length - 1) ongletActif.value = Math.max(0, bs.length - 1)
@@ -125,7 +142,6 @@ function etiquetteBranche(branche: BrancheVue): string {
 }
 
 function regleTexte(branche: BrancheVue): string {
-  if (branche.sinon) return CHOIX_BRANCHE_SINON_NOM
   if (!branche.expression.trim()) return CHOIX_BRANCHE_INCOMPLETE_LABEL
   const texte = verbaliserRegle(branche.expression, liste.value, {
     discovery: ctx?.discovery.value ?? [],
@@ -150,16 +166,16 @@ function ariaOnglet(branche: BrancheVue): string {
 }
 
 /** Les positions PM des Branches du Choix courant, relues sur le document vivant. */
-function positionsBranches(): Array<{ pos: number; node: typeof props.node }> | null {
+function positionsBranches(): Array<{ pos: number; node: PMNode }> | null {
   const posChoix = typeof props.getPos === 'function' ? props.getPos() : null
   if (typeof posChoix !== 'number') return null
   const choix = props.editor.state.doc.nodeAt(posChoix)
   if (!choix || choix.type.name !== 'choix') return null
-  const out: Array<{ pos: number; node: typeof props.node }> = []
+  const out: Array<{ pos: number; node: PMNode }> = []
   let offset = 0
   for (let i = 0; i < choix.childCount; i += 1) {
     const child = choix.child(i)
-    out.push({ pos: posChoix + 1 + offset, node: child as typeof props.node })
+    out.push({ pos: posChoix + 1 + offset, node: child })
     offset += child.nodeSize
   }
   return out
@@ -196,7 +212,7 @@ function appliquerRegleBranche(index: number, application: ApplicationReglePage)
   if (!cible) return
   const ed = props.editor
   let tr = ed.state.tr.setNodeMarkup(cible.pos, undefined, {
-    ...(cible.node.attrs as Record<string, unknown>),
+    ...cible.node.attrs,
     expression: application.expression ?? null,
   })
   tr = remplacerAttributsDoc(tr, { conditions: application.liste })
@@ -208,7 +224,8 @@ function demanderLecturesBranche(index: number): void {
   if (!ctx?.demanderLectures || index === indexAppliquee.value) return
   const branchePm = props.node.childCount > index ? props.node.child(index) : null
   if (!branchePm) return
-  const specs = documentFigures({ type: 'doc', content: [branchePm.toJSON() as CahierNode] }) as CahierFigureSpec[]
+  const brancheJson: CahierNode = branchePm.toJSON()
+  const specs = documentFigures({ type: 'doc', content: [brancheJson] }).filter((spec): spec is CahierFigureSpec => isRecord(spec))
   if (!specs.length) return
   const reads = specs.flatMap((spec) => figureReads(
     resoudreSpecFigure(spec, liste.value),
@@ -219,20 +236,38 @@ function demanderLecturesBranche(index: number): void {
 }
 
 /**
- * Cliquer un onglet fait de sa Branche celle qui est éditée (revue) : la
- * sélection ProseMirror y entre — une seule source de vérité pour « la
- * Branche en cours d'édition », celle que lisent les outils de la boîte
- * (renommer, déplacer, retirer visent la Branche montrée).
+ * Aller à une Branche : onglet montré ET sélection ProseMirror dedans — une
+ * seule source de vérité pour « la Branche en cours d'édition », celle que
+ * lisent les outils de la boîte (renommer, déplacer, retirer visent la
+ * Branche montrée). Choix de schéma (revue r3) : le contenu d'une Branche
+ * reste `*` — une Branche vide est licite au validateur, au stockage et au
+ * collage — mais une sélection ne se pose pas dans le vide : à la demande,
+ * un paragraphe neuf y est créé dans la même transaction (retiré ensuite,
+ * la Branche redevient vide, toujours valide). `Selection.near` seul
+ * échapperait à la Branche vide vers la suivante.
  */
-function selectionner(index: number): void {
+function allerABranche(index: number, focaliser = false): void {
   ongletActif.value = index
   const cible = positionsBranches()?.[index]
   if (cible) {
     const ed = props.editor
-    const pos = Math.min(cible.pos + 1, ed.state.doc.content.size)
-    ed.view.dispatch(ed.state.tr.setSelection(Selection.near(ed.state.doc.resolve(pos), 1)))
+    let tr = ed.state.tr
+    if (cible.node.childCount === 0) {
+      const typeParagraphe = ed.state.schema.nodes.paragraph
+      if (typeParagraphe) tr = tr.insert(cible.pos + 1, typeParagraphe.create())
+    }
+    const pos = Math.min(cible.pos + 1, tr.doc.content.size)
+    tr.setSelection(Selection.near(tr.doc.resolve(pos), 1))
+    ed.view.dispatch(tr)
+    // Un clic d'onglet rend le clavier à l'éditeur (sinon la frappe reste sur
+    // le bouton) ; un réarmage de territoire, lui, ne vole pas le focus.
+    if (focaliser) ed.view.focus()
   }
   demanderLecturesBranche(index)
+}
+
+function selectionner(index: number): void {
+  allerABranche(index, true)
 }
 
 /** Le curseur entré au clavier dans une autre Branche fait suivre l'onglet. */
@@ -286,20 +321,10 @@ onBeforeUnmount(() => { styleMasquage?.remove(); styleMasquage = null })
  * retirer ce paragraphe rend la Branche vide, toujours valide.
  */
 function placerCurseurDansBranche(event: MouseEvent): void {
-  const positions = positionsBranches()
-  const cible = positions?.[ongletActif.value]
-  if (!cible) return
   event.preventDefault()
   event.stopPropagation()
-  const ed = props.editor
-  if (cible.node.childCount === 0) {
-    const tr = ed.state.tr.insert(cible.pos + 1, ed.state.schema.nodes.paragraph.create())
-    tr.setSelection(TextSelection.create(tr.doc, cible.pos + 2))
-    ed.view.dispatch(tr)
-  } else {
-    ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, cible.pos + 1)))
-  }
-  ed.view.focus()
+  allerABranche(ongletActif.value)
+  props.editor.view.focus()
 }
 
 const brancheActiveVide = computed(() => {
@@ -446,7 +471,6 @@ const brancheActiveVide = computed(() => {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.cadre-choix__regle--sinon { font-style: italic; }
 .cadre-choix__regle :deep(.regle-panneau__ouvrir) {
   border: 0;
   background: transparent;

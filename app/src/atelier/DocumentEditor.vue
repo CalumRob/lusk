@@ -35,7 +35,7 @@ import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/type
 import type { FigureContext } from './FigureNodeView.vue'
 import {
   ALIGNEMENT_FIGURE_DEFAUT, contenuTexteFigureInitialJson, figureSpecInvalidPath, HAUTEUR_FIGURE_DEFAUT, LARGEUR_FIGURE_DEFAUT,
-  BRANCHE_NOM_LONGUEUR_MAX, choixPeutVivreIci, CONTENEURS_SANS_CHOIX,
+  BRANCHE_NOM_LONGUEUR_MAX, choixPeutVivreIci, raisonRefusChoix,
   NOMS_MARQUES, NOMS_NOEUDS, NOMS_NOEUDS_TEXTE_FIGURE, nextFigureId, NOM_NOEUD_BRANCHE, NOM_NOEUD_CHOIX, NOM_NOEUD_GROUPES_NOM_FIGURE,
   NOM_NOEUD_NOM_GROUPE_FIGURE, ORDRE_NOEUDS_CONTENU_FIGURE, type CahierDocument, type CahierNode,
 } from '@/cahier/document'
@@ -54,7 +54,9 @@ import {
 import { lettresReferenceesExpression, renommerLettresExpression } from '@/cahier/figure/core/filtreNotions'
 import { insererChoix, mettreSelectionSousCondition, typesAncetres } from './pmJson'
 import { estBrancheSinon, nouveauChoixDoc } from '@/cahier/regles/projectionChoix'
-import { CHOIX_REFUS_IMBRIQUE_LABEL, CHOIX_REFUS_TABLEAU_LABEL } from '@/cahier/content'
+import {
+  CHOIX_REFUS_FIGURE_LABEL, CHOIX_REFUS_IMBRIQUE_LABEL, CHOIX_REFUS_LISTE_LABEL, CHOIX_REFUS_TABLEAU_LABEL,
+} from '@/cahier/content'
 import type { CahierPage } from '@/cahier/cahier'
 import {
   ajouterElementsTexteFigure, offsetInsertionElementFigure,
@@ -152,7 +154,7 @@ const PARTIES_FIGURE_HORS_FIGURE = new Set<string>([
   ...NOMS_NOEUDS_TEXTE_FIGURE, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE, 'figureLegendEntry',
 ])
 
-function filterFragment(fragment: Fragment, dansFigure = false, dansChoix = false, destinationInterdite = false): Fragment {
+function filterFragment(fragment: Fragment, dansFigure = false, ancetres: readonly string[] = ['doc']): Fragment {
   const nodes: PMNode[] = []
   fragment.forEach((node) => {
     // Une Figure à spec invalide (reconstruite par le parser autour de textes
@@ -163,31 +165,29 @@ function filterFragment(fragment: Fragment, dansFigure = false, dansChoix = fals
       : undefined
     if ((specFigure !== undefined && figureSpecInvalidPath(specFigure) !== null)
       || (!dansFigure && PARTIES_FIGURE_HORS_FIGURE.has(node.type.name))) {
-      if (node.content.size > 0) nodes.push(...fragmentToArray(filterFragment(node.content, false, dansChoix, destinationInterdite)))
+      if (node.content.size > 0) nodes.push(...fragmentToArray(filterFragment(node.content, false, ancetres)))
       return
     }
-    // Un Choix hors de sa place (dans une Branche, une cellule, un item de
-    // liste — destinations que le validateur refuse, #1657) ne doit jamais
-    // entrer : il tombe entièrement, et une Branche orpheline (#1657) se
+    // Un Choix hors de sa place ne doit jamais entrer : la destination se
+    // juge par LE prédicat partagé (`choixPeutVivreIci` sur les ancêtres du
+    // fragment, #1657 revue) — Branche, cellule de tableau, item de liste,
+    // Figure… Le Choix y tombe entièrement ; une Branche orpheline se
     // déballe en son contenu, comme les parties de Figure hors Figure.
-    if (node.type.name === NOM_NOEUD_BRANCHE && !dansChoix) {
-      if (node.content.size > 0) nodes.push(...fragmentToArray(filterFragment(node.content, false, false, destinationInterdite)))
+    if (node.type.name === NOM_NOEUD_BRANCHE && ancetres[ancetres.length - 1] !== NOM_NOEUD_CHOIX) {
+      if (node.content.size > 0) nodes.push(...fragmentToArray(filterFragment(node.content, false, ancetres)))
       return
     }
-    if (node.type.name === NOM_NOEUD_CHOIX && (dansChoix || destinationInterdite)) {
+    if (node.type.name === NOM_NOEUD_CHOIX && !choixPeutVivreIci(ancetres)) {
       return
     }
     if (!ALLOWED_NODE_NAMES.has(node.type.name)) {
       if (node.isText) { nodes.push(node); return }
-      if (node.content.size > 0) nodes.push(...fragmentToArray(filterFragment(node.content, dansFigure, dansChoix, destinationInterdite)))
+      if (node.content.size > 0) nodes.push(...fragmentToArray(filterFragment(node.content, dansFigure, ancetres)))
       return
     }
     const marks = node.marks.filter((m: Mark) => ALLOWED_MARK_NAMES.has(m.type.name))
     const enfantsDansFigure = dansFigure || node.type.name === 'figure'
-    const enfantsDansChoix = dansChoix || node.type.name === NOM_NOEUD_CHOIX
-    const enfantsInterdits = destinationInterdite
-      || (CONTENEURS_SANS_CHOIX as readonly string[]).includes(node.type.name)
-    let content = node.content.size > 0 ? filterFragment(node.content, enfantsDansFigure, enfantsDansChoix, enfantsInterdits) : node.content
+    let content = node.content.size > 0 ? filterFragment(node.content, enfantsDansFigure, [...ancetres, node.type.name]) : node.content
     if (node.type.name === NOM_NOEUD_GROUPES_NOM_FIGURE) {
       // Un groupeId dupliqué rend le document invalide (validateGroupNamesNode) :
       // à la traversée presse-papiers/dépôt, le premier nommé gagne.
@@ -1127,8 +1127,8 @@ const choixSelection = computed(() => {
   void selTick.value
   const ed = editor.value
   if (!ed) return null
-  const sel = ed.state.selection as typeof ed.state.selection & { node?: PMNode }
-  const brancheDe = ($pos: typeof ed.state.selection.$from) => {
+  const sel = ed.state.selection
+  const brancheDe = ($pos: typeof sel.$from) => {
     for (let d = $pos.depth; d > 0; d -= 1) {
       const node = $pos.node(d)
       if (node.type.name === NOM_NOEUD_CHOIX) {
@@ -1137,8 +1137,8 @@ const choixSelection = computed(() => {
         for (let profondeur = $pos.depth; profondeur > d; profondeur -= 1) {
           if ($pos.node(profondeur).type.name === NOM_NOEUD_BRANCHE) {
             indexBranche = $pos.index(profondeur - 1)
-            const attrs = $pos.node(profondeur).attrs as { nom?: unknown }
-            nom = typeof attrs.nom === 'string' ? attrs.nom : ''
+            const nomAttr: unknown = $pos.node(profondeur).attrs.nom
+            nom = typeof nomAttr === 'string' ? nomAttr : ''
             break
           }
         }
@@ -1158,7 +1158,7 @@ const choixSelection = computed(() => {
       nom: depuisCurseur.nom,
     }
   }
-  if (sel.node?.type.name === NOM_NOEUD_CHOIX) {
+  if (sel instanceof NodeSelection && sel.node.type.name === NOM_NOEUD_CHOIX) {
     return { choixNode: sel.node, indexBranche: 0, totalBranches: sel.node.childCount, estSinon: false, nom: '' }
   }
   return null
@@ -1169,12 +1169,16 @@ const choixRefus = computed<string | null>(() => {
   const ed = editor.value
   if (!ed) return null
   if (inTable.value) return CHOIX_REFUS_TABLEAU_LABEL
-  // Même prédicat de destination que l'insertion et le collage (#1657 revue).
+  // Même prédicat de destination que l'insertion et le collage (#1657 revue),
+  // et chaque refus porte sa vraie raison (tableau, liste, figure, imbriqué).
   const ancetres = typesAncetres(ed.state.selection.$from)
   if (!choixPeutVivreIci(ancetres)) {
-    return ancetres.some((t) => t === 'table' || t === 'tableCell' || t === 'tableHeader')
-      ? CHOIX_REFUS_TABLEAU_LABEL
-      : CHOIX_REFUS_IMBRIQUE_LABEL
+    switch (raisonRefusChoix(ancetres)) {
+      case 'tableau': return CHOIX_REFUS_TABLEAU_LABEL
+      case 'liste': return CHOIX_REFUS_LISTE_LABEL
+      case 'figure': return CHOIX_REFUS_FIGURE_LABEL
+      default: return CHOIX_REFUS_IMBRIQUE_LABEL
+    }
   }
   const { from, to, empty } = ed.state.selection
   if (!empty) {
@@ -1515,9 +1519,11 @@ const toolbarActions = {
     const b = brancheCourantePm()
     if (!ed || !b) return
     const last = b.choixNode.lastChild
-    if (!last) return
+    const typeBranche = ed.state.schema.nodes[NOM_NOEUD_BRANCHE]
+    const typeParagraphe = ed.state.schema.nodes.paragraph
+    if (!last || !typeBranche || !typeParagraphe) return
     const insertPos = b.choixPos + b.choixNode.nodeSize - 1 - last.nodeSize
-    const branche = ed.state.schema.nodes[NOM_NOEUD_BRANCHE]!.create({ nom: null, expression: null }, ed.state.schema.nodes.paragraph!.create())
+    const branche = typeBranche.create({ nom: null, expression: null }, typeParagraphe.create())
     ed.view.dispatch(ed.state.tr.insert(insertPos, branche))
   },
   /** Retire la Branche courante ; « Sinon » et le minimum de deux Branches sont refusés. */
@@ -1542,12 +1548,17 @@ const toolbarActions = {
     const [moved] = branches.splice(b.index, 1)
     if (!moved) return
     branches.splice(cible, 0, moved)
-    const nouveau = ed.state.schema.nodes[NOM_NOEUD_CHOIX]!.create(b.choixNode.attrs, branches)
+    const typeChoix = ed.state.schema.nodes[NOM_NOEUD_CHOIX]
+    if (!typeChoix) return
+    const nouveau = typeChoix.create(b.choixNode.attrs, branches)
     const tr = ed.state.tr.replaceWith(b.choixPos, b.choixPos + b.choixNode.nodeSize, nouveau)
     // Le curseur suit la Branche déplacée : sinon les opérations suivantes
     // (renommer, retirer) viseraient la Branche restée à sa place.
     let posCible = b.choixPos + 1
-    for (let i = 0; i < cible; i += 1) posCible += branches[i]!.nodeSize
+    for (let i = 0; i < cible; i += 1) {
+      const brancheAvant = branches[i]
+      if (brancheAvant) posCible += brancheAvant.nodeSize
+    }
     tr.setSelection(Selection.near(tr.doc.resolve(posCible + 1), 1))
     ed.view.dispatch(tr)
   },

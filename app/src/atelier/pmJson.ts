@@ -6,7 +6,12 @@ import { choixPeutVivreIci, type CahierNode } from '@/cahier/document'
 
 /** Slice ProseMirror -> JSON de fragments. */
 export function fragmentJson(slice: Slice): CahierNode[] {
-  return slice.content.toJSON() as CahierNode[]
+  return slice.content.toJSON()
+}
+
+/** Un nœud du document stocké en JSON d'éditeur (même forme, typée pour Tiptap). */
+function enJsonContent(noeud: CahierNode): JSONContent {
+  return JSON.parse(JSON.stringify(noeud))
 }
 
 /**
@@ -45,7 +50,7 @@ export function selectionToucheChoix(editor: Editor): boolean {
 /** Insère un Choix au curseur. No-op si la destination est interdite ou si la sélection contient un Choix. */
 export function insererChoix(editor: Editor, noeud: CahierNode): void {
   if (selectionToucheChoix(editor)) return
-  editor.chain().focus().insertContent(noeud as JSONContent).run()
+  editor.chain().focus().insertContent(enJsonContent(noeud)).run()
 }
 
 /**
@@ -67,7 +72,7 @@ export function mettreSelectionSousCondition(
   if (contenu.every((n) => INLINE.has(n.type))) {
     contenu = [{ type: 'paragraph', content: contenu }]
   }
-  const noeud = noeudPourContenu(contenu) as JSONContent
+  const noeud = enJsonContent(noeudPourContenu(contenu))
   if (empty) editor.chain().focus().insertContent(noeud).run()
   else editor.chain().focus().insertContentAt({ from, to }, noeud).run()
 }

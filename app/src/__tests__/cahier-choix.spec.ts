@@ -17,12 +17,19 @@ import { atelierReferenceFixture } from './helpers/atelierFixtures'
 
 import DocumentRenderer from '../atelier/DocumentRenderer.vue'
 
-import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 import { CAHIER_SCHEMA_VERSION, parseCahier, type Cahier } from '../cahier/cahier'
 import type { ListeConditionsCahier } from '../cahier/conditions/listeCahier'
-import { documentInvalidPath, type CahierDocument } from '../cahier/document'
+import { documentInvalidPath, type CahierDocument, type CahierNode } from '../cahier/document'
+import { cleIndexCohorte } from '../cahier/figure/core/cohortes'
+import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
+
+/** Valeur requise d'une recherche — jamais un `!` (revue r3). */
+function requis<T>(valeur: T | null | undefined, message = 'introuvable'): T {
+  if (valeur === null || valeur === undefined) throw new Error(message)
+  return valeur
+}
 import {
   evaluerNoeudChoix, lecturesConditionsChoixDoc, nouveauChoixDoc,
   projeterDocumentChoix, specChoixDuNoeud,
@@ -36,8 +43,8 @@ const reference: Territoire[] = [
   { territoire: '22002', type: 'commune', nom: 'Commune B', epci: '200000001', departement: '22', classe_densite_code: '1', classe_densite_libelle_public: 'Grande ville', littoral_code: 'C' },
   { territoire: '200000001', type: 'epci', nom: 'EPCI X', epci: null, departement: '22' },
   { territoire: '53', type: 'region', nom: 'Bretagne', epci: null, departement: null },
-] as Territoire[]
-const sur = (id: string): Territoire => reference.find((t) => t.territoire === id)!
+]
+const sur = (id: string): Territoire => requis(reference.find((t) => t.territoire === id), `territoire ${id}`)
 const commune = sur('22001')
 const epci = sur('200000001')
 
@@ -50,28 +57,28 @@ const LISTE: ListeConditionsCahier = {
   allouees: 2,
 }
 
-function cohorte(cell: { resource: string; coordinates: Record<string, string> }, level: string, rows: Array<[string, number | null]>): AdmittedCohort {
+function cohorte(cell: { resource: string; coordinates: Record<string, string> }, level: AdmittedCohort['level'], rows: Array<[string, number | null]>): AdmittedCohort {
   return {
-    key: `${cellKey(cell)}|${level}`,
-    cell, level: level as AdmittedCohort['level'],
+    key: cleIndexCohorte(cell, level),
+    cell, level,
     availability: { status: 'available' },
     values: rows.map(([territory, value]) => ({
       territory, type: level, nom: territory, value,
       status: value === null ? 'not_available' : 'measured', sources: [],
     })),
-  } as unknown as AdmittedCohort
+  }
 }
 // 22001 : 5 000 hab. (B = Non) ; 22002 : 30 000 (B = Oui).
 const cohorts = [cohorte(population, 'commune', [['22001', 5_000], ['22002', 30_000]])]
 const ctx = contexteEvaluationRegles({ reference, cohorts, discovery: [], territoire: commune })
 const faitsRegles: FaitsRegles = { referenceReglee: true, celluleReglee: () => true }
 
-const texte = (t: string) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] })
-const docAvecChoix = (branches: unknown[]): CahierDocument => ({
+const texte = (t: string): CahierNode => ({ type: 'paragraph', content: [{ type: 'text', text: t }] })
+const docAvecChoix = (branches: CahierNode[]): CahierDocument => ({
   type: 'doc',
   content: [texte('Avant'), { type: 'choix', content: branches }, texte('Après')],
-}) as CahierDocument
-const branche = (attrs: Record<string, unknown> | undefined, content: unknown[] = [texte('Branche')]) => ({
+})
+const branche = (attrs: Record<string, unknown> | undefined, content: CahierNode[] = [texte('Branche')]): CahierNode => ({
   type: 'branche',
   ...(attrs ? { attrs } : {}),
   content,
@@ -118,7 +125,7 @@ describe('Choix — validateur du document (structure fermée)', () => {
       branche(undefined, []),
     ])
     expect(documentInvalidPath(imbrique)).not.toBeNull()
-    expect(documentInvalidPath({ type: 'doc', content: [branche({ expression: 'A' })] } as unknown as CahierDocument)).not.toBeNull()
+    expect(documentInvalidPath({ type: 'doc', content: [branche({ expression: 'A' })] })).not.toBeNull()
   })
 
   it('un Choix dans une cellule de tableau est refusé', () => {
@@ -134,7 +141,7 @@ describe('Choix — validateur du document (structure fermée)', () => {
           }],
         }],
       }],
-    } as unknown as CahierDocument
+    }
     expect(documentInvalidPath(doc)).not.toBeNull()
   })
 
@@ -168,7 +175,7 @@ describe('Choix — validateur du document (structure fermée)', () => {
     expect(documentInvalidPath({
       type: 'doc',
       content: [{ type: 'choix', attrs: { conditions: {} }, content: [branche({ expression: 'A' }), branche(undefined, [])] }],
-    } as unknown as CahierDocument)).not.toBeNull()
+    })).not.toBeNull()
   })
 })
 
@@ -225,7 +232,7 @@ describe('Choix — projection pour l’Aperçu et le publié', () => {
   ])
 
   it('specChoixDuNoeud lit nom et expression des Branches, sans Conditions locales', () => {
-    const noeud = (doc.content![1]!) as never
+    const noeud = requis(doc.content?.[1], 'nœud choix')
     expect(specChoixDuNoeud(noeud)).toEqual({
       branches: [
         { expression: 'B' },
@@ -272,7 +279,7 @@ describe('Choix — projection pour l’Aperçu et le publié', () => {
     const faitsEnCours: FaitsRegles = { referenceReglee: true, celluleReglee: () => false }
     const projete = projeterDocumentChoix(doc, commune, ctx, LISTE, faitsEnCours)
     expect(projete.content?.map((n) => n.type)).toEqual(['paragraph', 'paragraph'])
-    const noeud = doc.content![1]! as never
+    const noeud = requis(doc.content?.[1], 'nœud choix')
     expect(evaluerNoeudChoix(noeud, commune, ctx, LISTE, faitsEnCours)).toMatchObject({ enAttente: true, indexChoisie: null })
   })
 
@@ -315,12 +322,12 @@ describe('Choix — projection pour l’Aperçu et le publié', () => {
             { type: 'branche', content: [figureDe('res-sinon')] },
           ],
         }],
-      } as unknown as CahierDocument,
+      },
     }
-    const discovery = [
-      { resource_id: 'res-commune', allowed_levels: ['commune'] },
-      { resource_id: 'res-sinon', allowed_levels: ['commune'] },
-    ] as never
+    const discovery: FigureDiscoveryResource[] = [
+      { resource_id: 'res-commune', label: 'Ressource commune', unit: '', allowed_levels: ['commune'] },
+      { resource_id: 'res-sinon', label: 'Ressource sinon', unit: '', allowed_levels: ['commune'] },
+    ]
     const planCommune = planifierLecturesPage(page, [], 'commune', discovery, LISTE, {
       territoire: commune, reference, faits: faitsRegles,
     })
@@ -342,7 +349,7 @@ describe('Choix — projection pour l’Aperçu et le publié', () => {
       document: doc,
       reference,
       cohorts,
-      discovery: [] as never[],
+      discovery: [],
       territoire: commune,
       conditionsDuCahier: LISTE,
       faitsRegles,
@@ -388,31 +395,26 @@ describe('Choix — projection pour l’Aperçu et le publié', () => {
               { type: 'branche', content: [figureDe('res-sinon')] },
             ],
           }],
-        } as unknown as CahierDocument,
+        },
       }],
     }
-    const discoveryCompose = [
-      { resource_id: 'res-commune', allowed_levels: ['commune'] },
-      { resource_id: 'res-sinon', allowed_levels: ['commune'] },
-    ] as never
+    const discoveryCompose: FigureDiscoveryResource[] = [
+      { resource_id: 'res-commune', label: 'Ressource commune', unit: '', allowed_levels: ['commune'] },
+      { resource_id: 'res-sinon', label: 'Ressource sinon', unit: '', allowed_levels: ['commune'] },
+    ]
     const lectures: CelluleRefRead[][] = []
     const scope = effectScope()
     const session = scope.run(() => useEvaluationCahier({
       cahier: () => cahierCompose,
-      territoire: () => atelierReferenceFixture.find((t) => t.territoire === '22001')!,
+      territoire: () => requis(atelierReferenceFixture.find((t) => t.territoire === '22001'), 'commune fixture'),
       chargerReference: async () => atelierReferenceFixture,
       chargerCatalogue: async () => discoveryCompose,
       lireCellules: async (reads) => {
         lectures.push([...reads])
-        return reads.map((r) => ({
-          key: `${r.cell.resource}|${r.level}`,
-          cell: r.cell,
-          level: r.level,
-          availability: { status: 'available' },
-          values: [],
-        })) as never
+        return reads.map((r) => cohorte(r.cell, r.level, []))
       },
-    }))!
+    }))
+    if (!session) throw new Error('session non créée')
     // Laisse le plan dériver et se régler complètement.
     for (let i = 0; i < 8; i += 1) { await flushPromises(); await nextTick() }
     const ressourcesLues = lectures.flatMap((lot) => lot.map((r) => r.cell.resource))

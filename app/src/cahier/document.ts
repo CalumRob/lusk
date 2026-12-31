@@ -102,11 +102,37 @@ export const BRANCHE_NOM_LONGUEUR_MAX = 120
 /** L'expression d'une Branche de Choix (#1657) : même borne que les autres expressions de Règle/Filtre. */
 export const BRANCHE_EXPRESSION_LONGUEUR_MAX = 500
 /**
- * Les conteneurs qu'un Choix ne traverse jamais (#1657) : une seule liste,
- * partagée par le validateur (côté stockage) et par l'éditeur (garde de
- * schéma, insertion, collage) — jamais une seconde copie divergente.
+ * Les conteneurs qu'un Choix ne traverse jamais (#1657) : l'unique donnée du
+ * prédicat ci-dessous — validateur, garde de schéma, insertion, boîte et
+ * collage passent tous par `choixPeutVivreIci`, jamais une seconde copie.
  */
-export const CONTENEURS_SANS_CHOIX = ['choix', 'branche', 'tableCell', 'tableHeader', 'listItem'] as const
+const CONTENEURS_SANS_CHOIX = ['choix', 'branche', 'tableCell', 'tableHeader', 'listItem'] as const
+
+/** La vraie raison d'un refus de destination pour un Choix (#1657 revue). */
+export type RaisonRefusChoix = 'tableau' | 'liste' | 'figure' | 'imbrique'
+
+/**
+ * La raison pour laquelle les ancêtres (de la racine au point considéré)
+ * refusent un Choix, ou null s'ils le laissent passer côté conteneurs : le
+ * conteneur fermé le plus proche du point nomme la raison.
+ */
+export function raisonRefusChoix(ancetres: readonly string[]): RaisonRefusChoix | null {
+  for (let i = ancetres.length - 1; i >= 0; i -= 1) {
+    const type = ancetres[i]
+    if (!type) continue
+    if (type === 'table') return 'tableau'
+    if ((CONTENEURS_SANS_CHOIX as readonly string[]).includes(type)) {
+      return type === 'tableCell' || type === 'tableHeader'
+        ? 'tableau'
+        : type === 'listItem'
+          ? 'liste'
+          : 'imbrique'
+    }
+    if (type === 'figure' || type.startsWith('figure')) return 'figure'
+  }
+  return null
+}
+
 /**
  * LA destination d'un Choix (#1657) : `ancetres` = les types des nœuds
  * ancêtres, de la racine (`doc`) au parent du point considéré. Un Choix vit
@@ -115,7 +141,8 @@ export const CONTENEURS_SANS_CHOIX = ['choix', 'branche', 'tableCell', 'tableHea
  * racine interdit — Branche, cellule, item de liste, Figure, liste…
  */
 export function choixPeutVivreIci(ancetres: readonly string[]): boolean {
-  return ancetres.every((type) => type === 'doc' || type === 'paragraph' || type === 'heading')
+  return !raisonRefusChoix(ancetres)
+    && ancetres.every((type) => type === 'doc' || type === 'paragraph' || type === 'heading')
 }
 export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure', 'image', NOM_NOEUD_CHOIX, NOM_NOEUD_BRANCHE, ...NOMS_NOEUDS_TEXTE_FIGURE, NOM_NOEUD_ENTREE_LEGENDE, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE] as const
 export const NOMS_MARQUES = ['bold', 'italic', 'underline', 'textStyle', 'highlight', 'figureLegendTitle', 'link'] as const

@@ -239,9 +239,7 @@ export function useEvaluationCahier(sources: SourcesEvaluationCahier): Evaluatio
    */
   /** Les cohortes lues à l'instant — la même source que le computed `cohorts` ci-dessous, lisible dès le plan. */
   const cohortsLues = (): AdmittedCohort[] =>
-    [...cellules.value.values()]
-      .filter((etat) => etat.etat === 'lu' && etat.cohorte)
-      .map((etat) => etat.cohorte!)
+    [...cellules.value.values()].flatMap((etat) => (etat.etat === 'lu' && etat.cohorte ? [etat.cohorte] : []))
 
   /** Les faits réglés à l'instant (#1657) : référence lue/échec, Cellules lues/échec — la loi `FaitsRegles` des Règles et des Choix. */
   function faitsRegles(): FaitsRegles {
