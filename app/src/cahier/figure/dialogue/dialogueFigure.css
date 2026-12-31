@@ -1,19 +1,20 @@
 /*
- * Styles partagés des dialogues de figure (#1606) : la coquille du dialogue
- * (en-tête, grille du corps, colonnes liste / détail, bascule téléphone, pied)
- * et le vocabulaire choix-donnees__* (ligne, liste, bascule, détail, champs,
- * boutons, états). Importé par le squelette, jamais recopié par un dialogue.
+ * Styles partagés des dialogues de figure (#1606, #1663) : la coquille du dialogue
+ * (en-tête, grille du corps — colonnes liste / détail du mode hérité, toile +
+ * sections du mode sections — bascule téléphone, pied) et le vocabulaire
+ * choix-donnees__* (ligne, liste, bascule, détail, champs, boutons, états).
+ * Importé par le squelette, jamais recopié par un dialogue.
  */
 
-.choix-donnees { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--space-3); width: min(1120px, 100%); max-width: 100%; min-width: 0; min-height: 0; height: 100%; color: var(--editorial-ink, var(--ink)); }
+.choix-donnees { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--space-3); width: min(1440px, 100%); max-width: 100%; min-width: 0; min-height: 0; height: 100%; color: var(--editorial-ink, var(--ink)); }
 .choix-donnees__entete { display: grid; gap: var(--space-3); min-width: 0; }
 .choix-donnees__label { display: block; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); margin-bottom: 4px; }
 .choix-donnees__types { display: flex; flex-wrap: wrap; gap: 6px; }
-.choix-donnees__type-btn { min-height: 2rem; padding: 0.25rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.9rem/1.3 var(--font-body); cursor: pointer; }
+.choix-donnees__type-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 2rem; padding: 0.25rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.9rem/1.3 var(--font-body); cursor: pointer; }
+.choix-donnees__type-corps { display: grid; gap: var(--space-3); min-width: 0; }
+.choix-donnees__type-choix { display: flex; flex-wrap: wrap; gap: 6px; }
 .choix-donnees__type-btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .choix-donnees__type-btn--fixe { cursor: default; background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.choix-donnees__filtre { grid-column: 1 / -1; min-width: 0; }
-.choix-donnees__territoire { grid-column: 1 / -1; min-width: 0; }
 .choix-donnees__niveau { display: inline-grid; gap: 2px; justify-self: start; font: var(--type-figure-label); color: var(--text-secondary); }
 .choix-donnees__niveau select { min-height: 2rem; padding: 0.2rem 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: var(--cahier-default); font: 500 0.9rem/1.3 var(--font-body); }
 .choix-donnees__corps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; align-items: start; }
@@ -28,6 +29,56 @@
   min-width: 0;
 }
 .choix-donnees__etat { min-height: 0; overflow-y: auto; }
+/* Mode sections (#1663) : toile à gauche, sections à droite. La colonne des
+   sections est l'unique zone de défilement du corps — celle que FiltreEditor
+   attend (barre Expression collante) ; aucun conteneur intermédiaire ne défile.
+   La colonne de toile défile pour elle-même quand la toile est plus haute que
+   la zone. Sans toile (mode variable seul), les sections prennent la largeur. */
+/* La colonne de toile ne prend que la largeur de la figure mise à l'échelle
+   (`--choix-toile-largeur`, calculée par la loi unique de `dialogue/toile.ts` :
+   moitié du corps au plus, minimum sensible inclus) ; les sections prennent
+   le reste. Sans variable (autres hôtes), repli sur l'ancienne répartition. */
+.choix-donnees__corps--sections { grid-template-columns: minmax(0, var(--choix-toile-largeur, 3fr)) minmax(340px, 2fr); overflow: hidden; align-items: stretch; }
+.choix-donnees__corps--sans-toile { grid-template-columns: minmax(0, 1fr); }
+.choix-donnees__toile-gauche { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
+/* La toile unique (#1663 revue round 5) : même zone sans cadre pour toutes les
+   marques, figure alignée EN HAUT de la zone (pas de vide au-dessus) ; la boîte
+   extérieure porte la place exacte de la figure réduite à l'échelle si elle ne
+   tient pas, le contenu garde sa taille réelle. */
+.choix-donnees__canvas { width: 100%; min-width: 0; margin-inline: auto; }
+.choix-donnees__canvas-contenu { width: 100%; min-width: 0; }
+/* Le Format d'aperçu (#1667) : haut-droit de la toile, même langue que la
+   barre d'outils au-dessus du dessin (boutons `--entete` de `toile.css`) —
+   cadre fin, état pressé plein encre. Aperçu seul : aucun effet stocké. */
+.choix-donnees__canvas-format { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 4px; margin-bottom: var(--space-2); }
+.choix-donnees__canvas-format-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 1.9rem; padding: 0.15rem 0.6rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.85rem/1.3 var(--font-body); cursor: pointer; white-space: nowrap; }
+.choix-donnees__canvas-format-btn:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--editorial-ink, var(--ink)); }
+.choix-donnees__canvas-format-btn:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.choix-donnees__canvas-format-btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.choix-donnees__sections-colonne { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; display: grid; align-content: start; }
+/* Tiroirs compacts (#1663 revue, prototype « Pile de calques ») : ni boîte ni
+   cadre — un filet fin sépare les sections ; l'en-tête lui-même (icône, libellé,
+   résumé, chevron) vit dans `EnteteDimension.vue`. */
+.choix-donnees__section { min-width: 0; border-bottom: 1px solid var(--red-soft); }
+.choix-donnees__section:first-child { border-top: 1px solid var(--red-soft); }
+.choix-donnees__section-entete-ligne { display: flex; align-items: center; min-width: 0; }
+.choix-donnees__section-corps { display: grid; gap: var(--space-3); min-width: 0; padding: 0.25rem 0.25rem var(--space-3); }
+.choix-donnees__section-corps:empty { display: none; }
+/* Dans la colonne des sections, le détail du catalogue défile avec la colonne ;
+   la liste des indicateurs est plafonnée (~moitié de la colonne) et défile
+   elle-même, pour que les tiroirs suivants restent atteignables sans faire
+   défiler toute la colonne (#1663 revue round 2). Ce défilement interne ne
+   concerne que la liste : la section Population n'est jamais enveloppée dans
+   un conteneur défilant (règle d'une seule zone, #1654). */
+.choix-donnees__corps--sections .choix-donnees__liste { max-height: min(420px, 40dvh); }
+.choix-donnees__corps--sections .choix-donnees__details { max-height: none; }
+/* Le catalogue (liste, puis détail) : empilé dans la colonne étroite, côte à
+   côte quand il a toute la largeur (sans toile) sur bureau. */
+.choix-donnees__catalogue { display: grid; gap: var(--space-3); min-width: 0; align-items: start; }
+.choix-donnees__catalogue-liste, .choix-donnees__catalogue-detail { display: grid; gap: var(--space-3); min-width: 0; align-content: start; }
+@media (min-width: 761px) {
+  .choix-donnees__corps--sans-toile .choix-donnees__catalogue { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
 .choix-donnees__gauche, .choix-donnees__droite { min-width: 0; display: grid; gap: var(--space-3); }
 .choix-donnees__references { display: grid; gap: 4px; }
 .choix-donnees__champ { box-sizing: border-box; width: 100%; min-height: 2.4rem; padding: 0.4rem 0.55rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 400 0.95rem/1.35 var(--font-body); }
@@ -95,4 +146,20 @@
   .choix-donnees__corps { grid-template-columns: 1fr; }
   .choix-donnees__liste { max-height: 40vh; }
   .choix-donnees__details { max-height: none; }
+  /* Sections sur téléphone (#1663 revue round 12) : UN SEUL flux défilant —
+     le corps défile, la colonne de toile et celle des sections s'y enchaînent
+     en bloc ; seul l'ensemble barre d'outils + figure (`.canvas-epingle`,
+     toile.css) reste collé en haut pendant que éditeurs puis tiroirs défilent
+     dessous. Le pied reste la rangée fixe du squelette. Sans toile, les
+     sections prennent toute la hauteur. */
+  .choix-donnees__corps--sections { display: block; grid-template-columns: none; grid-template-rows: none; overflow-y: auto; overflow-x: hidden; }
+  .choix-donnees__corps--sans-toile { display: block; }
+  /* Chaîne sans boîtes entre l'ensemble épinglable et le corps défilant
+     (#1663 revue round 13) : `display: contents` sur les wrappers sans rôle —
+     le contenant de l'épinglé devient le corps lui-même, il reste collé
+     pendant que éditeurs puis tiroirs défilent dessous. */
+  .choix-donnees__toile-gauche { display: contents; }
+  .choix-donnees__canvas { display: contents; }
+  .choix-donnees__canvas-contenu { display: contents; }
+  .choix-donnees__sections-colonne { display: block; overflow: visible; }
 }

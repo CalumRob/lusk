@@ -6,23 +6,23 @@
 import { computed, defineComponent, h, ref, type PropType } from 'vue'
 import {
   ALIGNEMENT_FIGURE_DEFAUT, contenuTexteFigureInitialJson, HAUTEUR_FIGURE_DEFAUT, INTERLIGNES,
-  LARGEUR_FIGURE_DEFAUT, styleDeCellule, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE,
-  type CahierDocument, type CahierNode, type HauteurFigure,
+  LARGEUR_FIGURE_DEFAUT, pourcentageLargeurFigure, styleDeCellule, NOM_NOEUD_GROUPES_NOM_FIGURE, NOM_NOEUD_NOM_GROUPE_FIGURE,
+  type CahierDocument, type CahierNode, type HauteurFigure, type LargeurFigure,
 } from '@/cahier/document'
+import { construireNuage } from '@/cahier/figure/nuage/points'
 import { migrerDisplayTexte } from '@/cahier/figure/elementsTexte'
-import { ecartHauteurDessinFigure, resoudreEspacementFigure } from '@/cahier/figure/espacement'
+import { resoudreEspacementFigure } from '@/cahier/figure/espacement'
 import type { CahierFigureSpec, CahierFigureSpecResolu, ErreurFigure } from '@/cahier/figure/types'
 import { resoudreSpecFigure, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
-import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
+import type { FigureModel } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
 import { figureReadLevel } from '@/cahier/figure/read'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import {
-  CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry,
-  type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox,
+  hauteurDessinFigurePx, scatterAxisTitleGeometry,
+  type ScatterTitleBox,
 } from '@/cahier/figure/marks/cahierScatterGeometry'
-import { NOMS_TYPES } from '@/fiche/onglets'
-import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
+import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, figurePlotLabel } from '@/cahier/content'
 import { descripteurRenduOptionnel } from '@/cahier/figure/renduMarque'
 import {
   appliquerLibellesLegacy, entreesNomsGroupesContenu, libellesGroupesLegacy, reconcilierNomsGroupes,
@@ -134,7 +134,7 @@ const CahierDocNodes = defineComponent({
       const w = String(attrs?.width ?? LARGEUR_FIGURE_DEFAUT)
       const a = String(attrs?.align ?? ALIGNEMENT_FIGURE_DEFAUT)
       const h = String(attrs?.height ?? HAUTEUR_FIGURE_DEFAUT)
-      const maxWidth = w === 'third' ? '33%' : w === 'half' ? '50%' : w === 'two-thirds' ? '66.666%' : '100%'
+      const maxWidth = pourcentageLargeurFigure(w as LargeurFigure)
       const marginLeft = a === 'center' ? 'auto' : a === 'right' ? 'auto' : '0'
       const marginRight = a === 'center' ? 'auto' : a === 'right' ? '0' : 'auto'
       const minHeight = h === 'compact' ? '180px' : h === 'tall' ? '520px' : '320px'
@@ -222,25 +222,13 @@ const CahierDocNodes = defineComponent({
             focusTerritoryId,
             cahierTerritory: props.territoire ?? null,
           })
+          // Points et infobulle du Nuage : le constructeur unique partagé avec
+          // l'éditeur et l'Aperçu (#1663 revue round 5) — l'ancien `describe`
+          // local (rangées X/Y recopiées, jamais la Couleur) divergeait.
           const markColor = spec.colours?.mark ?? 'var(--cahier-theme-strong)'
-          const points: CahierScatterPoint[] = model.points.map((pt: FigurePoint) => ({
-            key: pt.key, x: pt.x, y: pt.y, isFocal: Boolean(pt.isFocal), fill: pt.fill ?? markColor,
-            horsEtendue: pt.horsEtendue,
-          }))
-          const territoires = new Map<string, FigureTerritory>(model.points.map((pt) => [pt.key, pt.territory]))
-          const fmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
-          const describe = (pt: CahierScatterPoint): CahierScatterTooltipContent => {
-            const terr = territoires.get(pt.key)
-            const val = (value: number, unite: string | null) => { const t = fmt.format(value); return unite ? t + ' ' + unite : t }
-            return {
-              title: terr?.nom ?? pt.key,
-              subtitle: NOMS_TYPES[model.level] ?? '',
-              rows: [
-                { label: FIGURE_X_LABEL, value: val(pt.x, model.axes.x?.unit ?? null), tone: 'neutral' },
-                { label: FIGURE_Y_LABEL, value: val(pt.y, model.axes.y?.unit ?? null), tone: 'neutral' },
-              ],
-            }
-          }
+          const nuage = construireNuage(model, spec)
+          const points = nuage.points
+          const describe = nuage.describe
           const uid = `r-${i}-${spec.prereglage ?? 'f'}`
           // Un contenu absent (legacy v3, migré à l'ouverture) garde le repli
           // des textes, tiré de l'ordre canonique et filtré par l'ancien
@@ -267,8 +255,7 @@ const CahierDocNodes = defineComponent({
           // Sans nœud figureAxisY, aucun titre n'est réservé au rail (#1607).
           const axisYText = yChild ? (yText || (yAuto ? (defauts.figureAxisY ?? '') : '')) : ''
           const titleBox = titleBoxes.value[i] ?? scatterAxisTitleGeometry(
-            CAHIER_SCATTER_HEIGHTS[figureAttrs.height ?? HAUTEUR_FIGURE_DEFAUT]
-              + ecartHauteurDessinFigure(resoudreEspacementFigure(spec)),
+            hauteurDessinFigurePx(figureAttrs.height ?? HAUTEUR_FIGURE_DEFAUT, resoudreEspacementFigure(spec)),
           )
           const rendu = descripteurRenduOptionnel(spec.mark)
           // L'échec propre à CETTE figure, et lui seul (#1653 revue round 3) :

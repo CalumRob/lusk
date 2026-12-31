@@ -764,8 +764,9 @@ onBeforeRouteLeave(async () => { await flush() })
         <div class="atelier-format" role="group" :aria-label="FORMAT_LABEL">
           <span class="atelier-format__label" aria-hidden="true">{{ FORMAT_LABEL }}</span>
           <div class="atelier-format__groupe">
+            <!-- Les Formats du Cahier seuls : Téléphone n'existe qu'en aperçu d'éditeur (#1667, `apercuSeul`). -->
             <button
-              v-for="format in FORMATS"
+              v-for="format in FORMATS.filter((f) => !f.apercuSeul)"
               :key="format.id"
               type="button"
               class="atelier-format__choix"
@@ -1012,6 +1013,8 @@ onBeforeRouteLeave(async () => { await flush() })
         :error="catalogueErreur ?? referenceErreur"
         :level="((editorRef?.toolbarState?.figureSpec as any)?.rows?.level ?? 'commune')"
         :spec="(editorRef?.toolbarState?.figureSpec as any) ?? null"
+        :largeur-figure="((editorRef?.toolbarState?.figureAttrs as any)?.width as any)"
+        :hauteur-figure="((editorRef?.toolbarState?.figureAttrs as any)?.height as any)"
         :target-encoding="(figureEditEncoding as any)"
         :reference="reference ?? []"
         :territoire="territoire"
@@ -1151,10 +1154,10 @@ onBeforeRouteLeave(async () => { await flush() })
 }
 .bouton-reessayer:hover { color: var(--accent-hover); }
 .bouton-reessayer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
-/* La modale du choix de données porte la toile, le panneau Territoire(s) et
-   l'éditeur de filtre côte à côte : elle prend la largeur bureau disponible
-   (#1489 ronde 2) ; sous 760px elle reste pleine largeur (palier plus bas). */
-.atelier-dialog-figure { max-width: min(1120px, 96vw); width: min(1120px, 96vw); }
+/* La modale de l'Éditeur de figure porte la toile à gauche et les sections à
+   droite (#1663) : quasi plein écran sur bureau ; sous 760px elle reste pleine
+   largeur (palier plus bas). */
+.atelier-dialog-figure { max-width: min(1440px, 96vw); width: min(1440px, 96vw); }
 /* Le dialogue de Figure borne sa hauteur : l'en-tête garde sa taille, la rangée
    du choix des données est `minmax(0, 1fr)` et peut donc rétrécir sous son
    contenu. Le pied reste hors du flux qui grandit (rangée auto du choix), et le
@@ -1174,6 +1177,10 @@ onBeforeRouteLeave(async () => { await flush() })
 }
 @media (max-width: 760px) {
   .atelier-dialog-figure { max-width: 100vw; width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: var(--space-3); box-sizing: border-box; }
+  /* Pleine largeur utile sur téléphone (#1663 revue round 2) : le retrait de
+     marge de bureau du contenu du dialogue (padding gauche + ligne verticale)
+     ne s'applique pas au palier téléphone, sinon l'éditeur rentre de ~44 px. */
+  .atelier-dialog-figure :deep(.cahier-dialog__content) { padding-left: var(--space-3); background-image: none; }
 }
 /* L'alignement de la rangée Format vient de la feuille partagée
    `atelierPage.css` (centré sur bureau, au départ sous 760 px) : ne pas le

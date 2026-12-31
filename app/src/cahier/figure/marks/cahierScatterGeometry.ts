@@ -6,6 +6,9 @@
  */
 
 import { CAHIER_FIGURE_GEOMETRY, type CahierFigureGeometry } from '@/fiche/cahierFigureGrammaire'
+import type { HauteurFigure } from '../../document'
+import { ecartHauteurDessinFigure } from '../espacement'
+import type { FigureSpacing } from '../types'
 
 type CahierScatterGeometry = CahierFigureGeometry
 
@@ -60,6 +63,16 @@ const TOOLTIP_POINT_GAP = 10
 
 /** Plot geometry for a rendered width: the height steps down on narrow plots. */
 export const CAHIER_SCATTER_HEIGHTS = { compact: 240, normal: 340, tall: 480 } as const
+
+/**
+ * La hauteur du dessin d'une Figure, en unités viewBox : le palier de hauteur
+ * de la Figure plus l'écart de sa densité — UNE seule loi (#1663 revue round 6),
+ * lue par les facettes de rendu (page, lecteur, éditeur) et les toiles
+ * d'édition, jamais recopiée par site.
+ */
+export function hauteurDessinFigurePx(hauteur: HauteurFigure, espacement?: FigureSpacing): number {
+  return CAHIER_SCATTER_HEIGHTS[hauteur] + ecartHauteurDessinFigure(espacement)
+}
 
 /**
  * La géométrie du nuage, avec sa marge basse propre quand la Figure la

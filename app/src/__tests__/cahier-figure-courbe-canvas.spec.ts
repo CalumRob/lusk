@@ -70,7 +70,7 @@ function modeleSimple(): FigureCourbeModel {
   return { ...modele([a!, b!]), sharedName: 'Accès aux équipements' }
 }
 
-function monter(spec: FigureCourbeSpec = specSimple(), model: FigureCourbeModel = modeleSimple()) {
+function monter(spec: FigureCourbeSpec = specSimple(), model: FigureCourbeModel = modeleSimple(), extra: Record<string, unknown> = {}) {
   return mount(CourbeCanvas, {
     props: {
       spec,
@@ -81,11 +81,22 @@ function monter(spec: FigureCourbeSpec = specSimple(), model: FigureCourbeModel 
       axeLibelle: 'Durée',
       loading: false,
       cible: { kind: 'nouvelle' } as const,
+      ...extra,
     },
   })
 }
 
 describe('toile de Courbe (#1471)', () => {
+  it('figure réduite : seul le dessin est disposé à la taille réelle puis réduit (#1663 revue round 11)', () => {
+    const w = monter(undefined, undefined, {
+      largeurFigurePx: 1010, echelleFigure: 0.5, largeurFigureReduitePx: 505, hauteurFigureReduitePx: 170,
+    })
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('width: 1010px')
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('transform: scale(0.5)')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('width: 505px')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('height: 170px')
+  })
+
   it('montre l’axe de la figure, l’unité, le dessin et la liste des séries', () => {
     const w = monter()
     expect(w.find('[data-axe]').text()).toBe('Axe des courbes : Durée')

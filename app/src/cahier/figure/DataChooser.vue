@@ -2,16 +2,19 @@
 /**
  * Choix des données d'une Figure (#1327, #1556).
  *
- * Un seul choix pour toute la figure : type, puis les onglets partagés
- * (Données / Filtre / Territoire(s) / Couleur). Le parcours de sélection de
+ * Un seul choix pour toute la figure : type, puis les sections de la marque
+ * (Données / Population / Territoire(s) / Couleur, #1663 — les anciens onglets
+ * du panneau, renommés et ordonnés pour le lecteur). Le parcours de sélection de
  * chaque marque vit dans son panneau (`PanneauNuage`, `PanneauBarres`,
- * `PanneauCourbe`) ; ce composant n'est que l'hôte : le sélecteur de type, le
- * brouillon actif, les onglets partagés, le commit unique au « Valider » et la
- * recherche partagée du catalogue. Le choix n'entre dans le document qu'au
+ * `PanneauCourbe`, `PanneauAnneau`) ; ce composant n'est que l'hôte : le sélecteur
+ * de type, le brouillon actif, les sections, le commit unique au « Valider » et la
+ * recherche partagée du catalogue. La toile de la marque occupe la colonne de
+ * gauche du squelette ; les sections défilent à droite (unique zone de
+ * défilement pour `FiltreEditor`). Le choix n'entre dans le document qu'au
  * « Valider ».
  */
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { Check, Plus } from 'lucide-vue-next'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
+import { Check, FileText, Monitor, Presentation, Plus, Smartphone } from 'lucide-vue-next'
 
 import { celluleCoordinateLabel, celluleCoordinateName, celluleLabel, celluleTexte } from '@/atelier/celluleLabels'
 import { acquireCelluleRefs } from '@/cellules'
@@ -27,7 +30,8 @@ import {
   FIGURE_REFERENCES_LABEL, FIGURE_REPERE_CHOISIR_VARIABLE_LABEL,
   FIGURE_COULEUR_PAR_TERRITOIRE_LABEL, FIGURE_COULEUR_PAR_INDICATEUR_LABEL,
   FIGURE_COULEUR_COORDONNEES_INCOMPLETES_LABEL,
-  FIGURE_SECTION_DONNEES_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
+  FORMAT_APERCU_LABEL,
+  FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_ICONE, FIGURE_SECTION_POPULATION_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
   FIGURE_NUE_LABEL,
   FIGURE_SANS_UNITE_TEXT, FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
   figureReferenceIndisponiblePourNiveauxText,
@@ -37,6 +41,7 @@ import {
   FIGURE_SELECTION_MULTIPLE_LABEL, FIGURE_SELECTION_VIDER_LABEL,
   figureDeselectionnerLabel, figureSelectionNombreLabel, figureSelectionnerLabel,
 } from '@/cahier/content'
+import { HAUTEUR_FIGURE_DEFAUT, LARGEUR_FIGURE_DEFAUT, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
 import { NOMS_THEMES } from '@/fiche/onglets'
 import { THEMES_CANONIQUES } from '@/payload/types'
 import { NOMS_TYPES } from '@/fiche/onglets'
@@ -56,10 +61,14 @@ import {
   retirerEncodage as retirerEncodageSpec,
 } from './operations'
 import { composeFigure, type FigureModel } from './grammar'
+import AppIcon from '@/components/AppIcon.vue'
 import FiltreEditor from './filtre/FiltreEditor.vue'
+import { iconeMarque } from './dialogue/EnteteDimension.vue'
 import { type OngletDonnee } from './OngletsDonnees.vue'
 import SqueletteDialogueFigure from './dialogue/SqueletteDialogueFigure.vue'
-import { estTelephone } from './dialogue/telephone'
+import { colonneEtEchelleToileFigure, formatApercuParDefaut, formatsApercuDisponibles, largeurDispositionFigure, largeurFigurePourFormat } from './dialogue/toile'
+import { estTelephone, REQUETE_TELEPHONE } from './dialogue/telephone'
+import { useMediaQuery } from '@/composables/useMediaQuery'
 import OngletTerritoire from './territoire/OngletTerritoire.vue'
 import {
   texteAppercuFiltre, verbaliserFiltre, type FiltreSpecData,
@@ -107,7 +116,11 @@ const props = withDefaults(defineProps<{
   utilisationsConditions?: Readonly<Record<string, readonly UtilisationCondition[]>>
   /** La portée de la figure en édition (`${pageId}:${figureId}`, #1654 revue) : ses usages stockés sont remplacés par le brouillon courant. */
   clefFigure?: string
-}>(), { spec: null, targetEncoding: null, mode: 'figure', initiale: null, prereglages: () => FIGURE_PREREGLAGES, reference: () => [], territoire: null, conditionsDuCahier: () => LISTE_CONDITIONS_VIDE, utilisationsConditions: () => ({}), clefFigure: undefined })
+  /** La catégorie de largeur de la Figure éditée : la toile la rend à cette largeur réelle du Format (#1663 revue round 4). */
+  largeurFigure?: LargeurFigure
+  /** La catégorie de hauteur de la Figure éditée, pour la toile. */
+  hauteurFigure?: HauteurFigure
+}>(), { spec: null, targetEncoding: null, mode: 'figure', initiale: null, prereglages: () => FIGURE_PREREGLAGES, reference: () => [], territoire: null, conditionsDuCahier: () => LISTE_CONDITIONS_VIDE, utilisationsConditions: () => ({}), clefFigure: undefined, largeurFigure: LARGEUR_FIGURE_DEFAUT, hauteurFigure: HAUTEUR_FIGURE_DEFAUT })
 
 const emit = defineEmits<{
   save: [spec: CahierFigureSpec, options?: OptionsInsertionFigure, liste?: ListeConditionsCahier]
@@ -178,6 +191,37 @@ const draftListe = ref<ListeConditionsCahier>(clonerListeConditions(LISTE_CONDIT
 const filtreResoluCourant = computed<FiltreSpecData>(() =>
   resoudreFiltreDepuisListe(draftExpression.value, draftListe.value).filtre)
 const onglet = ref<'donnees' | 'filtre' | 'territoire'>('donnees')
+/**
+ * Les sections ouvertes de l'Éditeur (#1663 revue) : SOURCE UNIQUE de ce qui
+ * rend dans la colonne de droite — ni l'ancien onglet unique des panneaux ni
+ * le squelette ne décident plus de la visibilité des corps. Population et
+ * Territoire(s) hébergent tous deux un `FiltreEditor` : ils sont mutuellement
+ * exclusifs (ouvrir l'un ferme l'autre), seule exception au multi-ouvert,
+ * pour ne jamais monter deux éditeurs de filtre sur le même brouillon.
+ */
+const sectionsOuvertes = ref<ReadonlySet<string>>(new Set())
+/** Les sections dont le corps est le catalogue partagé (liste + détail) de l'hôte. */
+const SECTIONS_CATALOGUE: ReadonlySet<string> = new Set(['toile', 'x', 'y', 'size', 'colour', 'variable'])
+function ouvrirSection(id: string): void {
+  const next = new Set(sectionsOuvertes.value)
+  next.add(id)
+  if (id === 'filtre') next.delete('territoire')
+  if (id === 'territoire') next.delete('filtre')
+  // Un seul catalogue à la fois : les sections de catalogue partagent la même
+  // liste et le même détail (état de l'hôte) — les autres restent en en-têtes
+  // résumés, jamais en corps dupliqués.
+  if (SECTIONS_CATALOGUE.has(id)) {
+    for (const autre of SECTIONS_CATALOGUE) {
+      if (autre !== id) next.delete(autre)
+    }
+  }
+  sectionsOuvertes.value = next
+}
+function fermerSection(id: string): void {
+  const next = new Set(sectionsOuvertes.value)
+  next.delete(id)
+  sectionsOuvertes.value = next
+}
 /** Instantané du brouillon pour l'aperçu du filtre, rafraîchi avec un court délai (250 ms). */
 const brouillonApercu = ref<CahierFigureSpec | null>(null)
 let delaiApercu: ReturnType<typeof setTimeout> | undefined
@@ -194,6 +238,14 @@ const draftCoords = ref<Record<string, string>>({})
 const searchQuery = ref('')
 const detailFilters = ref<Record<string, string>>({})
 const mobileStep = ref<'list' | 'details'>('list')
+/** Le bloc détail du catalogue, cible du défilement téléphone (#1663) : sur
+ * téléphone liste et détail sont empilés dans la colonne des sections, choisir
+ * une ressource fait donc défiler la colonne jusqu'à son détail. */
+const detailCatalogue = ref<HTMLElement | null>(null)
+watch(mobileStep, (step) => {
+  if (step !== 'details' || !estTelephone()) return
+  void nextTick(() => { detailCatalogue.value?.scrollIntoView?.({ block: 'start' }) })
+})
 
 const prereglage = computed<FigurePrereglage>(() =>
   props.prereglages.find((p) => p.id === brouillonActif.value.prereglage) ?? props.prereglages[0]!)
@@ -301,11 +353,15 @@ function specBrouillonActif(): CahierFigureSpec {
   return specApercu()
 }
 
+/** Le brouillon résolu du modèle rendu (même résolution que la composition, jamais une seconde). */
+const specResolueBrouillon = computed(() =>
+  resoudreSpecFigure(brouillonEnRepereCourant(specBrouillonActif(), props.spec), draftListe.value))
+
 /** Le modèle rendu du brouillon : la toile montre de vraies valeurs, triées, jamais un zéro. */
 const modeleBrouillon = computed<FigureModel | null>(() => {
   if (props.mode === 'variable') return null
   return composeFigure({
-    spec: resoudreSpecFigure(brouillonEnRepereCourant(specBrouillonActif(), props.spec), draftListe.value),
+    spec: specResolueBrouillon.value,
     reference: props.reference,
     cohorts: draftCohorts.value,
     discovery: props.discovery,
@@ -365,7 +421,6 @@ const contexteFiltreTerritoire = computed(() => ({
 }))
 
 const ongletsActifs = computed<readonly OngletDonnee[]>(() => controleurActif.value.onglets)
-const ariaLabelOnglets = computed<string | undefined>(() => controleurActif.value.ariaLabelOnglets)
 const niveauVisible = computed(() => controleurActif.value.niveauVisible)
 function estModeTerritoire(mode: string): mode is ModeTerritoire {
   return (MODES_TERRITOIRE as readonly string[]).includes(mode)
@@ -1162,22 +1217,291 @@ function startInsert(): void {
 
 const isInsertStart = computed(() => !props.spec && activeEncoding.value === null && !(descActif.value?.aTerritoire ?? false))
 
-/** La vue pleine largeur du corps, dans l'ordre du dialogue : Filtre, Territoire(s), début d'insertion. */
-const branchePleine = computed<'filtre' | 'territoire' | 'debut' | null>(() => {
-  if (props.mode === 'figure' && onglet.value === 'filtre') return 'filtre'
-  if (
-    props.mode === 'figure' && onglet.value === 'territoire'
-    && modeTerritoireActif.value !== null && (descActif.value?.aTerritoire ?? false)
-  ) return 'territoire'
-  if (isInsertStart.value) return 'debut'
-  return null
-})
+/** La section Territoire(s) existe quand la marque la déclare (#1663). */
+const territoireVisible = computed(() =>
+  props.mode === 'figure' && modeTerritoireActif.value !== null && (descActif.value?.aTerritoire ?? false))
 
-/** Le mode du corps du squelette : état (chargement / erreur), vue pleine ou colonnes liste / détail. */
-const modeCorps = computed<'colonnes' | 'plein' | 'etat'>(() => {
-  if (props.loading || props.error) return 'etat'
-  return branchePleine.value ? 'plein' : 'colonnes'
+/**
+ * Les sections de l'Éditeur (#1663) : le tiroir Type en tête, puis les onglets du
+ * panneau actif renommés pour le lecteur (« Filtre » → « Population », la toile →
+ * « Données ») et ordonnés Données, Population, Territoire(s), Couleur. Ouverture
+ * et icône viennent de l'état de l'hôte (`sectionsOuvertes`, `FIGURE_SECTION_ICONE`)
+ * — le squelette ne fait que rendre. Le détail des sections (titres, rangs) sera
+ * déclaré par la marque en #1666 ; ici, l'hôte ne fait que présenter les dimensions
+ * que le panneau déclare déjà.
+ */
+const RANG_SECTION: Readonly<Record<string, number>> = { filtre: 1, territoire: 2, colour: 3 }
+const sectionsAffichees = computed<readonly OngletDonnee[]>(() =>
+  ongletsActifs.value
+    .map((entree, index) => ({
+      ...entree,
+      label: entree.id === 'filtre'
+        ? FIGURE_SECTION_POPULATION_LABEL
+        : entree.id === 'toile'
+          ? FIGURE_SECTION_DONNEES_LABEL
+          : entree.label,
+      actif: entree.actif || (isInsertStart.value && index === 0),
+      ouvert: sectionsOuvertes.value.has(entree.id),
+      icone: FIGURE_SECTION_ICONE[entree.id],
+    }))
+    .slice()
+    .sort((a, b) => (RANG_SECTION[a.id] ?? 0) - (RANG_SECTION[b.id] ?? 0)))
+
+/** La dimension active parmi les sections (le tiroir Type n'est jamais actif). */
+const sectionActiveId = computed<string | null>(() =>
+  props.mode === 'variable' ? 'variable' : (sectionsAffichees.value.find((s) => s.actif)?.id ?? null))
+
+/** Le tiroir Type (#1663 revue) : premier tiroir de la colonne, résumé = le Type courant. */
+const sectionType = computed<OngletDonnee>(() => ({
+  id: 'type',
+  label: FIGURE_TYPE_LABEL,
+  choix: prereglage.value.label,
+  actif: false,
+  ouvert: sectionsOuvertes.value.has('type'),
+  icone: 'type',
+}))
+
+/** Mode variable (#1663) : une seule section, le catalogue de la Cellule choisie. */
+const sectionVariable = computed<readonly OngletDonnee[]>(() => [{
+  id: 'variable',
+  label: FIGURE_SECTION_DONNEES_LABEL,
+  choix: encodingStateLabel('colour'),
+  actif: true,
+  ouvert: sectionsOuvertes.value.has('variable'),
+  icone: 'donnees',
+}])
+const sectionsPourSquelette = computed(() =>
+  props.mode === 'variable' ? sectionVariable.value : [sectionType.value, ...sectionsAffichees.value])
+
+/**
+ * La toile est toujours là en mode figure (#1663 revue round 4) : seule le mode
+ * variable — choisir une Cellule sans figure — n'a pas de colonne de toile.
+ */
+const sansToile = computed(() => props.mode === 'variable')
+
+/* La taille de la figure dans la toile (#1663 revue round 10, ADR-0062 §5 ;
+   addendum téléphone round 12) : SEULE la figure (le dessin de la marque,
+   `data-figure-contenu`) est disposée puis réduite uniformément
+   (`colonneEtEchelleToileFigure`) pour tenir dans la hauteur restant après la barre
+   d'outils (`data-figure-outils`, à 1:1) — jamais reflowée, jamais rognée.
+   La disposition (`largeurDispositionFigure`, loi unique de `dialogue/toile.ts`) :
+   taille réelle du Format sur bureau ; sur téléphone, la colonne disponible
+   × fraction, comme la page — seule la hauteur peut encore réduire.
+   Les éditeurs par ligne sous la figure restent à 1:1 et défilent avec la
+   colonne. On observe et on mesure le PARENT (la colonne de gauche) et le
+   CORPS, pas la toile elle-même. Sans ResizeObserver (tests), l'échelle vaut
+   1 et la figure prend sa largeur de disposition. */
+/** Le palier téléphone réactif (#1663 revue round 12, addendum propriétaire) : breakpoint partagé, disposition à la largeur de colonne. */
+const telephone = useMediaQuery(REQUETE_TELEPHONE)
+/**
+ * Le Format d'aperçu de la toile (#1667, décision propriétaire 2026-12-30) :
+ * seuls les Formats disponibles de `FORMATS` (Web, Téléphone aujourd'hui),
+ * défaut = Format courant du Cahier, réinitialisé à la fermeture — choix
+ * d'aperçu seul, ni stocké, ni dans le Brouillon, sans effet sur le Cahier.
+ * Sur téléphone le sélecteur est masqué : la disposition téléphone y est
+ * déjà la loi (ci-dessous). L'icône suit le Format, jamais son libellé.
+ */
+const formatsApercu = formatsApercuDisponibles()
+const formatApercu = ref(formatApercuParDefaut())
+watch(() => props.open, (open) => { if (!open) formatApercu.value = formatApercuParDefaut() })
+const ICONES_FORMAT_APERCU: Readonly<Record<string, Component>> = {
+  web: Monitor,
+  telephone: Smartphone,
+  a4: FileText,
+  diapositives: Presentation,
+}
+function iconeFormatApercu(idFormat: string): Component {
+  return ICONES_FORMAT_APERCU[idFormat] ?? Monitor
+}
+const zoneToile = ref<HTMLElement | null>(null)
+const contenuToile = ref<HTMLElement | null>(null)
+const tailleZoneToile = ref<{ largeur: number; hauteur: number; largeurCorps: number; hauteurCorps: number }>({ largeur: 0, hauteur: 0, largeurCorps: 0, hauteurCorps: 0 })
+const hauteurFigureToile = ref(0)
+const hauteurOutilsToile = ref(0)
+let observateurZone: ResizeObserver | null = null
+let observateurCorps: ResizeObserver | null = null
+let observateurContenu: ResizeObserver | null = null
+function mesurerZoneToile(): void {
+  const parent = zoneToile.value?.parentElement
+  const corps = parent?.parentElement
+  const largeurCorps = corps?.clientWidth ?? 0
+  tailleZoneToile.value = {
+    // Sur téléphone la colonne de toile est en `display: contents` (sans boîte) :
+    // sa largeur est celle du corps défilant, pas un clientWidth nul.
+    largeur: parent?.clientWidth || largeurCorps,
+    hauteur: parent?.clientHeight || (corps?.clientHeight ?? 0),
+    largeurCorps,
+    hauteurCorps: corps?.clientHeight ?? 0,
+  }
+}
+function mesurerContenuToile(): void {
+  // offsetHeight = la hauteur de disposition, insensible au transform d'échelle.
+  // La hauteur d'outils retranchée est la distance du haut de l'ensemble
+  // épinglable au haut de la boîte de la figure (rect.top : fiable aussi quand
+  // les ancêtres sont en `display: contents` sur téléphone) — marges et
+  // interstices de la barre d'outils compris, pas seulement sa hauteur propre.
+  const racine = contenuToile.value
+  const figure = racine?.querySelector<HTMLElement>('[data-figure-contenu]')
+  hauteurFigureToile.value = figure?.offsetHeight ?? 0
+  const boite = figure?.closest<HTMLElement>('.canvas-figure')
+  const epingle = figure?.closest<HTMLElement>('.canvas-epingle')
+  if (boite && epingle) {
+    // Bureau (#1667) : le sélecteur de Format d'aperçu, au-dessus de l'ensemble
+    // épinglable dans la toile, fait partie de la hauteur retranchée — on
+    // mesure depuis le haut de la toile. Sur téléphone il est masqué et la
+    // toile n'a pas de boîte (`display: contents`) : l'ensemble épinglable
+    // reste la référence.
+    const debut = !telephone.value && racine ? racine : epingle
+    hauteurOutilsToile.value = Math.max(0, boite.getBoundingClientRect().top - debut.getBoundingClientRect().top)
+  } else {
+    let outils = 0
+    racine?.querySelectorAll<HTMLElement>('[data-figure-outils]').forEach((el) => { outils += el.offsetHeight })
+    hauteurOutilsToile.value = outils
+  }
+}
+/**
+ * La cible d'observation du contenu (#1663 revue round 14) : sur téléphone,
+ * la colonne et le contenu de toile sont en `display: contents` (sans boîte),
+ * un ResizeObserver dessus ne se déclenche jamais après le montage — quand la
+ * barre de portée du filtre apparaît dans l'ensemble épinglable, la hauteur
+ * d'outils restait périmée et l'ensemble dépassait son budget. On observe la
+ * boîte réelle : `.canvas-epingle` sur téléphone, le contenu sur bureau.
+ */
+function cibleContenuToile(): HTMLElement | null {
+  const racine = contenuToile.value
+  if (!racine) return null
+  return telephone.value ? racine.querySelector<HTMLElement>('.canvas-epingle') : racine
+}
+function rattacherObservateurContenu(): void {
+  if (typeof ResizeObserver === 'undefined') return
+  observateurContenu?.disconnect()
+  observateurContenu = new ResizeObserver(mesurerContenuToile)
+  const cible = cibleContenuToile()
+  if (cible) observateurContenu.observe(cible)
+}
+function rattacherObservateurZone(): void {
+  if (typeof ResizeObserver === 'undefined') return
+  observateurZone?.disconnect()
+  observateurZone = new ResizeObserver(mesurerZoneToile)
+  const parent = zoneToile.value?.parentElement
+  // Sur téléphone le parent est en `display: contents` (sans boîte) : le corps
+  // défilant, observé séparément ci-dessous, porte alors la mesure de zone.
+  if (parent && !telephone.value) observateurZone.observe(parent)
+}
+onMounted(() => {
+  if (typeof ResizeObserver === 'undefined') return
+  mesurerZoneToile()
+  mesurerContenuToile()
+  rattacherObservateurZone()
+  // Le CORPS lui-même est observé (#1663 revue round 9) : un redimensionnement
+  // de la fenêtre qui ne changerait pas la colonne de gauche doit quand même
+  // recalculer la largeur de colonne (moitié du corps).
+  observateurCorps = new ResizeObserver(mesurerZoneToile)
+  const corps = zoneToile.value?.parentElement?.parentElement
+  if (corps) observateurCorps.observe(corps)
+  rattacherObservateurContenu()
 })
+// Changement de palier, de panneau ou d'onglet : l'ensemble épinglable rendu
+// change (nouvelle boîte, bascule contents ↔ boîte, barre de portée du filtre
+// qui apparaît avec Population) — on remesure et on ré-observe la boîte réelle.
+watch([telephone, panneauComposantActif, onglet, formatApercu], async () => {
+  await nextTick()
+  mesurerZoneToile()
+  mesurerContenuToile()
+  rattacherObservateurZone()
+  rattacherObservateurContenu()
+})
+onBeforeUnmount(() => {
+  observateurZone?.disconnect(); observateurZone = null
+  observateurCorps?.disconnect(); observateurCorps = null
+  observateurContenu?.disconnect(); observateurContenu = null
+})
+/**
+ * La largeur de disposition du dessin : sur téléphone (appareil), la colonne
+ * disponible × fraction, comme la page (décision propriétaire) ; sur bureau,
+ * la taille réelle dans le Format d'APERÇU choisi (#1667) — Web par défaut
+ * (le Format courant, loi inchangée), Téléphone à la colonne téléphone de
+ * `FORMATS`, même fraction — réduite ensuite pour tenir, jamais reflowée.
+ */
+const largeurDispositionPx = computed(() => telephone.value
+  ? largeurDispositionFigure(true, tailleZoneToile.value.largeur, props.largeurFigure)
+  : largeurFigurePourFormat(formatApercu.value, props.largeurFigure))
+/**
+ * La disposition conjointe de la toile (#1667 revue, loi unique
+ * `colonneEtEchelleToileFigure` de `dialogue/toile.ts`) : échelle uniforme et
+ * largeur de colonne calculées ensemble depuis le corps et les hauteurs
+ * mesurées — jamais depuis la colonne courante, qui dépend de la figure
+ * réduite et piégeait la toile à la colonne téléphone après un aller-retour
+ * d'aperçu. Hauteur disponible : sur bureau, la hauteur de la colonne de
+ * gauche moins barre d'outils et sélecteur ; sur téléphone, le budget
+ * épinglable du corps moins les outils (la disposition y épouse déjà la
+ * largeur : seule la hauteur peut encore réduire). La hauteur du contenu ne
+ * mesure que le dessin : les éditeurs sous la figure défilent dans la
+ * colonne, hors budget.
+ */
+const dispositionToile = computed(() => colonneEtEchelleToileFigure({
+  telephone: telephone.value,
+  largeurCorpsPx: tailleZoneToile.value.largeurCorps,
+  hauteurCorpsPx: tailleZoneToile.value.hauteurCorps,
+  hauteurZonePx: tailleZoneToile.value.hauteur,
+  hauteurOutilsPx: hauteurOutilsToile.value,
+  largeurDispositionPx: largeurDispositionPx.value,
+  hauteurContenuPx: hauteurFigureToile.value,
+}))
+/** L'échelle uniforme de tenue de la FIGURE dans la zone restante. */
+const echelleToile = computed(() => dispositionToile.value.echelle)
+/** La place exacte de la figure réduite dans la colonne (largeur × échelle). */
+const largeurFigureReduitePx = computed(() => Math.floor(largeurDispositionPx.value * echelleToile.value))
+/** La place exacte de la figure réduite dans la colonne (hauteur × échelle) :
+ *  arrondie AU-DESSUS (#1663 revue round 14) — la boîte contient tout le dessin
+ *  réduit, libellés d'axe compris, jamais rognée d'un pixel d'arrondi. */
+const hauteurFigureReduitePx = computed(() => Math.ceil(hauteurFigureToile.value * echelleToile.value))
+/**
+ * La largeur de la colonne de toile (#1663 revue round 9, #1667 revue) : la
+ * colonne de la disposition conjointe ci-dessus — le CSS ne fait que
+ * consommer la variable. Le téléphone ignore la variable (règle d'empilement
+ * dédiée). Sans mesure (tests), repli CSS du squelette.
+ */
+const styleCorpsToile = computed<Record<string, string> | undefined>(() => {
+  const px = dispositionToile.value.largeurColonnePx
+  return px > 0 ? { '--choix-toile-largeur': `${px}px` } : undefined
+})
+/** Le corps d'une section est-il le catalogue partagé ? */
+function estSectionCatalogue(id: string): boolean { return SECTIONS_CATALOGUE.has(id) }
+
+/**
+ * Clic sur un en-tête de section (#1663 revue round 2) : chaque en-tête est un
+ * basculeur de SON état ouvert — un en-tête ouvert se referme, quelle que soit
+ * la dimension active (le tiroir Type, jamais actif, se replie donc comme les
+ * autres). Un en-tête fermé s'ouvre (avec l'exclusivité Population /
+ * Territoire(s)) et active sa dimension chez le panneau ; le tiroir Type et le
+ * mode variable n'ont pas de dimension à activer.
+ */
+function surSelectSection(id: string): void {
+  if (sectionsOuvertes.value.has(id)) {
+    fermerSection(id)
+    return
+  }
+  ouvrirSection(id)
+  if (id === 'type' || props.mode === 'variable') return
+  if (sectionActiveId.value !== id) surOnglet(id)
+}
+
+/**
+ * Interaction dans le catalogue d'une section ouverte (#1663 revue) : la section
+ * devient la dimension active avant que le choix ne s'applique, pour que le
+ * catalogue visible dans Données (ou dans Couleur) agisse toujours sur sa propre
+ * dimension, quelle que soit la dernière section activée.
+ */
+function activerSectionCatalogue(id: string): void {
+  if (props.mode === 'variable' || sectionActiveId.value === id) return
+  ouvrirSection(id)
+  surOnglet(id)
+}
+
+/** Le mode du corps du squelette : état (chargement / erreur) ou sections. */
+const modeCorps = computed<'sections' | 'etat'>(() =>
+  props.loading || props.error ? 'etat' : 'sections')
 
 function onLevelChange(next: FigureLevel): void {
   appliquerAuBrouillonActif((spec) => {
@@ -1248,6 +1572,12 @@ function controleurPourMarque(mark: FigureMark): ControleurPanneau {
 }
 const controleurActif = computed<ControleurPanneau>(() => controleurPourMarque(marqueActive.value))
 
+// La dimension active change (avancement d'encodage, changement de marque…,
+// ouverture au clic déjà gérée) : sa section s'ouvre, avec l'exclusivité.
+// Enregistré ici, après `controleurActif` : l'évaluation immédiate du watcher
+// lit la dimension active dès l'enregistrement.
+watch(sectionActiveId, (id) => { if (id) ouvrirSection(id) })
+
 /* ---------------------------------------------- ouverture du dialogue */
 
 /** Les brouillons frais des marques enregistrées, niveau initial donné par le panneau de chacun. */
@@ -1281,6 +1611,7 @@ function initFromProps(): void {
     lettreFiltreSelectionnee.value = null
     onglet.value = 'donnees'
     activeEncoding.value = 'colour'
+    sectionsOuvertes.value = new Set(['variable'])
     resetDetail()
     loadEncodingIntoDetail('colour')
     return
@@ -1306,6 +1637,7 @@ function initFromProps(): void {
     }
     activeEncoding.value = controleurActif.value.encodageInitial?.(null, first) ?? null
   }
+  sectionsOuvertes.value = new Set(sectionActiveId.value ? [sectionActiveId.value] : [])
   resetDetail()
   // if editing, load the active encoding's current cell into detail
   if (s && activeEncoding.value) loadEncodingIntoDetail(activeEncoding.value)
@@ -1408,40 +1740,18 @@ watch(() => props.open, (open) => {
     role="dialog"
     aria-modal="true"
     :aria-label="FIGURE_SECTION_DONNEES_LABEL"
-    :type-label="mode !== 'variable' ? FIGURE_TYPE_LABEL : null"
-    :onglets="mode !== 'variable' ? ongletsActifs : null"
-    :aria-label-onglets="ariaLabelOnglets"
-    :mobile-step="mobileStep"
-    :back-label="FIGURE_INDICATEUR_LABEL"
+    :sections="sectionsPourSquelette"
+    :sans-toile="sansToile"
+    :corps-style="styleCorpsToile"
     :mode="modeCorps"
     @click.capture="annulerClicDiffere"
     @input.capture="annulerClicDiffere"
     @keydown.capture="annulerClicDiffere"
     @click.self="surClicAilleurs"
     @clic-ailleurs="surClicAilleurs"
-    @back="mobileStep = 'list'"
-    @select="surOnglet"
+    @select="surSelectSection"
     @retirer="(id: string) => retirerEncodage(id as FigureEncoding)"
   >
-    <template #type>
-      <button
-        v-for="p in props.prereglages"
-        :key="p.id"
-        type="button"
-        class="choix-donnees__type-btn"
-        :aria-pressed="p.id === brouillonActif.prereglage"
-        @click="onPrereglageChange(p.id)"
-      >{{ p.label }}</button>
-    </template>
-
-    <template #entete>
-      <label v-if="niveauVisible && mode !== 'variable'" class="choix-donnees__niveau">
-        <span>{{ FIGURE_NIVEAU_LABEL }}</span>
-        <select :value="niveauActif" @change="onLevelChange(($event.target as HTMLSelectElement).value as FigureLevel)">
-          <option v-for="n in FIGURE_LEVELS" :key="n" :value="n">{{ NOMS_TYPES[n] }}</option>
-        </select>
-      </label>
-    </template>
 
     <template #etat>
       <p v-if="props.loading" class="choix-donnees__etat" role="status">{{ FIGURE_CHARGEMENT_COURT_TEXT }}</p>
@@ -1452,25 +1762,79 @@ watch(() => props.open, (open) => {
     </template>
 
     <template #toile>
-      <component
-        :is="panneauComposantActif"
-        :controleur="controleurActif"
-        :brouillon="brouillonLecture"
-        :modele="modeleBrouillon"
-        :discovery="props.discovery"
-        :reference="props.reference"
-        :territoire="props.territoire"
-        :loading="valeursChargement"
-        :active-encoding="activeEncoding"
-        :onglet="onglet"
-        :cohorts="draftCohorts"
-      />
+      <div ref="zoneToile" class="choix-donnees__canvas">
+        <div ref="contenuToile" class="choix-donnees__canvas-contenu">
+        <!-- Format d'aperçu (#1667) : haut-droit de la toile, aperçu seul.
+             Masqué sur téléphone (la disposition y est déjà celle du téléphone). -->
+        <div
+          v-if="!telephone && formatsApercu.length > 1"
+          class="choix-donnees__canvas-format"
+          role="group"
+          :aria-label="FORMAT_APERCU_LABEL"
+        >
+          <button
+            v-for="format in formatsApercu"
+            :key="format.id"
+            type="button"
+            class="choix-donnees__canvas-format-btn"
+            :data-format-apercu="format.id"
+            :aria-pressed="format.id === formatApercu"
+            @click="formatApercu = format.id"
+          >
+            <AppIcon :icone="iconeFormatApercu(format.id)" :taille="14" />
+            {{ format.label }}
+          </button>
+        </div>
+        <component
+          :is="panneauComposantActif"
+          :controleur="controleurActif"
+          :brouillon="brouillonLecture"
+          :spec-resolue="specResolueBrouillon"
+          :hauteur-figure="hauteurFigure"
+          :largeur-figure-px="largeurDispositionPx"
+          :echelle-figure="echelleToile"
+          :largeur-figure-reduite-px="largeurFigureReduitePx"
+          :hauteur-figure-reduite-px="hauteurFigureReduitePx"
+          :modele="modeleBrouillon"
+          :discovery="props.discovery"
+          :reference="props.reference"
+          :territoire="props.territoire"
+          :loading="valeursChargement"
+          :active-encoding="activeEncoding"
+          :onglet="onglet"
+          :cohorts="draftCohorts"
+        />
+        </div>
+      </div>
     </template>
 
-    <template #plein>
+    <template #section="{ id }">
+      <div v-if="id === 'type'" class="choix-donnees__type-corps">
+        <div class="choix-donnees__type-choix" role="group" :aria-label="FIGURE_TYPE_LABEL">
+          <button
+            v-for="p in props.prereglages"
+            :key="p.id"
+            type="button"
+            class="choix-donnees__type-btn"
+            :data-type-choix="p.id"
+            :aria-pressed="p.id === brouillonActif.prereglage"
+            @click="onPrereglageChange(p.id)"
+          >
+            <AppIcon :icone="iconeMarque(p.mark)" :taille="16" />
+            {{ p.label }}
+          </button>
+        </div>
+        <!-- Le niveau du Nuage vivait sous la rangée Type : il suit le tiroir Type,
+             sa place naturelle dans la logique existante (niveauVisible du panneau). -->
+        <label v-if="niveauVisible" class="choix-donnees__niveau">
+          <span>{{ FIGURE_NIVEAU_LABEL }}</span>
+          <select :value="niveauActif" @change="onLevelChange(($event.target as HTMLSelectElement).value as FigureLevel)">
+            <option v-for="n in FIGURE_LEVELS" :key="n" :value="n">{{ NOMS_TYPES[n] }}</option>
+          </select>
+        </label>
+      </div>
       <FiltreEditor
-        v-if="branchePleine === 'filtre'"
-        class="choix-donnees__filtre"
+        v-else-if="id === 'filtre'"
         :model-value="draftExpression"
         :conditions="draftListe"
         :utilisations="utilisationsEditeur"
@@ -1490,8 +1854,7 @@ watch(() => props.open, (open) => {
         :territoire="props.territoire"
       />
       <OngletTerritoire
-        v-else-if="branchePleine === 'territoire' && modeTerritoireActif !== null"
-        class="choix-donnees__territoire"
+        v-else-if="id === 'territoire' && territoireVisible && modeTerritoireActif !== null"
         :mode="modeTerritoireActif"
         :bars="partieBarsActive"
         :courbe="partieCourbeActive"
@@ -1512,6 +1875,7 @@ watch(() => props.open, (open) => {
         :contexte-filtre="contexteFiltreTerritoire"
         :loading="valeursChargement"
         :cellule-courante="celluleCouranteTerritoire"
+        :selection-externe="controleurActif.selectionCiblesDepuisToile"
         @update:bars="surBars"
         @update:courbe="surCourbe"
         @update:anneau="surAnneau"
@@ -1520,13 +1884,17 @@ watch(() => props.open, (open) => {
         @selection-filtre="surSelectionFiltre"
         @maj-portee-filtre="surSelectionTerritoireFiltre"
       />
-      <div v-else-if="branchePleine === 'debut'" class="choix-donnees__debut">
+      <div v-else-if="isInsertStart && id === sectionsAffichees[0]?.id" class="choix-donnees__debut">
         <p class="choix-donnees__debut-texte">{{ prereglage.description }}</p>
         <button type="button" class="choix-donnees__btn choix-donnees__btn--principal" @click="startInsert">{{ FIGURE_CHOISIR_LABEL }}</button>
       </div>
-    </template>
-
-    <template #liste>
+      <div
+        v-else-if="estSectionCatalogue(id)"
+        class="choix-donnees__catalogue"
+        @click.capture="activerSectionCatalogue(id)"
+        @focusin.capture="activerSectionCatalogue(id)"
+      >
+        <div class="choix-donnees__catalogue-liste">
       <div v-if="mode !== 'variable' && activeEncoding === 'colour' && sourcesCouleur.length" class="choix-donnees__references" data-couleur-source-choix>
         <button
           v-for="source in sourcesCouleur"
@@ -1655,9 +2023,8 @@ watch(() => props.open, (open) => {
         </div>
         <p v-if="!groupesAffiches.length" class="choix-donnees__vide">{{ FIGURE_AUCUN_INDICATEUR_TEXT }}</p>
       </div>
-    </template>
-
-    <template #detail>
+        </div>
+        <div ref="detailCatalogue" class="choix-donnees__catalogue-detail">
       <template v-if="selectedResource">
         <div class="choix-donnees__resultat">
           <p class="choix-donnees__label">{{ FIGURE_RESULTAT_LABEL }}</p>
@@ -1671,7 +2038,7 @@ watch(() => props.open, (open) => {
           <p v-if="aideAxe" class="choix-donnees__axe-aide" data-aide-axe>{{ aideAxe }}</p>
           <p v-if="aideMulti" class="choix-donnees__axe-aide" data-aide-multi>{{ aideMulti }}</p>
           <div v-for="coord in (selectedResource.cellule?.coordinates ?? [])" :key="coord.name" class="choix-donnees__detail">
-            <label v-if="!estCoordAxe(coord.name)" class="choix-donnees__detail-label" :for="`detail-filter-${coord.name}`">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</label>
+            <label v-if="!estCoordAxe(coord.name)" class="choix-donnees__detail-label" :for="`detail-filter-${id}-${coord.name}`">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</label>
             <span v-else class="choix-donnees__detail-label">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</span>
             <!-- Courbe (#1471) : la coordonnée d'axe est celle de la FIGURE, jamais une valeur par série. -->
             <template v-if="estCoordAxe(coord.name)">
@@ -1679,7 +2046,7 @@ watch(() => props.open, (open) => {
             </template>
             <template v-else>
               <input
-                :id="`detail-filter-${coord.name}`"
+                :id="`detail-filter-${id}-${coord.name}`"
                 v-model="detailFilters[coord.name]"
                 class="choix-donnees__champ choix-donnees__champ--detail"
                 type="search"
@@ -1738,6 +2105,8 @@ watch(() => props.open, (open) => {
         <p class="choix-donnees__vide">{{ FIGURE_INDICATEUR_LABEL }}</p>
         <button v-if="activeEncoding && !isRequired(activeEncoding) && encodagesActifs[activeEncoding] && !(activeEncoding === 'colour' && couleurEstDefautMarque)" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="retirerEncodage(activeEncoding!)">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
       </template>
+        </div>
+      </div>
     </template>
 
     <template #pied>

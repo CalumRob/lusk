@@ -1,4 +1,4 @@
-import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
+import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/listeCahier'
 /**
  * Contrat des panneaux du dialogue de données (#1556) : chaque panneau est
  * monté seul, avec son environnement hôte simulé, et possède son parcours de
@@ -230,7 +230,45 @@ function monterPanneau(composant: unknown, controleur: ControleurPanneau, etat: 
 
 const cell: FigureCell = { resource: 'simple', coordinates: {} }
 
+describe('liaison des props de figure réduite, par panneau (#1663 revue round 13)', () => {
+  it('PanneauCourbe : les quatre props atteignent le dessin rendu', () => {
+    const { env, etat } = creerHote(figurePourPrereglage('courbe', 'commune')!, ['x'])
+    const controleur = creerPanneauCourbe(env)
+    const w = monterPanneau(PanneauCourbe, controleur, etat, {
+      largeurFigurePx: 1010, echelleFigure: 0.5, largeurFigureReduitePx: 505, hauteurFigureReduitePx: 170,
+    })
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('width: 1010px')
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('transform: scale(0.5)')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('width: 505px')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('height: 170px')
+  })
+
+  it('PanneauAnneau : les quatre props atteignent le dessin rendu', () => {
+    const { env, etat } = creerHote(figurePourPrereglage('anneau', 'commune')!, [])
+    const controleur = creerPanneauAnneau(env)
+    const w = monterPanneau(PanneauAnneau, controleur, etat, {
+      largeurFigurePx: 1010, echelleFigure: 0.5, largeurFigureReduitePx: 505, hauteurFigureReduitePx: 170,
+    })
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('width: 1010px')
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('transform: scale(0.5)')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('width: 505px')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('height: 170px')
+  })
+})
+
 describe('PanneauNuage monté seul (#1556)', () => {
+  it('figure réduite : seul le dessin est disposé à la taille réelle puis réduit (#1663 revue round 11)', () => {
+    const { env, etat } = creerHote(figurePourPrereglage('nuage', 'commune')!, ['x', 'y'])
+    const controleur = creerPanneauNuage(env)
+    const w = monterPanneau(PanneauNuage, controleur, etat, {
+      largeurFigurePx: 1010, echelleFigure: 0.5, largeurFigureReduitePx: 505, hauteurFigureReduitePx: 170,
+    })
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('width: 1010px')
+    expect(w.find('[data-figure-contenu]').attributes('style')).toContain('transform: scale(0.5)')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('width: 505px')
+    expect(w.find('.canvas-figure').attributes('style')).toContain('height: 170px')
+  })
+
   it('choisit une ressource : un encodage simple entre dans le brouillon et passe au requis suivant', () => {
     const { env, etat } = creerHote(figurePourPrereglage('nuage', 'commune')!, ['x', 'y'])
     etat.activeEncoding = 'x'
@@ -270,6 +308,31 @@ describe('PanneauNuage monté seul (#1556)', () => {
     controleur.commettreAvantValider()
     expect(etat.spec.encodings.x).toEqual({ resource: 'detail', coordinates: { detail: 'a' } })
     expect(controleur.estCompletPourValider(etat.spec)).toBe(true)
+  })
+
+  it('toile du Nuage (#1663 revue round 4) : le brouillon vivant se dessine, un placeholder tient le cadre avant les points', async () => {
+    const { env, etat } = creerHote(figurePourPrereglage('nuage', 'commune')!, ['x', 'y'])
+    const controleur = creerPanneauNuage(env)
+    // Sans modèle (avant X/Y) : la zone de toile existe avec son placeholder.
+    const wVide = monterPanneau(PanneauNuage, controleur, etat)
+    expect(wVide.find('[data-nuage-canvas]').exists()).toBe(true)
+    wVide.unmount()
+
+    const modeleNuage = {
+      mark: 'point',
+      level: 'commune',
+      title: 'Nuage',
+      points: [
+        { key: '22001', territory: { id: '22001', type: 'commune', nom: 'Commune A' }, x: 1.2, y: 34, isFocal: false },
+        { key: '22002', territory: { id: '22002', type: 'commune', nom: 'Commune B' }, x: 2.4, y: 56, isFocal: true },
+      ],
+      axes: { x: { unit: null }, y: { unit: null } },
+      legend: { entries: [] },
+      emptyText: null,
+    } as unknown as import('@/cahier/figure/grammar').FigureModel
+    const w = monterPanneau(PanneauNuage, controleur, etat, { modele: modeleNuage, specResolue: resoudreSpecFigure(etat.spec, LISTE_CONDITIONS_VIDE) })
+    expect(w.find('[data-nuage-canvas] svg').exists()).toBe(true)
+    expect(w.findAll('[data-nuage-canvas] circle').length).toBeGreaterThan(0)
   })
 
   it('éligibilité : le Nuage n’a pas de règle d’éligibilité (défaut neutre de l’hôte : aucun grisage)', () => {
@@ -366,16 +429,13 @@ describe('PanneauBarres monté seul (#1556)', () => {
 })
 
 describe('PanneauAnneau monté seul (#1575)', () => {
-  it('ne rend la toile que sur l’onglet Données : aucun canvas sur Territoire(s) ni Filtre (#1592)', () => {
+  it('rend la toile sur tous les onglets : le brouillon vivant reste visible pendant l’édition (#1663 revue round 4, remplace #1592)', () => {
     const { env, etat } = creerHote(figurePourPrereglage('anneau', 'commune')!)
     const controleur = creerPanneauAnneau(env)
-    const wDonnees = monterPanneau(PanneauAnneau, controleur, etat, { onglet: 'donnees' })
-    expect(wDonnees.find('[data-anneau-canvas]').exists()).toBe(true)
-    wDonnees.unmount()
-    for (const onglet of ['territoire', 'filtre'] as const) {
+    for (const onglet of ['donnees', 'territoire', 'filtre'] as const) {
       const wOnglet = monterPanneau(PanneauAnneau, controleur, etat, { onglet })
       expect(wOnglet.find('[data-panneau-marque="anneau"]').exists()).toBe(true)
-      expect(wOnglet.find('[data-anneau-canvas]').exists()).toBe(false)
+      expect(wOnglet.find('[data-anneau-canvas]').exists()).toBe(true)
       wOnglet.unmount()
     }
   })

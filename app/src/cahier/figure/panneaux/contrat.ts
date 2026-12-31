@@ -12,8 +12,9 @@ import type { FigureCourbeSpec } from '../courbe/types'
 import type { FigureAnneauSpec } from '../anneau/types'
 import type { OngletDonnee } from '../OngletsDonnees.vue'
 import type { ModifsSelection, ToucheSelection } from './selection'
+import type { HauteurFigure } from '../../document'
 import type {
-  CahierFigureSpec, FigureCell, FigureColourSource, FigureCouleurSourcePar, FigureEncoding, FigureLevel,
+  CahierFigureSpec, CahierFigureSpecResolu, FigureCell, FigureColourSource, FigureCouleurSourcePar, FigureEncoding, FigureLevel,
 } from '../types'
 
 /** Un clic dans la liste des indicateurs (la ressource, et la valeur de détail qui a matché). */
@@ -151,6 +152,14 @@ export interface EnvironnementPanneau {
  * le contrat d'une autre avec des constantes vides.
  */
 export interface ControleurPanneau {
+  /**
+   * Les clés des cibles choisies DEPUIS LA TOILE (Barres : segments de la portée
+   * de filtre ; Anneau : parts sélectionnées sur la toile ; Courbe : séries
+   * cliquées sur le dessin, #1488 restauré en revue round 5), synchronisées
+   * vers les lignes de l'onglet Territoire(s) : la toile unique de gauche
+   * porte le choix, la section Territoire(s) le reflète.
+   */
+  readonly selectionCiblesDepuisToile?: readonly string[]
   readonly onglets: readonly OngletDonnee[]
   readonly niveauVisible: boolean
   readonly ariaLabelOnglets: string | undefined
@@ -258,6 +267,25 @@ export interface ControleurPanneau {
 export interface PropsPanneau {
   controleur: ControleurPanneau
   brouillon: CahierFigureSpec
+  /**
+   * Le brouillon résolu (filtre sur les lettres du Cahier), pour les rendus qui
+   * lisent une spec résolue — la toile du Nuage via `propsEditeur` (#1663 revue).
+   */
+  specResolue?: CahierFigureSpecResolu | null
+  /** La catégorie de hauteur de la Figure éditée, pour la toile (défaut `normal`). */
+  hauteurFigure?: HauteurFigure
+  /**
+   * La taille RÉELLE de la Figure dans le Format courant, en px (#1663 revue
+   * round 10) : seule la figure est disposée à cette largeur puis réduite
+   * (`echelleFigure`) ; barre d'outils et éditeurs par ligne restent à 1:1.
+   */
+  largeurFigurePx?: number
+  /** Le facteur de réduction uniforme de la figure pour tenir dans la zone. */
+  echelleFigure?: number
+  /** La largeur réduite de la figure (place exacte dans la colonne). */
+  largeurFigureReduitePx?: number
+  /** La hauteur réduite de la figure (place exacte dans la colonne). */
+  hauteurFigureReduitePx?: number
   modele: FigureModel | null
   discovery: readonly FigureDiscoveryResource[]
   reference: readonly Territoire[]

@@ -166,7 +166,8 @@ describe('#1539 step C - onglet Couleur Barres/Courbe', () => {
     await clickResource(wrapper, 'Population par année')
 
     // La coordonnée "annee" est l'axe de la courbe, mais en mode Couleur elle doit être choisissable (pas "Axe des courbes").
-    expect(wrapper.text()).not.toContain('Axe des courbes')
+    // (Portée au catalogue seul : la toile, toujours visible, affiche son axe.)
+    expect(wrapper.find('.choix-donnees__catalogue').text()).not.toContain('Axe des courbes')
     const btn2019 = wrapper.findAll('button').find((b) => b.text().trim() === '2019')
     const btn2020 = wrapper.findAll('button').find((b) => b.text().trim() === '2020')
     expect(btn2019, `boutons: ${JSON.stringify(wrapper.findAll('button').map((b) => b.text().trim()).filter(Boolean).slice(0, 60))}`).toBeTruthy()
@@ -239,7 +240,7 @@ describe('#1539 step C - onglet Couleur Barres/Courbe', () => {
     const wrapper = mountChooser(base, 'bar')
     await clickTab(wrapper, 'Couleur')
     await clickResource(wrapper, 'Population') // coords complètes (default_point), non confirmé
-    await clickTab(wrapper, 'Barres')
+    await wrapper.find('[data-onglet="toile"]').trigger('click')
 
     const valider = wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!
     expect(valider.attributes('disabled')).toBeDefined()

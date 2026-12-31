@@ -10,6 +10,8 @@
  * vit dans l'onglet Territoire(s) (#1489).
  */
 import { computed, ref, watch } from 'vue'
+import { ArrowDown, ArrowUp, Repeat, Trash2 } from 'lucide-vue-next'
+import AppIcon from '@/components/AppIcon.vue'
 
 import {
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
@@ -30,6 +32,10 @@ import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { FigureCourbeModel, FigureCourbeSerieModel, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
 import { idSerie } from '@/cahier/figure/courbe/types'
 import type { FigureTerritoryBinding } from '@/cahier/figure/barres/types'
+import { hauteurDessinFigurePx } from '@/cahier/figure/marks/cahierScatterGeometry'
+import { stylesFigureReduite } from '@/cahier/figure/dialogue/toile'
+import { HAUTEUR_FIGURE_DEFAUT, type HauteurFigure } from '@/cahier/document'
+import type { FigureSpacing } from '@/cahier/figure/types'
 import { idParentModele, libelleTerritoireBinding } from '@/cahier/figure/core/generateur'
 import { nomSerieEcrite } from '@/cahier/figure/core/noms'
 
@@ -44,13 +50,40 @@ const props = defineProps<{
   loading: boolean
   /** La série que le prochain choix de Cellule remplira. */
   cible: { kind: 'nouvelle' } | { kind: 'cellule'; serieId: string }
+  /** Le palier de hauteur de la Figure éditée (#1663 revue round 5) : la toile dessine à la hauteur de la page (défaut Normal, loi des facettes de rendu). */
+  hauteurFigure?: HauteurFigure
+  /** La densité résolue de la Figure éditée : son écart s'ajoute au palier, comme en page. */
+  espacement?: FigureSpacing
+  /**
+   * La figure réduite (#1663 revue round 10) : SEUL le dessin est disposé à la
+   * largeur réelle puis réduit (`data-figure-contenu`, mesuré par l'hôte) ;
+   * en-tête et panneau restent à 1:1 hors du transform.
+   */
+  largeurFigurePx?: number
+  echelleFigure?: number
+  largeurFigureReduitePx?: number
+  hauteurFigureReduitePx?: number
 }>()
 
 const emit = defineEmits<{
   'update:spec': [spec: FigureCourbeSpec]
   ajouter: []
   changerCellule: [serieId: string]
+  /**
+   * Un clic sur une série DU DESSIN (#1488 restauré, #1663 revue round 5) :
+   * la série écrite désignée (un membre généré désigne sa parente) bascule la
+   * sélection Territoire(s), portée par le contrôleur comme les segments des
+   * Barres et les parts de l'Anneau.
+   */
+  selection: [serieId: string]
 }>()
+
+const stylesFigure = computed(() => stylesFigureReduite({
+  largeurReellePx: props.largeurFigurePx ?? 0,
+  largeurReduitePx: props.largeurFigureReduitePx ?? 0,
+  hauteurReduitePx: props.hauteurFigureReduitePx ?? 0,
+  echelle: props.echelleFigure ?? 1,
+}))
 
 const MODELE_VIDE: FigureCourbeModel = {
   axe: null, axeLabel: null, axeUnit: null, axisValues: [], axisLabels: [], axisAutoLabels: [], inclineLabels: false,
@@ -131,6 +164,13 @@ function surSelection(id: string): void {
   selection.value = idParentModele(props.modele?.series, id)
 }
 
+/** Clic sur le dessin : sélection d'édition ET bascule Territoire(s) (#1488). */
+function surSelectionDessin(id: string): void {
+  surSelection(id)
+  const parent = idParentModele(props.modele?.series, id)
+  if (parent) emit('selection', parent)
+}
+
 function surNom(id: string, libelle: string | null): void {
   emit('update:spec', definirLibelleSerie(props.spec, id, libelle))
 }
@@ -167,27 +207,35 @@ const noteCible = computed(() => {
 
 <template>
   <div class="courbe-canvas" data-courbe-canvas>
-    <div class="courbe-canvas__entete">
+    <!-- Épinglable sur téléphone (#1663 revue round 12) : en-tête + figure en tête ; liste et panneau défilent dessous. -->
+    <div class="canvas-epingle">
+    <div class="courbe-canvas__entete" data-figure-outils>
       <span class="courbe-canvas__axe" data-axe>
         {{ axeLibelle ? figureCourbeAxeLabel(axeLibelle) : FIGURE_COURBE_LABEL }}
       </span>
       <p class="courbe-canvas__unite" data-unite>{{ figureUniteLabel(unite) }}</p>
     </div>
 
-    <!-- Même frontière que la page : le dessin est un objet, jamais un lieu de caret. -->
-    <div class="courbe-canvas__dessin" data-dessin contenteditable="false">
+    <!-- Même frontière que la page : le dessin est un objet, jamais un lieu de caret.
+         Seul ce dessin entre dans le transform de réduction (#1663 revue round 10). -->
+    <div class="canvas-figure" :style="stylesFigure.boite">
+      <div class="canvas-figure__contenu" data-figure-contenu :style="stylesFigure.contenu">
+        <div class="courbe-canvas__dessin" data-dessin contenteditable="false">
       <CahierLineChart
         :courbe="modeleAffiche"
-        height="normal"
-        :height-px="170"
+        :height="props.hauteurFigure ?? HAUTEUR_FIGURE_DEFAUT"
+        :height-px="hauteurDessinFigurePx(props.hauteurFigure ?? HAUTEUR_FIGURE_DEFAUT, props.espacement)"
         mode="lecteur"
         interactive
         toile
         :loading="loading"
         :selected-serie="selection"
-        @select-serie="surSelection"
+        @select-serie="surSelectionDessin"
         @add-serie="emit('ajouter')"
       />
+        </div>
+      </div>
+    </div>
     </div>
 
     <ul v-if="spec.series.length" class="courbe-canvas__liste" data-liste-series>
@@ -215,7 +263,7 @@ const noteCible = computed(() => {
 
     <section
       v-if="serieChoisie && selection !== null"
-      class="courbe-canvas__panneau"
+      class="toile-panneau"
       data-panneau
       :aria-label="figureCourbeSerieLabel(indexChoisi + 1)"
     >
@@ -260,7 +308,7 @@ const noteCible = computed(() => {
       </span>
       <div class="courbe-canvas__actions">
         <button type="button" class="courbe-canvas__action" data-changer-cellule @click="emit('changerCellule', selection)">
-          {{ FIGURE_COURBE_CHANGER_CELLULE_LABEL }}
+          <AppIcon :icone="Repeat" :taille="14" />{{ FIGURE_COURBE_CHANGER_CELLULE_LABEL }}
         </button>
         <button
           type="button"
@@ -269,7 +317,7 @@ const noteCible = computed(() => {
           :disabled="indexChoisi <= 0"
           :aria-label="FIGURE_COURBE_MONTER_LABEL"
           @click="surDeplacer(-1)"
-        >{{ FIGURE_COURBE_MONTER_LABEL }}</button>
+        ><AppIcon :icone="ArrowUp" :taille="14" />{{ FIGURE_COURBE_MONTER_LABEL }}</button>
         <button
           type="button"
           class="courbe-canvas__action"
@@ -277,14 +325,14 @@ const noteCible = computed(() => {
           :disabled="indexChoisi >= spec.series.length - 1"
           :aria-label="FIGURE_COURBE_DESCENDRE_LABEL"
           @click="surDeplacer(1)"
-        >{{ FIGURE_COURBE_DESCENDRE_LABEL }}</button>
+        ><AppIcon :icone="ArrowDown" :taille="14" />{{ FIGURE_COURBE_DESCENDRE_LABEL }}</button>
         <button
           type="button"
-          class="courbe-canvas__action"
+          class="courbe-canvas__action courbe-canvas__action--danger"
           :data-retirer-serie="selection"
           :aria-label="`${FIGURE_BARRES_RETIRER_LABEL} ${nomChoisi.nom}`"
           @click="surRetirer"
-        >{{ FIGURE_BARRES_RETIRER_LABEL }}</button>
+        ><AppIcon :icone="Trash2" :taille="14" />{{ FIGURE_BARRES_RETIRER_LABEL }}</button>
       </div>
     </section>
     <p v-else class="courbe-canvas__hint">{{ FIGURE_COURBE_HINT_TEXT }}</p>
@@ -302,33 +350,43 @@ const noteCible = computed(() => {
 </template>
 
 <style scoped>
-.courbe-canvas { display: grid; gap: var(--space-2, 8px); min-width: 0; border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); padding: var(--space-2, 8px); }
+/* Sans cadre (#1663 revue round 5) : même zone que les autres marques. */
+.courbe-canvas { display: grid; gap: var(--space-2, 8px); min-width: 0; }
 .courbe-canvas__entete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .courbe-canvas__axe { font: 600 0.85rem/1.3 var(--font-body); }
 .courbe-canvas__unite { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
 .courbe-canvas__dessin { min-width: 0; }
-.courbe-canvas__liste { min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.courbe-canvas__item { width: 100%; display: flex; align-items: center; gap: 6px; min-height: 1.8rem; padding: 0 0.4rem; border: 1px solid transparent; background: transparent; color: inherit; font: 400 0.82rem/1.3 var(--font-body); cursor: pointer; text-align: left; }
-.courbe-canvas__item[aria-pressed="true"] { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+/* La liste des séries (#1663 revue round 8) : lignes du catalogue des tiroirs —
+   filet fin, survol teinté, sélection lavée, nom en 500. */
+.courbe-canvas__liste { min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.courbe-canvas__item { width: 100%; display: flex; align-items: center; gap: 6px; min-height: 2.4rem; padding: var(--space-2) var(--space-1); border: 0; border-top: 1px solid var(--red-soft); background: transparent; color: inherit; font: 500 0.9rem/1.3 var(--font-body); cursor: pointer; text-align: left; }
+.courbe-canvas__item:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.courbe-canvas__item:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.courbe-canvas__item[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .courbe-canvas__item-nom { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .courbe-canvas__item-absent { color: var(--text-secondary); font: var(--type-figure-legend); white-space: nowrap; }
 .courbe-canvas__pastille { width: 10px; height: 3px; border-radius: 2px; flex: 0 0 auto; }
-.courbe-canvas__panneau { min-width: 0; display: grid; gap: 4px; padding: 6px; border: 1px solid color-mix(in srgb, var(--cahier-default) 16%, transparent); background: color-mix(in srgb, var(--paper) 92%, var(--cahier-default)); }
 .courbe-canvas__panneau-entete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .courbe-canvas__panneau-titre { font: 600 0.9rem/1.3 var(--font-body); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 8rem; }
 .courbe-canvas__panneau-valeur { font: 600 0.85rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .courbe-canvas__nom { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: var(--type-figure-legend); color: var(--text-secondary); }
-.courbe-canvas__nom input { flex: 1 1 10rem; min-width: 0; min-height: 1.8rem; padding: 0.15rem 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: inherit; font: 400 0.82rem/1.3 var(--font-body); }
+.courbe-canvas__nom input { flex: 1 1 10rem; min-width: 0; min-height: 2.4rem; padding: 0.4rem 0.55rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: inherit; font: 400 0.95rem/1.35 var(--font-body); }
 .courbe-canvas__territoire { position: relative; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; flex: 0 1 auto; }
 .courbe-canvas__territoire-bouton { max-width: 14rem; min-height: 1.8rem; padding: 0 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 25%, transparent); background: transparent; color: inherit; font: 400 0.8rem/1.2 var(--font-body); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .courbe-canvas__actions { display: flex; flex-wrap: wrap; gap: 4px; }
-.courbe-canvas__action { min-height: 1.8rem; padding: 0 0.5rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: var(--text-secondary); font: 500 0.78rem/1.2 var(--font-body); cursor: pointer; }
-.courbe-canvas__action:hover:not(:disabled) { color: var(--red); border-color: var(--red); }
+.courbe-canvas__action { display: inline-flex; align-items: center; gap: 6px; min-height: 1.8rem; padding: 0.25rem 0.45rem; border: 0; background: transparent; color: var(--text-secondary); font: 500 0.82rem/1.2 var(--font-body); cursor: pointer; white-space: nowrap; }
+.courbe-canvas__action--danger { color: var(--red); }
+.courbe-canvas__action:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--red); }
+.courbe-canvas__action:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .courbe-canvas__action:disabled { opacity: 0.45; cursor: not-allowed; }
-.courbe-canvas__action[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.courbe-canvas__ajouter { justify-self: start; min-height: 2rem; padding: 0.2rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: inherit; font: 500 0.85rem/1.3 var(--font-body); cursor: pointer; }
+.courbe-canvas__action[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.courbe-canvas__ajouter { display: inline-flex; align-items: center; gap: 6px; justify-self: start; min-height: 2rem; padding: 0.25rem 0.45rem; border: 0; background: transparent; color: var(--text-secondary); font: 500 0.85rem/1.3 var(--font-body); cursor: pointer; }
+.courbe-canvas__ajouter:hover { color: var(--red); text-decoration: underline; }
+.courbe-canvas__ajouter:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .courbe-canvas__hint, .courbe-canvas__cible { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
 @media (max-width: 760px) {
+  /* Sans boîte sur téléphone (#1663 revue round 13) : l'ensemble épinglable reste collé sur tout le défilement du corps. */
+  .courbe-canvas { display: contents; }
   .courbe-canvas__territoire { flex: 1 1 9rem; }
   .courbe-canvas__territoire-bouton { width: 100%; max-width: 100%; text-align: left; }
 }

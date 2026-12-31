@@ -467,6 +467,7 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     definirCibleAnneau(cible: CibleAnneau): void { cibleAnneau.value = cible; refusAjout.value = null },
     retourAjoutRefuse(): string | null { return refusAjout.value },
     conditionsDuCahier: () => env.conditionsDuCahier(),
+    get selectionCiblesDepuisToile() { return [...new Set(sourcesSelectionnees())] },
     get partieAnneau() { return anneauActif() },
     surPartieAnneau(anneau: FigureAnneauSpec): void {
       env.appliquerAuBrouillon((spec) => definirPartieAnneau(spec, anneau))
@@ -551,17 +552,19 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
 <script setup lang="ts">
 import { computed } from 'vue'
 import AnneauCanvas from './AnneauCanvas.vue'
+import { resoudreEspacementFigure } from '../espacement'
 import type { PropsPanneau } from '../panneaux'
 
 const props = defineProps<PropsPanneau>()
 const ctl = computed(() => props.controleur as ControleurPanneauAnneau)
+/** La densité résolue du brouillon, pour le diamètre de la toile (#1663 revue round 5). */
+const espacementFigure = computed(() => resoudreEspacementFigure(props.brouillon))
 </script>
 
 <template>
   <div class="panneau-marque" data-panneau-marque="anneau">
     <AnneauCanvas
       :conditions-du-cahier="ctl.conditionsDuCahier()"
-      v-if="props.onglet === 'donnees' && props.activeEncoding !== 'colour'"
       class="choix-donnees__anneau"
       :spec="ctl.partieAnneau"
       :modele="props.modele?.anneau ?? null"
@@ -569,6 +572,12 @@ const ctl = computed(() => props.controleur as ControleurPanneauAnneau)
       :cahier="props.territoire"
       :discovery="props.discovery"
       :cible="ctl.cibleAnneau"
+      :hauteur-figure="props.hauteurFigure"
+      :espacement="espacementFigure"
+      :largeur-figure-px="props.largeurFigurePx"
+      :echelle-figure="props.echelleFigure"
+      :largeur-figure-reduite-px="props.largeurFigureReduitePx"
+      :hauteur-figure-reduite-px="props.hauteurFigureReduitePx"
       :cellule-courante="ctl.celluleCourante()"
       :loading="props.loading"
       @update:spec="ctl.surPartieAnneau($event)"

@@ -9,7 +9,8 @@
  *    blocks.
  * 2. **Physical reading scale** is the approved A4 projection of that grammar.
  *    The prototype rendered the desktop column into the approved page box:
- *    32 pt insets → 531.28 pt content width for a 1010.4 px desktop column, i.e.
+ *    32 pt insets → 531.28 pt content width for a 1010.4 px desktop column
+ *    (the CSS content column at the 1440 px desktop reference, see below), i.e.
  *    `531.28 / 1010.4 = 0.5258083073` pt per CSS px. The approved artifacts
  *    (R1–R3) confirm each role at that scale (page heading 38.4 px → 20.19 pt,
  *    figure title 15 px → 7.89 pt, table value 13 px → 6.84 pt, tick 11 px →
@@ -26,10 +27,16 @@
  * role sizes × the approved reading scale, and spacing is the same source px
  * rhythm (24 / 20 / 12 / 10 / 8 px) consumed by the painter.
  */
+import { LARGEUR_COLONNE_WEB_PX } from '@/cahier/content'
 import { POLICE_PDF } from './cahierPdfFonts'
 
-/** Approved A4 projection: 531.28 pt of content for a 1010.4 px desktop column. */
-const ECHELLE_LECTURE_CSS_PX = 531.28 / 1010.4
+/**
+ * Approved A4 projection: 531.28 pt of content for the 1010.4 px desktop
+ * column — the CSS Cahier content column at the 1440 px desktop reference
+ * (`CAHIER_FIGURE_ROW.desktopViewportPx`), owned by the Format contract
+ * (`LARGEUR_COLONNE_WEB_PX` in `cahier/content.ts`), derived here, never copied.
+ */
+const ECHELLE_LECTURE_CSS_PX = 531.28 / LARGEUR_COLONNE_WEB_PX
 
 /** The owner's fixed CSS-px → pt mapping for the approved 18 px comparison names. */
 const PT_PAR_CSS_PX_FIXE = 0.75

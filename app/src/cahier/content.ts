@@ -605,7 +605,6 @@ export const FIGURE_SECTION_TERRITOIRE_LABEL = 'Territoire(s)'
 export function figureTerritoireSegmentsCountLabel(nombre: number): string {
   return `${nombre} segment${nombre > 1 ? 's' : ''}`
 }
-export const FIGURE_TERRITOIRE_CANVAS_AIDE_TEXT = 'Cliquez un segment ou une série pour le sélectionner ; plusieurs clics cumulent la sélection.'
 export const FIGURE_TERRITOIRE_LISTE_SEGMENTS_LABEL = 'Segments de la figure'
 export const FIGURE_TERRITOIRE_LISTE_SERIES_LABEL = 'Séries de la figure'
 export const FIGURE_TERRITOIRE_PANNEAU_VIDE_TEXT = 'Sélectionnez un segment ou une série pour régler son territoire.'
@@ -677,6 +676,25 @@ export const FIGURE_TERRITOIRE_FILTRE_VIDE_TEXT = 'Sélectionnez un segment ou u
 /* ------------------------------------------ Filtre de population (#1089) */
 
 export const FIGURE_SECTION_FILTRE_LABEL = 'Filtre'
+/** La section Population de l'Éditeur de figure (#1663) : l'ancien onglet Filtre, renommé pour le lecteur. */
+export const FIGURE_SECTION_POPULATION_LABEL = 'Population'
+/**
+ * Clé d'icône d'une section de l'Éditeur de figure (#1663 revue) : l'unique composant
+ * d'en-tête (`dialogue/EnteteDimension.vue`) traduit la clé en icône lucide. La
+ * correspondance id de section → clé vit ici, à côté des libellés de sections.
+ */
+export type CleIconeSection = 'type' | 'donnees' | 'population' | 'territoire' | 'couleur' | 'x' | 'y' | 'taille'
+export const FIGURE_SECTION_ICONE: Readonly<Record<string, CleIconeSection>> = {
+  type: 'type',
+  toile: 'donnees',
+  variable: 'donnees',
+  x: 'x',
+  y: 'y',
+  size: 'taille',
+  colour: 'couleur',
+  filtre: 'population',
+  territoire: 'territoire',
+}
 /** La portée éditée dans l'onglet Filtre des Barres : figure entière ou segments choisis (#1488). */
 export const FIGURE_FILTRE_PORTEE_LABEL = 'Portée du filtre'
 export const FIGURE_FILTRE_PORTEE_FIGURE_LABEL = 'Figure entière'
@@ -1453,15 +1471,55 @@ export function figureTitreAxeLabel(axe: 'x' | 'y'): string {
 /** Le Format de rendu : Web aujourd'hui, A4 et Diapositives à venir. */
 export const FORMAT_LABEL = 'Format'
 export const FORMAT_BIENTOT_LABEL = 'bientôt'
+/** Le sélecteur de Format d'aperçu de la toile de l'Éditeur de figure (#1667) : aperçu seul, jamais stocké. */
+export const FORMAT_APERCU_LABEL = 'Format d’aperçu'
 
-interface ChoixFormat {
-  id: 'web' | 'a4' | 'diapositives'
+export type IdFormat = 'web' | 'a4' | 'diapositives' | 'telephone'
+
+export interface ChoixFormat {
+  id: IdFormat
   label: string
   disponible: boolean
+  /**
+   * La largeur de la colonne du Format en px CSS — la colonne où le Cahier
+   * pose réellement ses Figures dans ce Format. Absente tant que le Format
+   * n'est pas disponible : elle arrivera avec lui (A4, Diapositives), et le
+   * sélecteur d'aperçu (#1667) listera alors le Format automatiquement.
+   */
+  largeurColonnePx?: number
+  /**
+   * Aperçu seul (#1667) : le Format n'existe que comme largeur de toile dans
+   * l'Éditeur de figure — ce n'est pas un Format du Cahier. Le sélecteur de
+   * Format du Cahier (Atelier) ne liste que les Formats du Cahier.
+   */
+  apercuSeul?: boolean
 }
 
+/**
+ * La colonne de contenu CSS du Cahier Web à la référence bureau 1440 px
+ * (`CAHIER_FIGURE_ROW.desktopViewportPx` : colonne principale 1140.4 px,
+ * moins 2 px de bordure et 2×64 px de marges intérieures) — la référence
+ * bureau choisie pour rendre les Figures, pas une mesure PDF. Propriétaire
+ * unique de la valeur : le contrat `FORMATS` ci-dessous la reprend, et la
+ * grammaire PDF (`cahierPdfGrammaire`) la dérive d'ici.
+ */
+export const LARGEUR_COLONNE_WEB_PX = 1010.4
+
+/**
+ * La colonne de contenu CSS du Cahier à la référence téléphone 390 px
+ * (la largeur téléphone de référence de `DESIGN.md` et des scripts de
+ * vérification) : sur téléphone, la grille du lecteur annule la marge
+ * `--grid-margin-mobile` du conteneur de route (`cahierShell.css`), et la
+ * Page pose 2×16 px de marges intérieures sans bordure (`atelierPage.css`,
+ * `--space-4`) — soit 390 − 2×16 = 358 px, la colonne où la page pose ses
+ * Figures sur téléphone. Propriétaire unique de la valeur : le contrat
+ * `FORMATS` ci-dessous la reprend, comme pour le Web.
+ */
+export const LARGEUR_COLONNE_TELEPHONE_PX = 358
+
 export const FORMATS: readonly ChoixFormat[] = [
-  { id: 'web', label: 'Web', disponible: true },
+  { id: 'web', label: 'Web', disponible: true, largeurColonnePx: LARGEUR_COLONNE_WEB_PX },
+  { id: 'telephone', label: 'Téléphone', disponible: true, largeurColonnePx: LARGEUR_COLONNE_TELEPHONE_PX, apercuSeul: true },
   { id: 'a4', label: 'A4', disponible: false },
   { id: 'diapositives', label: 'Diapositives', disponible: false },
 ]

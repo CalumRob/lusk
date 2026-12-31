@@ -85,7 +85,11 @@ async function valider(wrapper: ReturnType<typeof mount>) {
 }
 
 async function cliquerPrereglage(wrapper: ReturnType<typeof mount>, label: string) {
-  const byText = wrapper.findAll('button').find((b) => b.text().trim().includes(label))
+  // Le Type est un tiroir (#1663 revue) : l'ouvrir avant de choisir, et ne
+  // chercher que parmi ses choix (l'en-tête résume aussi le Type courant).
+  const enteteType = wrapper.find('[data-onglet="type"]')
+  if (enteteType.exists() && enteteType.attributes('aria-expanded') !== 'true') await enteteType.trigger('click')
+  const byText = wrapper.findAll('[data-type-choix]').find((b) => b.text().trim().includes(label))
   expect(byText, `préréglage ${label}`).toBeTruthy()
   await byText!.trigger('click')
 }
@@ -210,7 +214,7 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
   it("équivalence (filtre de figure ajouté) : chemin dialogue == opération filtre figure puis commit", async () => {
     const start = specBarres()
     const w = mountChooser({ spec: start, level: 'commune' })
-    const ongletFiltre = w.findAll('button').find((b) => b.text().includes('Filtre'))
+    const ongletFiltre = w.find('[data-onglet="filtre"]')
     expect(ongletFiltre).toBeTruthy()
     await ongletFiltre!.trigger('click')
     await w.vm.$nextTick()
@@ -232,7 +236,7 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     const start: CahierFigureSpec = { ...specBarres(), bars }
     const w = mountChooser({ spec: start, level: 'commune' })
     // Sélectionner UN segment (portée segments) via l'onglet Territoire (chemin dialogue).
-    const ongletTerritoire = w.findAll('button').find((b) => b.text().includes('Territoire'))
+    const ongletTerritoire = w.find('[data-onglet="territoire"]')
     expect(ongletTerritoire, 'onglet Territoire').toBeTruthy()
     await ongletTerritoire!.trigger('click')
     await w.vm.$nextTick()
@@ -247,7 +251,7 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     await territoireTab.vm.$emit('maj-portee-filtre', [cle])
     await w.vm.$nextTick()
     // Saisir le filtre via le FiltreEditor.
-    const ongletFiltre = w.findAll('button').find((b) => b.text().includes('Filtre'))
+    const ongletFiltre = w.find('[data-onglet="filtre"]')
     await ongletFiltre!.trigger('click')
     await w.vm.$nextTick()
     const editor = w.findComponent({ name: 'FiltreEditor' })
@@ -291,7 +295,7 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     const start: CahierFigureSpec = { ...specBarres(), bars }
     const w = mountChooser({ spec: start, level: 'commune' })
     // Sélectionner UN segment via Territoire.
-    await w.findAll('button').find((b) => b.text().includes('Territoire'))!.trigger('click')
+    await w.find('[data-onglet="territoire"]').trigger('click')
     await w.vm.$nextTick()
     const territoireTab = w.findComponent(OngletTerritoire)
     const barsRendus = territoireTab.props('bars') as Parameters<typeof sousBarres>[0]
@@ -301,7 +305,7 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     await territoireTab.vm.$emit('maj-portee-filtre', [cle])
     await w.vm.$nextTick()
     // Saisir le filtre de segment.
-    await w.findAll('button').find((b) => b.text().includes('Filtre'))!.trigger('click')
+    await w.find('[data-onglet="filtre"]')!.trigger('click')
     await w.vm.$nextTick()
     const editor = w.findComponent({ name: 'FiltreEditor' })
     await editor.vm.$emit('update:modelValue', 'A')
@@ -311,12 +315,12 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     await w.findAll('button').find((b) => b.text().includes('Figure enti'))!.trigger('click')
     await w.vm.$nextTick()
     // Re-sélectionner le segment : le brouillon doit avoir conservé le filtre.
-    await w.findAll('button').find((b) => b.text().includes('Territoire'))!.trigger('click')
+    await w.find('[data-onglet="territoire"]').trigger('click')
     await w.vm.$nextTick()
     const territoireTab2 = w.findComponent(OngletTerritoire)
     await territoireTab2.vm.$emit('maj-portee-filtre', [cle])
     await w.vm.$nextTick()
-    await w.findAll('button').find((b) => b.text().includes('Filtre'))!.trigger('click')
+    await w.find('[data-onglet="filtre"]')!.trigger('click')
     await w.vm.$nextTick()
     await valider(w)
     const saved = dernierSave(w)
@@ -328,21 +332,17 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
   it('filtre conservé lors du changement de marque Barres -> Courbe -> Barres', async () => {
     const start = specBarres()
     const w = mountChooser({ spec: start, level: 'commune' })
-    await w.findAll('button').find((b) => b.text().includes('Filtre'))!.trigger('click')
+    await w.find('[data-onglet="filtre"]')!.trigger('click')
     await w.vm.$nextTick()
     const editor = w.findComponent({ name: 'FiltreEditor' })
     await editor.vm.$emit('update:modelValue', 'A')
     await editor.vm.$emit('update:conditions', LISTE_A)
     await w.vm.$nextTick()
     // Changer de marque vers Courbe (doit commettre le buffer dans le brouillon Barres).
-    const btnCourbe = w.findAll('button').find((b) => b.text().includes('Courbe'))
-    expect(btnCourbe, 'bouton Courbe').toBeTruthy()
-    await btnCourbe!.trigger('click')
+    await cliquerPrereglage(w, 'Courbe')
     await w.vm.$nextTick()
     // Revenir sur Barres.
-    const btnBarres = w.findAll('button').find((b) => b.text().includes('Barres'))
-    expect(btnBarres, 'bouton Barres').toBeTruthy()
-    await btnBarres!.trigger('click')
+    await cliquerPrereglage(w, 'Barres')
     await w.vm.$nextTick()
     await valider(w)
     const saved = dernierSave(w)
@@ -354,19 +354,17 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     const bars = assurerIdsBarres(ajouterBarre(ajouterBarre(barresVides(), segmentDe(cell)), segmentDe(cell2)))
     const start: CahierFigureSpec = { ...specBarres(), bars }
     const w = mountChooser({ spec: start, level: 'commune' })
-    await w.findAll('button').find((b) => b.text().includes('Filtre'))!.trigger('click')
+    await w.find('[data-onglet="filtre"]')!.trigger('click')
     await w.vm.$nextTick()
     const editor = w.findComponent({ name: 'FiltreEditor' })
     await editor.vm.$emit('update:modelValue', 'A')
     await editor.vm.$emit('update:conditions', LISTE_A)
     await w.vm.$nextTick()
     // Passer à Données (surOngletToile doit commettre le buffer).
-    const ongletsComp = w.findComponent({ name: 'OngletsDonnees' })
-    expect(ongletsComp.exists(), 'onglets').toBeTruthy()
-    await ongletsComp.vm.$emit('select', 'donnees')
+    await w.find('[data-onglet="toile"]').trigger('click')
     await w.vm.$nextTick()
     // Round-trip portée : sélectionne un segment puis revient figure (lit le brouillon).
-    await ongletsComp.vm.$emit('select', 'territoire')
+    await w.find('[data-onglet="territoire"]').trigger('click')
     await w.vm.$nextTick()
     const territoireTab = w.findComponent(OngletTerritoire)
     const barsRendus = territoireTab.props('bars') as Parameters<typeof sousBarres>[0]
@@ -376,7 +374,7 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     await territoireTab.vm.$emit('maj-portee-filtre', [cle])
     await w.vm.$nextTick()
     // revenir sur Filtre puis repasser en portée figure
-    await ongletsComp.vm.$emit('select', 'filtre')
+    await w.find('[data-onglet="filtre"]').trigger('click')
     await w.vm.$nextTick()
     await w.findAll('button').find((b) => b.text().includes('Figure enti'))!.trigger('click')
     await w.vm.$nextTick()
@@ -388,7 +386,7 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
   it("filtre invalide saisi : Valider désactivé, switch tab+marque ne commet jamais l'invalide, le buffer garde le texte", async () => {
     const start = specBarres()
     const w = mountChooser({ spec: start, level: 'commune' })
-    await w.findAll('button').find((b) => b.text().includes('Filtre'))!.trigger('click')
+    await w.find('[data-onglet="filtre"]')!.trigger('click')
     await w.vm.$nextTick()
     const editor = () => w.findComponent({ name: 'FiltreEditor' })
     expect(editor().exists()).toBe(true)
@@ -405,17 +403,19 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     expect(w.emitted('save')).toBeFalsy()
 
     // Switch onglet puis marque pendant que le filtre est invalide (buffer UI, pas commis).
-    const ongletsComp = w.findComponent({ name: 'OngletsDonnees' })
-    expect(ongletsComp.exists(), 'onglets').toBeTruthy()
-    await ongletsComp.vm.$emit('select', 'donnees')
+    // Le tiroir Données est resté ouvert : un premier clic le replie, le second
+    // le rouvre en l'activant (#1663 revue round 2, en-têtes basculeurs).
+    await w.find('[data-onglet="toile"]').trigger('click')
+    await w.find('[data-onglet="toile"]').trigger('click')
     await w.vm.$nextTick()
-    await w.findAll('button').find((b) => b.text().includes('Courbe'))!.trigger('click')
+    await cliquerPrereglage(w, 'Courbe')
     await w.vm.$nextTick()
-    await w.findAll('button').find((b) => b.text().includes('Barres'))!.trigger('click')
+    await cliquerPrereglage(w, 'Barres')
     await w.vm.$nextTick()
 
-    // Revenir sur Filtre : le buffer garde le texte invalide.
-    await w.findAll('button').find((b) => b.text().includes('Filtre'))!.trigger('click')
+    // La section Population est toujours ouverte (tiroir, pas onglet) : son
+    // éditeur est toujours là, le buffer garde le texte invalide.
+    expect(w.find('[data-onglet="filtre"]').attributes('aria-expanded')).toBe('true')
     await w.vm.$nextTick()
     const ed2 = w.findComponent({ name: 'FiltreEditor' })
     expect(ed2.exists()).toBe(true)

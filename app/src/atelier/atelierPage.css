@@ -507,6 +507,9 @@ dialog.cahier-dialog.atelier-dialog-suppression {
   .atelier-dialog-figure .cahier-dialog__content {
     height: 100dvh;
     max-height: none;
+    /* Pas de retrait de marge de bureau sur téléphone (#1663 revue round 2). */
+    padding-left: var(--space-3);
+    background-image: none;
   }
 }
 .atelier-dialog__detail {

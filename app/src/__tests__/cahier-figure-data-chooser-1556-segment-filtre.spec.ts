@@ -71,15 +71,14 @@ function mountChooser(props: Record<string, unknown> = {}) {
 
 async function cliquerPrereglage(wrapper: ReturnType<typeof mount>, markId: 'point' | 'bar' | 'line') {
   const p = FIGURE_PREREGLAGES.find((x) => x.mark === markId)!
-  const btn = wrapper.findAll('button').find((b) => b.text().trim() === p.label)
-  expect(btn, `préréglage ${p.label}`).toBeTruthy()
-  await btn!.trigger('click')
+  // Le Type est un tiroir (#1663 revue) : l'ouvrir avant de choisir.
+  const enteteType = wrapper.find('[data-onglet="type"]')
+  if (enteteType.exists() && enteteType.attributes('aria-expanded') !== 'true') await enteteType.trigger('click')
+  const btn = wrapper.find(`[data-type-choix="${p.id}"]`)
+  expect(btn.exists(), `préréglage ${p.label}`).toBe(true)
+  await btn.trigger('click')
   await wrapper.vm.$nextTick()
   await wrapper.vm.$nextTick()
-}
-
-async function bouton(wrapper: ReturnType<typeof mount>, texte: string) {
-  return wrapper.findAll('button').find((b) => b.text().trim() === texte || b.text().includes(texte))
 }
 
 /**
@@ -97,8 +96,7 @@ async function poserFiltreSegmentInvalide(wrapper: ReturnType<typeof mount>) {
   await ajouter.trigger('click')
   await wrapper.vm.$nextTick()
   // Sélectionne le segment par l'onglet Territoire(s) (même portée que la toile).
-  const ongletTerritoire = (await bouton(wrapper, 'Territoire'))!
-  await ongletTerritoire.trigger('click')
+  await wrapper.find('[data-onglet="territoire"]').trigger('click')
   await wrapper.vm.$nextTick()
   const territoireTab = wrapper.findComponent(OngletTerritoire)
   expect(territoireTab.exists(), 'OngletTerritoire').toBe(true)
@@ -109,7 +107,7 @@ async function poserFiltreSegmentInvalide(wrapper: ReturnType<typeof mount>) {
   await territoireTab.vm.$emit('maj-portee-filtre', [cle])
   await wrapper.vm.$nextTick()
   // Saisit le filtre invalide dans la portée du segment.
-  await (await bouton(wrapper, 'Filtre'))!.trigger('click')
+  await wrapper.find('[data-onglet="filtre"]').trigger('click')
   await wrapper.vm.$nextTick()
   const editor = wrapper.findComponent(FiltreEditor)
   expect(editor.exists(), 'FiltreEditor').toBe(true)

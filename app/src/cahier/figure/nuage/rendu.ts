@@ -1,7 +1,6 @@
 import { FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_COMMANDES_LABEL } from '../../content'
 import { formaterEtiquetteAxe } from '../axesPresentation'
-import { CAHIER_SCATTER_HEIGHTS } from '../marks/cahierScatterGeometry'
-import { ecartHauteurDessinFigure } from '../espacement'
+import { hauteurDessinFigurePx } from '../marks/cahierScatterGeometry'
 import CahierScatterCloud from '../marks/CahierScatterCloud.vue'
 import type { DescripteurRenduMarque } from '../renduMarque'
 
@@ -38,7 +37,7 @@ export const renduNuage: DescripteurRenduMarque = {
       domainKey: ctx.domainKey,
       regionId: `${ctx.uid}-nuage`,
       uid: ctx.uid,
-      plotHeight: CAHIER_SCATTER_HEIGHTS[ctx.height] + ecartHauteurDessinFigure(ctx.espacement),
+      plotHeight: hauteurDessinFigurePx(ctx.height, ctx.espacement),
       plotLabel: ctx.plotLabel,
       emptyText: ctx.modele.emptyText ?? '',
       loading: ctx.loading && ctx.scatterPoints.length === 0,
@@ -77,7 +76,7 @@ export const renduNuage: DescripteurRenduMarque = {
       domainKey: ctx.domainKey,
       regionId: `${ctx.uid}-nuage`,
       uid: ctx.uid,
-      plotHeight: CAHIER_SCATTER_HEIGHTS[ctx.height] + ecartHauteurDessinFigure(ctx.espacement),
+      plotHeight: hauteurDessinFigurePx(ctx.height, ctx.espacement),
       plotLabel: ctx.plotLabel,
       emptyText: ctx.modele.emptyText ?? '',
       loading: ctx.loading,

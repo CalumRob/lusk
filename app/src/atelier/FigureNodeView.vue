@@ -6,24 +6,24 @@ import type { CelluleRefRead } from '@/cellules'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
-import { nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
+import { nextFigureId, pourcentageLargeurFigure, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
+import { construireNuage } from '@/cahier/figure/nuage/points'
 import { setFigureAttrs } from './figureAttrs'
 import { META_SELECTION_FIGURE_TACTILE } from './figureSelection'
 import { NodeSelection } from '@tiptap/pm/state'
 import { renommerCategorieFigure } from '@/cahier/figure/axesPresentation'
 import type { CahierFigureSpec, CahierFigureSpecResolu, ErreurFigure } from '@/cahier/figure/types'
 import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
-import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
-import { composeFigure, lignesInfobulleNuage, recolourFigure } from '@/cahier/figure/grammar'
+import type { FigureModel } from '@/cahier/figure/grammar'
+import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
 import { figureReadLevel, figureReads } from '@/cahier/figure/read'
 import { cohortKey } from '@/atelier/figureReadPlan'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
-import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
-import { NOMS_TYPES } from '@/fiche/onglets'
+import { hauteurDessinFigurePx, scatterAxisTitleGeometry, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { FIGURE_VALEURS_CHARGEMENT_TEXT, figurePlotLabel } from '@/cahier/content'
 import type { FaitsRegles } from '@/cahier/regles/visibilitePage'
 import { descripteurRenduOptionnel, styleVariablesGlyphesLegende } from '@/cahier/figure/renduMarque'
-import { ecartHauteurDessinFigure, resoudreEspacementFigure } from '@/cahier/figure/espacement'
+import { resoudreEspacementFigure } from '@/cahier/figure/espacement'
 
 interface AttrsFigure {
   spec: CahierFigureSpec | null
@@ -208,7 +208,7 @@ const figureStyle = computed(() => {
   const w = width.value
   const a = align.value
   const h = height.value
-  const maxWidth = w === 'third' ? '33%' : w === 'half' ? '50%' : w === 'two-thirds' ? '66.666%' : '100%'
+  const maxWidth = pourcentageLargeurFigure(w)
   const marginLeft = a === 'center' ? 'auto' : a === 'right' ? 'auto' : '0'
   const marginRight = a === 'center' ? 'auto' : a === 'right' ? '0' : 'auto'
   const minHeight = h === 'compact' ? '180px' : h === 'tall' ? '520px' : '320px'
@@ -312,8 +312,6 @@ watch(
   { immediate: true },
 )
 
-const territoires = computed(() => new Map((modele.value?.points ?? []).map((point) => [point.key, point.territory])))
-
 const markColor = computed(() => spec.value?.colours?.mark ?? 'var(--cahier-theme-strong)')
 /**
  * Les teintes des glyphes d'entrée de légende, par rang (#1369) : la vue des
@@ -326,21 +324,10 @@ const markStyle = computed<Record<string, string>>(() => {
   if (s && m) Object.assign(style, styleVariablesGlyphesLegende(s, m))
   return style
 })
-const scatterPoints = computed<CahierScatterPoint[]>(() => (modele.value?.points ?? []).map((point: FigurePoint) => ({
-  key: point.key, x: point.x, y: point.y, isFocal: Boolean(point.isFocal), fill: point.fill ?? markColor.value,
-  horsEtendue: point.horsEtendue,
-})))
-function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
-  const territoire: FigureTerritory | undefined = territoires.value.get(point.key)
-  return {
-    title: territoire?.nom ?? point.key,
-    subtitle: modele.value ? NOMS_TYPES[modele.value.level] ?? '' : '',
-    // Même constructeur qu'en Aperçu (CahierFigure) : les lectures ne divergent jamais.
-    rows: modele.value
-      ? lignesInfobulleNuage(modele.value, Boolean(spec.value?.encodings.colour), point)
-      : [],
-  }
-}
+// Points et infobulle du Nuage : le constructeur unique partagé avec l'Aperçu
+// et la toile de l'Éditeur (#1663 revue round 5) — les lectures ne divergent jamais.
+const nuage = computed(() => construireNuage(modele.value, spec.value))
+const scatterPoints = computed(() => nuage.value.points)
 const domainKey = computed(() => JSON.stringify(spec.value?.encodings ?? {}))
 /** L'échec propre à cette figure, et lui seul (#1653 revue round 3). */
 const erreurFigureSpec = computed(() =>
@@ -376,7 +363,7 @@ const propsRendu = computed<Record<string, unknown> | null>(() => {
     editable: Boolean(ctx?.editable.value),
     domainKey: domainKey.value,
     scatterPoints: scatterPoints.value,
-    describe,
+    describe: nuage.value.describe,
     onGeometry,
     onEditBarLabel,
     onEditGroupLabel,
@@ -409,7 +396,7 @@ const axisYText = computed(() => {
 })
 /** La boîte du titre d'axe Y vient de la géométrie du nuage, pas de nombres écrits ici. */
 const titleBox = ref<ScatterTitleBox>(scatterAxisTitleGeometry(
-  CAHIER_SCATTER_HEIGHTS[height.value] + ecartHauteurDessinFigure(espacement.value),
+  hauteurDessinFigurePx(height.value, espacement.value),
 ))
 function onGeometry(box: ScatterTitleBox) { titleBox.value = box }
 

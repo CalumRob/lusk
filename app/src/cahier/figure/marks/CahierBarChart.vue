@@ -49,7 +49,7 @@ import type { HauteurFigure } from '@/cahier/document'
 import { measureAxisTitle } from '@/cahier/figure/cahierAxisTitleMesure'
 import { rotatedAxisTitleRail, wrapRotatedAxisTitle } from '@/cahier/figure/cahierAxisTitle'
 import {
-  CAHIER_SCATTER_HEIGHTS, pointerToViewBox, scatterTooltipAnchor, type ScatterTitleBox,
+  hauteurDessinFigurePx, pointerToViewBox, scatterTooltipAnchor, type ScatterTitleBox,
 } from './cahierScatterGeometry'
 import {
   BASE_ETIQUETTE_BASSE, DECALAGE_ETIQUETTE_LIGNE, DESCENTE_ETIQUETTE, GARDE_SOUS_ETIQUETTE,
@@ -205,7 +205,7 @@ const horizontale = computed(() => props.bars.orientation === 'lignes')
 const nombre = computed(() => barresDessinees.value.length)
 const nombreGroupes = computed(() => groupesDessines.value.length)
 const emplacements = computed(() => Math.max(1, nombreGroupes.value + (props.interactive && !props.selectionSeule && !props.selectionSegments ? 1 : 0)))
-const hauteurTotale = computed(() => props.heightPx ?? CAHIER_SCATTER_HEIGHTS[props.height])
+const hauteurTotale = computed(() => props.heightPx ?? hauteurDessinFigurePx(props.height))
 
 /* ------------------------------------------------ géométrie : celle du nuage */
 const MARGE = CAHIER_FIGURE_GEOMETRY.margin
@@ -891,7 +891,7 @@ function surClicBarre(e: MouseEvent): void {
  * aucun dépôt. Au-delà, le glisser s'arme et se comporte comme avant.
  */
 const SEUIL_GLISSER_PX = 4
-const departGlisser = ref<{ x: number; y: number } | null>(null)
+const departGlisser = ref<{ x: number; y: number; pointerId: number; element: Element } | null>(null)
 const glisserArme = ref(false)
 /**
  * Un glisser armé se termine souvent par un clic synthétique sur la barre
@@ -901,6 +901,41 @@ const glisserArme = ref(false)
  */
 let ignorerProchainClic = false
 
+/**
+ * La fin d'un appui abandonné (#1663 revue round 9) : sans capture avant le
+ * seuil, un `pointerup` hors du SVG n'arrive jamais ici — l'appui resterait
+ * armé et un survol ultérieur sans bouton déclencherait un glisser fantôme.
+ * Deux chemins de réinitialisation, nettoyés à chaque fin : la sortie du SVG
+ * avant armement (`pointerleave`) et l'écoute fenêtre `pointerup`/`pointercancel`
+ * posée à l'appui.
+ */
+let ecouteursAppuiPoses = false
+function reinitialiserAppui(): void {
+  glissee.value = null
+  survolee.value = null
+  apercuGlisser.value = null
+  departGlisser.value = null
+  glisserArme.value = false
+}
+function retirerEcouteursAppui(): void {
+  if (!ecouteursAppuiPoses) return
+  ecouteursAppuiPoses = false
+  window.removeEventListener('pointerup', surFenetrePointerUp)
+  window.removeEventListener('pointercancel', surFenetrePointerUp)
+}
+function surFenetrePointerUp(): void {
+  // Armé, le SVG reçoit l'événement par la capture et finit le geste lui-même ;
+  // non armé, l'appui est abandonné silencieusement.
+  if (!glisserArme.value) reinitialiserAppui()
+  retirerEcouteursAppui()
+}
+function surSortieDessin(): void {
+  if (glissee.value === null || glisserArme.value) return
+  reinitialiserAppui()
+  retirerEcouteursAppui()
+}
+onBeforeUnmount(retirerEcouteursAppui)
+
 function onPointerDown(index: number, e: PointerEvent): void {
   // Le glisser vaut sous tout tri : la toile passe alors en « Ordre manuel »
   // en gardant l'ordre dessiné (voir `appliquerGlisserBarre` au dépôt).
@@ -908,10 +943,18 @@ function onPointerDown(index: number, e: PointerEvent): void {
   ignorerProchainClic = false
   glissee.value = index
   survolee.value = index
-  departGlisser.value = { x: e.clientX, y: e.clientY }
+  departGlisser.value = { x: e.clientX, y: e.clientY, pointerId: e.pointerId, element: e.currentTarget as Element }
   glisserArme.value = false
   apercuGlisser.value = null
-  ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
+  if (!ecouteursAppuiPoses) {
+    ecouteursAppuiPoses = true
+    window.addEventListener('pointerup', surFenetrePointerUp)
+    window.addEventListener('pointercancel', surFenetrePointerUp)
+  }
+  // PAS de capture ici (#1663 revue round 8) : capturer dès l'appui reciblerait
+  // le clic qui suit sur ce <g>, et le @click du rectangle de segment — la
+  // sélection au pointeur réel — ne recevrait jamais l'événement. La capture
+  // ne s'arme qu'au franchissement du seuil de glisser (onPointerMove).
   e.preventDefault()
 }
 function onPointerMove(e: PointerEvent): void {
@@ -920,6 +963,8 @@ function onPointerMove(e: PointerEvent): void {
     const depart = departGlisser.value
     if (!depart || Math.hypot(e.clientX - depart.x, e.clientY - depart.y) < SEUIL_GLISSER_PX) return
     glisserArme.value = true
+    // Le geste est un glisser : la capture suit le pointeur hors de la barre.
+    depart.element.setPointerCapture?.(depart.pointerId)
   }
   survolee.value = indexDepuisPointeur(e)
   apercuGlisser.value = gesteDepuisPointeur(e)
@@ -930,6 +975,7 @@ function indexDepuisPointeur(e: PointerEvent): number | null {
   return indexPlat(apercu.indexGroupe, apercu.indexSousBarre)
 }
 function onPointerUp(e?: PointerEvent): void {
+  retirerEcouteursAppui()
   const de = glissee.value
   const arme = glisserArme.value
   const apercu = arme ? (apercuGlisser.value ?? (e ? gesteDepuisPointeur(e) : null)) : null
@@ -1187,6 +1233,7 @@ const description = computed(() => {
             @pointermove="onPointerMove"
             @pointerup="onPointerUp"
             @pointercancel="onPointerUp"
+            @pointerleave="surSortieDessin"
             @keydown="onKeydown"
             @blur="survol(null)"
             @click="surClicBarre"

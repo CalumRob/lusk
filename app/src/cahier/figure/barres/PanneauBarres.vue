@@ -566,6 +566,7 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
   }
 
   const controleur: ControleurPanneauBarres = {
+    get selectionCiblesDepuisToile() { return segmentsFiltreChoisis.value },
     get onglets() { return onglets() },
     niveauVisible: false,
     ariaLabelOnglets: undefined,
@@ -687,13 +688,15 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import CahierBarChart from '../marks/CahierBarChart.vue'
 import BarresCanvas from './BarresCanvas.vue'
 import { renommagesAxe } from '../axesPresentation'
+import { resoudreEspacementFigure } from '../espacement'
 import type { PropsPanneau } from '../panneaux'
 
 const props = defineProps<PropsPanneau>()
 const ctl = computed(() => props.controleur as ControleurPanneauBarres)
+/** La densité résolue du brouillon, pour la hauteur de dessin de la toile (#1663 revue round 5). */
+const espacementFigure = computed(() => resoudreEspacementFigure(props.brouillon))
 /** Les renommages partagés de l'axe des catégories du brouillon : la toile les lit en priorité. */
 const libellesPartages = computed(() => {
   const axe = axeCategorie(props.brouillon)
@@ -703,39 +706,11 @@ const libellesPartages = computed(() => {
 
 <template>
   <div class="panneau-marque">
-    <section v-if="props.onglet === 'filtre'" class="choix-donnees__portee" :aria-label="FIGURE_FILTRE_PORTEE_LABEL">
-      <div class="choix-donnees__portee-entete">
-        <span class="choix-donnees__label">{{ FIGURE_FILTRE_PORTEE_LABEL }}</span>
-        <button
-          type="button"
-          class="choix-donnees__portee-toggle"
-          data-portee-figure
-          :aria-pressed="ctl.porteeFiltre === 'figure'"
-          @click="ctl.surPorteeFigure"
-        >{{ FIGURE_FILTRE_PORTEE_FIGURE_LABEL }}</button>
-      </div>
-      <div class="choix-donnees__portee-canvas" data-canvas-portee contenteditable="false">
-        <CahierBarChart
-          v-if="props.modele?.bars"
-          :bars="props.modele.bars"
-          height="normal"
-          :height-px="150"
-          mode="lecteur"
-          interactive
-          selection-seule
-          selection-segments
-          toile
-          :loading="props.loading"
-          :selected-segments="ctl.segmentsFiltreChoisis"
-          @select-segment="(barId: string, index: number) => ctl.basculerSegmentModeleFiltre(barId, index, props.modele?.bars ?? null)"
-        />
-      </div>
-      <p class="choix-donnees__portee-aide">{{ FIGURE_FILTRE_PORTEE_AIDE_TEXT }}</p>
-    </section>
-
+    <!-- La portée du filtre se choisit sur la toile unique (#1663 revue round 4) :
+         la barre d'outils reste au-dessus, les clics de segments dessinent la
+         portée via `segmentsPortee` — plus de miniature dupliquée. -->
     <BarresCanvas
       :conditions-du-cahier="ctl.conditionsDuCahier()"
-      v-if="props.onglet === 'donnees' && props.activeEncoding !== 'colour'"
       class="choix-donnees__barres"
       :spec="ctl.partieBars"
       :modele="props.modele?.bars ?? null"
@@ -746,12 +721,37 @@ const libellesPartages = computed(() => {
       :loading="props.loading"
       :label-overrides="libellesPartages"
       :cible="ctl.cibleBarre"
+      :hauteur-figure="props.hauteurFigure"
+      :espacement="espacementFigure"
+      :largeur-figure-px="props.largeurFigurePx"
+      :echelle-figure="props.echelleFigure"
+      :largeur-figure-reduite-px="props.largeurFigureReduitePx"
+      :hauteur-figure-reduite-px="props.hauteurFigureReduitePx"
+      :segments-portee="(props.onglet === 'filtre' || props.onglet === 'territoire') ? ctl.segmentsFiltreChoisis : undefined"
+      @segment-portee="(barId: string, index: number) => ctl.basculerSegmentModeleFiltre(barId, index, props.modele?.bars ?? null)"
       @update:spec="ctl.surPartieBars($event)"
       @rename-category="(cle: string, libelle: string | null) => ctl.surRenommerCategorie(cle, libelle)"
       @ajouter="ctl.definirCibleBarre({ kind: 'nouvelle' })"
       @empiler="(barId: string) => ctl.definirCibleBarre({ kind: 'segment', barId })"
       @ajouter-dans-groupe="(groupeId: string) => ctl.definirCibleBarre({ kind: 'groupe', groupeId })"
-    />
+    >
+      <!-- La portée du filtre vit dans l'ensemble épinglable (#1663 revue round 12) : slot outils de la toile. -->
+      <template #outils>
+        <section v-if="props.onglet === 'filtre'" class="choix-donnees__portee" data-figure-outils :aria-label="FIGURE_FILTRE_PORTEE_LABEL">
+          <div class="choix-donnees__portee-entete">
+            <span class="choix-donnees__label">{{ FIGURE_FILTRE_PORTEE_LABEL }}</span>
+            <button
+              type="button"
+              class="choix-donnees__portee-toggle"
+              data-portee-figure
+              :aria-pressed="ctl.porteeFiltre === 'figure'"
+              @click="ctl.surPorteeFigure"
+            >{{ FIGURE_FILTRE_PORTEE_FIGURE_LABEL }}</button>
+          </div>
+          <p class="choix-donnees__portee-aide">{{ FIGURE_FILTRE_PORTEE_AIDE_TEXT }}</p>
+        </section>
+      </template>
+    </BarresCanvas>
   </div>
 </template>
 
@@ -759,10 +759,11 @@ const libellesPartages = computed(() => {
 .panneau-marque { display: contents; }
 .choix-donnees__label { display: block; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); margin-bottom: 4px; }
 .choix-donnees__barres { grid-column: 1 / -1; }
-.choix-donnees__portee { grid-column: 1 / -1; min-width: 0; display: grid; gap: 6px; border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); padding: 8px 10px; margin: 0; }
+/* Sans cadre (#1663 revue round 6), comme la zone de toile : l'en-tête de portée
+   vit au-dessus du dessin, espacé de sa barre d'outils. */
+.choix-donnees__portee { grid-column: 1 / -1; min-width: 0; display: grid; gap: 6px; margin: 0 0 var(--space-3); }
 .choix-donnees__portee-entete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .choix-donnees__portee-toggle { min-height: 2rem; padding: 0.25rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.85rem/1.3 var(--font-body); cursor: pointer; }
 .choix-donnees__portee-toggle[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.choix-donnees__portee-canvas { min-width: 0; }
 .choix-donnees__portee-aide { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
 </style>

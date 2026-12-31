@@ -10,7 +10,8 @@
  */
 import { computed, ref, watch } from 'vue'
 import type { Component } from 'vue'
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChartBar, ChartColumn, GripVertical } from 'lucide-vue-next'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChartBar, ChartColumn, FolderMinus, FolderPlus, GripVertical, Layers } from 'lucide-vue-next'
+import AppIcon from '@/components/AppIcon.vue'
 
 import '../toile/toile.css'
 
@@ -48,7 +49,10 @@ import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import {
   nomBarreEcrite, nomGroupeAffiche as nomGroupeAfficheLoi, nomUniteAffiche,
 } from '@/cahier/figure/core/noms'
-import type { FigureBarsSpec } from '@/cahier/figure/types'
+import type { FigureBarsSpec, FigureSpacing } from '@/cahier/figure/types'
+import { hauteurDessinFigurePx } from '@/cahier/figure/marks/cahierScatterGeometry'
+import { stylesFigureReduite } from '@/cahier/figure/dialogue/toile'
+import { HAUTEUR_FIGURE_DEFAUT, type HauteurFigure } from '@/cahier/document'
 import { creerSelectionCles } from '@/cahier/figure/panneaux'
 import GroupeControles from '@/cahier/figure/toile/GroupeControles.vue'
 import BoutonToile from '@/cahier/figure/toile/BoutonToile.vue'
@@ -70,16 +74,43 @@ const props = defineProps<{
   labelOverrides?: Readonly<Record<string, string>>
   /** La barre que le prochain choix de Cellule remplira, nommée par son id (de barre ou de groupe, #1452). */
   cible: { kind: 'nouvelle' } | { kind: 'segment'; barId: string } | { kind: 'groupe'; groupeId: string }
+  /**
+   * Les segments de la portée de filtre choisis (#1663 revue round 4) : quand
+   * fourni, les clics de segments pilotent la portée (`segmentPortee`) au lieu
+   * de la sélection de renommage interne — la toile unique porte l'interaction.
+   */
+  segmentsPortee?: readonly string[]
+  /** Le palier de hauteur de la Figure éditée (#1663 revue round 5) : la toile dessine à la hauteur de la page (défaut Normal, loi des facettes de rendu). */
+  hauteurFigure?: HauteurFigure
+  /** La densité résolue de la Figure éditée : son écart s'ajoute au palier, comme en page. */
+  espacement?: FigureSpacing
+  /**
+   * La figure réduite (#1663 revue round 10) : SEUL le dessin est disposé à la
+   * largeur réelle puis réduit (`data-figure-contenu`, mesuré par l'hôte) ;
+   * barre d'outils et panneau restent à 1:1 hors du transform.
+   */
+  largeurFigurePx?: number
+  echelleFigure?: number
+  largeurFigureReduitePx?: number
+  hauteurFigureReduitePx?: number
 }>()
 
 const emit = defineEmits<{
   'update:spec': [spec: FigureBarsSpec]
+  segmentPortee: [barId: string, index: number]
   /** Renommer un libellé de catégorie (barre ou créneau) : la source partagée est écrite par l'hôte. */
   renameCategory: [cle: string, libelle: string | null]
   ajouter: []
   empiler: [barId: string]
   ajouterDansGroupe: [groupeId: string]
 }>()
+
+const stylesFigure = computed(() => stylesFigureReduite({
+  largeurReellePx: props.largeurFigurePx ?? 0,
+  largeurReduitePx: props.largeurFigureReduitePx ?? 0,
+  hauteurReduitePx: props.hauteurFigureReduitePx ?? 0,
+  echelle: props.echelleFigure ?? 1,
+}))
 
 /** Les trois options de chaque tri segmenté (#1490), dans l'ordre du plus grand au plus manuel. */
 const optionsTri: ReadonlyArray<{ valeur: FigureBarSort; label: string; icone: Component }> = [
@@ -164,6 +195,7 @@ function selectionnerBarreSeule(barId: string): void {
   if (idsDesBarres().includes(cible)) selection.value = [cible]
 }
 function surSelectionSegment(barId: string, segmentIndex: number, modifs?: { ctrl?: boolean; shift?: boolean }): void {
+  if (props.segmentsPortee) { emit('segmentPortee', barId, segmentIndex); return }
   const m = { ctrl: Boolean(modifs?.ctrl), shift: Boolean(modifs?.shift) }
   selectionSegments.clic(cleCibleSegment(barId, segmentIndex), m, clesSegmentsOrdonnees.value)
   if (!m.ctrl && !m.shift) selectionnerBarreSeule(barId)
@@ -185,6 +217,10 @@ function surToucheSegment(
   touche: ' ' | 'Enter' | 'ArrowUp' | 'ArrowDown',
   modifs: { shift: boolean },
 ): void {
+  if (props.segmentsPortee && (touche === ' ' || touche === 'Enter')) {
+    emit('segmentPortee', barId, segmentIndex)
+    return
+  }
   const cle = cleCibleSegment(barId, segmentIndex)
   const ordre = clesSegmentsOrdonnees.value
   if (touche === ' ' || touche === 'Enter') {
@@ -483,7 +519,12 @@ const noteCible = computed(() => {
 
 <template>
   <div class="barres-canvas toile-canvas" data-barres-canvas :data-orientation="spec.orientation">
-    <div class="barres-canvas__entete toile-entete">
+    <!-- Épinglable sur téléphone (#1663 revue round 12) : slot d'outils du panneau
+         (portée du filtre), barre d'outils et figure restent ensemble en tête ;
+         les éditeurs par ligne ci-dessous défilent sous cet ensemble. -->
+    <div class="canvas-epingle">
+      <slot name="outils" />
+    <div class="barres-canvas__entete toile-entete" data-figure-outils>
       <GroupeControles :label="FIGURE_BARRES_ORIENTATION_LABEL" sans-libelle>
         <BoutonToile
           data-orientation-barres="lignes"
@@ -520,19 +561,22 @@ const noteCible = computed(() => {
       <p class="barres-canvas__unite toile-aide" data-unite>{{ figureUniteLabel(unite) }}</p>
     </div>
 
-    <!-- Même frontière que la page (#1452 revue) : le dessin est un objet, jamais un lieu de caret. -->
-    <div ref="dessin" class="barres-canvas__dessin" data-dessin contenteditable="false" @click="surClicDessin">
+    <!-- Même frontière que la page (#1452 revue) : le dessin est un objet, jamais un lieu de caret.
+         Seul ce dessin entre dans le transform de réduction (#1663 revue round 10). -->
+    <div class="canvas-figure" :style="stylesFigure.boite">
+      <div class="canvas-figure__contenu" data-figure-contenu :style="stylesFigure.contenu">
+        <div ref="dessin" class="barres-canvas__dessin" data-dessin contenteditable="false" @click="surClicDessin">
       <CahierBarChart
         :bars="modeleAffiche"
-        height="normal"
-        :height-px="170"
+        :height="props.hauteurFigure ?? HAUTEUR_FIGURE_DEFAUT"
+        :height-px="hauteurDessinFigurePx(props.hauteurFigure ?? HAUTEUR_FIGURE_DEFAUT, props.espacement)"
         mode="lecteur"
         interactive
         toile
         segments-selectionnables
         :loading="loading"
         :selected-bars="selection"
-        :selected-segments="selectionSegments.cles"
+        :selected-segments="props.segmentsPortee ?? selectionSegments.cles"
         @select-bar="surSelectionBar"
         @select-segment="surSelectionSegment"
         @touche-segment="surToucheSegment"
@@ -541,6 +585,9 @@ const noteCible = computed(() => {
         @edit-group-label="surNomGroupe"
         @add-bar="emit('ajouter')"
       />
+        </div>
+      </div>
+    </div>
     </div>
     <p
       v-if="raisonsSegmentsIndisponibles.length"
@@ -590,14 +637,15 @@ const noteCible = computed(() => {
           @change="surNomBarre(selectionUnique!, ($event.target as HTMLInputElement).value)"
         />
       </label>
-      <button
-        v-if="barreNomDessine"
-        type="button"
-        class="toile-bouton"
-        data-afficher-nom-barre
-        :aria-pressed="nomBarreAffiche"
-        @click="surVisibiliteNomBarre"
-      >{{ FIGURE_BARRES_AFFICHER_NOM_BARRE_LABEL }}</button>
+      <label v-if="barreNomDessine" class="toile-bascule">
+        <input
+          type="checkbox"
+          data-afficher-nom-barre
+          :checked="nomBarreAffiche"
+          @change="surVisibiliteNomBarre"
+        />
+        <span>{{ FIGURE_BARRES_AFFICHER_NOM_BARRE_LABEL }}</span>
+      </label>
       <label v-if="groupeChoisi !== null && (groupeChoisi.barres.length > 1 || groupeChoisi.libelle) && idGroupeChoisi !== null" class="barres-canvas__libelle-groupe toile-champ-libelle">
         <span>{{ FIGURE_BARRES_LIBELLE_CRENEAU_LABEL }}</span>
         <input
@@ -611,14 +659,18 @@ const noteCible = computed(() => {
           @change="surNomGroupe(idGroupeChoisi!, ($event.target as HTMLInputElement).value)"
         />
       </label>
-      <button
+      <label
         v-if="groupeChoisi !== null && (groupeChoisi.barres.length > 1 || groupeChoisi.libelle) && idGroupeChoisi !== null"
-        type="button"
-        class="toile-bouton"
-        data-afficher-nom-groupe
-        :aria-pressed="nomGroupeChoisiAffiche"
-        @click="surVisibiliteNomGroupe"
-      >{{ FIGURE_BARRES_AFFICHER_LIBELLE_CRENEAU_LABEL }}</button>
+        class="toile-bascule"
+      >
+        <input
+          type="checkbox"
+          data-afficher-nom-groupe
+          :checked="nomGroupeChoisiAffiche"
+          @change="surVisibiliteNomGroupe"
+        />
+        <span>{{ FIGURE_BARRES_AFFICHER_LIBELLE_CRENEAU_LABEL }}</span>
+      </label>
       <ul class="barres-canvas__segments">
         <LigneSegmentToile
           v-for="(segment, segmentIndex) in barreChoisie.segments"
@@ -648,25 +700,24 @@ const noteCible = computed(() => {
         />
       </ul>
       <div class="barres-canvas__actions">
-        <button type="button" class="toile-bouton" @click="emit('empiler', selectionUnique!)">{{ FIGURE_BARRES_EMPILER_LABEL }}</button>
+        <button type="button" class="toile-bouton" @click="emit('empiler', selectionUnique!)"><AppIcon :icone="Layers" :taille="14" />{{ FIGURE_BARRES_EMPILER_LABEL }}</button>
         <button
           v-if="idGroupeChoisi !== null"
           type="button"
           class="toile-bouton"
           data-ajouter-dans-groupe
           @click="emit('ajouterDansGroupe', idGroupeChoisi)"
-        >{{ FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL }}</button>
+        ><AppIcon :icone="FolderPlus" :taille="14" />{{ FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL }}</button>
         <button
           v-if="groupeChoisi !== null && groupeChoisi.barres.length > 1"
           type="button"
           class="toile-bouton"
           data-degager-groupe
           @click="surDegager"
-        >{{ FIGURE_BARRES_HORS_GROUPE_LABEL }}</button>
+        ><AppIcon :icone="FolderMinus" :taille="14" />{{ FIGURE_BARRES_HORS_GROUPE_LABEL }}</button>
       </div>
     </section>
     <p v-else class="toile-aide">{{ FIGURE_BARRES_HINT_TEXT }}</p>
-
     <NoteCibleToile :texte="noteCible" />
   </div>
 </template>
@@ -678,7 +729,7 @@ const noteCible = computed(() => {
 .barres-canvas__panneau-entete { gap: 6px; }
 .barres-canvas__panneau-titre { font: 600 0.9rem/1.3 var(--font-body); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 8rem; }
 .barres-canvas__panneau-valeur { font: 600 0.85rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.barres-canvas__segments { min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.barres-canvas__segments { min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
 .barres-canvas__actions { display: flex; flex-wrap: wrap; gap: 4px; }
 .barres-canvas__nom, .barres-canvas__libelle-groupe { flex: 1 1 12rem; }
 .barres-canvas__nom input, .barres-canvas__libelle-groupe input { flex: 1 1 10rem; }
