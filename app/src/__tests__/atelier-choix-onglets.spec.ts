@@ -263,6 +263,10 @@ describe('Choix — onglets en Modifier', () => {
     expect(devenuesInactives.text()).toBe('A')
     expect(devenuesInactives.attributes('title')).toContain('Commune')
     expect(reglesOnglets()).toHaveLength(1)
+    // Le nom ACCESSIBLE de l'onglet inactif porte la verbalisation complète (r6) :
+    // le `title` du span voisin ne suffit pas à un lecteur d'écran.
+    const ongletInactif = requis(wrapper.findAll('[data-choix-onglet]')[0], 'onglet 1')
+    expect(ongletInactif.attributes('aria-label')).toContain('A · Commune')
   })
 })
 
@@ -423,9 +427,12 @@ describe('Choix — boîte à outils et opérations (parité validateur ⇔ sch�
       expect(bouton.text().trim(), sel).toBe('')
       expect(actions.find(sel).exists(), sel).toBe(true)
     }
-    // Le champ reste éditable, fluide (comme `.ed-field__input--fluide` des autres champs de la boîte).
+    // Le champ reste éditable et porte le style commun des champs de la boîte
+    // (`.ed-field__input` + `--fluide`), jamais une classe maison sans bordure (r6).
     const champ = contexte.find('[data-choix-nom-branche]')
-    expect(champ.classes()).toContain('ed-choix-nom--fluide')
+    expect(champ.classes()).toContain('ed-field__input')
+    expect(champ.classes()).toContain('ed-field__input--fluide')
+    expect(champ.classes()).not.toContain('ed-choix-nom')
     expect(champ.attributes('aria-label')).toBeTruthy()
     await champ.setValue('Nouvelles')
     expect(w.emitted('renameBranche')).toEqual([['Nouvelles']])

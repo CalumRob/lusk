@@ -687,7 +687,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
         <span>{{ CHOIX_BRANCHE_NOM_LABEL }}</span>
         <input
           type="text"
-          class="ed-choix-nom ed-choix-nom--fluide"
+          class="ed-field__input ed-field__input--fluide"
           data-choix-nom-branche
           :aria-label="CHOIX_BRANCHE_NOM_LABEL"
           :maxlength="BRANCHE_NOM_LONGUEUR_MAX"
@@ -869,7 +869,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-choix-actions { flex-wrap: wrap; }
 .ed-choix-nom-rang { flex-direction: column; align-items: stretch; min-width: 0; }
 .ed-choix-nom-rang > span { color: var(--editorial-muted, var(--muted, #666)); }
-.ed-choix-nom--fluide { width: 100%; min-width: 0; box-sizing: border-box; flex: 0 1 auto; }
+
 .ed-toolbar__context .ed-pop__row > span { flex: 0 0 auto; white-space: nowrap; }
 .ed-pop__row--wrap { flex-wrap: wrap; }
 .ed-pop__row input[type="number"] { width: 56px; }

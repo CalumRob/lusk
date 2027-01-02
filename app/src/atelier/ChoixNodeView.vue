@@ -184,13 +184,22 @@ function marque(branche: BrancheVue): string | null {
   return indexAppliquee.value === branche.index ? CHOIX_BRANCHE_APPLIQUEE_LABEL : null
 }
 
-/** Le nom accessible de l'onglet garde l'information complète : appliquée, ou « pas la Branche de ce territoire ». */
+/**
+ * Le nom accessible de l'onglet garde l'information complète : nom, statut territorial
+ * (« appliquée » / « pas la Branche de ce territoire ») et, pour une Branche en règle, la
+ * VERBALISATION entière de sa Règle (r6) — un onglet inactif ne montre que ses lettres à
+ * l'écran, mais un lecteur d'écran entend les mots. « Sinon » n'a pas de Règle à porter.
+ */
 function ariaOnglet(branche: BrancheVue): string {
-  const base = etiquetteBranche(branche)
-  if (!territoire.value || evaluation.value.enAttente) return base
-  return indexAppliquee.value === branche.index
-    ? `${base} — ${CHOIX_BRANCHE_APPLIQUEE_LABEL}`
-    : `${base} — ${CHOIX_BRANCHE_PAS_CELLE_CI_LABEL}`
+  const statut = !territoire.value || evaluation.value.enAttente
+    ? null
+    : indexAppliquee.value === branche.index
+      ? CHOIX_BRANCHE_APPLIQUEE_LABEL
+      : CHOIX_BRANCHE_PAS_CELLE_CI_LABEL
+  const parties = [etiquetteBranche(branche)]
+  if (statut) parties.push(statut)
+  if (!branche.sinon) parties.push(regleTexte(branche))
+  return parties.join(' — ')
 }
 
 /** Les positions PM des Branches du Choix courant, relues sur le document vivant. */
