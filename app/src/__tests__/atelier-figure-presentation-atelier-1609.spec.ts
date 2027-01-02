@@ -1,6 +1,7 @@
 /**
- * #1609 — câblage Atelier : le dialogue Présentation applique en direct les
- * attributs de Mise en page et les réglages de Style de la Figure sélectionnée.
+ * #1609, repointée en #1666 — câblage Atelier : l'Éditeur de figure committe
+ * au « Valider » les attributs de Mise en page et les réglages de Style de la
+ * Figure sélectionnée, en un seul pas d'annulation.
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
@@ -123,8 +124,8 @@ async function settle(wrapper: ReturnType<typeof mount>): Promise<void> {
   }
 }
 
-describe('Atelier — Mise en page et Style appliqués en direct depuis le dialogue (#1609)', () => {
-  it('Mise en page change la largeur ; Style change l’orientation ; chaque geste s’annule', async () => {
+describe('Atelier — Mise en page et Style committés au Valider depuis l’Éditeur (#1609, #1666)', () => {
+  it('Mise en page et Style du brouillon se commettent ensemble au Valider, en un pas d’annulation', async () => {
     vi.stubGlobal('fetch', fakeApi())
     const wrapper = await monterAtelier()
     await vi.waitFor(() => {
@@ -155,47 +156,53 @@ describe('Atelier — Mise en page et Style appliqués en direct depuis le dialo
       return trouve
     }
 
-    // Mise en page : 1/2 applique l'attribut de Figure en direct.
+    // Mise en page : 1/2 ne change que le brouillon tant que « Valider » n'est pas cliqué.
     await wrapper.find('[data-onglet="mise-en-page"]').trigger('click')
     await wrapper.find('[data-presentation-controle="mise-largeur"] [data-presentation-option="half"]').trigger('click')
     await settle(wrapper)
-    expect(figureCourante().attrs.width).toBe('half')
+    expect(figureCourante().attrs.width).toBe('full')
     expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('1/2 · Normale · Gauche · Normal')
-    expect(wrapper.find('[data-presentation-apercu] [data-cahier-figure]').attributes('data-largeur')).toBe('half')
 
-    // Style : orientation, largeur des barres, nom source et échelle 0–100 % (unité « % »).
+    // Style : orientation, largeur des barres, nom source et échelle 0–100 % (unité « % »), brouillon toujours.
     await wrapper.find('[data-onglet="style"]').trigger('click')
     expect(wrapper.find('[data-onglet="style"]').text()).toContain('Colonnes · Moyennes · Indicateur')
     await wrapper.find('[data-presentation-controle="style-orientation"] [data-presentation-option="lignes"]').trigger('click')
     await settle(wrapper)
-    expect((figureCourante().attrs.spec as CahierFigureSpec).bars!.orientation).toBe('lignes')
+    expect((figureCourante().attrs.spec as CahierFigureSpec).bars!.orientation).toBe('colonnes')
     expect(wrapper.find('[data-onglet="style"]').text()).toContain('Lignes · Moyennes · Indicateur')
 
-    await wrapper.find('[data-presentation-ligne="style-nom-source"]').trigger('click')
     await wrapper.find('[data-presentation-controle="style-nom-source"] [data-presentation-option="territoire"]').trigger('click')
     await settle(wrapper)
-    expect((figureCourante().attrs.spec as CahierFigureSpec).bars!.nameSource).toBe('territoire')
+    expect((figureCourante().attrs.spec as CahierFigureSpec).bars!.nameSource).toBe('cellule')
     expect(wrapper.find('[data-onglet="style"]').text()).toContain('Lignes · Moyennes · Territoire')
 
-    await wrapper.find('[data-presentation-ligne="style-echelle-pourcent"]').trigger('click')
     await wrapper.find('[data-presentation-controle="style-echelle-pourcent"] [data-presentation-option="echelle-pourcent"]').trigger('click')
     await settle(wrapper)
-    expect((figureCourante().attrs.spec as CahierFigureSpec).bars!.percentScale).toBe(true)
-    expect(wrapper.find('[data-presentation-apercu] .cahier-barres').attributes('data-echelle-pourcent')).toBe('')
+    expect((figureCourante().attrs.spec as CahierFigureSpec).bars!.percentScale).toBe(false)
     expect(wrapper.find('[data-onglet="style"]').text()).toContain('Échelle 100 %')
 
-    // Chaque geste est un pas d'historique.
-    ed.commands.undo()
+    // « Valider » : attribut de Figure et réglages de Style arrivent ensemble dans le document.
+    await wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!.trigger('click')
     await settle(wrapper)
-    expect((figureCourante().attrs.spec as CahierFigureSpec).bars!.percentScale).toBe(false)
-    ed.commands.undo()
-    await settle(wrapper)
-    expect((figureCourante().attrs.spec as CahierFigureSpec).bars!.nameSource).toBe('cellule')
-    ed.commands.undo()
-    await settle(wrapper)
-    expect((figureCourante().attrs.spec as CahierFigureSpec).bars!.orientation).toBe('colonnes')
+    expect(wrapper.find('dialog.atelier-dialog-figure').exists()).toBe(false)
+    expect(figureCourante().attrs.width).toBe('half')
+    const barsApres = (figureCourante().attrs.spec as CahierFigureSpec).bars!
+    expect(barsApres.orientation).toBe('lignes')
+    expect(barsApres.nameSource).toBe('territoire')
+    expect(barsApres.percentScale).toBe(true)
+    expect(wrapper.find('.cahier-editor .cahier-barres').attributes('data-echelle-pourcent')).toBe('')
+
+    // Un seul pas d'annulation rend tout l'état d'avant (attribut compris) ; rétablir le rejoue.
     ed.commands.undo()
     await settle(wrapper)
     expect(figureCourante().attrs.width).toBe('full')
+    const barsAvant = (figureCourante().attrs.spec as CahierFigureSpec).bars!
+    expect(barsAvant.percentScale).toBe(false)
+    expect(barsAvant.nameSource).toBe('cellule')
+    expect(barsAvant.orientation).toBe('colonnes')
+    ed.commands.redo()
+    await settle(wrapper)
+    expect(figureCourante().attrs.width).toBe('half')
+    expect((figureCourante().attrs.spec as CahierFigureSpec).bars!.percentScale).toBe(true)
   })
 })

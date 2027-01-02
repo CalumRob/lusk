@@ -1,7 +1,8 @@
 /**
- * #1608 — câblage Atelier : la boîte à outils ouvre le dialogue Présentation
- * sur la Figure sélectionnée ; le dialogue applique en direct dans le
- * document et se ferme proprement (CahierDialog).
+ * #1608, repointée en #1666 — câblage Atelier : la boîte à outils ouvre
+ * l'Éditeur de figure sur la Figure sélectionnée (le dialogue « Présentation »
+ * supprimé) ; le brouillon se committe au « Valider », s'annule proprement
+ * (CahierDialog) et rend le focus au déclencheur.
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
@@ -128,8 +129,8 @@ async function settle(wrapper: ReturnType<typeof mount>): Promise<void> {
   }
 }
 
-describe('Atelier — dialogue Présentation depuis la boîte à outils (#1608)', () => {
-  it('« Présentation » ouvre le dialogue sur la Figure sélectionnée, applique en direct et ferme', async () => {
+describe('Atelier — Éditeur de figure depuis la boîte à outils (#1608, #1666)', () => {
+  it('« Présentation » ouvre l’Éditeur sur la Figure sélectionnée, committe au Valider et ferme', async () => {
     vi.stubGlobal('fetch', fakeApi())
     const wrapper = await monterAtelier()
     await vi.waitFor(() => {
@@ -158,28 +159,57 @@ describe('Atelier — dialogue Présentation depuis la boîte à outils (#1608)'
 
     expect(wrapper.find('dialog.atelier-dialog-figure').exists()).toBe(true)
     expect(wrapper.find('dialog.atelier-dialog-figure').attributes('open')).toBeDefined()
-    expect(wrapper.find('.cahier-dialog__title').text()).toBe('Présentation')
-    expect(wrapper.find('[data-presentation-type]').text()).toBe('Nuage')
-    expect(wrapper.find('[data-onglet="textes"]').text()).toContain('Textes')
-    expect(wrapper.find('[data-onglet="textes"]').text()).toContain('6 / 6 affichés')
+    expect(wrapper.find('.cahier-dialog__title').text()).toBe('Ajouter une figure')
+    expect(wrapper.find('[data-onglet="type"]').text()).toContain('Nuage de points')
+    expect(wrapper.find('[data-onglet="elements"]').text()).toContain('Éléments')
+    expect(wrapper.find('[data-onglet="elements"]').text()).toContain('6 / 6 affichés')
 
-    // L'aperçu vivant est le rendu partagé de la Figure.
-    const apercu = wrapper.find('[data-presentation-apercu]')
-    expect(apercu.find('[data-cahier-figure]').attributes('data-mark')).toBe('point')
-    expect(apercu.find('[data-figure-text="figureTitle"]').exists()).toBe(true)
+    // La toile de l'Éditeur est là, avec la Figure du brouillon.
+    expect(wrapper.find('.choix-donnees__canvas').exists()).toBe(true)
 
-    // Bascule Titre : le document et l'aperçu changent en direct.
+    const typesFigure = (): string[] => {
+      let types: string[] = []
+      ed.state.doc.descendants((node: any) => {
+        if (node.type.name === 'figure') node.forEach((child: any) => types.push(child.type.name))
+        return true
+      })
+      return types
+    }
+    expect(typesFigure()).toContain('figureTitle')
+
+    // Ouverture de la section Éléments (le brouillon part fermé sur le premier tiroir).
+    const enteteElements = wrapper.find('[data-onglet="elements"]')
+    if (enteteElements.attributes('aria-expanded') !== 'true') await enteteElements.trigger('click')
+    await settle(wrapper)
+
+    // Bascule Titre : seul le brouillon change ; le document garde son titre.
     await wrapper.find('[data-presentation-bascule="title"]').trigger('click')
     await settle(wrapper)
-    expect(wrapper.find('[data-onglet="textes"]').text()).toContain('5 / 6 affichés')
-    expect(wrapper.find('[data-presentation-apercu] [data-figure-text="figureTitle"]').exists()).toBe(false)
+    expect(wrapper.find('[data-onglet="elements"]').text()).toContain('5 / 6 affichés')
+    expect(typesFigure()).toContain('figureTitle')
 
-    // « Fermer » referme le dialogue (CahierDialog) et rend le focus au déclencheur.
-    await wrapper.find('[data-presentation-fermer]').trigger('click')
+    // « Valider » committe le brouillon dans le document et ferme le dialogue.
+    await wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!.trigger('click')
     await settle(wrapper)
     expect(wrapper.find('dialog.atelier-dialog-figure').exists()).toBe(false)
-    expect(wrapper.find('[data-presentation-apercu]').exists()).toBe(false)
+    expect(typesFigure()).not.toContain('figureTitle')
     expect(document.activeElement).toBe(boutonElement)
+
+    // « Annuler » jette le brouillon : rouvrir, rétablir le titre, annuler — le document garde l'absence.
+    await wrapper.find('[data-figure-presentation]').trigger('click')
+    await settle(wrapper)
+    expect(wrapper.find('dialog.atelier-dialog-figure').exists()).toBe(true)
+    const entete2 = wrapper.find('[data-onglet="elements"]')
+    if (entete2.attributes('aria-expanded') !== 'true') await entete2.trigger('click')
+    await settle(wrapper)
+    expect(wrapper.find('[data-onglet="elements"]').text()).toContain('5 / 6 affichés')
+    await wrapper.find('[data-presentation-bascule="title"]').trigger('click')
+    await settle(wrapper)
+    expect(wrapper.find('[data-onglet="elements"]').text()).toContain('6 / 6 affichés')
+    await wrapper.findAll('button').find((b) => b.text().trim() === 'Annuler')!.trigger('click')
+    await settle(wrapper)
+    expect(wrapper.find('dialog.atelier-dialog-figure').exists()).toBe(false)
+    expect(typesFigure()).not.toContain('figureTitle')
 
     // Échap (cancel natif de CahierDialog) referme aussi et rend le focus.
     await wrapper.find('[data-figure-presentation]').trigger('click')
@@ -188,11 +218,10 @@ describe('Atelier — dialogue Présentation depuis la boîte à outils (#1608)'
     await wrapper.find('dialog.atelier-dialog-figure').trigger('cancel')
     await settle(wrapper)
     expect(wrapper.find('dialog.atelier-dialog-figure').exists()).toBe(false)
-    expect(wrapper.find('[data-presentation-apercu]').exists()).toBe(false)
     expect(document.activeElement).toBe(boutonElement)
   })
 
-  it('Couleurs : la dimension applique la couleur de la figure en direct dans l’Atelier (#1610)', async () => {
+  it('Couleurs : la section de l’Éditeur committe la couleur de la figure au Valider dans l’Atelier (#1610, #1666)', async () => {
     vi.stubGlobal('fetch', fakeApi())
     const wrapper = await monterAtelier()
     await vi.waitFor(() => {
@@ -209,34 +238,42 @@ describe('Atelier — dialogue Présentation depuis la boîte à outils (#1608)'
 
     await wrapper.find('[data-figure-presentation]').trigger('click')
     await settle(wrapper)
-    await wrapper.find('[data-onglet="couleurs"]').trigger('click')
+    await wrapper.find('[data-onglet="colour"]').trigger('click')
     await settle(wrapper)
-    expect(wrapper.find('[data-onglet="couleurs"]').text()).toContain('Par défaut')
-    await wrapper.find('[data-presentation-ligne="couleur-marque"]').trigger('click')
-    await settle(wrapper)
+    expect(wrapper.find('[data-onglet="colour"]').text()).toContain('Couleurs')
+    expect(wrapper.text()).toContain('Couleur de la figure — Par défaut')
 
     const hex = valeurAtome('mobilite', 'pale')!
-    const pastille = wrapper.find(`[data-presentation-detail] [data-preset-color="${hex}"]`)
+    const bloc = wrapper.find('[data-couleurs-reglages="mark"]')
+    const pastille = bloc.find(`[data-preset-color="${hex}"]`)
     expect(pastille.exists()).toBe(true)
     await pastille.trigger('click')
     await settle(wrapper)
 
-    // Le nœud de Figure du document porte la couleur ; l'aperçu du dialogue et la Figure de l'éditeur la suivent.
+    // Brouillon seul : le document ne porte pas encore la couleur.
     let specCourante: CahierFigureSpec | null = null
-    ed.state.doc.descendants((node: any) => {
-      if (node.type.name === 'figure') specCourante = node.attrs.spec
-      return true
-    })
-    expect(specCourante!.colours?.mark).toBe(hex)
-    expect(wrapper.find('[data-onglet="couleurs"]').text()).toContain(hex.toUpperCase())
-    expect(wrapper.find('[data-presentation-apercu] [data-cahier-figure]').attributes('style')).toContain(hex)
+    const lireSpec = (): CahierFigureSpec | null => {
+      specCourante = null
+      ed.state.doc.descendants((node: any) => {
+        if (node.type.name === 'figure') specCourante = node.attrs.spec
+        return true
+      })
+      return specCourante as CahierFigureSpec | null
+    }
+    expect(lireSpec()!.colours?.mark).toBeUndefined()
+    expect(wrapper.text()).toContain(`Couleur de la figure — ${hex.toUpperCase()}`)
+
+    // « Valider » committe : le nœud de Figure du document et la Figure de l'éditeur portent la couleur.
+    await wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!.trigger('click')
+    await settle(wrapper)
+    expect(wrapper.find('dialog.atelier-dialog-figure').exists()).toBe(false)
+    expect(lireSpec()!.colours?.mark).toBe(hex)
     expect(wrapper.find('.cahier-editor [data-cahier-figure]').attributes('style')).toContain(hex)
 
     // Une seule transaction : annuler revient à la couleur précédente.
     ed.commands.undo()
     await settle(wrapper)
-    expect(wrapper.find('[data-onglet="couleurs"]').text()).toContain('Par défaut')
-    expect(wrapper.find('[data-presentation-apercu] [data-cahier-figure]').attributes('style')).not.toContain(hex)
+    expect(lireSpec()!.colours?.mark).toBeUndefined()
     expect(wrapper.find('.cahier-editor [data-cahier-figure]').attributes('style')).not.toContain(hex)
   })
 })

@@ -49,7 +49,6 @@ import PresentationPage from '@/cahier/PresentationPage.vue'
 import { atelierDiscoveryFixture, atelierReferenceFixture } from './helpers/atelierFixtures'
 import { creerApiV2Fixture } from './helpers/v2ApiFixture'
 
-import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
 const population = { resource: 'population', coordinates: {} }
 
 const listePopSeuil = (valeur: number): ListeConditionsCahier => ({
@@ -1692,65 +1691,7 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
       await verifierSansReessayer(wrapper, FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT)
     })
 
-    // Revue 3 : le dialogue Présentation monté DANS l'Atelier (pas seul, avec un
-    // résolveur d'erreur simulé) — la liste des Conditions du Cahier doit y arriver.
-    async function ouvrirPresentation(wrapper: Awaited<ReturnType<typeof monterAtelier>>) {
-      await vi.waitFor(() => { expect(wrapper.findComponent(DocumentEditor).exists()).toBe(true) }, { timeout: 10_000, interval: 50 })
-      const editeur = wrapper.findComponent(DocumentEditor).vm.editor
-      if (!editeur) throw new Error('éditeur absent')
-      let posFigure = -1
-      editeur.state.doc.descendants((noeud, pos) => {
-        if (noeud.type.name === 'figure') posFigure = pos
-        return true
-      })
-      expect(posFigure).toBeGreaterThanOrEqual(0)
-      editeur.chain().focus().setNodeSelection(posFigure).run()
-      await stabiliser(wrapper)
-      const bouton = wrapper.find('[data-figure-presentation]')
-      expect(bouton.exists()).toBe(true)
-      await bouton.trigger('click')
-      await vi.waitFor(() => { expect(wrapper.find('[data-presentation-apercu]').exists()).toBe(true) }, { timeout: 10_000, interval: 50 })
-      await stabiliser(wrapper)
-      return wrapper.find('[data-presentation-apercu]')
-    }
-
-    it('Présentation (Atelier monté) : une figure filtrée par une Condition valide se dessine dans l’aperçu, sans fausse erreur', { timeout: 30_000 }, async () => {
-      vi.stubGlobal('fetch', apiFigureBloquee(refus))
-      const cahier: Cahier = {
-        ...cahierIntegre(), id: 'cahier-presentation-filtre-valide', conditions: listePopSeuil(20_000),
-        pages: [figurePage(specsParMarque[0]![1]('A'))],
-      }
-      const wrapper = await monterAtelier(cahier, { teleport: true })
-      await vi.waitFor(() => { expect(wrapper.findAll('.cahier-scatter-points circle').length).toBeGreaterThan(0) }, { timeout: 10_000, interval: 50 })
-      const apercu = await ouvrirPresentation(wrapper)
-      await vi.waitFor(() => { expect(apercu.findAll('.cahier-scatter-points circle').length).toBeGreaterThan(0) }, { timeout: 10_000, interval: 50 })
-      expect(apercu.text()).not.toContain(FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT)
-      expect(apercu.findAll('[role="alert"]')).toHaveLength(0)
-      // Le filtre s'applique dans l'aperçu comme dans le document : deux communes ≥ 20 000.
-      expect(apercu.findAll('.cahier-scatter-points circle')).toHaveLength(2)
-    })
-
-    it.each([
-      ['condition de niveau', LISTE_NIVEAU_REGION, 'A', FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT],
-      ['expression illisible', listePopSeuil(20_000), 'A ET', FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT],
-      ['lettre absente', listePopSeuil(20_000), 'Z', FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT],
-    ] as const)('Présentation (Atelier monté) : %s — l’aperçu dit son propre message, sans « Réessayer »', { timeout: 30_000 }, async (_nom, liste, filtre, message) => {
-      vi.stubGlobal('fetch', apiFigureBloquee(refus))
-      const cahier: Cahier = {
-        ...cahierIntegre(), id: 'cahier-presentation-filtre-refus', conditions: liste,
-        pages: [figurePage(specsParMarque[0]![1](filtre))],
-      }
-      const wrapper = await monterAtelier(cahier, { teleport: true })
-      await vi.waitFor(() => { expect(wrapper.find('[data-cahier-figure]').text()).toContain(message) }, { timeout: 10_000, interval: 50 })
-      const apercu = await ouvrirPresentation(wrapper)
-      await vi.waitFor(() => { expect(apercu.text()).toContain(message) }, { timeout: 10_000, interval: 50 })
-      for (const autre of [FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT, FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT]) {
-        if (autre !== message) expect(apercu.text()).not.toContain(autre)
-      }
-      expect(apercu.findAll('[role="alert"]')).toHaveLength(1)
-      expect(apercu.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(0)
-    })
-
+    // Les aperçus « Présentation » (Atelier monté) ont quitté le code avec le dialogue supprimé en #1666.
     it('les trois messages se distinguent et renvoient chacun au filtre', () => {
       const messages = [FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, FIGURE_FILTRE_CONDITION_NIVEAU_FIGURE_TEXT, FIGURE_FILTRE_EXPRESSION_ILLISIBLE_TEXT]
       expect(new Set(messages).size).toBe(3)
@@ -2173,78 +2114,6 @@ describe('Évaluation du Cahier — vues : en attente garde la place, l’échec
     }, { timeout: 10_000, interval: 50 })
     await stabiliser(wrapper)
     expect(wrapper.findAll('[role="alert"]')).toHaveLength(0)
-  })
-
-  it('Dialogue Présentation : l’aperçu montre l’échec propre de la figure + « Réessayer » (#1653 revue round 4)', { timeout: 30_000 }, async () => {
-    const { default: DialoguePresentationFigure } = await import('../cahier/figure/DialoguePresentationFigure.vue')
-    const spec: CahierFigureSpec = {
-      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
-      encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'densite', coordinates: {} } },
-      display: {}, texts: {},
-    }
-    const hote = document.createElement('div')
-    document.body.appendChild(hote)
-    wrappers.push({ unmount: () => hote.remove() })
-    const wrapper = mount(DialoguePresentationFigure, {
-      attachTo: hote,
-      global: { stubs: { teleport: true } },
-      props: {
-        conditionsDuCahier: LISTE_CONDITIONS_VIDE,
-        open: true,
-        figureNode: { type: 'figure', attrs: { spec, id: 'fig-dialogue', width: 'full', align: 'left', height: 'normal' }, content: [] },
-        reference: atelierReferenceFixture,
-        cohorts: [],
-        discovery: atelierDiscoveryFixture,
-        loading: false,
-        erreurFigure: () => ({ message: FIGURE_VALEURS_INDISPONIBLES_TEXT, reessayable: true }),
-      },
-    })
-    wrappers.push(wrapper)
-    await vi.waitFor(() => {
-      expect(wrapper.find('[data-presentation-apercu]').exists()).toBe(true)
-      expect(wrapper.find('[data-presentation-apercu]').text()).toContain(FIGURE_VALEURS_INDISPONIBLES_TEXT)
-    }, { timeout: 10_000, interval: 50 })
-    await stabiliser(wrapper)
-    const apercuEl = wrapper.find('[data-presentation-apercu]')
-    expect(apercuEl.findAll('[role="alert"]')).toHaveLength(1)
-    const bouton = apercuEl.findAll('button').find((b) => b.text() === FIGURE_RETENTER_LABEL)
-    expect(bouton).toBeTruthy()
-    await bouton!.trigger('click')
-    expect(wrapper.emitted('reessayer')).toHaveLength(1)
-  })
-
-  it('Dialogue Présentation : une erreur de définition du filtre se montre dans l’aperçu sans « Réessayer » (revue 2)', { timeout: 30_000 }, async () => {
-    const { default: DialoguePresentationFigure } = await import('../cahier/figure/DialoguePresentationFigure.vue')
-    const spec: CahierFigureSpec = {
-      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
-      encodings: { x: { resource: 'population', coordinates: {} }, y: { resource: 'densite', coordinates: {} } },
-      display: {}, texts: {},
-    }
-    const hote = document.createElement('div')
-    document.body.appendChild(hote)
-    wrappers.push({ unmount: () => hote.remove() })
-    const wrapper = mount(DialoguePresentationFigure, {
-      attachTo: hote,
-      global: { stubs: { teleport: true } },
-      props: {
-        conditionsDuCahier: LISTE_CONDITIONS_VIDE,
-        open: true,
-        figureNode: { type: 'figure', attrs: { spec, id: 'fig-dialogue', width: 'full', align: 'left', height: 'normal' }, content: [] },
-        reference: atelierReferenceFixture,
-        cohorts: [],
-        discovery: atelierDiscoveryFixture,
-        loading: false,
-        erreurFigure: () => ({ message: FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT, reessayable: false }),
-      },
-    })
-    wrappers.push(wrapper)
-    await vi.waitFor(() => {
-      expect(wrapper.find('[data-presentation-apercu]').text()).toContain(FIGURE_FILTRE_CONDITION_MANQUANTE_TEXT)
-    }, { timeout: 10_000, interval: 50 })
-    await stabiliser(wrapper)
-    const apercuEl = wrapper.find('[data-presentation-apercu]')
-    expect(apercuEl.findAll('[role="alert"]')).toHaveLength(1)
-    expect(apercuEl.findAll('button').filter((b) => b.text() === FIGURE_RETENTER_LABEL)).toHaveLength(0)
   })
 
   it('figure Courbe seule en échec : en Modifier comme en Aperçu, une alerte + un « Réessayer » dans la figure (#1653 revue round 5)', { timeout: 30_000 }, async () => {

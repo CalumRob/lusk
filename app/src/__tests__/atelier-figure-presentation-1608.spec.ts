@@ -1,15 +1,18 @@
 /**
- * #1608 — le dialogue « Présentation de la figure » (coquille partagée,
- * dimension Textes, aperçu vivant par le rendu partagé) et son câblage
- * boîte à outils → Atelier.
+ * #1608, repointée en #1666 — la section Éléments de l'Éditeur de figure
+ * (ex-dimension Textes du dialogue « Présentation » supprimé) : résumés,
+ * bascules du brouillon, commit au « Valider » en un pas d'annulation, et
+ * rendu partagé de la Figure commise.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { computed, defineComponent, nextTick, ref } from 'vue'
 import { NodeSelection } from '@tiptap/pm/state'
 
-import DialoguePresentationFigure from '@/cahier/figure/DialoguePresentationFigure.vue'
+import DataChooser from '@/cahier/figure/DataChooser.vue'
 import DocumentEditor from '@/atelier/DocumentEditor.vue'
+import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
+import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { documentInvalidPath, type CahierDocument, type CahierNode } from '@/cahier/document'
 import { sansConditionsRef } from '@/atelier/figureAttrs'
 import { courbeVide } from '@/cahier/figure/courbe/brouillon'
@@ -54,6 +57,8 @@ function specNuage(overrides: Partial<CahierFigureSpec> = {}): CahierFigureSpec 
   return {
     ...figurePourPrereglage('nuage', 'commune')!,
     mark: 'point',
+    // Le Préréglage seul est incomplet pour « Valider » : x/y réels (rx/ry).
+    encodings: { x: cellX, y: cellY },
     display: displayedByDefault(),
     texts: {},
     ...overrides,
@@ -203,59 +208,89 @@ afterEach(() => {
   montages.splice(0).forEach((w) => w.unmount())
 })
 
+/** L'Éditeur de figure (#1666) : props.figureNode y devient spec + éléments + attributs. */
 function monterDialog(props: Record<string, unknown> = {}) {
-  const wrapper = mount(DialoguePresentationFigure, {
+  const node = (props.figureNode as CahierNode | undefined) ?? figureNode(specNuage())
+  const attrs = (node.attrs ?? {}) as Record<string, unknown>
+  const spec = (attrs.spec as CahierFigureSpec | undefined) ?? null
+  const content = Array.isArray(node.content) ? node.content : []
+  const wrapper = mount(DataChooser, {
+    attachTo: document.body,
     props: {
       conditionsDuCahier: LISTE_CONDITIONS_VIDE,
       open: true,
-      figureNode: figureNode(specNuage()),
+      spec,
+      level: spec?.rows.level ?? 'commune',
+      prereglages: FIGURE_PREREGLAGES,
       reference,
-      cohorts,
-      discovery,
+      discovery: (props.discovery as any) ?? discovery,
       loading: false,
-      erreur: null,
-      ...props,
+      error: null,
+      territoire: reference[0] ?? null,
+      elementsFigure: content.map((c: any) => String(c.type)),
+      largeurFigure: (attrs.width as any) ?? undefined,
+      hauteurFigure: (attrs.height as any) ?? undefined,
+      alignementFigure: (attrs.align as any) ?? undefined,
     },
   })
   montages.push(wrapper)
   return wrapper
 }
 
-function nomsLignes(wrapper: ReturnType<typeof monterDialog>): string[] {
-  return wrapper.findAll('.choix-donnees__item-label').map((n) => n.text())
+async function ouvrirElements(wrapper: ReturnType<typeof monterDialog>): Promise<void> {
+  const entete = wrapper.find('[data-onglet="elements"]')
+  if (entete.exists() && entete.attributes('aria-expanded') !== 'true') {
+    await entete.trigger('click')
+    await nextTick()
+  }
 }
 
-describe('Dialogue Présentation — coquille partagée et dimension Textes (#1608)', () => {
-  it('en-tête « Type » fixe + bande OngletsDonnees avec la cellule Textes et son résumé vivant', () => {
+/** Les libellés des lignes de la section Éléments ouverte. */
+function nomsLignes(wrapper: ReturnType<typeof monterDialog>): string[] {
+  return wrapper.find('[data-section="elements"]')
+    .findAll('.choix-donnees__item-label').map((n) => n.text())
+}
+
+/** Valide l'Éditeur monté seul et rend [spec, options] commises. */
+async function validerEditeur(wrapper: ReturnType<typeof monterDialog>): Promise<[CahierFigureSpec, any]> {
+  await wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!.trigger('click')
+  await nextTick()
+  const saves = wrapper.emitted('save')
+  expect(saves?.length).toBeTruthy()
+  const dernier = saves!.at(-1)!
+  return [dernier[0] as CahierFigureSpec, dernier[1]]
+}
+
+describe('Éditeur — coquille et section Éléments (#1608, #1666)', () => {
+  it('tiroir Type en tête et tiroir Éléments avec son résumé vivant', () => {
     const w = monterDialog({ figureNode: figureNode(specBarres()) })
     expect(w.find('[role="dialog"]').exists()).toBe(true)
-    expect(w.find('[role="dialog"]').attributes('aria-label')).toBe('Présentation de la figure')
-    expect(w.find('.choix-donnees__type .choix-donnees__label').text()).toBe('Type')
-    expect(w.find('[data-presentation-type]').text()).toBe('Barres')
-    const strip = w.find('[data-onglet="textes"]')
+    expect(w.find('[data-onglet="type"]').text()).toContain('Barres')
+    const strip = w.find('[data-onglet="elements"]')
     expect(strip.exists()).toBe(true)
-    expect(strip.text()).toContain('Textes')
+    expect(strip.text()).toContain('Éléments')
     expect(strip.text()).toContain('7 / 7 affichés')
-    expect(strip.classes()).toContain('choix-donnees__enc--actif')
+    expect(strip.attributes('aria-expanded')).toBe('false')
 
     // Résumé vivant : un texte absent, la barre des noms coupée.
     const partiel = monterDialog({
       figureNode: figureNode(specBarres({ display: { points: false, names: false } }), ['figureTitle', 'figureSource']),
     })
-    expect(partiel.find('[data-onglet="textes"]').text()).toContain('2 / 7 affichés')
+    expect(partiel.find('[data-onglet="elements"]').text()).toContain('2 / 7 affichés')
     const nue = monterDialog({ figureNode: figureNode(specBarres(), []) })
-    expect(nue.find('[data-onglet="textes"]').text()).toContain('Nue')
+    expect(nue.find('[data-onglet="elements"]').text()).toContain('Nue')
     const singulier = monterDialog({
       figureNode: figureNode(specNuage(), ['figureTitle']),
     })
-    expect(singulier.find('[data-onglet="textes"]').text()).toContain('1 / 6 affiché')
-    expect(singulier.find('[data-onglet="textes"]').text()).not.toContain('affichés')
+    expect(singulier.find('[data-onglet="elements"]').text()).toContain('1 / 6 affiché')
+    expect(singulier.find('[data-onglet="elements"]').text()).not.toContain('affichés')
   })
 
-  it('liste les éléments de texte, les drapeaux de dessin et « Nue », avec leur état', () => {
+  it('liste les éléments de texte, les drapeaux de dessin et « Nue », avec leur état', async () => {
     const w = monterDialog({
       figureNode: figureNode(specBarres({ display: { names: false } }), ['figureTitle', 'figureLegend']),
     })
+    await ouvrirElements(w)
     expect(nomsLignes(w)).toEqual([
       'Titre', 'Sous-titre', 'Titre de l’axe X', 'Titre de l’axe Y', 'Légende', 'Sources',
       'Noms des barres', 'Nue',
@@ -271,147 +306,159 @@ describe('Dialogue Présentation — coquille partagée et dimension Textes (#16
     expect(etat('nue')).toBe('false')
     expect(w.find('[data-presentation-bascule="title"]').attributes('aria-label')).toBe('Masquer : Titre')
     expect(w.find('[data-presentation-bascule="subtitle"]').attributes('aria-label')).toBe('Afficher : Sous-titre')
-    expect(w.find('[data-presentation-bascule="nue"]').attributes('aria-label')).toBe('Figure nue')
     // Le résumé de la ligne Nue est un état, jamais une commande.
-    expect(w.find('[data-presentation-ligne="nue"] .choix-donnees__item-detail').text()).toBe('Textes affichés')
+    const ligneNue = w.findAll('li').find((li) => li.find('[data-presentation-bascule="nue"]').exists())!
+    expect(ligneNue.find('.choix-donnees__item-detail').text()).toBe('Textes affichés')
   })
 
-  it('sans spec ni marque, le dialogue n’invente pas de marque', () => {
+  it('à l’insertion, l’Éditeur part du premier Préréglage avec ses éléments par défaut', async () => {
     const w = monterDialog({ figureNode: { type: 'figure', attrs: {}, content: [] } })
-    expect(w.find('[data-presentation-type]').text()).toBe('Type indisponible')
-    expect(w.find('[data-presentation-type]').text()).not.toBe('Nuage')
-    expect(w.find('[data-onglet="textes"]').text()).toContain('Indisponible')
-    expect(w.find('[data-presentation-ligne]').exists()).toBe(false)
-    expect(w.find('[data-presentation-detail]').exists()).toBe(false)
-    expect(w.find('[data-presentation-apercu] [data-cahier-figure]').exists()).toBe(false)
+    expect(w.find('[data-onglet="type"]').text()).toContain('Nuage de points')
+    expect(w.find('[data-onglet="elements"]').text()).toContain('6 / 6 affichés')
+    await ouvrirElements(w)
+    expect(nomsLignes(w)).toEqual([
+      'Titre', 'Sous-titre', 'Titre de l’axe X', 'Titre de l’axe Y', 'Légende', 'Sources', 'Nue',
+    ])
   })
 
-  it('chaque bascule émet son opération ; la ligne sélectionnée pilote le panneau de détail', async () => {
+  it('chaque bascule écrit le brouillon en direct ; « Nue » les retire ou les rétablit tous', async () => {
     const w = monterDialog({ figureNode: figureNode(specBarres()) })
+    await ouvrirElements(w)
     await w.find('[data-presentation-bascule="title"]').trigger('click')
-    expect(w.emitted('setTextElement')!.at(-1)).toEqual([['figureTitle'], false])
+    await nextTick()
+    expect(w.find('[data-presentation-bascule="title"]').attributes('aria-pressed')).toBe('false')
+    expect(w.find('[data-onglet="elements"]').text()).toContain('6 / 7 affichés')
     await w.find('[data-presentation-bascule="names"]').trigger('click')
-    expect(w.emitted('setDisplay')!.at(-1)).toEqual(['names', false])
+    await nextTick()
+    expect(w.find('[data-onglet="elements"]').text()).toContain('5 / 7 affichés')
+    await w.find('[data-presentation-bascule="legend"]').trigger('click')
+    await nextTick()
+    expect(w.find('[data-presentation-bascule="legend"]').attributes('aria-pressed')).toBe('false')
 
-    // Ligne sélectionnée : le détail montre son état et son contrôle.
-    expect(w.find('[data-presentation-detail]').text()).toContain('Titre')
-    expect(w.find('[data-presentation-etat]').text()).toBe('Affiché')
-    await w.find('[data-presentation-ligne="legend"]').trigger('click')
-    expect(w.find('[data-presentation-ligne="legend"]').attributes('aria-pressed')).toBe('true')
-    expect(w.find('[data-presentation-detail]').text()).toContain('Légende')
-    expect(w.find('[data-presentation-etat]').text()).toBe('Affiché')
-    await w.find('[data-presentation-detail-bascule]').trigger('click')
-    expect(w.emitted('setTextElement')!.at(-1)).toEqual([['figureLegend'], false])
+    const [specComise, options] = await validerEditeur(w)
+    expect(specComise.display.names).toBe(false)
+    expect(options.presentation.elements).not.toContain('figureTitle')
+    expect(options.presentation.elements).not.toContain('figureLegend')
+    expect(options.presentation.elements).toContain('figureSource')
 
-    // « Nue » allumé retire tous les textes ; éteint les rétablit tous.
+    // « Nue » allumé retire tous les textes du brouillon ; éteint les rétablit tous.
     const nue = monterDialog({ figureNode: figureNode(specBarres(), []) })
+    await ouvrirElements(nue)
     expect(nue.find('[data-presentation-bascule="nue"]').attributes('aria-pressed')).toBe('true')
-    expect(nue.find('[data-presentation-bascule="nue"]').attributes('aria-label')).toBe('Figure nue')
-    expect(nue.find('[data-presentation-ligne="nue"] .choix-donnees__item-detail').text()).toBe('Figure nue')
-    await nue.find('[data-presentation-ligne="nue"]').trigger('click')
-    expect(nue.find('[data-presentation-detail]').text()).toContain('Figure nue')
-    expect(nue.find('[data-presentation-detail-bascule]').text()).toBe('Rétablir les textes de la figure')
+    const ligneNue = nue.findAll('li').find((li) => li.find('[data-presentation-bascule="nue"]').exists())!
+    expect(ligneNue.find('.choix-donnees__item-detail').text()).toBe('Figure nue')
     await nue.find('[data-presentation-bascule="nue"]').trigger('click')
-    const restaure = nue.emitted('setTextElement')!.at(-1)![0] as string[]
-    expect(restaure).toEqual(SIX)
-    expect(nue.emitted('setTextElement')!.at(-1)![1]).toBe(true)
+    await nextTick()
+    expect(nue.find('[data-onglet="elements"]').text()).toContain('7 / 7 affichés')
+    const [, optionsNue] = await validerEditeur(nue)
+    expect(optionsNue.presentation.elements).toEqual(expect.arrayContaining(SIX))
 
     const pleine = monterDialog({ figureNode: figureNode(specBarres()) })
-    await pleine.find('[data-presentation-ligne="nue"]').trigger('click')
-    expect(pleine.find('[data-presentation-detail-bascule]').text()).toBe('Masquer tous les textes')
+    await ouvrirElements(pleine)
     await pleine.find('[data-presentation-bascule="nue"]').trigger('click')
-    const retire = pleine.emitted('setTextElement')!.at(-1)![0] as string[]
-    expect(retire).toEqual(['figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureGroupNames', 'figureLegend', 'figureSource'])
-    expect(pleine.emitted('setTextElement')!.at(-1)![1]).toBe(false)
+    await nextTick()
+    expect(pleine.find('[data-onglet="elements"]').text()).toContain('Nue')
+    expect(pleine.find('[data-presentation-bascule="title"]').attributes('aria-pressed')).toBe('false')
+    const [, optionsPleine] = await validerEditeur(pleine)
+    expect(optionsPleine.presentation.elements).toEqual([])
   })
 
   it('chaque marque offre ses lignes : Anneau avec ses deux axes et Noms de groupe, Courbe avec Points, Nuage sans drapeau', async () => {
-    const arc = monterDialog({ figureNode: figureNode(specAnneau(), ['figureTitle', 'figureSubtitle', 'figureLegend', 'figureSource']) })
+    const SEPT = ['figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureGroupNames', 'figureLegend', 'figureSource']
+    const arc = monterDialog({ figureNode: figureNode(specAnneauDonnees(), ['figureTitle', 'figureSubtitle', 'figureLegend', 'figureSource']), discovery: discoveryAvecAnneau })
+    await ouvrirElements(arc)
     expect(nomsLignes(arc)).toEqual([
       'Titre', 'Sous-titre', 'Titre de l’axe X', 'Titre de l’axe Y', 'Noms de groupe', 'Légende', 'Sources', 'Nue',
     ])
-    expect(arc.find('[data-presentation-type]').text()).toBe('Anneau')
-    expect(arc.find('[data-onglet="textes"]').text()).toContain('4 / 7 affichés')
-    expect(arc.find('[data-presentation-ligne="axisX"]').exists()).toBe(true)
-    expect(arc.find('[data-presentation-ligne="axisY"]').exists()).toBe(true)
+    expect(arc.find('[data-onglet="type"]').text()).toContain('Anneau')
+    expect(arc.find('[data-onglet="elements"]').text()).toContain('4 / 7 affichés')
+    expect(arc.find('[data-presentation-bascule="axisX"]').exists()).toBe(true)
+    expect(arc.find('[data-presentation-bascule="axisY"]').exists()).toBe(true)
     await arc.find('[data-presentation-bascule="nue"]').trigger('click')
-    expect(arc.emitted('setTextElement')!.at(-1)![0]).toEqual([
-      'figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureGroupNames', 'figureLegend', 'figureSource',
-    ])
-    const arcNue = monterDialog({ figureNode: figureNode(specAnneau(), []) })
+    await nextTick()
+    expect(arc.find('[data-onglet="elements"]').text()).toContain('Nue')
+    const [, optionsArc] = await validerEditeur(arc)
+    expect(optionsArc.presentation.elements).toEqual([])
+
+    const arcNue = monterDialog({ figureNode: figureNode(specAnneauDonnees(), []), discovery: discoveryAvecAnneau })
+    await ouvrirElements(arcNue)
     await arcNue.find('[data-presentation-bascule="nue"]').trigger('click')
-    expect(arcNue.emitted('setTextElement')!.at(-1)![0]).toEqual([
-      'figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureGroupNames', 'figureLegend', 'figureSource',
-    ])
-    expect(arcNue.emitted('setTextElement')!.at(-1)![1]).toBe(true)
+    await nextTick()
+    const [, optionsArcNue] = await validerEditeur(arcNue)
+    expect(optionsArcNue.presentation.elements).toEqual(expect.arrayContaining(SEPT))
 
     const courbe = monterDialog({
-      figureNode: figureNode(specCourbe({ display: { points: true } }), [...SIX]),
+      figureNode: figureNode({ ...specCourbeDonnees(), display: { points: true } }, [...SIX]),
+      discovery: discoveryAvecCourbe,
     })
+    await ouvrirElements(courbe)
     expect(nomsLignes(courbe)).toEqual([
       'Titre', 'Sous-titre', 'Titre de l’axe X', 'Titre de l’axe Y', 'Légende', 'Sources', 'Points', 'Nue',
     ])
-    expect(courbe.find('[data-presentation-type]').text()).toBe('Courbe')
-    expect(courbe.find('[data-onglet="textes"]').text()).toContain('7 / 7 affichés')
+    expect(courbe.find('[data-onglet="type"]').text()).toContain('Courbe')
+    expect(courbe.find('[data-onglet="elements"]').text()).toContain('7 / 7 affichés')
     await courbe.find('[data-presentation-bascule="points"]').trigger('click')
-    expect(courbe.emitted('setDisplay')!.at(-1)).toEqual(['points', false])
+    await nextTick()
+    expect(courbe.find('[data-onglet="elements"]').text()).toContain('6 / 7 affichés')
+    const [specCourbeComise] = await validerEditeur(courbe)
+    expect(specCourbeComise.display.points).toBe(false)
 
     const nuage = monterDialog({ figureNode: figureNode(specNuage(), SIX) })
+    await ouvrirElements(nuage)
     expect(nomsLignes(nuage)).toEqual([
       'Titre', 'Sous-titre', 'Titre de l’axe X', 'Titre de l’axe Y', 'Légende', 'Sources', 'Nue',
     ])
-    expect(nuage.find('[data-presentation-type]').text()).toBe('Nuage')
-    expect(nuage.find('[data-onglet="textes"]').text()).toContain('6 / 6 affichés')
+    expect(nuage.find('[data-onglet="type"]').text()).toContain('Nuage de points')
+    expect(nuage.find('[data-onglet="elements"]').text()).toContain('6 / 6 affichés')
+    expect(nuage.find('[data-presentation-bascule="points"]').exists()).toBe(false)
+    expect(nuage.find('[data-presentation-bascule="names"]').exists()).toBe(false)
   })
 
-  it('sur téléphone : aperçu, puis liste → détail avec le lien retour', async () => {
-    stubPhone(true)
-    const w = monterDialog({ figureNode: figureNode(specBarres()) })
-    // L'aperçu plein largeur est la première rangée du corps.
-    const corps = w.find('.choix-donnees__corps')
-    expect(corps.element.firstElementChild?.classList.contains('choix-donnees__toile')).toBe(true)
-    expect(w.find('[data-presentation-apercu]').exists()).toBe(true)
-
-    // Liste seule d'abord ; choisir une ligne passe au détail.
-    expect(w.find('.choix-donnees__gauche').classes()).not.toContain('choix-donnees__pane--hidden-mobile')
-    expect(w.find('.choix-donnees__droite').classes()).toContain('choix-donnees__pane--hidden-mobile')
-    await w.find('[data-presentation-ligne="sources"]').trigger('click')
-    expect(w.find('.choix-donnees__gauche').classes()).toContain('choix-donnees__pane--hidden-mobile')
-    expect(w.find('.choix-donnees__droite').classes()).not.toContain('choix-donnees__pane--hidden-mobile')
-    expect(w.find('[data-presentation-detail]').text()).toContain('Sources')
-    const retour = w.find('.choix-donnees__back')
-    expect(retour.text()).toBe('← Textes')
-    await retour.trigger('click')
-    expect(w.find('.choix-donnees__gauche').classes()).not.toContain('choix-donnees__pane--hidden-mobile')
-    expect(w.find('.choix-donnees__droite').classes()).toContain('choix-donnees__pane--hidden-mobile')
-  })
-
-  it('pied : « Réinitialiser la présentation », statut « Appliqué en direct », « Fermer »', async () => {
-    const w = monterDialog({ figureNode: figureNode(specBarres()) })
-    const pied = w.find('.choix-donnees__pied')
-    expect(pied.text()).toContain('Réinitialiser la présentation')
-    expect(pied.text()).toContain('Appliqué en direct')
+  it('« Réinitialiser la présentation » agit sur le brouillon ; « Annuler » jette tout', async () => {
+    const w = monterDialog({
+      figureNode: figureNode(specBarres({ display: { points: false, names: false } }), ['figureTitle'], { width: 'half', height: 'tall', align: 'right' }),
+    })
+    await w.find('[data-onglet="mise-en-page"]').trigger('click')
+    await nextTick()
+    expect(w.find('[data-onglet="mise-en-page"]').text()).toContain('1/2 · Haute · Droite · Normal')
+    expect(w.find('[data-presentation-reinitialiser]').text()).toContain('Réinitialiser la présentation')
     await w.find('[data-presentation-reinitialiser]').trigger('click')
-    expect(w.emitted('reset')).toHaveLength(1)
-    await w.find('[data-presentation-fermer]').trigger('click')
-    expect(w.emitted('close')).toHaveLength(1)
+    await nextTick()
+    // Le brouillon seul est remis aux défauts : rien n'est encore commis.
+    expect(w.find('[data-onglet="mise-en-page"]').text()).toContain('100 % · Normale · Gauche · Normal')
+    expect(w.find('[data-onglet="elements"]').text()).toContain('7 / 7 affichés')
+    expect(w.emitted('save')).toBeUndefined()
+    await w.findAll('button').find((b) => b.text().trim() === 'Annuler')!.trigger('click')
+    await nextTick()
+    expect(w.emitted('cancel')).toHaveLength(1)
+    expect(w.emitted('save')).toBeUndefined()
   })
 
-  it('l’aperçu rend la vraie Figure par le rendu partagé et reflète la présence des textes', async () => {
-    const w = monterDialog({ figureNode: figureNode(specNuage(), SIX) })
+  it('le rendu partagé rend la vraie Figure et reflète la présence des textes de la spec commise', async () => {
+    const monterRendu = (types: readonly string[]) => {
+      const wrapper = mount(DocumentRenderer, {
+        props: {
+          conditionsDuCahier: LISTE_CONDITIONS_VIDE,
+          document: { type: 'doc', content: [figureNode(specNuage(), types)] } as CahierDocument,
+          reference, cohorts, discovery, loading: false, erreur: null, territoire: reference[0] ?? null,
+        },
+      })
+      montages.push(wrapper)
+      return wrapper
+    }
+    const complet = monterRendu(SIX)
     await nextTick()
-    const apercu = w.find('[data-presentation-apercu]')
-    expect(apercu.find('[data-cahier-figure]').exists()).toBe(true)
-    expect(apercu.find('[data-cahier-figure]').attributes('data-mark')).toBe('point')
-    expect(apercu.find('.cahier-figure__nuage').exists()).toBe(true)
-    expect(apercu.find('[data-figure-text="figureTitle"]').exists()).toBe(true)
-    expect(apercu.find('[data-figure-text="figureTitle"]').text().length).toBeGreaterThan(0)
+    expect(complet.find('[data-cahier-figure]').exists()).toBe(true)
+    expect(complet.find('[data-cahier-figure]').attributes('data-mark')).toBe('point')
+    expect(complet.find('.cahier-figure__nuage').exists()).toBe(true)
+    expect(complet.find('[data-figure-text="figureTitle"]').exists()).toBe(true)
+    expect(complet.find('[data-figure-text="figureTitle"]').text().length).toBeGreaterThan(0)
 
-    await w.setProps({ figureNode: figureNode(specNuage(), ['figureSource']) })
+    const partiel = monterRendu(['figureSource'])
     await nextTick()
-    expect(w.find('[data-presentation-apercu] [data-figure-text="figureTitle"]').exists()).toBe(false)
-    expect(w.find('[data-presentation-apercu] [data-figure-text="figureAxisY"]').exists()).toBe(false)
-    expect(w.find('[data-presentation-apercu] [data-figure-text="figureSource"]').exists()).toBe(true)
+    expect(partiel.find('[data-figure-text="figureTitle"]').exists()).toBe(false)
+    expect(partiel.find('[data-figure-text="figureAxisY"]').exists()).toBe(false)
+    expect(partiel.find('[data-figure-text="figureSource"]').exists()).toBe(true)
   })
 
   it('l’aperçu couvre toutes les marques (Barres, Courbe, Anneau, Nuage) par le même rendu', async () => {
@@ -438,25 +485,31 @@ describe('Dialogue Présentation — coquille partagée et dimension Textes (#16
       },
     ] as const
     for (const item of cas) {
-      const w = monterDialog({
-        figureNode: figureNode(item.spec, item.types),
-        cohorts: item.contexte.cohorts,
-        discovery: item.contexte.discovery,
-      })
+      const monterRendu = (types: readonly string[]) => {
+        const wrapper = mount(DocumentRenderer, {
+          props: {
+            conditionsDuCahier: LISTE_CONDITIONS_VIDE,
+            document: { type: 'doc', content: [figureNode(item.spec, types)] } as CahierDocument,
+            reference, cohorts: item.contexte.cohorts, discovery: item.contexte.discovery,
+            loading: false, erreur: null, territoire: reference[0] ?? null,
+          },
+        })
+        montages.push(wrapper)
+        return wrapper
+      }
+      const w = monterRendu([...item.types])
       await nextTick()
-      const apercu = w.find('[data-presentation-apercu]')
-      expect(apercu.find('[data-cahier-figure]').exists(), `${item.nom} : Figure rendue`).toBe(true)
-      expect(apercu.find('[data-cahier-figure]').attributes('data-mark'), `${item.nom} : marque`).toBe(item.mark)
-      expect(apercu.find(`.${item.classe}`).exists(), `${item.nom} : dessin partagé`).toBe(true)
-      expect(apercu.find('[data-figure-text="figureTitle"]').exists(), `${item.nom} : titre présent`).toBe(true)
+      expect(w.find('[data-cahier-figure]').exists(), `${item.nom} : Figure rendue`).toBe(true)
+      expect(w.find('[data-cahier-figure]').attributes('data-mark'), `${item.nom} : marque`).toBe(item.mark)
+      expect(w.find(`.${item.classe}`).exists(), `${item.nom} : dessin partagé`).toBe(true)
+      expect(w.find('[data-figure-text="figureTitle"]').exists(), `${item.nom} : titre présent`).toBe(true)
 
-      const sansTitre = item.types.filter((type) => type !== 'figureTitle')
-      await w.setProps({ figureNode: figureNode(item.spec, sansTitre) })
+      const sansTitre = monterRendu(item.types.filter((type) => type !== 'figureTitle'))
       await nextTick()
-      expect(w.find('[data-presentation-apercu] [data-figure-text="figureTitle"]').exists(), `${item.nom} : titre absent`).toBe(false)
+      expect(sansTitre.find('[data-figure-text="figureTitle"]').exists(), `${item.nom} : titre absent`).toBe(false)
       if (item.types.includes('figureGroupNames')) {
-        expect(w.find('[data-presentation-apercu] [data-figure-text="figureGroupNames"]').exists()).toBe(true)
-        expect(w.find('[data-presentation-apercu] .cahier-figure-group-name').text().length).toBeGreaterThan(0)
+        expect(w.find('[data-figure-text="figureGroupNames"]').exists()).toBe(true)
+        expect(w.find('.cahier-figure-group-name').text().length).toBeGreaterThan(0)
       }
     }
   })
@@ -472,65 +525,85 @@ async function settle(): Promise<void> {
 interface ContexteFigure {
   cohorts?: readonly AdmittedCohort[]
   discovery?: readonly FigureDiscoveryResource[]
+  sectionCible?: string
+}
+
+async function validerHarnais(wrapper: any): Promise<void> {
+  await wrapper.findAll('button').find((b: any) => b.text().trim() === 'Valider')!.trigger('click')
+  await settle()
+}
+
+async function ouvrirElementsHarnais(wrapper: any): Promise<void> {
+  const entete = wrapper.find('[data-onglet="elements"]')
+  if (entete.exists() && entete.attributes('aria-expanded') !== 'true') {
+    await entete.trigger('click')
+    await settle()
+  }
 }
 
 async function monterEditeurAvecDialogue(nodeFigure: CahierNode, contexte: ContexteFigure = {}) {
-  const refTerritoires = reference
   const listeCohorts = contexte.cohorts ?? cohorts
   const listeDiscovery = contexte.discovery ?? discovery
   const ctx = {
-    reference: ref(refTerritoires),
+    reference: ref(reference),
     cohorts: ref(listeCohorts),
     discovery: ref(listeDiscovery),
     loading: ref(false),
     erreur: ref<string | null>(null),
     editable: ref(true),
   }
+  const territoireCahier = ref(reference[0] ?? null)
   const doc = ref<CahierDocument>({ type: 'doc', content: [nodeFigure] })
-  const ferme = ref(false)
   const Harness = defineComponent({
-    components: { DocumentEditor, DialoguePresentationFigure },
+    components: { DocumentEditor, DataChooser },
     setup() {
       const edRef = ref<any>(null)
+      const editeurOuvert = ref(true)
+      const state = () => edRef.value?.toolbarState
       const figureCourant = computed(() => {
-        const state = edRef.value?.toolbarState as { figureNode?: CahierNode | null } | undefined
-        return state?.figureNode ?? null
+        const s = edRef.value?.toolbarState as { figureNode?: CahierNode | null } | undefined
+        return s?.figureNode ?? null
       })
-      function setTextElement(elements: readonly any[], present: boolean) {
-        edRef.value?.toolbarActions.setFigureTextElement(elements, present)
+      const specCourant = computed(() => state()?.figureSpec ?? null)
+      const attrsCourant = computed(() => state()?.figureAttrs ?? {})
+      const elementsCourant = computed(() =>
+        ((figureCourant.value?.content ?? []) as Array<{ type?: unknown }>).map((c) => String(c.type)))
+      function appliquer(spec: CahierFigureSpec, opts: any, liste: any) {
+        edRef.value?.toolbarActions.applyFigureSpec(spec, liste, opts?.presentation ?? null)
+        editeurOuvert.value = false
       }
-      function setDisplay(key: 'points' | 'names', value: boolean) {
-        edRef.value?.toolbarActions.setFigureDisplay(key, value)
-      }
-      function reinitialiser() {
-        edRef.value?.toolbarActions.reinitialiserPresentation()
-      }
-      function fermer() { ferme.value = true }
+      function rouvrirEditeur() { editeurOuvert.value = true }
       return {
-        doc, edRef, figureCourant, ferme, refTerritoires, listeCohorts, listeDiscovery,
-        setTextElement, setDisplay, reinitialiser, fermer,
+        doc, edRef, editeurOuvert, figureCourant, specCourant, attrsCourant, elementsCourant,
+        reference, listeDiscovery, territoireCahier, prereglages: FIGURE_PREREGLAGES,
+        sectionCible: contexte.sectionCible ?? 'elements', appliquer, rouvrirEditeur,
       }
     },
     template: `
       <DocumentEditor ref="edRef" :model-value="doc" :editable="true" @update:modelValue="doc = $event" />
-      <DialoguePresentationFigure
-        v-if="figureCourant"
-        :open="!ferme"
-        :figure-node="figureCourant"
-        :reference="refTerritoires"
-        :cohorts="listeCohorts"
+      <DataChooser
+        v-if="editeurOuvert && specCourant"
+        :open="editeurOuvert"
         :discovery="listeDiscovery"
         :loading="false"
-        :erreur="null"
-        @set-text-element="setTextElement"
-        @set-display="setDisplay"
-        @reset="reinitialiser"
-        @close="fermer"
+        :error="null"
+        :level="specCourant.rows.level"
+        :spec="specCourant"
+        :prereglages="prereglages"
+        :reference="reference"
+        :territoire="territoireCahier"
+        :elements-figure="elementsCourant"
+        :largeur-figure="attrsCourant.width"
+        :hauteur-figure="attrsCourant.height"
+        :alignement-figure="attrsCourant.align"
+        :section-cible="sectionCible"
+        @save="appliquer"
+        @cancel="editeurOuvert = false"
       />
     `,
   })
   const wrapper = mount(Harness, {
-    global: { provide: { cahierFigureContext: ctx }, stubs: { teleport: true } },
+    global: { provide: { cahierFigureContext: ctx, cahierTerritoire: territoireCahier }, stubs: { teleport: true } },
   })
   montages.push(wrapper)
   await settle()
@@ -577,47 +650,50 @@ async function monterEditeurAvecDialogue(nodeFigure: CahierNode, contexte: Conte
   }
   const texteEnfant = (type: string): string => contenuEnfant(type)?.textContent ?? ''
   const autoEnfant = (type: string): boolean | undefined => contenuEnfant(type)?.attrs?.auto
-  const apercu = () => wrapper.find('[data-presentation-apercu]')
+  // L'aperçu, après commit, est le document rendu par l'Éditeur.
+  const apercu = () => wrapper.find('.cahier-doc-root')
   // La forme STOCKÉE de la Figure : `conditionsRef` (presse-papiers) n'est jamais un fait du document.
   const docCourant = () => ({ type: 'doc', content: [sansConditionsRef(figureNodeCourant().toJSON())] })
+  const rouvrirEditeur = async (): Promise<void> => {
+    ;(wrapper.vm as any).rouvrirEditeur()
+    await settle()
+  }
   return {
     wrapper, doc, ed, vm, apercu, figureNodeCourant, typesEnfants, contenuEnfant,
-    texteEnfant, autoEnfant, docCourant, selectionner,
+    texteEnfant, autoEnfant, docCourant, selectionner, rouvrirEditeur,
   }
 }
 
-describe('Présentation — les Textes pilotent les nœuds du document en direct (#1608)', () => {
-  it('retirer un texte le supprime (aperçu, résumé) ; le remettre rend le défaut auto ; annuler/rétablir', async () => {
-    const { wrapper, ed, typesEnfants, texteEnfant, autoEnfant, apercu, selectionner } = await monterEditeurAvecDialogue(
+describe('Éditeur — les Éléments du brouillon se commettent au Valider en un pas (#1608, #1666)', () => {
+  it('retirer un texte ne touche le document qu’au Valider ; annuler/rétablir suit en un pas', async () => {
+    const { wrapper, ed, typesEnfants, autoEnfant, apercu, selectionner } = await monterEditeurAvecDialogue(
       figureNode(specNuage(), SIX),
     )
     expect(apercu().find('[data-figure-text="figureTitle"]').exists()).toBe(true)
-    expect(wrapper.find('[data-onglet="textes"]').text()).toContain('6 / 6 affichés')
+    expect(wrapper.find('[data-onglet="elements"]').text()).toContain('6 / 6 affichés')
 
     await wrapper.find('[data-presentation-bascule="title"]').trigger('click')
     await settle()
-    expect(typesEnfants()).toEqual(['figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource'])
-    expect(apercu().find('[data-figure-text="figureTitle"]').exists()).toBe(false)
-    expect(wrapper.find('[data-onglet="textes"]').text()).toContain('5 / 6 affichés')
-    expect(wrapper.find('[data-presentation-bascule="title"]').attributes('aria-pressed')).toBe('false')
-    expect(wrapper.find('[data-presentation-detail]').text()).toContain('Masqué')
-
-    // Le détail (ligne Titre sélectionnée) remet le nœud avec son défaut automatique.
-    await wrapper.find('[data-presentation-detail-bascule]').trigger('click')
-    await settle()
+    // Brouillon seul : le document porte encore le titre.
     expect(typesEnfants()).toEqual(SIX)
-    expect(autoEnfant('figureTitle')).toBe(true)
-    expect(texteEnfant('figureTitle').length).toBeGreaterThan(0)
-    expect(apercu().find('[data-figure-text="figureTitle"]').text().length).toBeGreaterThan(0)
-    expect(wrapper.find('[data-onglet="textes"]').text()).toContain('6 / 6 affichés')
+    expect(wrapper.find('[data-onglet="elements"]').text()).toContain('5 / 6 affichés')
+    expect(wrapper.find('[data-presentation-bascule="title"]').attributes('aria-pressed')).toBe('false')
 
-    // Une transaction par geste : annuler/rétablir suit.
+    // Remettre la bascule au brouillon rend le résumé complet, puis on retire à nouveau.
     await wrapper.find('[data-presentation-bascule="title"]').trigger('click')
     await settle()
-    expect(typesEnfants()).not.toContain('figureTitle')
+    expect(wrapper.find('[data-onglet="elements"]').text()).toContain('6 / 6 affichés')
+    await wrapper.find('[data-presentation-bascule="title"]').trigger('click')
+    await settle()
+
+    await validerHarnais(wrapper)
+    expect(typesEnfants()).toEqual(SIX.filter((t) => t !== 'figureTitle'))
+    expect(apercu().find('[data-figure-text="figureTitle"]').exists()).toBe(false)
+
     ed.commands.undo()
     await settle()
     expect(typesEnfants()).toContain('figureTitle')
+    expect(autoEnfant('figureTitle')).toBe(true)
     expect(apercu().find('[data-figure-text="figureTitle"]').exists()).toBe(true)
     ed.commands.redo()
     await settle()
@@ -625,41 +701,45 @@ describe('Présentation — les Textes pilotent les nœuds du document en direct
     ed.commands.undo()
     await settle()
     expect(typesEnfants()).toContain('figureTitle')
-    // L'historique peut restaurer une sélection de texte : resélectionner la Figure rouvre l'aperçu du dialogue.
     selectionner()
     await settle()
     expect(apercu().find('[data-figure-text="figureTitle"]').exists()).toBe(true)
   })
 
-  it('« Nue » retire tous les textes en un pas ; rappuyer les rétablit tous (auto)', async () => {
-    const { wrapper, ed, typesEnfants, autoEnfant, texteEnfant, apercu } = await monterEditeurAvecDialogue(
+  it('« Nue » retire tous les textes au Valider ; le rabattre au brouillon les rétablit tous (auto)', async () => {
+    const { wrapper, typesEnfants, autoEnfant, texteEnfant, apercu, rouvrirEditeur } = await monterEditeurAvecDialogue(
       figureNode(specNuage(), SIX),
     )
     await wrapper.find('[data-presentation-bascule="nue"]').trigger('click')
     await settle()
+    expect(typesEnfants()).toEqual(SIX)
+    expect(wrapper.find('[data-onglet="elements"]').text()).toContain('Nue')
+    expect(wrapper.find('[data-presentation-bascule="nue"]').attributes('aria-pressed')).toBe('true')
+
+    await validerHarnais(wrapper)
     expect(typesEnfants()).toEqual([])
     expect(apercu().findAll('[data-figure-text]')).toHaveLength(0)
-    expect(wrapper.find('[data-onglet="textes"]').text()).toContain('Nue')
-    expect(wrapper.find('[data-presentation-bascule="nue"]').attributes('aria-pressed')).toBe('true')
-    await wrapper.find('[data-presentation-ligne="nue"]').trigger('click')
-    expect(wrapper.find('[data-presentation-detail]').text()).toContain('Figure nue')
 
+    await rouvrirEditeur()
+    expect(wrapper.find('[data-onglet="elements"]').text()).toContain('Nue')
     await wrapper.find('[data-presentation-bascule="nue"]').trigger('click')
     await settle()
+    expect(wrapper.find('[data-onglet="elements"]').text()).toContain('6 / 6 affichés')
+
+    await validerHarnais(wrapper)
     expect(typesEnfants()).toEqual(SIX)
     for (const type of SIX) expect(autoEnfant(type), type).toBe(true)
     expect(texteEnfant('figureTitle').length).toBeGreaterThan(0)
     expect(apercu().find('[data-figure-text="figureTitle"]').exists()).toBe(true)
-    expect(wrapper.find('[data-onglet="textes"]').text()).toContain('6 / 6 affichés')
 
-    ed.commands.undo()
-    await settle()
-    expect(typesEnfants()).toEqual([])
+    // Pas d'assert d'annulation ici : les deux « Valider » de la session tombent
+    // dans le même groupe d'historique (délai de regroupement ProseMirror) ;
+    // le pas unique est prouvé par les sessions à un commit ci-dessus et au reset.
   })
 
-  it('Barres : Légende ajoutée synchronise ses entrées ; retirée, elle part ; Noms des barres reste un drapeau', async () => {
+  it('Barres : Légende ajoutée synchronise ses entrées au Valider ; retirée, elle part ; Noms des barres reste un drapeau', async () => {
     const spec = specBarres()
-    const { wrapper, figureNodeCourant, contenuEnfant, typesEnfants, apercu, docCourant } =
+    const { wrapper, figureNodeCourant, contenuEnfant, typesEnfants, apercu, docCourant, rouvrirEditeur } =
       await monterEditeurAvecDialogue(
         figureNode(spec, ['figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureSource']),
       )
@@ -668,6 +748,8 @@ describe('Présentation — les Textes pilotent les nœuds du document en direct
 
     await wrapper.find('[data-presentation-bascule="legend"]').trigger('click')
     await settle()
+    expect(typesEnfants()).not.toContain('figureLegend')
+    await validerHarnais(wrapper)
     const legende = contenuEnfant('figureLegend')
     expect(legende).not.toBeNull()
     const entrees: string[] = []
@@ -676,31 +758,37 @@ describe('Présentation — les Textes pilotent les nœuds du document en direct
     expect(documentInvalidPath(docCourant())).toBeNull()
     expect(apercu().find('[data-figure-text="figureLegend"]').exists()).toBe(true)
 
-    // Retirer la légende retire le nœud, l'aperçu et l'échelle de couleur.
+    await rouvrirEditeur()
     await wrapper.find('[data-presentation-bascule="legend"]').trigger('click')
     await settle()
+    await validerHarnais(wrapper)
     expect(typesEnfants()).not.toContain('figureLegend')
     expect(apercu().find('[data-figure-text="figureLegend"]').exists()).toBe(false)
 
     // Noms des barres : drapeau de dessin, jamais un nœud de texte.
+    await rouvrirEditeur()
     await wrapper.find('[data-presentation-bascule="names"]').trigger('click')
     await settle()
-    const displayApres = (figureNodeCourant().attrs.spec as CahierFigureSpec).display
-    expect(displayApres.names).toBe(false)
+    expect((figureNodeCourant().attrs.spec as CahierFigureSpec).display.names).not.toBe(false)
+    await validerHarnais(wrapper)
+    expect((figureNodeCourant().attrs.spec as CahierFigureSpec).display.names).toBe(false)
     expect(typesEnfants()).not.toContain('names')
+
+    await rouvrirEditeur()
     await wrapper.find('[data-presentation-bascule="names"]').trigger('click')
     await settle()
+    await validerHarnais(wrapper)
     expect((figureNodeCourant().attrs.spec as CahierFigureSpec).display.names).toBe(true)
   })
 
-  it('Sous-titre, Titre de l’axe X, Titre de l’axe Y et Sources : chaque bascule retire/ajoute son nœud et met le résumé à jour', async () => {
+  it('Sous-titre, Titre de l’axe X, Titre de l’axe Y et Sources : chaque bascule retire/ajoute son nœud au Valider et met le résumé à jour', async () => {
     const cas: Array<[string, string]> = [
       ['subtitle', 'figureSubtitle'],
       ['axisX', 'figureAxisX'],
       ['axisY', 'figureAxisY'],
       ['sources', 'figureSource'],
     ]
-    const { wrapper, typesEnfants, texteEnfant, autoEnfant } = await monterEditeurAvecDialogue(
+    const { wrapper, typesEnfants, texteEnfant, autoEnfant, rouvrirEditeur } = await monterEditeurAvecDialogue(
       figureNode(specNuage(), SIX),
     )
     let restants = SIX.length
@@ -708,22 +796,29 @@ describe('Présentation — les Textes pilotent les nœuds du document en direct
       await wrapper.find(`[data-presentation-bascule="${cle}"]`).trigger('click')
       await settle()
       restants -= 1
-      expect(typesEnfants(), `${cle} retiré`).not.toContain(type)
-      expect(wrapper.find('[data-onglet="textes"]').text(), `${cle} : résumé`)
+      expect(typesEnfants(), `${cle} retiré seulement au brouillon`).toContain(type)
+      expect(wrapper.find('[data-onglet="elements"]').text(), `${cle} : résumé du brouillon`)
         .toContain(`${restants} / 6 ${restants > 1 ? 'affichés' : 'affiché'}`)
+      await validerHarnais(wrapper)
+      expect(typesEnfants(), `${cle} retiré au Valider`).not.toContain(type)
+
+      await rouvrirEditeur()
       await wrapper.find(`[data-presentation-bascule="${cle}"]`).trigger('click')
       await settle()
       restants += 1
+      expect(wrapper.find('[data-onglet="elements"]').text()).toContain('6 / 6 affichés')
+      await validerHarnais(wrapper)
       expect(typesEnfants(), `${cle} rétabli`).toEqual(SIX)
       expect(autoEnfant(type), `${cle} : auto`).toBe(true)
       if (type === 'figureSource') expect(texteEnfant(type).length, `${cle} : contenu auto`).toBeGreaterThan(0)
-      expect(wrapper.find('[data-onglet="textes"]').text()).toContain('6 / 6 affichés')
+
+      await rouvrirEditeur()
     }
   })
 
-  it('Anneau : Noms de groupe crée le conteneur peuplé depuis le modèle ; retiré, il disparaît', async () => {
+  it('Anneau : Noms de groupe crée le conteneur peuplé depuis le modèle au Valider ; retiré, il disparaît', async () => {
     const spec = specAnneauDonnees()
-    const { wrapper, contenuEnfant, typesEnfants, apercu, docCourant } = await monterEditeurAvecDialogue(
+    const { wrapper, contenuEnfant, typesEnfants, apercu, docCourant, rouvrirEditeur } = await monterEditeurAvecDialogue(
       figureNode(spec, ['figureTitle', 'figureSubtitle', 'figureLegend', 'figureSource']),
       { cohorts: cohortsAvecAnneau, discovery: discoveryAvecAnneau },
     )
@@ -731,6 +826,8 @@ describe('Présentation — les Textes pilotent les nœuds du document en direct
 
     await wrapper.find('[data-presentation-bascule="groupNames"]').trigger('click')
     await settle()
+    expect(typesEnfants()).not.toContain('figureGroupNames')
+    await validerHarnais(wrapper)
     const conteneur = contenuEnfant('figureGroupNames')
     expect(conteneur).not.toBeNull()
     const noms: any[] = []
@@ -743,13 +840,15 @@ describe('Présentation — les Textes pilotent les nœuds du document en direct
     expect(apercu().find('[data-figure-text="figureGroupNames"]').exists()).toBe(true)
     expect(apercu().find('.cahier-figure-group-name').text().trim().length).toBeGreaterThan(0)
 
+    await rouvrirEditeur()
     await wrapper.find('[data-presentation-bascule="groupNames"]').trigger('click')
     await settle()
+    await validerHarnais(wrapper)
     expect(typesEnfants()).not.toContain('figureGroupNames')
     expect(apercu().find('[data-figure-text="figureGroupNames"]').exists()).toBe(false)
   })
 
-  it('Courbe : Points est un drapeau de dessin (setFigureDisplay), pas un nœud', async () => {
+  it('Courbe : Points est un drapeau de dessin du brouillon, pas un nœud', async () => {
     const spec = specCourbeDonnees()
     const { wrapper, figureNodeCourant, typesEnfants } = await monterEditeurAvecDialogue(
       figureNode(spec, SIX),
@@ -759,12 +858,14 @@ describe('Présentation — les Textes pilotent les nœuds du document en direct
     const avant = typesEnfants()
     await wrapper.find('[data-presentation-bascule="points"]').trigger('click')
     await settle()
+    expect((figureNodeCourant().attrs.spec as CahierFigureSpec).display.points).not.toBe(true)
+    expect(wrapper.find('[data-presentation-bascule="points"]').attributes('aria-pressed')).toBe('true')
+    await validerHarnais(wrapper)
     expect((figureNodeCourant().attrs.spec as CahierFigureSpec).display.points).toBe(true)
     expect(typesEnfants()).toEqual(avant)
-    expect(wrapper.find('[data-presentation-bascule="points"]').attributes('aria-pressed')).toBe('true')
   })
 
-  it('« Réinitialiser la présentation » : la présentation revient aux défauts, les contenus et données restent, un seul pas d’annulation', async () => {
+  it('« Réinitialiser la présentation » remet le brouillon aux défauts ; le Valider les committe en un pas, contenus et données préservés', async () => {
     const base = specBarres()
     const specPerso: CahierFigureSpec = {
       ...base,
@@ -801,11 +902,20 @@ describe('Présentation — les Textes pilotent les nœuds du document en direct
       attrs: { auto: false, textAlign: 'center' },
       content: [{ type: 'text', text: 'Titre écrit' }],
     }]
-    const { wrapper, vm, ed, figureNodeCourant, typesEnfants, texteEnfant, autoEnfant, apercu, docCourant } =
-      await monterEditeurAvecDialogue(noeud)
+    const { wrapper, ed, figureNodeCourant, typesEnfants, texteEnfant, autoEnfant, apercu, docCourant } =
+      await monterEditeurAvecDialogue(noeud, { sectionCible: 'mise-en-page' })
 
+    expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('1/2 · Haute · Centrée · Normal')
     await wrapper.find('[data-presentation-reinitialiser]').trigger('click')
     await settle()
+
+    // Le brouillon seul est remis aux défauts : le document garde la présentation écrite.
+    expect(figureNodeCourant().attrs.width).toBe('half')
+    expect(typesEnfants()).toEqual(['figureTitle'])
+    expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('100 % · Normale · Gauche · Normal')
+    expect(wrapper.find('[data-onglet="elements"]').text()).toContain('7 / 7 affichés')
+
+    await validerHarnais(wrapper)
 
     // Présence par défaut : les textes manquants sont rétablis en `auto`, le titre écrit reste tel quel.
     expect(typesEnfants()).toEqual(SIX)
@@ -841,7 +951,7 @@ describe('Présentation — les Textes pilotent les nœuds du document en direct
     expect(bars.bars[0]!.barres[0]!.segments[0]!.cell).toEqual(cellX)
 
     // Un seul annuler rend le document d'avant (nœud écrit, spec et attributs).
-    vm.toolbarActions.undo()
+    ed.commands.undo()
     await settle()
     expect(typesEnfants()).toEqual(['figureTitle'])
     expect(autoEnfant('figureTitle')).toBe(false)
@@ -860,9 +970,13 @@ describe('Présentation — les Textes pilotent les nœuds du document en direct
     expect(specAvant.bars!.barWidth).toBe('large')
     expect(specAvant.bars!.reperes).toEqual({ x: { value: 12, label: 'Cible' } })
     expect(ed.state.doc.content.size).toBeGreaterThan(0)
+    ed.commands.redo()
+    await settle()
+    expect(figureNodeCourant().attrs.width).toBe('full')
+    expect(typesEnfants()).toEqual(SIX)
   })
 
-  it('Anneau : Réinitialiser rétablit les sept nœuds de l’insertion (axes compris) ; Rétablir après Nue aussi', async () => {
+  it('Anneau : Réinitialiser rétablit les sept nœuds de l’insertion (axes compris) au Valider ; « Nue » puis Rétablir aussi', async () => {
     const base = specAnneauDonnees()
     const specPerso: CahierFigureSpec = {
       ...base,
@@ -875,12 +989,14 @@ describe('Présentation — les Textes pilotent les nœuds du document en direct
       attrs: { auto: false },
       content: [{ type: 'text', text: 'Titre anneau' }],
     }]
-    const { wrapper, figureNodeCourant, contenuEnfant, typesEnfants, texteEnfant, autoEnfant, docCourant } =
-      await monterEditeurAvecDialogue(noeud, { cohorts: cohortsAvecAnneau, discovery: discoveryAvecAnneau })
+    const { wrapper, figureNodeCourant, contenuEnfant, typesEnfants, texteEnfant, autoEnfant, docCourant, rouvrirEditeur } =
+      await monterEditeurAvecDialogue(noeud, { cohorts: cohortsAvecAnneau, discovery: discoveryAvecAnneau, sectionCible: 'mise-en-page' })
     const SEPT = ['figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureGroupNames', 'figureLegend', 'figureSource']
 
     await wrapper.find('[data-presentation-reinitialiser]').trigger('click')
     await settle()
+    expect(typesEnfants()).toEqual(['figureTitle'])
+    await validerHarnais(wrapper)
     expect(typesEnfants()).toEqual(SEPT)
     expect(autoEnfant('figureTitle')).toBe(false)
     expect(texteEnfant('figureTitle')).toBe('Titre anneau')
@@ -893,18 +1009,25 @@ describe('Présentation — les Textes pilotent les nœuds du document en direct
     groupeNoms.forEach((child: any) => { if (child.type.name === 'figureGroupName') nomGroupeAuto = child.attrs.auto })
     expect(nomGroupeAuto).toBe(true)
     expect(documentInvalidPath(docCourant())).toBeNull()
-    expect(wrapper.find('[data-onglet="textes"]').text()).toContain('7 / 7 affichés')
     const specApres = figureNodeCourant().attrs.spec as CahierFigureSpec
     expect(specApres.anneau!.echelle).toBe('chacun-le-sien')
     expect(specApres.anneau!.tri).toBe('manuel')
     expect(specApres.anneau!.groupes[0]!.rings[0]!.parts[0]!.cell).toEqual(partCellA)
 
-    // « Nue » retire tout ; le rabattre rétablit les sept nœuds par défaut (auto).
+    // « Nue » retire tout au Valider ; le rabattre au brouillon rétablit les sept nœuds par défaut (auto).
+    await rouvrirEditeur()
+    await ouvrirElementsHarnais(wrapper)
+    expect(wrapper.find('[data-onglet="elements"]').text()).toContain('7 / 7 affichés')
     await wrapper.find('[data-presentation-bascule="nue"]').trigger('click')
     await settle()
+    await validerHarnais(wrapper)
     expect(typesEnfants()).toEqual([])
+
+    await rouvrirEditeur()
+    await ouvrirElementsHarnais(wrapper)
     await wrapper.find('[data-presentation-bascule="nue"]').trigger('click')
     await settle()
+    await validerHarnais(wrapper)
     expect(typesEnfants()).toEqual(SEPT)
     for (const type of SEPT.filter((t) => t !== 'figureGroupNames')) expect(autoEnfant(type), type).toBe(true)
     expect(contenuEnfant('figureGroupNames')).not.toBeNull()

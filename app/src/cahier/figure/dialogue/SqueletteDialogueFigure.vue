@@ -1,7 +1,9 @@
 <script setup lang="ts">
 /**
- * Squelette partagé des dialogues de figure (#1606, #1663) : le dialogue Données
- * et le dialogue Présentation de la figure partagent cette disposition.
+ * Squelette partagé des dialogues de figure (#1606, #1663, #1666) : l'Éditeur
+ * de figure (`DataChooser`) en mode `sections`. Le dialogue Présentation
+ * (#1608) qui partageait la disposition colonnes est supprimé en #1666 — la
+ * présentation vit dans l'Éditeur, sur le même Brouillon.
  *
  * En-tête : ligne Type (intitulé + contrôles dans le slot `type`) et, hors mode
  * sections, la vraie bande `OngletsDonnees` (nom + choix courant, cellule active
@@ -20,11 +22,10 @@
  * mode variable (choisir une Cellule sans figure), où les sections prennent
  * toute la largeur.
  *
- * Mode `colonnes` (Présentation, inchangée dans cette tranche) : la `toile`
- * pleine largeur en tête, puis les colonnes `liste` et `detail` ; sur téléphone
- * une seule colonne et bascule liste ↔ détail avec le lien retour. Le mode
- * `etat` remplace tout le corps par l'état de chargement / erreur. Le `pied`
- * porte les actions, hors du corps qui défile.
+ * Le mode `etat` remplace tout le corps par l'état de chargement / erreur.
+ * Le `pied` porte les actions, hors du corps qui défile. (L'ancien mode
+ * `colonnes` du dialogue Présentation est supprimé en #1666 revue : plus
+ * aucun dialogue ne le rend.)
  *
  * Les styles de la coquille et du vocabulaire `choix-donnees__*` vivent dans
  * `dialogueFigure.css`, importé ici et jamais recopié par un dialogue.
@@ -33,7 +34,6 @@ import { nextTick, ref, watch } from 'vue'
 
 import OngletsDonnees, { type OngletDonnee } from '../OngletsDonnees.vue'
 import EnteteDimension from './EnteteDimension.vue'
-import { estTelephone } from './telephone'
 import './dialogueFigure.css'
 
 const props = withDefaults(defineProps<{
@@ -52,26 +52,19 @@ const props = withDefaults(defineProps<{
    */
   corpsStyle?: Record<string, string>
   ariaLabelOnglets?: string
-  /** Étape téléphone : `details` masque la liste, `list` masque le détail. */
-  mobileStep?: 'list' | 'details'
-  /** Nom du lien retour téléphone (le groupe / l'encodage quitté). */
-  backLabel?: string
-  mode?: 'colonnes' | 'sections' | 'etat'
+  mode?: 'sections' | 'etat'
 }>(), {
   typeLabel: null,
   onglets: null,
   sections: null,
   sansToile: false,
   ariaLabelOnglets: undefined,
-  mobileStep: 'list',
-  backLabel: '',
-  mode: 'colonnes',
+  mode: 'sections',
 })
 
 const emit = defineEmits<{
   select: [id: string]
   retirer: [id: string]
-  back: []
   'clic-ailleurs': []
 }>()
 
@@ -80,8 +73,6 @@ defineSlots<{
   entete(): unknown
   etat(): unknown
   toile(): unknown
-  liste(): unknown
-  detail(): unknown
   pied(): unknown
   section(props: { id: string; section: OngletDonnee }): unknown
 }>()
@@ -168,36 +159,6 @@ watch(
           </div>
         </section>
       </div>
-    </div>
-
-    <div
-      v-else
-      class="choix-donnees__corps"
-      @click.self="emit('clic-ailleurs')"
-    >
-      <div class="choix-donnees__toile">
-        <slot name="toile" />
-      </div>
-        <div
-          class="choix-donnees__gauche"
-          :class="{ 'choix-donnees__pane--hidden-mobile': props.mobileStep === 'details' }"
-          @click.self="emit('clic-ailleurs')"
-        >
-          <slot name="liste" />
-        </div>
-        <div
-          class="choix-donnees__droite"
-          :class="{ 'choix-donnees__pane--hidden-mobile': props.mobileStep === 'list' }"
-          @click.self="emit('clic-ailleurs')"
-        >
-          <button
-            v-if="estTelephone() && props.backLabel"
-            type="button"
-            class="choix-donnees__back"
-            @click="emit('back')"
-          >← {{ props.backLabel }}</button>
-          <slot name="detail" />
-        </div>
     </div>
 
     <footer class="choix-donnees__pied">

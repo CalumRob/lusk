@@ -24,14 +24,23 @@ export function insererFigureDansDocument(
   const nue = options.nue === true
   const copie = JSON.parse(JSON.stringify(doc)) as CahierDocument & { content: unknown[] }
   copie.content = Array.isArray(copie.content) ? copie.content : []
+  // La présentation du Brouillon (#1666) : éléments présents et Mise en page
+  // portée par les attributs, dans le même geste que la spec.
+  const presentation = options.presentation
+  const attrs: Record<string, unknown> = { spec: specFinale, id: nextFigureId() }
+  if (presentation?.largeur) attrs.width = presentation.largeur
+  if (presentation?.hauteur) attrs.height = presentation.hauteur
+  if (presentation?.alignement) attrs.align = presentation.alignement
   copie.content.push({
     type: 'figure',
-    attrs: { spec: specFinale, id: nextFigureId() },
+    attrs,
     content: nue
       ? []
       : contenuTexteFigureInitialJson({
         avecNomsGroupes: nomsGroupes,
-        elements: elementsTextePourMarque(specFinale.mark),
+        elements: presentation?.elements
+          ? elementsTextePourMarque(specFinale.mark).filter((element) => (presentation.elements ?? []).includes(element))
+          : elementsTextePourMarque(specFinale.mark),
       }),
   })
   return copie

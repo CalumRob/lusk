@@ -69,6 +69,20 @@ export function tousElementsTexteFigure(): readonly NoeudContenuFigure[] {
   return ORDRE_NOEUDS_CONTENU_FIGURE
 }
 
+/**
+ * La présence de la légende (`figureLegend`) — UNE loi pour la page
+ * (`FigureNodeView`), le lecteur (`DocumentRenderer`) et la toile des
+ * panneaux : les types présents tranchent ; `undefined`/`null` = tous
+ * présents (montages isolés des panneaux).
+ */
+export function legendeFigurePresente(
+  typesPresents: ReadonlySet<string> | readonly string[] | undefined | null,
+): boolean {
+  if (typesPresents === undefined || typesPresents === null) return true
+  const ensemble = typesPresents instanceof Set ? typesPresents : new Set(typesPresents)
+  return ensemble.has(ELEMENT_PAR_CLE_TEXTE.legend)
+}
+
 /** L'état d'un drapeau de dessin (Points absent = masqués ; Noms des barres absent = affichés). */
 export function canvasActif(cle: CleLigneCanvas, display: FigureDisplay | null | undefined): boolean {
   if (cle === 'points') return display?.points === true

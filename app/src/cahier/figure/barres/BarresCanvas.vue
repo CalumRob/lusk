@@ -52,13 +52,16 @@ import {
 import type { FigureBarsSpec, FigureSpacing } from '@/cahier/figure/types'
 import { hauteurDessinFigurePx } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { stylesFigureReduite } from '@/cahier/figure/dialogue/toile'
-import { HAUTEUR_FIGURE_DEFAUT, type HauteurFigure } from '@/cahier/document'
+import { HAUTEUR_FIGURE_DEFAUT, type AlignementFigure, type HauteurFigure } from '@/cahier/document'
 import { creerSelectionCles } from '@/cahier/figure/panneaux'
 import GroupeControles from '@/cahier/figure/toile/GroupeControles.vue'
 import BoutonToile from '@/cahier/figure/toile/BoutonToile.vue'
 import LigneSegmentToile from '@/cahier/figure/toile/LigneSegmentToile.vue'
 import MenuTerritoireBouton from '@/cahier/figure/toile/MenuTerritoireBouton.vue'
 import NoteCibleToile from '@/cahier/figure/toile/NoteCibleToile.vue'
+import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
+import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
+import type { FigureColourLegend, FigureLegendEntry } from '@/cahier/figure/core/types'
 
 const props = defineProps<{
   spec: FigureBarsSpec
@@ -82,6 +85,8 @@ const props = defineProps<{
   segmentsPortee?: readonly string[]
   /** Le palier de hauteur de la Figure éditée (#1663 revue round 5) : la toile dessine à la hauteur de la page (défaut Normal, loi des facettes de rendu). */
   hauteurFigure?: HauteurFigure
+  /** L'alignement du Brouillon (#1666) : marges de la page sur la boîte de la toile. */
+  alignementFigure?: AlignementFigure
   /** La densité résolue de la Figure éditée : son écart s'ajoute au palier, comme en page. */
   espacement?: FigureSpacing
   /**
@@ -93,6 +98,15 @@ const props = defineProps<{
   echelleFigure?: number
   largeurFigureReduitePx?: number
   hauteurFigureReduitePx?: number
+  /**
+   * La légende du Brouillon (#1666) : dessinée sous le graphique seulement si
+   * l'élément `figureLegend` est présent (même présence que la page) ;
+   * échelle numérique prioritaire, sinon les entrées du modèle.
+   */
+  legendPresent?: boolean
+  legendEntries?: readonly FigureLegendEntry[]
+  legendMarkColors?: Readonly<Record<string, string>>
+  colourLegend?: FigureColourLegend | null
 }>()
 
 const emit = defineEmits<{
@@ -110,6 +124,7 @@ const stylesFigure = computed(() => stylesFigureReduite({
   largeurReduitePx: props.largeurFigureReduitePx ?? 0,
   hauteurReduitePx: props.hauteurFigureReduitePx ?? 0,
   echelle: props.echelleFigure ?? 1,
+  alignement: props.alignementFigure,
 }))
 
 /** Les trois options de chaque tri segmenté (#1490), dans l'ordre du plus grand au plus manuel. */
@@ -586,6 +601,10 @@ const noteCible = computed(() => {
         @add-bar="emit('ajouter')"
       />
         </div>
+        <!-- La légende du Brouillon (#1666) : échelle ou entrées du modèle, seulement si l'élément est présent. -->
+        <CahierColourScaleLegend v-if="legendPresent && colourLegend" :legend="colourLegend" />
+        <CahierFigureLegend v-else-if="legendPresent && legendEntries?.length" :entries="legendEntries" :mark-colors="legendMarkColors" />
+
       </div>
     </div>
     </div>

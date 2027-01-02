@@ -10,7 +10,7 @@ import { mount, type VueWrapper } from '@vue/test-utils'
 import { computed, defineComponent, nextTick, ref } from 'vue'
 import { NodeSelection } from '@tiptap/pm/state'
 
-import DialoguePresentationFigure from '@/cahier/figure/DialoguePresentationFigure.vue'
+import DataChooser from '@/cahier/figure/DataChooser.vue'
 import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
 import DocumentEditor from '@/atelier/DocumentEditor.vue'
 import { documentInvalidPath, type CahierDocument, type CahierNode } from '@/cahier/document'
@@ -23,7 +23,7 @@ import {
   commettreFigure, definirLibelleCategorie, definirPresentationAxe, reinitialiserPresentationFigure,
 } from '@/cahier/figure/operations'
 import { displayedByDefault, type CahierFigureSpec } from '@/cahier/figure/types'
-import { figurePourPrereglage } from '@/cahier/figure/prereglages'
+import { figurePourPrereglage, FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
@@ -190,18 +190,25 @@ beforeEach(() => {
   }
 })
 
+/** L'Éditeur de figure sur la même spec (#1666) : la section Axes y vit. */
 async function monterDialog(spec: CahierFigureSpec) {
-  const wrapper = mount(DialoguePresentationFigure, {
+  const wrapper = mount(DataChooser, {
+    attachTo: document.body,
     props: {
       conditionsDuCahier: LISTE_CONDITIONS_VIDE,
       open: true,
-      figureNode: figureNode(spec),
+      spec,
+      level: spec.rows.level,
+      prereglages: FIGURE_PREREGLAGES,
       reference,
-      cohorts,
       discovery,
       loading: false,
-      erreur: null,
+      error: null,
       territoire,
+      elementsFigure: SIX,
+      largeurFigure: 'full',
+      hauteurFigure: 'normal',
+      alignementFigure: 'left',
     },
   })
   montages.push(wrapper)
@@ -209,8 +216,19 @@ async function monterDialog(spec: CahierFigureSpec) {
   return wrapper
 }
 
+/** Les titres des blocs d'axes de la section (libellé seul, avant le résumé). */
 function libellesListe(wrapper: VueWrapper<any>): string[] {
-  return wrapper.findAll('[data-presentation-liste] .choix-donnees__item-label').map((n) => n.text())
+  return wrapper.findAll('.choix-donnees__presentation-bloc > .choix-donnees__label')
+    .map((n) => n.text().split(' — ')[0]!)
+}
+
+/** Valide l'Éditeur monté seul et rend la spec commise. */
+async function validerEditeur(wrapper: VueWrapper<any>): Promise<CahierFigureSpec> {
+  await wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!.trigger('click')
+  await nextTick()
+  const saves = wrapper.emitted('save')
+  expect(saves?.length).toBeTruthy()
+  return saves!.at(-1)![0] as CahierFigureSpec
 }
 
 describe('modèle — présentation des axes par marque (#1611)', () => {
@@ -609,7 +627,7 @@ describe('rendu — graduations, étiquettes, format, inclinaison et renommages 
     expect(ticks.findAll('.cahier-figure-axes .cahier-figure-tick').length).toBeGreaterThan(0)
   })
 
-  it('l’aperçu du dialogue rend les mêmes réglages que l’Aperçu partagé', async () => {
+  it('l’Aperçu partagé rend les réglages portés par la spec commise de l’Éditeur', async () => {
     const spec = specBarres({
       axes: {
         x: { inclineLabels: true, labelOverrides: { b1: 'Libellé dialogue' } },
@@ -617,7 +635,9 @@ describe('rendu — graduations, étiquettes, format, inclinaison et renommages 
       },
     })
     const w = await monterDialog(spec)
-    const apercu = w.find('[data-presentation-apercu]')
+    const specComise = await validerEditeur(w)
+    const apercu = monterApercu(specComise)
+    await nextTick()
     expect(apercu.find('.cahier-barres').exists()).toBe(true)
     expect(apercu.find('.cahier-barres__nom').text()).toContain('Libellé dialogue')
     expect(apercu.find('.cahier-barres__nom').attributes('transform')).toContain('rotate(-45')
@@ -628,15 +648,15 @@ describe('rendu — graduations, étiquettes, format, inclinaison et renommages 
   })
 })
 
-describe('dialogue Présentation — dimension Axes (#1611)', () => {
-  it('la bande des dimensions offre Textes et Axes ; le résumé Axes est vivant', async () => {
+describe('Éditeur — section Axes (#1611, #1666)', () => {
+  it('le tiroir Axes offre le résumé par marque ; le résumé suit les réglages de la spec', async () => {
     const w = await monterDialog(specBarres())
     const axes = w.find('[data-onglet="axes"]')
     expect(axes.exists()).toBe(true)
     expect(axes.text()).toContain('Axes')
     expect(axes.text()).toContain('X : Étiquettes')
     expect(axes.text()).toContain('Y : Graduations · Étiquettes · Auto')
-    expect(axes.classes()).not.toContain('choix-donnees__enc--actif')
+    expect(axes.attributes('aria-expanded')).toBe('false')
 
     const regle = await monterDialog(specBarres({
       axes: {
@@ -647,20 +667,18 @@ describe('dialogue Présentation — dimension Axes (#1611)', () => {
     const onglet = regle.find('[data-onglet="axes"]')
     await regle.find('[data-onglet="axes"]').trigger('click')
     await nextTick()
-    expect(regle.find('[data-onglet="axes"]').classes()).toContain('choix-donnees__enc--actif')
+    expect(regle.find('[data-onglet="axes"]').attributes('aria-expanded')).toBe('true')
     expect(onglet.text()).toContain('Sans étiquettes')
     expect(onglet.text()).toContain('Sans graduations')
     expect(onglet.text()).toContain('En milliers')
   })
 
-  it('Barres : lignes d’axes par marque, contrôles numériques et catégoriels, événements émis', async () => {
+  it('Barres : blocs d’axes par marque, contrôles numériques et catégoriels, écrits au brouillon', async () => {
     const w = await monterDialog(specBarres())
     await w.find('[data-onglet="axes"]').trigger('click')
     await nextTick()
-    const labels = libellesListe(w)
-    expect(labels).toEqual(['Axe des catégories (X)', 'Axe des valeurs (Y)'])
-    // La sélection par défaut est la première ligne (catégories).
-    expect(w.find('[data-presentation-detail]').text()).toContain('Axe des catégories (X)')
+    expect(libellesListe(w)).toEqual(['Axe des catégories (X)', 'Axe des valeurs (Y)'])
+    expect(w.find('[data-presentation-axe="x"]').exists()).toBe(true)
     expect(w.find('[data-presentation-axe-inclinees="x"]').exists()).toBe(true)
     expect(w.find('[data-presentation-axe-etiquettes="x"]').exists()).toBe(true)
     const renommer = w.find('[data-presentation-renommer-cle="b1"]')
@@ -668,11 +686,11 @@ describe('dialogue Présentation — dimension Axes (#1611)', () => {
     expect((renommer.element as HTMLInputElement).value.length).toBeGreaterThan(0)
     await renommer.setValue('Commune renommée')
     await renommer.trigger('change')
-    expect(w.emitted('setCategoryLabel')!.at(-1)).toEqual(['x', 'b1', 'Commune renommée'])
+    await nextTick()
+    expect((w.find('[data-presentation-renommer-cle="b1"]').element as HTMLInputElement).value).toBe('Commune renommée')
     await w.find('[data-presentation-axe-inclinees="x"]').trigger('click')
-    expect(w.emitted('setAxisPresentation')!.at(-1)).toEqual(['x', { inclineLabels: true }])
+    await nextTick()
 
-    await w.find('[data-presentation-ligne="axe-y"]').trigger('click')
     expect(w.find('[data-presentation-axe-graduations="y"]').exists()).toBe(true)
     expect(w.find('[data-presentation-axe-etiquettes="y"]').exists()).toBe(true)
     const select = w.find('[data-presentation-axe-format="y"]')
@@ -680,12 +698,15 @@ describe('dialogue Présentation — dimension Axes (#1611)', () => {
       'Auto', 'En milliers (÷ 1 000)', 'Une décimale', 'Pourcentage',
     ])
     await w.find('[data-presentation-axe-graduations="y"]').trigger('click')
-    expect(w.emitted('setAxisPresentation')!.at(-1)).toEqual(['y', { ticks: false }])
     await w.find('[data-presentation-axe-etiquettes="y"]').trigger('click')
-    expect(w.emitted('setAxisPresentation')!.at(-1)).toEqual(['y', { labels: false }])
     await select.setValue('milliers')
     await select.trigger('change')
-    expect(w.emitted('setAxisPresentation')!.at(-1)).toEqual(['y', { format: 'milliers' }])
+    await nextTick()
+
+    const specComise = await validerEditeur(w)
+    expect(specComise.axes?.x?.labelOverrides).toEqual({ b1: 'Commune renommée' })
+    expect(specComise.axes?.x?.inclineLabels).toBe(true)
+    expect(specComise.axes?.y).toMatchObject({ ticks: false, labels: false, format: 'milliers' })
   })
 
   it('le champ de renommage indique le libellé automatique, jamais le libellé renommé', async () => {
@@ -704,7 +725,7 @@ describe('dialogue Présentation — dimension Axes (#1611)', () => {
     expect(champBarres.attributes('placeholder')).toBe('Indicateur X')
   })
 
-  it('Courbe : x catégories et y valeurs ; Nuage : deux lignes numériques ; Anneau : aucun axe', async () => {
+  it('Courbe : x catégories et y valeurs ; Nuage : deux blocs numériques ; Anneau : aucun tiroir Axes', async () => {
     const courbe = await monterDialog(specCourbe())
     await courbe.find('[data-onglet="axes"]').trigger('click')
     await nextTick()
@@ -721,11 +742,8 @@ describe('dialogue Présentation — dimension Axes (#1611)', () => {
     ])
 
     const anneau = await monterDialog(specAnneau())
-    expect(anneau.find('[data-onglet="axes"]').text()).toContain('Aucun axe')
-    await anneau.find('[data-onglet="axes"]').trigger('click')
-    await nextTick()
-    expect(anneau.findAll('[data-presentation-ligne]')).toHaveLength(0)
-    expect(anneau.find('[data-presentation-detail]').exists()).toBe(false)
+    expect(anneau.find('[data-onglet="axes"]').exists()).toBe(false)
+    expect(anneau.find('[data-presentation-axe]').exists()).toBe(false)
   })
 })
 
@@ -736,8 +754,8 @@ async function settle(): Promise<void> {
   }
 }
 
-describe('Atelier — les réglages d’axes s’appliquent en direct au document (#1611)', () => {
-  it('le dialogue change la spec et le rendu, annuler/rétablir, réinitialiser', async () => {
+describe('Atelier — les réglages d’axes se commettent au Valider (#1611, #1666)', () => {
+  it('l’Éditeur change la spec et le rendu au Valider, annuler/rétablir, réinitialiser', async () => {
     const ctx = {
       reference: ref(reference),
       cohorts: ref(cohorts),
@@ -748,35 +766,47 @@ describe('Atelier — les réglages d’axes s’appliquent en direct au documen
     }
     const doc = ref<CahierDocument>(documentPour(specBarres()))
     const Harness = defineComponent({
-      components: { DocumentEditor, DialoguePresentationFigure },
+      components: { DocumentEditor, DataChooser },
       setup() {
         const edRef = ref<any>(null)
+        const editeurOuvert = ref(true)
+        const state = () => edRef.value?.toolbarState
         const figureCourant = computed<CahierNode | null>(() =>
           (edRef.value?.toolbarState as { figureNode?: CahierNode | null } | undefined)?.figureNode ?? null)
-        function setAxisPresentation(axe: 'x' | 'y', change: any) {
-          edRef.value?.toolbarActions.setFigureAxisPresentation(axe, change)
+        const specCourant = computed(() => state()?.figureSpec ?? null)
+        const attrsCourant = computed(() => state()?.figureAttrs ?? {})
+        const elementsCourant = computed(() =>
+          ((figureCourant.value?.content ?? []) as Array<{ type?: unknown }>).map((c) => String(c.type)))
+        function appliquer(spec: CahierFigureSpec, opts: any, liste: any) {
+          edRef.value?.toolbarActions.applyFigureSpec(spec, liste, opts?.presentation ?? null)
+          editeurOuvert.value = false
         }
-        function setCategoryLabel(axe: 'x' | 'y', cle: string, libelle: string | null) {
-          edRef.value?.toolbarActions.setFigureCategoryLabel(axe, cle, libelle)
+        function rouvrirEditeur() { editeurOuvert.value = true }
+        return {
+          doc, edRef, editeurOuvert, figureCourant, specCourant, attrsCourant, elementsCourant,
+          reference, discovery, territoire, prereglages: FIGURE_PREREGLAGES, appliquer, rouvrirEditeur,
         }
-        function reinitialiser() { edRef.value?.toolbarActions.reinitialiserPresentation() }
-        return { doc, edRef, figureCourant, setAxisPresentation, setCategoryLabel, reinitialiser, reference, cohorts, discovery, territoire }
       },
       template: `
         <DocumentEditor ref="edRef" :model-value="doc" :editable="true" @update:modelValue="doc = $event" />
-        <DialoguePresentationFigure
-          v-if="figureCourant"
-          :open="true"
-          :figure-node="figureCourant"
-          :reference="reference"
-          :cohorts="cohorts"
+        <DataChooser
+          v-if="editeurOuvert && specCourant"
+          :open="editeurOuvert"
           :discovery="discovery"
           :loading="false"
-          :erreur="null"
+          :error="null"
+          :level="specCourant.rows.level"
+          :spec="specCourant"
+          :prereglages="prereglages"
+          :reference="reference"
           :territoire="territoire"
-          @set-axis-presentation="setAxisPresentation"
-          @set-category-label="setCategoryLabel"
-          @reset="reinitialiser"
+          :elements-figure="elementsCourant"
+          :largeur-figure="attrsCourant.width"
+          :hauteur-figure="attrsCourant.height"
+          :alignement-figure="attrsCourant.align"
+          section-cible="axes"
+          @save="appliquer"
+          @cancel="editeurOuvert = false"
         />
       `,
     })
@@ -808,27 +838,29 @@ describe('Atelier — les réglages d’axes s’appliquent en direct au documen
       })
       return trouve
     }
-    expect(wrapper.find('[data-presentation-apercu] .cahier-barres').exists()).toBe(true)
+    expect(wrapper.find('[data-barres-canvas] .cahier-barres').exists()).toBe(true)
 
-    await wrapper.find('[data-onglet="axes"]').trigger('click')
-    await nextTick()
-    await wrapper.find('[data-presentation-ligne="axe-y"]').trigger('click')
     await wrapper.find('[data-presentation-axe-graduations="y"]').trigger('click')
     await settle()
-    expect((figureCourant().attrs.spec as CahierFigureSpec).axes?.y?.ticks).toBe(false)
-    expect(wrapper.find('[data-presentation-apercu] .cahier-barres__grille').exists()).toBe(false)
-    // Modifier (DocumentEditor) recompose depuis la spec : mêmes réglages que l'Aperçu.
-    expect(wrapper.find('.cahier-doc-root .cahier-barres__grille').exists()).toBe(false)
+    // Brouillon vivant : le résumé du tiroir suit, le document pas encore.
     expect(wrapper.find('[data-onglet="axes"]').text()).toContain('Sans graduations')
+    expect((figureCourant().attrs.spec as CahierFigureSpec).axes?.y?.ticks).toBeUndefined()
+    await wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!.trigger('click')
+    await settle()
+    expect((figureCourant().attrs.spec as CahierFigureSpec).axes?.y?.ticks).toBe(false)
+    // Modifier (DocumentEditor) recompose depuis la spec commise : mêmes réglages que l'Aperçu.
+    expect(wrapper.find('.cahier-doc-root .cahier-barres__grille').exists()).toBe(false)
 
-    await wrapper.find('[data-presentation-ligne="axe-x"]').trigger('click')
+    ;(wrapper.vm as any).rouvrirEditeur()
+    await settle()
     const renommer = wrapper.find('[data-presentation-renommer-cle="b1"]')
     await renommer.setValue('Commune renommée')
     await renommer.trigger('change')
     await settle()
+    await wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!.trigger('click')
+    await settle()
     const specApres = figureCourant().attrs.spec as CahierFigureSpec
     expect(specApres.axes?.x?.labelOverrides).toEqual({ b1: 'Commune renommée' })
-    expect(wrapper.find('[data-presentation-apercu] .cahier-barres__nom').text()).toContain('Commune renommée')
     expect(wrapper.find('.cahier-doc-root .cahier-barres__nom').text()).toContain('Commune renommée')
     expect(documentInvalidPath({ type: 'doc', content: [sansConditionsRef(figureCourant().toJSON())] })).toBeNull()
 
@@ -838,9 +870,15 @@ describe('Atelier — les réglages d’axes s’appliquent en direct au documen
     await settle()
     expect((figureCourant().attrs.spec as CahierFigureSpec).axes?.x?.labelOverrides).toBeUndefined()
 
+    ;(wrapper.vm as any).rouvrirEditeur()
+    await settle()
     await wrapper.find('[data-presentation-axe-inclinees="x"]').trigger('click')
     await settle()
+    await wrapper.find('[data-onglet="mise-en-page"]').trigger('click')
+    await settle()
     await wrapper.find('[data-presentation-reinitialiser]').trigger('click')
+    await settle()
+    await wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!.trigger('click')
     await settle()
     const final = figureCourant().attrs.spec as CahierFigureSpec
     expect(final.axes?.x?.inclineLabels).toBeUndefined()

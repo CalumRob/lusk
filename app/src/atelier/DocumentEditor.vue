@@ -11,7 +11,6 @@ import type { Editor, JSONContent } from '@tiptap/core'
 import { Fragment, Slice } from '@tiptap/pm/model'
 import type { Mark, Node as PMNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
-import { closeHistory } from '@tiptap/pm/history'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 
 import EditorToolbar from './EditorToolbar.vue'
@@ -25,7 +24,7 @@ import {
   changerPartieBarres, changerPartieCourbe, commettreFigure,
   definirAffichage, definirCouleurCategorie, definirCouleurMarque, definirCouleurs,
   definirEspacement, definirLibelleCategorie, definirPresentationAxe,
-  definirRepere, reinitialiserPresentationFigure, retirerEncodage, retirerFiltre,
+  definirRepere, retirerEncodage, retirerFiltre,
   type ChangementBarres, type ChangementCourbe, type ChangementCouleurs, type ChangementPresentationAxe,
 } from '@/cahier/figure/operations'
 import { elementsTextePourMarque } from '@/cahier/figure/elementsTexte'
@@ -34,7 +33,7 @@ import { descripteurMarqueOptionnel } from '@/cahier/figure/operations/registreM
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
 import {
-  ALIGNEMENT_FIGURE_DEFAUT, contenuTexteFigureInitialJson, figureSpecInvalidPath, HAUTEUR_FIGURE_DEFAUT, LARGEUR_FIGURE_DEFAUT,
+  contenuTexteFigureInitialJson, figureSpecInvalidPath,
   NOMS_MARQUES, NOMS_NOEUDS, NOMS_NOEUDS_TEXTE_FIGURE, nextFigureId, NOM_NOEUD_GROUPES_NOM_FIGURE,
   NOM_NOEUD_NOM_GROUPE_FIGURE, ORDRE_NOEUDS_CONTENU_FIGURE, type CahierDocument, type CahierNode,
 } from '@/cahier/document'
@@ -45,7 +44,7 @@ import {
   specDialogueAvecNomsGroupes, type GroupeNomModele, type NomGroupeDocument,
 } from '@/cahier/figure/anneau/noms'
 import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
-import type { CahierFigureSpec, FigureDisplay, FigureEncoding, FigureSpacing, OptionsInsertionFigure } from '@/cahier/figure/types'
+import type { CahierFigureSpec, FigureDisplay, FigureEncoding, FigureSpacing, OptionsInsertionFigure, PresentationFigureBrouillon } from '@/cahier/figure/types'
 import {
   expressionsDuneSpec, importerConditionsReferences, LISTE_CONDITIONS_VIDE, renommerSpecFigure, resoudreSpecFigure,
   type ListeConditionsCahier, type RefConditionsCopiees,
@@ -998,7 +997,7 @@ function insertFigure(spec: CahierFigureSpec, options?: OptionsInsertionFigure, 
   if (!ed) return
   // Même commit que l'édition (#1089 revue) : insertion via l'écrivain (avant = null) ;
   // la liste voyage dans la même transaction (#1654 revue : un seul annuler).
-  ecrireFigure(ed, 'insertion', spec, { nue: options?.nue === true }, false, liste ?? null)
+  ecrireFigure(ed, 'insertion', spec, { nue: options?.nue === true, presentation: options?.presentation }, false, liste ?? null)
 }
 
 /**
@@ -1082,38 +1081,48 @@ function ecrireFigureEtNoms(
   attrs: Record<string, unknown>,
   specFinale: CahierFigureSpec,
   docAttrs?: { conditions: ListeConditionsCahier },
+  presentation?: PresentationFigureBrouillon | null,
 ): void {
   const node = ed.state.doc.nodeAt(pos)
   // La spec stockée ne porte jamais de libellé de groupe Anneau : le nom vit
   // dans le nœud `figureGroupName` (#1600).
   const specStockee = sansLibellesGroupesAnneau(specFinale)
+  // La présentation du Brouillon (#1666) voyage dans la même transaction :
+  // largeur/hauteur/alignement en attributs, éléments présents en enfants.
+  const elementsVoulus = presentation?.elements ? new Set<string>(presentation.elements) : null
+  const attrsFinaux: Record<string, unknown> = {
+    ...attrs,
+    spec: specStockee,
+    ...(presentation?.largeur ? { width: presentation.largeur } : {}),
+    ...(presentation?.hauteur ? { height: presentation.hauteur } : {}),
+    ...(presentation?.alignement ? { align: presentation.alignement } : {}),
+  }
   if (!node) {
-    setFigureAttrs(ed, pos, { ...attrs, spec: specStockee }, docAttrs)
+    setFigureAttrs(ed, pos, attrsFinaux, docAttrs)
     return
   }
+  const enfantsParType = new Map<string, PMNode>()
+  node.forEach((child) => {
+    if (!enfantsParType.has(child.type.name)) enfantsParType.set(child.type.name, child)
+  })
+  const elementsInchanges = !elementsVoulus
+    || elementsTextePourMarque(specFinale.mark).every((element) => elementsVoulus.has(element) === enfantsParType.has(element))
   const plan = planNomsGroupesDialogue(specFinale, nomsGroupesDeFigurePm(node))
-  if (!plan.some((entree) => entree.sorte !== 'conserver')) {
-    setFigureAttrs(ed, pos, { ...attrs, spec: specStockee }, docAttrs)
+  if (elementsInchanges && !plan.some((entree) => entree.sorte !== 'conserver')) {
+    setFigureAttrs(ed, pos, attrsFinaux, docAttrs)
     return
   }
   const typeConteneur = ed.state.schema.nodes[NOM_NOEUD_GROUPES_NOM_FIGURE]
   const typeNom = ed.state.schema.nodes[NOM_NOEUD_NOM_GROUPE_FIGURE]
   if (!typeConteneur || !typeNom) {
-    setFigureAttrs(ed, pos, { ...attrs, spec: specStockee }, docAttrs)
+    setFigureAttrs(ed, pos, attrsFinaux, docAttrs)
     return
   }
-  let offset = 0
   let conteneur: PMNode | null = null
-  let offsetConteneur = 0
   for (let i = 0; i < node.childCount; i++) {
     const child = node.child(i)
-    if (child.type.name === NOM_NOEUD_GROUPES_NOM_FIGURE && !conteneur) {
-      conteneur = child
-      offsetConteneur = offset
-    }
-    offset += child.nodeSize
+    if (child.type.name === NOM_NOEUD_GROUPES_NOM_FIGURE && !conteneur) conteneur = child
   }
-  const conteneurPos = pos + 1 + offsetConteneur
   const existants = new Map<string, PMNode>()
   if (conteneur) {
     conteneur.forEach((child) => {
@@ -1137,17 +1146,48 @@ function ecrireFigureEtNoms(
     planEnfants.push(typeNom.create(attributs, contenu))
   }
   const frag = Fragment.fromArray(planEnfants)
-  let tr = ed.state.tr.setNodeMarkup(pos, undefined, { ...attrs, spec: specStockee })
+  // Les enfants finaux (#1666) : nœuds existants gardés tels quels, éléments
+  // voulus mais absents créés depuis le défaut d'insertion, conteneur de noms
+  // de groupe issu du plan ci-dessus. Sans demande d'éléments, seuls les
+  // changements du plan touchent les enfants (comportement d'avant inchangé).
+  const applicables = new Set<string>(elementsTextePourMarque(specFinale.mark))
+  const defautsParType = new Map(
+    contenuTexteFigureInitialJson({
+      avecNomsGroupes: noeudGroupesNomPourSpec(specFinale),
+      elements: elementsTextePourMarque(specFinale.mark),
+    }).map((json) => [json.type, json]),
+  )
+  const enfantsFinaux: PMNode[] = []
+  for (const type of ORDRE_NOEUDS_CONTENU_FIGURE) {
+    if (elementsVoulus && !elementsVoulus.has(type)) continue
+    if (type === NOM_NOEUD_GROUPES_NOM_FIGURE) {
+      if (conteneur) {
+        enfantsFinaux.push(conteneur.content.eq(frag) ? conteneur : typeConteneur.create(conteneur.attrs, frag))
+      } else if (planEnfants.length) {
+        enfantsFinaux.push(typeConteneur.create(null, frag))
+      } else if (elementsVoulus?.has(type)) {
+        const json = defautsParType.get(type)
+        if (json) enfantsFinaux.push(ed.schema.nodeFromJSON(json))
+      }
+      continue
+    }
+    const existant = enfantsParType.get(type)
+    if (existant) {
+      enfantsFinaux.push(existant)
+      continue
+    }
+    if (elementsVoulus?.has(type) && applicables.has(type)) {
+      const json = defautsParType.get(type)
+      const typeNoeud = ed.schema.nodes[type]
+      if (json && typeNoeud) enfantsFinaux.push(ed.schema.nodeFromJSON(json))
+    }
+  }
+  let tr = ed.state.tr.setNodeMarkup(pos, undefined, attrsFinaux)
   // La liste voyage dans cette même transaction (#1654 revue).
   if (docAttrs) tr = remplacerAttributsDoc(tr, docAttrs)
-  if (conteneur) {
-    if (!conteneur.content.eq(frag)) {
-      const from = conteneurPos + 1
-      tr = tr.replaceWith(from, from + conteneur.content.size, frag)
-    }
-  } else if (planEnfants.length) {
-    const nouveauConteneur = typeConteneur.create(null, frag)
-    tr = tr.insert(pos + 1 + offsetInsertionElementFigure(node, NOM_NOEUD_GROUPES_NOM_FIGURE), nouveauConteneur)
+  const fragEnfants = Fragment.fromArray(enfantsFinaux)
+  if (!node.content.eq(fragEnfants)) {
+    tr = tr.replaceWith(pos + 1, pos + 1 + node.content.size, fragEnfants)
   }
   tr.setMeta(META_FIGURE_AUTO_SUPPRESS, true)
   tr.setSelection(NodeSelection.create(tr.doc, pos))
@@ -1173,11 +1213,18 @@ function ecrireFigure(
     const specFinale = sansLibellesGroupesAnneau(specCommiseFinale)
     const id = nextFigureId()
     const nue = options.nue === true
+    // La présentation du Brouillon (#1666) : Mise en page en attributs,
+    // éléments présents filtrés sur les applicables de la marque.
+    const presentation = options.presentation
+    const attrsInsertion: Record<string, unknown> = { spec: specFinale, id }
+    if (presentation?.largeur) attrsInsertion.width = presentation.largeur
+    if (presentation?.hauteur) attrsInsertion.height = presentation.hauteur
+    if (presentation?.alignement) attrsInsertion.align = presentation.alignement
     ;(ed.storage as any).figureTextAuto.suppress = true
     try {
       ed.chain().focus().insertContent({
         type: 'figure',
-        attrs: { spec: specFinale, id },
+        attrs: attrsInsertion,
         // « Nue » (#1607) : aucun nœud de texte dans le document ; sa présence
         // est la vérité, aucune synchro ne vient en créer un. Sinon, contenu
         // initial dérivé de l'ordre canonique.
@@ -1185,7 +1232,9 @@ function ecrireFigure(
           ? []
           : contenuTexteFigureInitialJson({
             avecNomsGroupes: nomsGroupes,
-            elements: elementsTextePourMarque(specFinale.mark),
+            elements: presentation?.elements
+              ? elementsTextePourMarque(specFinale.mark).filter((element) => (presentation.elements ?? []).includes(element))
+              : elementsTextePourMarque(specFinale.mark),
           }),
       }).command(({ tr }) => {
         // La liste des Conditions voyage dans cette transaction (#1654 revue).
@@ -1218,7 +1267,7 @@ function ecrireFigure(
   const avant = (cible.attrs.spec as CahierFigureSpec | undefined) ?? null
   const specFinale = specCommise(avant, apres)
   const docAttrs = liste ? { conditions: liste } : undefined
-  if (reconcilierNomsGroupes) ecrireFigureEtNoms(ed, cible.pos, cible.attrs, specFinale, docAttrs)
+  if (reconcilierNomsGroupes) ecrireFigureEtNoms(ed, cible.pos, cible.attrs, specFinale, docAttrs, options.presentation ?? null)
   else setFigureAttrs(ed, cible.pos, { ...cible.attrs, spec: sansLibellesGroupesAnneau(specFinale) }, docAttrs)
   syncFigureDefaults(ed)
 }
@@ -1236,40 +1285,6 @@ const figureNodeJson = computed<CahierNode | null>(() => {
   if (!Array.isArray(json.content)) json.content = []
   return json
 })
-
-/**
- * Le contenu texte après « Réinitialiser la présentation » (#1608) : la
- * présence par défaut = celle de l'insertion pour la marque (six textes +
- * conteneur de noms de groupe pour Anneau), sans jamais réécrire un nœud déjà
- * présent (texte, formatage et `auto` écrits restent tels quels). Les nœuds
- * manquants viennent du même JSON initial que l'insertion (`auto: true`).
- */
-function contenuTexteReinitialiseFigure(ed: Editor, figure: PMNode, spec: CahierFigureSpec): PMNode[] {
-  const applicables = elementsTextePourMarque(spec.mark)
-  const autorises = new Set<string>(applicables)
-  const existants = new Map<string, PMNode>()
-  figure.forEach((child) => {
-    if (autorises.has(child.type.name)) existants.set(child.type.name, child)
-  })
-  const defauts = contenuTexteFigureInitialJson({
-    avecNomsGroupes: noeudGroupesNomPourSpec(spec),
-    elements: applicables,
-  })
-  const defautParType = new Map(defauts.map((json) => [json.type, json]))
-  const noeuds: PMNode[] = []
-  for (const type of ORDRE_NOEUDS_CONTENU_FIGURE) {
-    if (!autorises.has(type)) continue
-    const existant = existants.get(type)
-    if (existant) {
-      noeuds.push(existant)
-      continue
-    }
-    const json = defautParType.get(type)
-    const typeNoeud = ed.schema.nodes[type]
-    if (json && typeNoeud) noeuds.push(ed.schema.nodeFromJSON(json))
-  }
-  return noeuds
-}
 
 /** Ajoute ou retire les nœuds de texte demandés sur la Figure sélectionnée (#1607). */
 function modifierElementsTexteFigure(elements: readonly ElementTexteFigure[], presents: boolean): void {
@@ -1455,13 +1470,13 @@ const toolbarActions = {
     const spec = found.node.attrs.spec as CahierFigureSpec
     ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, definirRepere(spec, axe, repere))
   },
-  applyFigureSpec: (spec: CahierFigureSpec, liste?: ListeConditionsCahier) => {
+  applyFigureSpec: (spec: CahierFigureSpec, liste?: ListeConditionsCahier, presentation?: PresentationFigureBrouillon | null) => {
     const ed = editor.value
     if (!ed) return
     const found = (figureEnEdition ? figureParId(ed, figureEnEdition) : null) ?? findFigureSelection(ed)
     figureEnEdition = null
     if (!found) return
-    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, spec, {}, true, liste ?? null)
+    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, spec, { presentation: presentation ?? undefined }, true, liste ?? null)
     figureEditEncoding.value = null
   },
   removeFigure: () => {
@@ -1491,31 +1506,6 @@ const toolbarActions = {
     tr.setMeta(META_FIGURE_AUTO_SUPPRESS, true)
     tr.setSelection(NodeSelection.create(tr.doc, apres))
     ed.view.dispatch(tr)
-  },
-  /** « Réinitialiser la présentation » (#1608) : textes auto présents, réglages par défaut, un seul pas d'annulation. */
-  reinitialiserPresentation: () => {
-    const ed = editor.value
-    if (!ed) return
-    const found = findFigureSelection(ed)
-    if (!found) return
-    const spec = found.node.attrs.spec as CahierFigureSpec | undefined
-    if (!spec) return
-    const specReinitialisee = reinitialiserPresentationFigure(spec)
-    const noeuds = contenuTexteReinitialiseFigure(ed, found.node, specReinitialisee)
-    let tr = ed.state.tr.setNodeMarkup(found.pos, undefined, {
-      ...found.node.attrs,
-      spec: specReinitialisee,
-      width: LARGEUR_FIGURE_DEFAUT,
-      align: ALIGNEMENT_FIGURE_DEFAUT,
-      height: HAUTEUR_FIGURE_DEFAUT,
-    })
-    tr = tr.replaceWith(found.pos + 1, found.pos + 1 + found.node.content.size, Fragment.fromArray(noeuds))
-    if (!tr.docChanged) return
-    tr.setMeta(META_FIGURE_AUTO_SUPPRESS, true)
-    closeHistory(tr)
-    tr.setSelection(NodeSelection.create(tr.doc, found.pos))
-    ed.view.dispatch(tr)
-    syncFigureDefaults(ed)
   },
 }
 

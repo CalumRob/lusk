@@ -5,12 +5,13 @@ import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure } from '@/cahier/conditions/l
  * étendue non dessinées, flèche au bord de l'axe, compte vivant dans le
  * dialogue, domaine naturel en indication, réinitialisation.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { apiV2DepuisDecouverte } from './helpers/v2ApiFixture'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { computed, defineComponent, nextTick, ref } from 'vue'
 import { NodeSelection } from '@tiptap/pm/state'
 
-import DialoguePresentationFigure from '@/cahier/figure/DialoguePresentationFigure.vue'
+import DataChooser from '@/cahier/figure/DataChooser.vue'
 import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
 import DocumentEditor from '@/atelier/DocumentEditor.vue'
 import { documentInvalidPath, type CahierDocument, type CahierNode } from '@/cahier/document'
@@ -19,7 +20,7 @@ import { courbeVide } from '@/cahier/figure/courbe/brouillon'
 import { parserBorneEtendue } from '@/cahier/figure/axesPresentation'
 import { commettreFigure, reinitialiserPresentationFigure } from '@/cahier/figure/operations'
 import { displayedByDefault, type CahierFigureSpec } from '@/cahier/figure/types'
-import { figurePourPrereglage } from '@/cahier/figure/prereglages'
+import { figurePourPrereglage, FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
@@ -131,7 +132,7 @@ function composer(spec: CahierFigureSpec) {
 }
 
 const montages: Array<{ unmount: () => void }> = []
-afterEach(() => { montages.splice(0).forEach((w) => w.unmount()) })
+afterEach(() => { montages.splice(0).forEach((w) => w.unmount()); vi.unstubAllGlobals() })
 
 beforeEach(() => {
   if (!(window as any).ResizeObserver) {
@@ -147,30 +148,71 @@ function monterApercu(spec: CahierFigureSpec) {
   return wrapper
 }
 
+/**
+ * Les valeurs des Cellules servent aux domaines naturels et aux comptes hors
+ * étendue : l'Éditeur les lit par l'API v2 (fixture hermétique), comme le
+ * dialogue les recevait de son hôte.
+ */
+function stubFetchValeurs(): void {
+  vi.stubGlobal('fetch', apiV2DepuisDecouverte({
+    reference: atelierReferenceFixture,
+    // L'unité « u » de la découverte du fichier n'a pas d'échelle déclarée dans
+    // la loi : la fixture catalogue déclare « hab/km² » pour rx (échelle 1,
+    // valeurs inchangées — « % » multiplierait par 100).
+    decouverte: discovery.map((r) => (r.resource_id === 'rx' ? { ...r, unit: 'hab/km²' } : r)),
+    valeurs: {
+      rx: { parNiveau: { commune: [['22001', 1000], ['22002', 2500]] } },
+      ry: { parNiveau: { commune: [['22001', 0.12], ['22002', 0.34]] } },
+      acces: {
+        valeurs: (membre, coordonnees) => (({
+          '5': { '22001': 0.1, '22002': 0.2 },
+          '15': { '22001': 0.3, '22002': 0.4 },
+          '30': { '22001': 0.2, '22002': 0.5 },
+        } as Record<string, Record<string, number>>)[coordonnees.horizon ?? '']?.[membre.id]),
+      },
+    },
+  }))
+}
+
+/** L'Éditeur de figure sur la même spec (#1666) : les deux axes sont empilés dans la section Axes. */
 async function monterDialog(spec: CahierFigureSpec) {
-  const wrapper = mount(DialoguePresentationFigure, {
+  stubFetchValeurs()
+  const wrapper = mount(DataChooser, {
+    attachTo: document.body,
     props: {
       conditionsDuCahier: LISTE_CONDITIONS_VIDE,
       open: true,
-      figureNode: figureNode(spec),
+      spec,
+      level: spec.rows.level,
+      prereglages: FIGURE_PREREGLAGES,
       reference,
-      cohorts,
       discovery,
       loading: false,
-      erreur: null,
+      error: null,
       territoire,
+      elementsFigure: SIX,
+      largeurFigure: 'full',
+      hauteurFigure: 'normal',
+      alignementFigure: 'left',
     },
   })
   montages.push(wrapper)
-  await nextTick()
+  await settle()
   return wrapper
 }
 
-async function ouvrirDetailAxe(wrapper: VueWrapper<any>, axe: 'x' | 'y'): Promise<void> {
+async function ouvrirDetailAxe(wrapper: VueWrapper<any>, _axe: 'x' | 'y'): Promise<void> {
   await wrapper.find('[data-onglet="axes"]').trigger('click')
   await nextTick()
-  await wrapper.find(`[data-presentation-ligne="axe-${axe}"]`).trigger('click')
+}
+
+/** Valide l'Éditeur monté seul et rend la spec commise. */
+async function validerEditeur(wrapper: VueWrapper<any>): Promise<CahierFigureSpec> {
+  await wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!.trigger('click')
   await nextTick()
+  const saves = wrapper.emitted('save')
+  expect(saves?.length).toBeTruthy()
+  return saves!.at(-1)![0] as CahierFigureSpec
 }
 
 describe('modèle — Étendue des axes numériques (#1612)', () => {
@@ -514,7 +556,7 @@ describe('rendu — hors étendue non dessiné, flèche au bord (#1612)', () => 
   })
 })
 
-describe('dialogue Présentation — champs d’étendue (#1612)', () => {
+describe('Éditeur — champs d’étendue de la section Axes (#1612, #1666)', () => {
   it('chaque axe numérique offre Min./Max. avec le domaine naturel en indication ; les catégories n’en offrent pas', async () => {
     const w = await monterDialog(specBarres())
 
@@ -522,68 +564,71 @@ describe('dialogue Présentation — champs d’étendue (#1612)', () => {
     expect(w.find('[data-presentation-axe-min="x"]').exists()).toBe(false)
     expect(w.find('[data-presentation-axe-max="x"]').exists()).toBe(false)
 
-    await w.find('[data-presentation-ligne="axe-y"]').trigger('click')
-    await nextTick()
     const min = w.find('[data-presentation-axe-min="y"]')
     const max = w.find('[data-presentation-axe-max="y"]')
     expect(min.exists()).toBe(true)
     expect(max.exists()).toBe(true)
     expect(min.attributes('placeholder')).toBe(formaterNombreFR(0))
     expect(max.attributes('placeholder')).toBe(formaterNombreFR(1000))
-    expect(w.find('[data-presentation-detail]').text()).toContain('Étendue auto')
+    expect(w.find('[data-onglet="axes"]').text()).toContain('Étendue auto')
   })
 
-  it('écrire une borne émet le changement ; effacer rend au domaine naturel', async () => {
+  it('écrire une borne va au brouillon ; effacer rend au domaine naturel', async () => {
     const w = await monterDialog(specBarres())
     await ouvrirDetailAxe(w, 'y')
 
     const max = w.find('[data-presentation-axe-max="y"]')
     await max.setValue('500')
     await max.trigger('change')
-    expect(w.emitted('setAxisPresentation')!.at(-1)).toEqual(['y', { maximum: 500 }])
+    await nextTick()
+    expect((w.find('[data-presentation-axe-max="y"]').element as HTMLInputElement).value).toBe('500')
 
-    await max.setValue('')
-    await max.trigger('change')
-    expect(w.emitted('setAxisPresentation')!.at(-1)).toEqual(['y', { maximum: undefined }])
+    await w.find('[data-presentation-axe-max="y"]').setValue('')
+    await w.find('[data-presentation-axe-max="y"]').trigger('change')
+    await nextTick()
+    expect(w.find('[data-onglet="axes"]').text()).toContain('Étendue auto')
 
     const min = w.find('[data-presentation-axe-min="y"]')
     await min.setValue('1,5')
     await min.trigger('change')
-    expect(w.emitted('setAxisPresentation')!.at(-1)).toEqual(['y', { minimum: 1.5 }])
+    await nextTick()
+    const specComise = await validerEditeur(w)
+    expect(specComise.axes?.y?.minimum).toBe(1.5)
+    expect(specComise.axes?.y?.maximum).toBeUndefined()
   })
 
-  it('une borne qui inverse l’étendue est refusée dans le dialogue, sans émission, avec la raison', async () => {
+  it('une borne qui inverse l’étendue est refusée dans l’Éditeur, sans écriture, avec la raison', async () => {
     const w = await monterDialog(specBarres())
     await ouvrirDetailAxe(w, 'y')
-    const emissionsAvant = (w.emitted('setAxisPresentation') ?? []).length
 
     const min = w.find('[data-presentation-axe-min="y"]')
     await min.setValue('2000')
     await min.trigger('change')
-    expect((w.emitted('setAxisPresentation') ?? []).length).toBe(emissionsAvant)
     expect(w.find('[data-presentation-axe-etendue-erreur]').text())
       .toContain('Le minimum doit être inférieur au maximum.')
     // Le champ contrôlé est ramené à la borne écrite : la valeur refusée ne
     // reste pas visible à côté de l'erreur.
     await nextTick()
     expect((min.element as HTMLInputElement).value).toBe('')
+    const specComise = await validerEditeur(w)
+    expect(specComise.axes?.y?.minimum).toBeUndefined()
   })
 
   it('une borne illisible affiche « Saisissez un nombre. », distincte du message d’inversion, et le champ retrouve la borne écrite', async () => {
     const w = await monterDialog(specBarres({ axes: { y: { maximum: 500 } } }))
     await ouvrirDetailAxe(w, 'y')
-    const emissionsAvant = (w.emitted('setAxisPresentation') ?? []).length
 
     const max = w.find('[data-presentation-axe-max="y"]')
     expect((max.element as HTMLInputElement).value).toBe('500')
     await max.setValue('abc')
     await max.trigger('change')
-    expect((w.emitted('setAxisPresentation') ?? []).length).toBe(emissionsAvant)
     const erreur = w.find('[data-presentation-axe-etendue-erreur]')
     expect(erreur.text()).toContain('Saisissez un nombre.')
     expect(erreur.text()).not.toContain('inférieur')
     await nextTick()
     expect((max.element as HTMLInputElement).value).toBe('500')
+    const specComise = await validerEditeur(w)
+    expect(specComise.axes?.y?.maximum).toBe(500)
   })
 
   it('étendue qui inverse le domaine naturel (données réduites) : le résumé de la bande ne la prétend pas appliquée et le détail dit pourquoi', async () => {
@@ -617,13 +662,12 @@ describe('dialogue Présentation — champs d’étendue (#1612)', () => {
     expect(w.find('[data-presentation-axe-hors-etendue]').exists()).toBe(false)
   })
 
-  it('l’aperçu du dialogue rend la même flèche que l’Aperçu partagé', async () => {
+  it('la spec commise rend la même flèche dans l’Aperçu partagé', async () => {
     const spec = specBarres({ axes: { y: { maximum: 500 } } })
     const w = await monterDialog(spec)
-    const apercu = w.find('[data-presentation-apercu]')
-    expect(apercu.findAll('[data-etendue-fleche="max"]')).toHaveLength(1)
+    const specComise = await validerEditeur(w)
 
-    const lecteur = monterApercu(spec)
+    const lecteur = monterApercu(specComise)
     await nextTick()
     expect(lecteur.findAll('[data-etendue-fleche="max"]')).toHaveLength(1)
   })
@@ -636,8 +680,8 @@ async function settle(): Promise<void> {
   }
 }
 
-describe('Atelier — l’étendue posée dans le dialogue s’applique en direct partout (#1612)', () => {
-  it('Modifier, aperçu du dialogue et document portent la même étendue ; annuler la défait', async () => {
+describe('Atelier — l’étendue posée dans l’Éditeur se commet au Valider partout (#1612, #1666)', () => {
+  it('Modifier et document portent la même étendue après Valider ; annuler la défait', async () => {
     const ctx = {
       reference: ref(reference),
       cohorts: ref(cohorts),
@@ -648,34 +692,51 @@ describe('Atelier — l’étendue posée dans le dialogue s’applique en direc
     }
     const doc = ref<CahierDocument>(documentPour(specBarres()))
     const Harness = defineComponent({
-      components: { DocumentEditor, DialoguePresentationFigure },
+      components: { DocumentEditor, DataChooser },
       setup() {
         const edRef = ref<any>(null)
+        const editeurOuvert = ref(true)
+        const state = () => edRef.value?.toolbarState
         const figureCourant = computed<CahierNode | null>(() =>
           (edRef.value?.toolbarState as { figureNode?: CahierNode | null } | undefined)?.figureNode ?? null)
-        function setAxisPresentation(axe: 'x' | 'y', change: any) {
-          edRef.value?.toolbarActions.setFigureAxisPresentation(axe, change)
+        const specCourant = computed(() => state()?.figureSpec ?? null)
+        const attrsCourant = computed(() => state()?.figureAttrs ?? {})
+        const elementsCourant = computed(() =>
+          ((figureCourant.value?.content ?? []) as Array<{ type?: unknown }>).map((c) => String(c.type)))
+        function appliquer(spec: CahierFigureSpec, opts: any, liste: any) {
+          edRef.value?.toolbarActions.applyFigureSpec(spec, liste, opts?.presentation ?? null)
+          editeurOuvert.value = false
         }
-        function reinitialiser() { edRef.value?.toolbarActions.reinitialiserPresentation() }
-        return { doc, edRef, figureCourant, setAxisPresentation, reinitialiser, reference, cohorts, discovery, territoire }
+        function rouvrirEditeur() { editeurOuvert.value = true }
+        return {
+          doc, edRef, editeurOuvert, figureCourant, specCourant, attrsCourant, elementsCourant,
+          reference, discovery, territoire, prereglages: FIGURE_PREREGLAGES, appliquer, rouvrirEditeur,
+        }
       },
       template: `
         <DocumentEditor ref="edRef" :model-value="doc" :editable="true" @update:modelValue="doc = $event" />
-        <DialoguePresentationFigure
-          v-if="figureCourant"
-          :open="true"
-          :figure-node="figureCourant"
-          :reference="reference"
-          :cohorts="cohorts"
+        <DataChooser
+          v-if="editeurOuvert && specCourant"
+          :open="editeurOuvert"
           :discovery="discovery"
           :loading="false"
-          :erreur="null"
+          :error="null"
+          :level="specCourant.rows.level"
+          :spec="specCourant"
+          :prereglages="prereglages"
+          :reference="reference"
           :territoire="territoire"
-          @set-axis-presentation="setAxisPresentation"
-          @reset="reinitialiser"
+          :elements-figure="elementsCourant"
+          :largeur-figure="attrsCourant.width"
+          :hauteur-figure="attrsCourant.height"
+          :alignement-figure="attrsCourant.align"
+          section-cible="axes"
+          @save="appliquer"
+          @cancel="editeurOuvert = false"
         />
       `,
     })
+    stubFetchValeurs()
     const wrapper = mount(Harness, {
       global: {
         provide: { cahierFigureContext: ctx, cahierTerritoire: ref(territoire) },
@@ -705,21 +766,21 @@ describe('Atelier — l’étendue posée dans le dialogue s’applique en direc
       return trouve
     }
 
-    await wrapper.find('[data-onglet="axes"]').trigger('click')
-    await nextTick()
-    await wrapper.find('[data-presentation-ligne="axe-y"]').trigger('click')
-    await nextTick()
     const max = wrapper.find('[data-presentation-axe-max="y"]')
     expect(max.exists()).toBe(true)
     await max.setValue('500')
     await max.trigger('change')
     await settle()
 
+    // Brouillon vivant : le compte hors étendue paraît dans le détail, le document attend le Valider.
+    expect(wrapper.find('[data-presentation-axe-hors-etendue]').text()).toContain('1 valeur hors de l’étendue')
+    expect((figureCourant().attrs.spec as CahierFigureSpec).axes?.y?.maximum).toBeUndefined()
+
+    await wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!.trigger('click')
+    await settle()
     expect((figureCourant().attrs.spec as CahierFigureSpec).axes?.y?.maximum).toBe(500)
     expect(documentInvalidPath({ type: 'doc', content: [sansConditionsRef(figureCourant().toJSON())] })).toBeNull()
-    expect(wrapper.find('[data-presentation-apercu] [data-etendue-fleche="max"]').exists()).toBe(true)
     expect(wrapper.find('.cahier-doc-root [data-etendue-fleche="max"]').exists()).toBe(true)
-    expect(wrapper.find('[data-presentation-axe-hors-etendue]').text()).toContain('1 valeur hors de l’étendue')
 
     ed.commands.undo()
     await settle()
@@ -727,7 +788,13 @@ describe('Atelier — l’étendue posée dans le dialogue s’applique en direc
     await settle()
     expect((figureCourant().attrs.spec as CahierFigureSpec).axes?.y?.maximum).toBeUndefined()
 
+    ;(wrapper.vm as any).rouvrirEditeur()
+    await settle()
+    await wrapper.find('[data-onglet="mise-en-page"]').trigger('click')
+    await settle()
     await wrapper.find('[data-presentation-reinitialiser]').trigger('click')
+    await settle()
+    await wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!.trigger('click')
     await settle()
     expect((figureCourant().attrs.spec as CahierFigureSpec).axes).toBeUndefined()
   })

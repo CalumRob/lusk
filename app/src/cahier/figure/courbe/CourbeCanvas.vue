@@ -25,6 +25,9 @@ import {
 import type { Territoire } from '@/payload/types'
 import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
 import CahierLineChart from '@/cahier/figure/marks/CahierLineChart.vue'
+import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
+import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
+import type { FigureColourLegend, FigureLegendEntry } from '@/cahier/figure/core/types'
 import {
   definirLibelleSerie, definirTerritoireSerie, deplacerSerie, retirerSerie,
 } from '@/cahier/figure/courbe/brouillon'
@@ -34,7 +37,7 @@ import { idSerie } from '@/cahier/figure/courbe/types'
 import type { FigureTerritoryBinding } from '@/cahier/figure/barres/types'
 import { hauteurDessinFigurePx } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { stylesFigureReduite } from '@/cahier/figure/dialogue/toile'
-import { HAUTEUR_FIGURE_DEFAUT, type HauteurFigure } from '@/cahier/document'
+import { HAUTEUR_FIGURE_DEFAUT, type AlignementFigure, type HauteurFigure } from '@/cahier/document'
 import type { FigureSpacing } from '@/cahier/figure/types'
 import { idParentModele, libelleTerritoireBinding } from '@/cahier/figure/core/generateur'
 import { nomSerieEcrite } from '@/cahier/figure/core/noms'
@@ -52,6 +55,8 @@ const props = defineProps<{
   cible: { kind: 'nouvelle' } | { kind: 'cellule'; serieId: string }
   /** Le palier de hauteur de la Figure éditée (#1663 revue round 5) : la toile dessine à la hauteur de la page (défaut Normal, loi des facettes de rendu). */
   hauteurFigure?: HauteurFigure
+  /** L'alignement du Brouillon (#1666) : marges de la page sur la boîte de la toile. */
+  alignementFigure?: AlignementFigure
   /** La densité résolue de la Figure éditée : son écart s'ajoute au palier, comme en page. */
   espacement?: FigureSpacing
   /**
@@ -63,6 +68,11 @@ const props = defineProps<{
   echelleFigure?: number
   largeurFigureReduitePx?: number
   hauteurFigureReduitePx?: number
+  /** La légende du Brouillon (#1666) : seulement si l'élément `figureLegend` est présent (même présence que la page). */
+  legendPresent?: boolean
+  legendEntries?: readonly FigureLegendEntry[]
+  legendMarkColors?: Readonly<Record<string, string>>
+  colourLegend?: FigureColourLegend | null
 }>()
 
 const emit = defineEmits<{
@@ -83,6 +93,7 @@ const stylesFigure = computed(() => stylesFigureReduite({
   largeurReduitePx: props.largeurFigureReduitePx ?? 0,
   hauteurReduitePx: props.hauteurFigureReduitePx ?? 0,
   echelle: props.echelleFigure ?? 1,
+  alignement: props.alignementFigure,
 }))
 
 const MODELE_VIDE: FigureCourbeModel = {
@@ -234,6 +245,10 @@ const noteCible = computed(() => {
         @add-serie="emit('ajouter')"
       />
         </div>
+        <!-- La légende du Brouillon (#1666) : échelle ou entrées du modèle, seulement si l'élément est présent. -->
+        <CahierColourScaleLegend v-if="legendPresent && colourLegend" :legend="colourLegend" />
+        <CahierFigureLegend v-else-if="legendPresent && legendEntries?.length" :entries="legendEntries" :mark-colors="legendMarkColors" />
+
       </div>
     </div>
     </div>

@@ -1,7 +1,8 @@
 /**
  * Le squelette partagé des dialogues de figure (#1606) : en-tête Type + bande
- * OngletsDonnees, grille du corps (toile pleine largeur puis liste / détail),
- * bascule liste ↔ détail sur téléphone avec retour, et pied d'actions.
+ * OngletsDonnees (hors mode sections), mode sections (toile + tiroirs),
+ * mode état, et pied d'actions. (L'ancien mode colonnes liste/détail est
+ * supprimé en #1666 revue.)
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -37,7 +38,7 @@ function monter(
 describe('Squelette partagé des dialogues de figure (#1606)', () => {
   it('porte l’en-tête Type et la vraie bande OngletsDonnees, avec select / retirer', async () => {
     const w = monter(
-      { typeLabel: 'Type', onglets, ariaLabelOnglets: 'Dimensions' },
+      { mode: 'etat', typeLabel: 'Type', onglets, ariaLabelOnglets: 'Dimensions' },
       { type: '<button class="type-essai">Barres</button>' },
     )
 
@@ -68,71 +69,6 @@ describe('Squelette partagé des dialogues de figure (#1606)', () => {
     expect(w.find('.choix-donnees__strip').exists()).toBe(false)
   })
 
-  it('place la toile en tête pleine largeur puis liste et détail, et un pied hors du corps', () => {
-    const w = monter({}, {
-      toile: '<div class="toile-essai">Aperçu</div>',
-      liste: '<div class="liste-essai">Liste</div>',
-      detail: '<div class="detail-essai">Détail</div>',
-      pied: '<div class="pied-essai">Actions</div>',
-    })
-
-    const corps = w.find('.choix-donnees__corps')
-    expect(corps.exists()).toBe(true)
-    expect(Array.from(corps.element.children).map((el) => el.classList[0])).toEqual([
-      'choix-donnees__toile',
-      'choix-donnees__gauche',
-      'choix-donnees__droite',
-    ])
-    expect(corps.find('.choix-donnees__toile > .toile-essai').exists()).toBe(true)
-    expect(corps.find('.choix-donnees__gauche .liste-essai').exists()).toBe(true)
-    expect(corps.find('.choix-donnees__droite .detail-essai').exists()).toBe(true)
-    expect(w.find('.choix-donnees__pied .pied-essai').exists()).toBe(true)
-    expect(corps.find('.pied-essai').exists()).toBe(false)
-  })
-
-  it('la toile est un élément de grille pleine largeur possédé par le squelette, sans règle du consommateur', () => {
-    const w = monter({}, {
-      toile: '<div class="toile-essai">Aperçu de la Présentation</div>',
-    })
-
-    expect(w.find('.choix-donnees__corps > .choix-donnees__toile > .toile-essai').exists()).toBe(true)
-
-    const css = readFileSync(resolve(process.cwd(), 'src/cahier/figure/dialogue/dialogueFigure.css'), 'utf8').replace(/\r\n/g, '\n')
-    expect(css).toMatch(/\.choix-donnees__toile\s*\{\s*display:\s*contents;\s*\}/)
-    const debutRegleToile = css.indexOf('.choix-donnees__toile > *')
-    expect(debutRegleToile, 'règle pleine largeur de la toile').toBeGreaterThan(-1)
-    const regleToile = css.slice(debutRegleToile, css.indexOf('}', debutRegleToile) + 1)
-    expect(regleToile).toContain('.choix-donnees__toile > *')
-    expect(regleToile).toContain('.choix-donnees__toile > .panneau-marque > *')
-    expect(regleToile).toMatch(/grid-column:\s*1\s*\/\s*-1/)
-    expect(regleToile).toMatch(/min-width:\s*0/)
-  })
-
-  it('sur téléphone, une seule colonne : liste ↔ détail et lien retour', async () => {
-    stubPhone(true)
-    const w = monter({ mobileStep: 'details', backLabel: 'Indicateur' }, {
-      liste: '<div class="liste-essai">Liste</div>',
-      detail: '<div class="detail-essai">Détail</div>',
-    })
-
-    expect(w.find('.choix-donnees__gauche').classes()).toContain('choix-donnees__pane--hidden-mobile')
-    expect(w.find('.choix-donnees__droite').classes()).not.toContain('choix-donnees__pane--hidden-mobile')
-    const retour = w.find('.choix-donnees__back')
-    expect(retour.exists()).toBe(true)
-    expect(retour.text()).toBe('← Indicateur')
-    await retour.trigger('click')
-    expect(w.emitted('back')).toHaveLength(1)
-
-    await w.setProps({ mobileStep: 'list' })
-    expect(w.find('.choix-donnees__gauche').classes()).not.toContain('choix-donnees__pane--hidden-mobile')
-    expect(w.find('.choix-donnees__droite').classes()).toContain('choix-donnees__pane--hidden-mobile')
-  })
-
-  it('ne rend pas le lien retour sur bureau', () => {
-    const w = monter({ mobileStep: 'list', backLabel: 'Indicateur' })
-    expect(w.find('.choix-donnees__back').exists()).toBe(false)
-  })
-
   it('mode état : l’état remplace le corps et la toile, le pied reste', () => {
     const w = monter({ mode: 'etat' }, {
       etat: '<p class="etat-essai">Chargement</p>',
@@ -146,15 +82,15 @@ describe('Squelette partagé des dialogues de figure (#1606)', () => {
     expect(w.find('.choix-donnees__pied .pied-essai').exists()).toBe(true)
   })
 
-  it('émet clic-ailleurs sur un clic propre du corps ou d’une colonne', async () => {
-    const w = monter({}, {
-      liste: '<div class="liste-essai">Liste</div>',
-      detail: '<div class="detail-essai">Détail</div>',
+  it('émet clic-ailleurs sur un clic propre du corps ou d’une colonne (mode sections)', async () => {
+    const w = monter({ mode: 'sections', sections: [{ id: 'donnees', label: 'Données', choix: 'Choix D', actif: true, ouvert: true }] }, {
+      toile: '<div class="toile-essai">Toile</div>',
+      section: '<div class="section-essai">Section</div>',
     })
 
-    await w.find('.choix-donnees__corps').trigger('click')
-    await w.find('.choix-donnees__gauche').trigger('click')
-    await w.find('.choix-donnees__droite').trigger('click')
+    await w.find('.choix-donnees__corps--sections').trigger('click')
+    await w.find('.choix-donnees__toile-gauche').trigger('click')
+    await w.find('.choix-donnees__sections-colonne').trigger('click')
     expect(w.emitted('clic-ailleurs')).toHaveLength(3)
   })
 
@@ -244,7 +180,6 @@ describe('Squelette partagé des dialogues de figure (#1606)', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/cahier/figure/dialogue/dialogueFigure.css'), 'utf8').replace(/\r\n/g, '\n')
     expect(css).toContain('.choix-donnees { display: grid;')
     expect(css).toContain('@media (max-width: 760px) {')
-    expect(css).toContain('.choix-donnees__pane--hidden-mobile { display: none !important; }')
     for (const selecteur of [
       '.choix-donnees__ligne', '.choix-donnees__liste', '.choix-donnees__bascule',
       '.choix-donnees__details', '.choix-donnees__item', '.choix-donnees__theme',

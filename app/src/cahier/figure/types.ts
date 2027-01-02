@@ -78,9 +78,27 @@ export interface FigureDisplay {
   names?: boolean
 }
 
+/**
+ * La présentation portée par le Brouillon de figure (#1666) qui ne vit pas
+ * dans la spec : la présence des éléments de texte (des nœuds du document,
+ * leur présence est la vérité, #1607) et la Mise en page portée par les
+ * attributs du nœud Figure (largeur, hauteur, alignement). Tout le reste de
+ * la présentation (espacement, axes, couleurs, style, repères, drapeaux de
+ * toile) est dans la spec et passe par les opérations de figure.
+ */
+export interface PresentationFigureBrouillon {
+  /** Les types de nœuds de texte présents dans la figure commise (ordre libre). */
+  elements?: readonly string[]
+  largeur?: import('@/cahier/document').LargeurFigure
+  hauteur?: import('@/cahier/document').HauteurFigure
+  alignement?: import('@/cahier/document').AlignementFigure
+}
+
 /** Options de l'insertion d'une Figure (« Nue » = aucun nœud de texte, #1607). */
 export interface OptionsInsertionFigure {
   nue?: boolean
+  /** La présentation du Brouillon, commise dans le même pas que la spec (#1666). */
+  presentation?: PresentationFigureBrouillon
 }
 
 /** Les textes de l'auteur ; absents, l'élément est généré depuis ses variables. */

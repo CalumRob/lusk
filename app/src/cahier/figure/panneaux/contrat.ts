@@ -12,7 +12,7 @@ import type { FigureCourbeSpec } from '../courbe/types'
 import type { FigureAnneauSpec } from '../anneau/types'
 import type { OngletDonnee } from '../OngletsDonnees.vue'
 import type { ModifsSelection, ToucheSelection } from './selection'
-import type { HauteurFigure } from '../../document'
+import type { AlignementFigure, HauteurFigure } from '../../document'
 import type {
   CahierFigureSpec, CahierFigureSpecResolu, FigureCell, FigureColourSource, FigureCouleurSourcePar, FigureEncoding, FigureLevel,
 } from '../types'
@@ -274,6 +274,8 @@ export interface PropsPanneau {
   specResolue?: CahierFigureSpecResolu | null
   /** La catégorie de hauteur de la Figure éditée, pour la toile (défaut `normal`). */
   hauteurFigure?: HauteurFigure
+  /** L'alignement du Brouillon (#1666), pour les marges de la boîte de la toile (défaut `left`). */
+  alignementFigure?: AlignementFigure
   /**
    * La taille RÉELLE de la Figure dans le Format courant, en px (#1663 revue
    * round 10) : seule la figure est disposée à cette largeur puis réduite
@@ -294,6 +296,13 @@ export interface PropsPanneau {
   activeEncoding: FigureEncoding | null
   onglet: OngletPanneau
   cohorts: readonly AdmittedCohort[]
+  /**
+   * Les éléments de texte présents dans le Brouillon (#1666) : la toile lit la
+   * même présence que la page (sans `figureAxisY`, aucun titre d'axe Y n'est
+   * réservé ; sans `figureLegend`, aucune légende n'est dessinée) ; absent =
+   * tous présents (montages isolés des panneaux).
+   */
+  elementsPresents?: readonly string[]
 }
 
 /** Entrée du registre des panneaux, clé = nom de panneau du descripteur de marque. */

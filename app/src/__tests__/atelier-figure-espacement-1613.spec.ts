@@ -11,7 +11,7 @@ import { mount, type VueWrapper } from '@vue/test-utils'
 import { computed, defineComponent, nextTick, ref } from 'vue'
 import { NodeSelection } from '@tiptap/pm/state'
 
-import DialoguePresentationFigure from '@/cahier/figure/DialoguePresentationFigure.vue'
+import DataChooser from '@/cahier/figure/DataChooser.vue'
 import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
 import DocumentEditor from '@/atelier/DocumentEditor.vue'
 import { figureSpecInvalidPath, type CahierDocument, type CahierNode } from '@/cahier/document'
@@ -24,7 +24,7 @@ import { ecartHauteurDessinFigure, resoudreEspacementFigure } from '@/cahier/fig
 import { CAHIER_SCATTER_HEIGHTS } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { etatMiseEnPage } from '@/cahier/figure/miseEnPageStyle'
 import { figurePresentationResumeMiseEnPage } from '@/cahier/content'
-import { figurePourPrereglage } from '@/cahier/figure/prereglages'
+import { figurePourPrereglage, FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
@@ -158,18 +158,26 @@ function monterApercu(spec: CahierFigureSpec) {
   return wrapper
 }
 
+/** L'Éditeur de figure sur la même spec (#1666) : les sections de présentation y vivent. */
 async function monterDialog(spec: CahierFigureSpec) {
-  const wrapper = mount(DialoguePresentationFigure, {
+  const wrapper = mount(DataChooser, {
+    attachTo: document.body,
     props: {
       conditionsDuCahier: LISTE_CONDITIONS_VIDE,
       open: true,
-      figureNode: figureNode(spec),
+      spec,
+      level: spec.rows.level,
+      prereglages: FIGURE_PREREGLAGES,
       reference,
-      cohorts,
+      cohorts: undefined,
       discovery,
       loading: false,
-      erreur: null,
+      error: null,
       territoire,
+      elementsFigure: SIX,
+      largeurFigure: 'full',
+      hauteurFigure: 'normal',
+      alignementFigure: 'left',
     },
   })
   montages.push(wrapper)
@@ -181,16 +189,14 @@ async function choisirDimension(wrapper: VueWrapper<any>, id: string): Promise<v
   await wrapper.find(`[data-onglet="${id}"]`).trigger('click')
 }
 
-async function choisirLigne(wrapper: VueWrapper<any>, id: string): Promise<void> {
-  await wrapper.find(`[data-presentation-ligne="${id}"]`).trigger('click')
-}
-
-function nomsLignes(wrapper: VueWrapper<any>): string[] {
-  return wrapper.findAll('.choix-donnees__item-label').map((n) => n.text())
-}
-
-function resumesLignes(wrapper: VueWrapper<any>): string[] {
-  return wrapper.findAll('.choix-donnees__item-detail').map((n) => n.text())
+async function validerEditeur(wrapper: VueWrapper<any>): Promise<CahierFigureSpec> {
+  const bouton = wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')
+  expect(bouton, 'bouton Valider').toBeTruthy()
+  await bouton!.trigger('click')
+  await nextTick()
+  const saves = wrapper.emitted('save')
+  expect(saves?.length).toBeTruthy()
+  return (saves!.at(-1)![0] as CahierFigureSpec)
 }
 
 describe('Espacement — spec, validation et résolution (#1613)', () => {
@@ -353,14 +359,13 @@ describe('Espacement — rendu Aperçu (#1613)', () => {
     }
   })
 
-  it('la marge basse émise est identique en Aperçu, Modifier et aperçu du dialogue (round 3)', async () => {
+  it('la marge basse émise est identique en Aperçu et Modifier (round 3)', async () => {
     // Barres à nom sur une ligne : extension droite 21 + garde 3 = 24, partout pareil.
     const apercu = monterApercu(specBarres())
     await nextTick()
     expect(apercu.find('[data-cahier-figure]').attributes('style')).toContain('--figure-axis-y-bottom: 24px')
     const { wrapper } = await monterEditeurAvecDialogue(figureNode(specBarres()))
     expect(wrapper.find('.ProseMirror [data-cahier-figure]').attributes('style')).toContain('--figure-axis-y-bottom: 24px')
-    expect(wrapper.find('[data-presentation-apercu] [data-cahier-figure]').attributes('style')).toContain('--figure-axis-y-bottom: 24px')
   })
 
   it('le diamètre de l’Anneau suit la même loi (base Hauteur × ½, écart ±24)', async () => {
@@ -378,41 +383,46 @@ describe('Espacement — rendu Aperçu (#1613)', () => {
   })
 })
 
-describe('Espacement — dialogue Présentation (#1613)', () => {
-  it('la rangée Espacement rejoint Mise en page, avec résumé vivant et contrôle', async () => {
+describe('Espacement — section Mise en page de l’Éditeur (#1613, #1666)', () => {
+  it('le groupe Espacement rejoint Mise en page, avec résumé vivant et contrôle du brouillon', async () => {
     const w = await monterDialog(specBarres())
     await choisirDimension(w, 'mise-en-page')
     expect(w.find('[data-onglet="mise-en-page"]').text()).toContain('100 % · Normale · Gauche · Normal')
-    expect(nomsLignes(w)).toEqual(['Largeur', 'Hauteur', 'Alignement', 'Espacement'])
-    expect(resumesLignes(w)).toEqual(['100 %', 'Normale', 'Gauche', 'Normal'])
-
-    await choisirLigne(w, 'mise-espacement')
-    expect(w.find('[data-presentation-detail]').text()).toContain('Espacement')
-    expect(w.find('[data-presentation-etat]').text()).toBe('Normal')
+    expect(w.findAll('[data-presentation-controle="mise-largeur"] [data-presentation-option]').map((o) => o.text())).toEqual(['100 %', '2/3', '1/2', '1/3'])
+    expect(w.findAll('[data-presentation-controle="mise-hauteur"] [data-presentation-option]').map((o) => o.text())).toEqual(['Compacte', 'Normale', 'Haute'])
     const options = w.findAll('[data-presentation-controle="mise-espacement"] [data-presentation-option]')
     expect(options.map((o) => o.attributes('data-presentation-option'))).toEqual(['compact', 'normal', 'aere'])
     expect(options.map((o) => o.text())).toEqual(['Compact', 'Normal', 'Aéré'])
     expect(w.find('[data-presentation-controle="mise-espacement"] [data-presentation-option="normal"]').attributes('aria-pressed')).toBe('true')
 
     await w.find('[data-presentation-controle="mise-espacement"] [data-presentation-option="aere"]').trigger('click')
-    expect(w.emitted('setFigureSpacing')!.at(-1)).toEqual(['aere'])
-
-    // L’état vivant suit la spec : bande, ligne, détail et aperçu.
-    await w.setProps({ figureNode: figureNode(specBarres({ spacing: 'aere' })) })
     await nextTick()
+    // L’état vivant suit le brouillon : résumé du tiroir et contrôle pressé.
     expect(w.find('[data-onglet="mise-en-page"]').text()).toContain('100 % · Normale · Gauche · Aéré')
-    expect(resumesLignes(w)).toEqual(['100 %', 'Normale', 'Gauche', 'Aéré'])
     expect(w.find('[data-presentation-controle="mise-espacement"] [data-presentation-option="aere"]').attributes('aria-pressed')).toBe('true')
-    expect(w.find('[data-presentation-apercu] [data-cahier-figure]').attributes('data-espacement')).toBe('aere')
+
+    // Au « Valider », la spec commise porte l’espacement ; l’Aperçu la rend.
+    const specComise = await validerEditeur(w)
+    expect(specComise.spacing).toBe('aere')
+    const apercu = monterApercu(specComise)
+    await nextTick()
+    expect(apercu.find('[data-cahier-figure]').attributes('data-espacement')).toBe('aere')
   })
 
-  it('l’aperçu reflète Compact puis revient à Normal par défaut', async () => {
-    const w = await monterDialog(specNuage({ spacing: 'compact' }))
+  it('le résumé reflète Compact puis Normal par défaut (spec neuve)', async () => {
+    const compact = await monterDialog(specNuage({ spacing: 'compact' }))
+    await choisirDimension(compact, 'mise-en-page')
+    expect(compact.find('[data-onglet="mise-en-page"]').text()).toContain('Compact')
+    const apercuCompact = monterApercu(specNuage({ spacing: 'compact' }))
     await nextTick()
-    expect(w.find('[data-presentation-apercu] [data-cahier-figure]').attributes('data-espacement')).toBe('compact')
-    await w.setProps({ figureNode: figureNode(specNuage()) })
+    expect(apercuCompact.find('[data-cahier-figure]').attributes('data-espacement')).toBe('compact')
+
+    const normal = await monterDialog(specNuage())
+    await choisirDimension(normal, 'mise-en-page')
+    expect(normal.find('[data-onglet="mise-en-page"]').text()).toContain('Normal')
+    const apercuNormal = monterApercu(specNuage())
     await nextTick()
-    expect(w.find('[data-presentation-apercu] [data-cahier-figure]').attributes('data-espacement')).toBe('normal')
+    expect(apercuNormal.find('[data-cahier-figure]').attributes('data-espacement')).toBe('normal')
   })
 })
 
@@ -435,35 +445,49 @@ async function monterEditeurAvecDialogue(nodeFigure: CahierNode) {
   const territoireCahier = ref(territoire)
   const doc = ref<CahierDocument>({ type: 'doc', content: [nodeFigure] })
   const Harness = defineComponent({
-    components: { DocumentEditor, DialoguePresentationFigure },
+    components: { DocumentEditor, DataChooser },
     setup() {
       const edRef = ref<any>(null)
+      const editeurOuvert = ref(true)
+      const state = () => edRef.value?.toolbarState
       const figureCourant = computed(() => {
-        const state = edRef.value?.toolbarState as { figureNode?: CahierNode | null } | undefined
-        return state?.figureNode ?? null
+        const s = edRef.value?.toolbarState as { figureNode?: CahierNode | null } | undefined
+        return s?.figureNode ?? null
       })
+      const specCourant = computed(() => state()?.figureSpec ?? null)
+      const attrsCourant = computed(() => state()?.figureAttrs ?? {})
+      const elementsCourant = computed(() =>
+        ((figureCourant.value?.content ?? []) as Array<{ type?: unknown }>).map((c) => String(c.type)))
+      function appliquer(spec: CahierFigureSpec, options: any, liste: any) {
+        edRef.value?.toolbarActions.applyFigureSpec(spec, liste, options?.presentation ?? null)
+        editeurOuvert.value = false
+      }
+      function rouvrirEditeur() { editeurOuvert.value = true }
       return {
-        doc, edRef, figureCourant, reference, cohorts, discovery, territoireCahier,
-        setFigureAttr: (name: string, value: unknown) => edRef.value?.toolbarActions.setFigureAttr(name, value),
-        setFigureSpacing: (value: unknown) => edRef.value?.toolbarActions.setFigureSpacing(value),
-        reinitialiser: () => edRef.value?.toolbarActions.reinitialiserPresentation(),
+        doc, edRef, editeurOuvert, figureCourant, specCourant, attrsCourant, elementsCourant,
+        reference, discovery, territoireCahier, prereglages: FIGURE_PREREGLAGES, appliquer, rouvrirEditeur,
       }
     },
     template: `
       <DocumentEditor ref="edRef" :model-value="doc" :editable="true" @update:modelValue="doc = $event" />
-      <DialoguePresentationFigure
-        v-if="figureCourant"
-        :open="true"
-        :figure-node="figureCourant"
-        :reference="reference"
-        :cohorts="cohorts"
+      <DataChooser
+        v-if="editeurOuvert && specCourant"
+        :open="editeurOuvert"
         :discovery="discovery"
         :loading="false"
-        :erreur="null"
+        :error="null"
+        :level="specCourant.rows.level"
+        :spec="specCourant"
+        :prereglages="prereglages"
+        :reference="reference"
         :territoire="territoireCahier"
-        @set-figure-attr="setFigureAttr"
-        @set-figure-spacing="setFigureSpacing"
-        @reset="reinitialiser"
+        :elements-figure="elementsCourant"
+        :largeur-figure="attrsCourant.width"
+        :hauteur-figure="attrsCourant.height"
+        :alignement-figure="attrsCourant.align"
+        section-cible="mise-en-page"
+        @save="appliquer"
+        @cancel="editeurOuvert = false"
       />
     `,
   })
@@ -494,46 +518,48 @@ async function monterEditeurAvecDialogue(nodeFigure: CahierNode) {
   return { wrapper, ed, figureNodeCourant }
 }
 
-describe('Espacement — Modifier, Aperçu et dialogue en accord, annulable (#1613)', () => {
+describe('Espacement — Modifier, Aperçu et Éditeur en accord, annulable (#1613, #1666)', () => {
   it('Modifier et Aperçu portent la même densité pour la même spec', async () => {
     const { wrapper } = await monterEditeurAvecDialogue(figureNode(specBarres({ spacing: 'aere' })))
-    await choisirDimension(wrapper as any, 'mise-en-page')
     // Modifier : le nœud de l’éditeur.
     const modifiee = wrapper.find('.ProseMirror [data-cahier-figure]')
     expect(modifiee.exists()).toBe(true)
     expect(modifiee.attributes('data-espacement')).toBe('aere')
-    // Aperçu du dialogue.
-    expect(wrapper.find('[data-presentation-apercu] [data-cahier-figure]').attributes('data-espacement')).toBe('aere')
+    // La section Mise en page de l’Éditeur résume la même densité.
+    expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('100 % · Normale · Gauche · Aéré')
     // Aperçu (DocumentRenderer seul) sur la même spec.
     const apercu = monterApercu(specBarres({ spacing: 'aere' }))
     await nextTick()
     expect(apercu.find('[data-cahier-figure]').attributes('data-espacement')).toBe('aere')
   })
 
-  it('choisir Compact change la spec, les trois rendus et s’annule ; la réinitialisation rend Normal', async () => {
+  it('choisir Compact dans l’Éditeur change la spec au Valider, les rendus suivent et s’annulent ; la réinitialisation rend Normal', async () => {
     const { wrapper, ed, figureNodeCourant } = await monterEditeurAvecDialogue(figureNode(specBarres()))
-    await choisirDimension(wrapper as any, 'mise-en-page')
-    await choisirLigne(wrapper as any, 'mise-espacement')
     await wrapper.find('[data-presentation-controle="mise-espacement"] [data-presentation-option="compact"]').trigger('click')
     await settle()
-    expect((figureNodeCourant().attrs.spec as CahierFigureSpec).spacing).toBe('compact')
-    expect(wrapper.find('[data-presentation-apercu] [data-cahier-figure]').attributes('data-espacement')).toBe('compact')
-    expect(wrapper.find('.ProseMirror [data-cahier-figure]').attributes('data-espacement')).toBe('compact')
+    // Brouillon vivant : le résumé du tiroir suit avant le commit.
     expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('100 % · Normale · Gauche · Compact')
+    await wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!.trigger('click')
+    await settle()
+    expect((figureNodeCourant().attrs.spec as CahierFigureSpec).spacing).toBe('compact')
+    expect(wrapper.find('.ProseMirror [data-cahier-figure]').attributes('data-espacement')).toBe('compact')
 
     ed.commands.undo()
     await settle()
     expect((figureNodeCourant().attrs.spec as CahierFigureSpec).spacing).toBeUndefined()
-    expect(wrapper.find('[data-presentation-apercu] [data-cahier-figure]').attributes('data-espacement')).toBe('normal')
+    expect(wrapper.find('.ProseMirror [data-cahier-figure]').attributes('data-espacement')).toBe('normal')
 
-    // Réinitialisation depuis le pied du dialogue.
+    // Réinitialisation depuis la section Mise en page, commise au Valider suivant.
+    ;(wrapper.vm as any).rouvrirEditeur()
+    await settle()
     await wrapper.find('[data-presentation-controle="mise-espacement"] [data-presentation-option="aere"]').trigger('click')
     await settle()
-    expect((figureNodeCourant().attrs.spec as CahierFigureSpec).spacing).toBe('aere')
     await wrapper.find('[data-presentation-reinitialiser]').trigger('click')
     await settle()
-    expect((figureNodeCourant().attrs.spec as CahierFigureSpec).spacing).toBeUndefined()
-    expect(wrapper.find('[data-presentation-apercu] [data-cahier-figure]').attributes('data-espacement')).toBe('normal')
     expect(wrapper.find('[data-onglet="mise-en-page"]').text()).toContain('100 % · Normale · Gauche · Normal')
+    await wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!.trigger('click')
+    await settle()
+    expect((figureNodeCourant().attrs.spec as CahierFigureSpec).spacing).toBeUndefined()
+    expect(wrapper.find('.ProseMirror [data-cahier-figure]').attributes('data-espacement')).toBe('normal')
   })
 })

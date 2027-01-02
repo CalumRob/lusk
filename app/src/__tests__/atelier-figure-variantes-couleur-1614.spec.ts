@@ -13,7 +13,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { NodeSelection } from '@tiptap/pm/state'
 
-import DialoguePresentationFigure from '@/cahier/figure/DialoguePresentationFigure.vue'
 import DocumentEditor from '@/atelier/DocumentEditor.vue'
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
 import type { CahierDocument, CahierNode } from '@/cahier/document'
@@ -35,7 +34,6 @@ import { cellKey } from '@/atelier/state'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
 import type { CleDimensionPresentation } from '@/cahier/figure/miseEnPageStyle'
 
-import { LISTE_CONDITIONS_VIDE } from '@/cahier/conditions/listeCahier'
 const cellX = { resource: 'rx', coordinates: {} }
 const cellY = { resource: 'ry', coordinates: {} }
 const reference: Territoire[] = atelierReferenceFixture
@@ -411,57 +409,11 @@ describe('Boîte à outils — rangée des variantes de couleur (#1614)', () => 
   })
 })
 
-/* ---------------------------------------------------------- dialogue : ouverture sur Couleurs */
+/* ---------------------------------------------------------- (dialogue Présentation supprimé en #1666 :
+   l'ouverture sur Couleurs se fait dans l'Éditeur, testée par
+   cahier-figure-editeur-presentation-1666.spec.ts) */
 
-function monterDialog(props: Record<string, unknown> = {}) {
-  const wrapper = mount(DialoguePresentationFigure, {
-    attachTo: hote(),
-    global: { stubs: { teleport: true } },
-    props: {
-      conditionsDuCahier: LISTE_CONDITIONS_VIDE,
-      open: true,
-      figureNode: figureNode(specNuage()),
-      reference,
-      cohorts,
-      discovery,
-      loading: false,
-      erreur: null,
-      ...props,
-    },
-  })
-  montages.push(wrapper)
-  return wrapper
-}
-
-describe('Dialogue Présentation — ouverture sur une dimension (#1614)', () => {
-  it('par défaut, l’ouverture reste sur Textes', () => {
-    const w = monterDialog()
-    expect(w.find('[data-onglet="textes"]').attributes('aria-pressed')).toBe('true')
-    expect(w.find('[data-onglet="couleurs"]').attributes('aria-pressed')).toBe('false')
-    expect(w.find('[data-presentation-ligne="title"]').exists()).toBe(true)
-  })
-
-  it('dimensionInitiale « couleurs » : la bande et la rangée Couleur de la figure sont actives à l’ouverture', async () => {
-    const w = monterDialog({ dimensionInitiale: 'couleurs' })
-    await nextTick()
-    expect(w.find('[data-onglet="couleurs"]').attributes('aria-pressed')).toBe('true')
-    expect(w.find('[data-onglet="textes"]').attributes('aria-pressed')).toBe('false')
-    expect(w.find('[data-presentation-ligne="couleur-marque"]').exists()).toBe(true)
-    expect(w.find('[data-presentation-detail]').text()).toContain('Couleur de la figure')
-  })
-
-  it('réouverture sur Couleurs après une première ouverture par défaut', async () => {
-    const w = monterDialog()
-    expect(w.find('[data-onglet="textes"]').attributes('aria-pressed')).toBe('true')
-    await w.setProps({ open: false })
-    await w.setProps({ open: true, dimensionInitiale: 'couleurs' })
-    await nextTick()
-    expect(w.find('[data-onglet="couleurs"]').attributes('aria-pressed')).toBe('true')
-    expect(w.find('[data-presentation-ligne="couleur-marque"]').exists()).toBe(true)
-  })
-})
-
-/* ---------------------------------------------------------- éditeur : application + annulation + Plus… */
+/* ---------------------------------------------------------- éditeur : application + annulation */
 
 async function settle(): Promise<void> {
   for (let i = 0; i < 5; i += 1) {
@@ -483,7 +435,7 @@ async function monterEditeurVariantes(nodeFigure: CahierNode) {
   const presentationOuverte = ref(false)
   const dimensionInitiale = ref<CleDimensionPresentation | null>(null)
   const Harness = defineComponent({
-    components: { DocumentEditor, EditorToolbar, DialoguePresentationFigure },
+    components: { DocumentEditor, EditorToolbar },
     setup() {
       const edRef = ref<any>(null)
       const state = () => edRef.value?.toolbarState
@@ -537,23 +489,6 @@ async function monterEditeurVariantes(nodeFigure: CahierNode) {
         @set-figure-bars="setFigureBars"
         @set-figure-courbe="setFigureCourbe"
         @set-figure-repere="setFigureRepere"
-      />
-      <DialoguePresentationFigure
-        v-if="figureCourant && presentationOuverte"
-        :open="presentationOuverte"
-        :figure-node="figureCourant"
-        :reference="reference"
-        :cohorts="cohorts"
-        :discovery="discovery"
-        :loading="false"
-        :erreur="null"
-        :dimension-initiale="dimensionInitiale"
-        :figure-mark-color="state()?.figureMarkColor"
-        :figure-categories="state()?.figureCategories"
-        :figure-colour-type="state()?.figureColourType"
-        @set-figure-mark-color="setFigureMarkColor"
-        @set-figure-colours="setFigureColours"
-        @close="presentationOuverte = false"
       />
     `,
     data() {
@@ -613,14 +548,4 @@ describe('Variantes dans l’éditeur — application, annulation, « Plus… »
     expect(bouton().attributes('aria-pressed')).toBe('true')
   })
 
-  it('« Plus… » : le dialogue Présentation s’ouvre sur Couleurs, depuis la rangée de la boîte à outils', async () => {
-    const { wrapper } = await monterEditeurVariantes(
-      figureNode(specNuage(), [{ type: 'figureTitle', attrs: { auto: true } }]),
-    )
-    await wrapper.find('[data-variante-plus]').trigger('click')
-    await settle()
-    expect(wrapper.find('[data-onglet="couleurs"]').attributes('aria-pressed')).toBe('true')
-    expect(wrapper.find('[data-presentation-ligne="couleur-marque"]').exists()).toBe(true)
-    expect(wrapper.find('[data-presentation-detail]').text()).toContain('Couleur de la figure')
-  })
 })

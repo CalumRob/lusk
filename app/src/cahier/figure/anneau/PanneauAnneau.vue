@@ -553,12 +553,18 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
 import { computed } from 'vue'
 import AnneauCanvas from './AnneauCanvas.vue'
 import { resoudreEspacementFigure } from '../espacement'
+import { legendeFigurePresente } from '../elementsTexte'
 import type { PropsPanneau } from '../panneaux'
 
 const props = defineProps<PropsPanneau>()
 const ctl = computed(() => props.controleur as ControleurPanneauAnneau)
 /** La densité résolue du brouillon, pour le diamètre de la toile (#1663 revue round 5). */
 const espacementFigure = computed(() => resoudreEspacementFigure(props.brouillon))
+/** La légende du Brouillon (#1666) : même présence que la page (`figureLegend`), entrées du modèle. */
+const legendePresente = computed(() => legendeFigurePresente(props.elementsPresents))
+const entreesLegende = computed(() => props.modele?.legend.entries ?? [])
+const marquesLegende = computed<Record<string, string>>(() =>
+  Object.fromEntries(entreesLegende.value.flatMap((entree) => (entree.color ? [[entree.key, entree.color]] : []))))
 </script>
 
 <template>
@@ -573,12 +579,17 @@ const espacementFigure = computed(() => resoudreEspacementFigure(props.brouillon
       :discovery="props.discovery"
       :cible="ctl.cibleAnneau"
       :hauteur-figure="props.hauteurFigure"
+      :alignement-figure="props.alignementFigure"
       :espacement="espacementFigure"
       :largeur-figure-px="props.largeurFigurePx"
       :echelle-figure="props.echelleFigure"
       :largeur-figure-reduite-px="props.largeurFigureReduitePx"
       :hauteur-figure-reduite-px="props.hauteurFigureReduitePx"
       :cellule-courante="ctl.celluleCourante()"
+      :legend-present="legendePresente"
+      :legend-entries="entreesLegende"
+      :legend-mark-colors="marquesLegende"
+      :colour-legend="props.modele?.colourLegend ?? null"
       :loading="props.loading"
       @update:spec="ctl.surPartieAnneau($event)"
       @cibler-anneau="(anneauId: string) => ctl.definirCibleAnneau({ kind: 'anneau', anneauId })"

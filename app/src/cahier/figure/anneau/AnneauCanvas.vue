@@ -50,7 +50,7 @@ import {
 import type { FigureSort } from '../core/tri'
 import type { FigureCell, FigureSpacing } from '../types'
 import { stylesFigureReduite } from '../dialogue/toile'
-import type { HauteurFigure } from '@/cahier/document'
+import type { AlignementFigure, HauteurFigure } from '@/cahier/document'
 import { libelleTerritoireBinding } from '../core/generateur'
 import { verbaliserFiltre } from '../core/filtre'
 import { resoudreFiltreDepuisListe, type ListeConditionsCahier } from '@/cahier/conditions/listeCahier'
@@ -61,6 +61,9 @@ import GroupeControles from '../toile/GroupeControles.vue'
 import BoutonToile from '../toile/BoutonToile.vue'
 import LigneSegmentToile from '../toile/LigneSegmentToile.vue'
 import NoteCibleToile from '../toile/NoteCibleToile.vue'
+import CahierColourScaleLegend from '../CahierColourScaleLegend.vue'
+import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
+import type { FigureColourLegend, FigureLegendEntry } from '../core/types'
 
 const props = withDefaults(defineProps<{
   spec: FigureAnneauSpec
@@ -75,6 +78,8 @@ const props = withDefaults(defineProps<{
   loading?: boolean
   /** Le palier de hauteur de la Figure éditée (#1663 revue round 5) : il règle le diamètre, comme en page (défaut Normal). */
   hauteurFigure?: HauteurFigure
+  /** L'alignement du Brouillon (#1666) : marges de la page sur la boîte de la toile. */
+  alignementFigure?: AlignementFigure
   /** La densité résolue de la Figure éditée : son écart s'ajoute au palier, comme en page. */
   espacement?: FigureSpacing
   /**
@@ -86,6 +91,11 @@ const props = withDefaults(defineProps<{
   echelleFigure?: number
   largeurFigureReduitePx?: number
   hauteurFigureReduitePx?: number
+  /** La légende du Brouillon (#1666) : seulement si l'élément `figureLegend` est présent (même présence que la page). */
+  legendPresent?: boolean
+  legendEntries?: readonly FigureLegendEntry[]
+  legendMarkColors?: Readonly<Record<string, string>>
+  colourLegend?: FigureColourLegend | null
 }>(), {
   discovery: () => [],
   celluleCourante: null,
@@ -106,6 +116,7 @@ const stylesFigure = computed(() => stylesFigureReduite({
   largeurReduitePx: props.largeurFigureReduitePx ?? 0,
   hauteurReduitePx: props.hauteurFigureReduitePx ?? 0,
   echelle: props.echelleFigure ?? 1,
+  alignement: props.alignementFigure,
 }))
 
 const optionsTri: ReadonlyArray<{ valeur: FigureSort; label: string; icone: Component }> = [
@@ -330,6 +341,10 @@ function nomGroupeAffiche(groupe: FigureAnneauSpec['groupes'][number], groupeId:
         @clic-ailleurs="surClicAilleurs"
       />
         </div>
+        <!-- La légende du Brouillon (#1666) : échelle ou entrées du modèle, seulement si l'élément est présent. -->
+        <CahierColourScaleLegend v-if="legendPresent && colourLegend" :legend="colourLegend" />
+        <CahierFigureLegend v-else-if="legendPresent && legendEntries?.length" :entries="legendEntries" :mark-colors="legendMarkColors" />
+
       </div>
     </div>
     </div>

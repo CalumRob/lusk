@@ -29,8 +29,6 @@ import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/type
 import type { ChangementBarres } from '@/cahier/figure/barres/brouillon'
 import type { ChangementCourbe } from '@/cahier/figure/courbe/brouillon'
 import DataChooser from '@/cahier/figure/DataChooser.vue'
-import DialoguePresentationFigure from '@/cahier/figure/DialoguePresentationFigure.vue'
-import type { ChangementPresentationAxe } from '@/cahier/figure/operations'
 import type { CleDimensionPresentation } from '@/cahier/figure/miseEnPageStyle'
 import ChoixVariableRepere from '@/atelier/ChoixVariableRepere.vue'
 import type { Territoire } from '@/payload/types'
@@ -42,9 +40,8 @@ import {
 import { emptyCahier, emptyPage, type Cahier, type CahierPage } from '@/cahier/cahier'
 import { CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
 import type { Editor } from '@tiptap/core'
-import type { CahierFigureSpec, CahierFigureSpecResolu, FigureCell, FigureEncoding } from '@/cahier/figure/types'
+import type { CahierFigureSpec, CahierFigureSpecResolu, FigureCell, FigureEncoding, OptionsInsertionFigure } from '@/cahier/figure/types'
 import type { CahierNode } from '@/cahier/document'
-import type { ElementTexteFigure } from '@/cahier/figure/elementsTexte'
 import { repereDe, type ChangementCouleurs } from '@/cahier/figure/operations'
 import { insererFigureDansDocument } from '@/atelier/insertionFigure'
 import { cahierFragmentPage, cahierFragmentToken, decodeCahierFragment, encodeCahierFragment, withCahierPage } from '@/cahier/fragment'
@@ -54,7 +51,6 @@ import { deplacerElementParDelta, deplacerSurElement } from '@/cahier/deplacemen
 import {
   AJOUTER_FIGURE_LABEL, ATELIER_LABEL, DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE,
   FIGURE_RETENTER_LABEL, FIGURE_SOURCES_CHARGEMENT_TEXT, APERCU_LABEL, MODIFIER_LABEL,
-  FIGURE_PRESENTATION_LABEL,
   FORMATS, FORMAT_BIENTOT_LABEL, FORMAT_LABEL,
   LIEN_COPIE_LABEL, MES_CAHIERS_LABEL, MES_CAHIERS_VIDE_TEXT, NOUVEAU_CAHIER_LABEL, PARTAGER_LABEL,
   REGLE_AUCUNE_PAGE_TEXT,
@@ -107,8 +103,8 @@ const panneauOuvert = ref(false)
 const constructeurOuvert = ref(false)
 const figureEditOuvert = ref(false)
 const figureEditEncoding = ref<string | null>(null)
-const presentationOuverte = ref(false)
-const presentationDimension = ref<CleDimensionPresentation | null>(null)
+/** La section de présentation à ouvrir dans l'Éditeur (#1666), ou null. */
+const presentationSection = ref<string | null>(null)
 const variableRepereOuvert = ref(false)
 const variableRepereAxe = ref<'x' | 'y'>('y')
 const suppression = ref<{ kind: 'page'; pageId: string; titre: string } | { kind: 'cahier'; id: string; titre: string; nombrePages: number } | null>(null)
@@ -504,7 +500,7 @@ const sourcesCahier = computed(() => sourcesDesFigures(pagesPourApercu.value.fla
 /* -------------------------------------------------------- figure builder */
 
 type EditorHandle = {
-  insertFigure: (spec: CahierFigureSpec, options?: { nue?: boolean }, liste?: ListeConditionsCahier) => void
+  insertFigure: (spec: CahierFigureSpec, options?: OptionsInsertionFigure, liste?: ListeConditionsCahier) => void
   appliquerConditionsEtRegle?: (liste: ListeConditionsCahier, regle: string | null, regleModele?: string | null) => void
   editor: Editor | undefined
   isPhone: boolean
@@ -518,7 +514,7 @@ function ouvrirEditeurFigure(encoding?: string) {
   figureEditOuvert.value = true
   void evaluation.assurerMetadonnees()
 }
-function enregistrerFigure(spec: CahierFigureSpec, options?: { nue?: boolean }, liste?: ListeConditionsCahier) {
+function enregistrerFigure(spec: CahierFigureSpec, options?: OptionsInsertionFigure, liste?: ListeConditionsCahier) {
   const page = pageCourante.value
   if (editorRef.value && mode.value === 'modifier') {
     // La liste voyage dans la transaction de l'éditeur (#1654 revue) : un seul
@@ -535,31 +531,53 @@ const clefFigureEnEdition = computed(() => {
   const id = (editorRef.value?.toolbarState as { figureAttrs?: { id?: string } } | undefined)?.figureAttrs?.id
   return id ? `${pageCourante.value.id}:${id}` : undefined
 })
-function appliquerFigure(spec: CahierFigureSpec, _options?: unknown, liste?: ListeConditionsCahier) {
+function appliquerFigure(spec: CahierFigureSpec, options?: OptionsInsertionFigure, liste?: ListeConditionsCahier) {
   if (editorRef.value) {
-    // Même transaction que la Figure (#1654 revue) : la liste suit dans le même pas.
-    editorRef.value.toolbarActions.applyFigureSpec(spec, liste)
+    // Même transaction que la Figure (#1654 revue) : la liste suit dans le même pas ;
+    // la présentation du brouillon (#1666) aussi — un seul pas d'annulation.
+    editorRef.value.toolbarActions.applyFigureSpec(spec, liste, options?.presentation ?? null)
   } else if (liste) {
     modifierCahier((c) => ({ ...c, conditions: liste }))
   }
   figureEditOuvert.value = false
   figureEditEncoding.value = null
+  presentationSection.value = null
 }
 
-/** Le nœud vivant de la Figure sélectionnée : l'aperçu et les éléments du dialogue Présentation (#1608). */
+/** Le nœud vivant de la Figure sélectionnée : les éléments présents au départ de l'Éditeur (#1666). */
 const figurePresentationNode = computed<CahierNode | null>(() => {
   const state = editorRef.value?.toolbarState as { figureNode?: CahierNode | null } | undefined
   return state?.figureNode ?? null
 })
+/** Les types des enfants de la Figure en édition : le départ des Éléments du brouillon. */
+const elementsFigureEnEdition = computed<readonly string[] | undefined>(() => {
+  const node = figurePresentationNode.value
+  if (!node || !Array.isArray(node.content)) return undefined
+  return node.content
+    .map((child) => (child as { type?: unknown }).type)
+    .filter((type): type is string => typeof type === 'string')
+})
+/** La section de l'Éditeur pour une ancienne dimension de Présentation (#1666). */
+const SECTION_PAR_DIMENSION_PRESENTATION: Readonly<Record<CleDimensionPresentation, string>> = {
+  textes: 'elements',
+  axes: 'axes',
+  'mise-en-page': 'mise-en-page',
+  couleurs: 'colour',
+  style: 'style',
+}
+/**
+ * « Présentation de la figure » de la boîte à outils (#1666) : ouvre
+ * provisoirement l'Éditeur de figure sur la section correspondante — les
+ * changements sont ceux du Brouillon, validés ou jetés en un geste. (Le
+ * bouton est remplacé en E3, ADR-0062 décision 3.)
+ */
 function ouvrirPresentation(dimension?: CleDimensionPresentation | null) {
   if (!figurePresentationNode.value) return
-  presentationDimension.value = dimension ?? null
-  presentationOuverte.value = true
+  presentationSection.value = dimension ? SECTION_PAR_DIMENSION_PRESENTATION[dimension] : null
+  figureEditEncoding.value = null
+  figureEditOuvert.value = true
   void evaluation.assurerMetadonnees()
 }
-watch(figurePresentationNode, (node) => {
-  if (presentationOuverte.value && !node) presentationOuverte.value = false
-})
 /**
  * « Choisir une variable… » d'un repère (#1369 r18) : le dialogue dédié à une
  * seule Cellule (mode variable du dialogue de données) — la Couleur de la
@@ -989,7 +1007,7 @@ onBeforeRouteLeave(async () => { await flush() })
       />
     </CahierDialog>
 
-    <CahierDialog v-if="figureEditOuvert" class="atelier-dialog-figure" :open="figureEditOuvert" :title="AJOUTER_FIGURE_LABEL" labelled-by="atelier-figure-titre" @close="figureEditOuvert = false; figureEditEncoding = null">
+    <CahierDialog v-if="figureEditOuvert" class="atelier-dialog-figure" :open="figureEditOuvert" :title="AJOUTER_FIGURE_LABEL" labelled-by="atelier-figure-titre" @close="figureEditOuvert = false; figureEditEncoding = null; presentationSection = null">
       <DataChooser
         :open="figureEditOuvert"
         :discovery="(discovery ?? []) as any"
@@ -999,6 +1017,9 @@ onBeforeRouteLeave(async () => { await flush() })
         :spec="(editorRef?.toolbarState?.figureSpec as any) ?? null"
         :largeur-figure="((editorRef?.toolbarState?.figureAttrs as any)?.width as any)"
         :hauteur-figure="((editorRef?.toolbarState?.figureAttrs as any)?.height as any)"
+        :alignement-figure="((editorRef?.toolbarState?.figureAttrs as any)?.align as any)"
+        :elements-figure="elementsFigureEnEdition"
+        :section-cible="presentationSection"
         :target-encoding="(figureEditEncoding as any)"
         :reference="reference ?? []"
         :territoire="territoire"
@@ -1007,47 +1028,7 @@ onBeforeRouteLeave(async () => { await flush() })
         :clef-figure="clefFigureEnEdition"
         @retry="() => evaluation.reessayer()"
         @save="appliquerFigure"
-        @cancel="figureEditOuvert = false; figureEditEncoding = null"
-      />
-    </CahierDialog>
-
-    <CahierDialog
-      v-if="presentationOuverte && figurePresentationNode"
-      class="atelier-dialog-figure"
-      :open="presentationOuverte"
-      :title="FIGURE_PRESENTATION_LABEL"
-      labelled-by="atelier-presentation-titre"
-      @close="presentationOuverte = false"
-    >
-      <DialoguePresentationFigure
-        :open="presentationOuverte"
-        :figure-node="figurePresentationNode"
-        :reference="reference ?? []"
-        :cohorts="cohorts"
-        :discovery="discovery ?? []"
-        :loading="enAttente"
-        :conditions-du-cahier="cahierAffiche.conditions ?? LISTE_CONDITIONS_VIDE"
-        :erreur-figure="(spec) => evaluation.erreurFigure(spec)"
-        :territoire="territoire"
-        :figure-mark-color="editorRef?.toolbarState?.figureMarkColor"
-        :figure-categories="editorRef?.toolbarState?.figureCategories"
-        :figure-colour-type="editorRef?.toolbarState?.figureColourType"
-        :figure-colour-domain="editorRef?.toolbarState?.figureColourDomain"
-        :dimension-initiale="presentationDimension"
-        @set-figure-mark-color="(v: string | null) => editorRef?.toolbarActions.setFigureMarkColor(v)"
-        @set-figure-category-color="(key: string, v: string | null) => editorRef?.toolbarActions.setFigureCategoryColor(key, v)"
-        @set-figure-colours="(v: ChangementCouleurs) => editorRef?.toolbarActions.setFigureColours(v)"
-        @set-text-element="(elements: readonly ElementTexteFigure[], present: boolean) => editorRef?.toolbarActions.setFigureTextElement(elements, present)"
-        @set-display="(key: 'points' | 'names', value: boolean) => editorRef?.toolbarActions.setFigureDisplay(key, value)"
-        @set-figure-attr="(name: string, value: unknown) => editorRef?.toolbarActions.setFigureAttr(name, value)"
-        @set-figure-spacing="(value: unknown) => editorRef?.toolbarActions.setFigureSpacing(value)"
-        @set-figure-bars="(change: ChangementBarres) => editorRef?.toolbarActions.setFigureBars(change)"
-        @set-figure-courbe="(change: ChangementCourbe) => editorRef?.toolbarActions.setFigureCourbe(change)"
-        @set-axis-presentation="(axe: 'x' | 'y', change: ChangementPresentationAxe) => editorRef?.toolbarActions.setFigureAxisPresentation(axe, change)"
-        @set-category-label="(axe: 'x' | 'y', cle: string, libelle: string | null) => editorRef?.toolbarActions.setFigureCategoryLabel(axe, cle, libelle)"
-        @reset="() => editorRef?.toolbarActions.reinitialiserPresentation()"
-        @reessayer="evaluation.reessayer()"
-        @close="presentationOuverte = false"
+        @cancel="figureEditOuvert = false; figureEditEncoding = null; presentationSection = null"
       />
     </CahierDialog>
 

@@ -9,6 +9,7 @@ export const descripteurCourbe: DescripteurMarque = {
   mark: 'line',
   panel: 'courbe',
   aTerritoire: true,
+  sections: ['toile', 'filtre', 'territoire', 'colour', 'axes', 'repere', 'elements', 'mise-en-page', 'style'],
   brouillonVide(prereglage, level) {
     return {
       prereglage: prereglage.id,
