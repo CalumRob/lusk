@@ -239,6 +239,31 @@ describe('Choix — onglets en Modifier', () => {
     expect(sinon.findAll('[data-choix-regle]')).toHaveLength(0)
     expect(sinon.text()).toContain('Sinon')
   })
+
+  it('règle des onglets (revue r5) : inactive en LETTRES sous l’onglet, active en mots sur sa ligne pleine largeur ; le changement d’onglet les échange', async () => {
+    const { wrapper } = await monterEditeur(docAvecChoix())
+    await flushPromises()
+    await settle()
+    const regleActive = () => wrapper.find('[data-choix-regle-active]')
+    const reglesOnglets = () => wrapper.findAll('[data-choix-regle-onglet]')
+    await vi.waitFor(() => { expect(reglesOnglets()).toHaveLength(1) }, { timeout: 3000 })
+    // Branche 0 appliquée et active : sa règle est en mots, sur la ligne pleine largeur.
+    expect(regleActive().exists()).toBe(true)
+    expect(regleActive().text()).toContain('Commune')
+    expect(regleActive().find('[data-choix-regle]').exists()).toBe(true)
+    // Branche 1 inactive (sans expression dans la fixture) : « Règle à compléter » sous l'onglet.
+    const inactive = requis(reglesOnglets()[0], 'règle inactive')
+    expect(inactive.text()).toBe('Règle à compléter')
+    expect(inactive.attributes('title')).toContain('Règle à compléter')
+    // Basculer sur l'onglet 2 : les deux formes s'échangent.
+    await requis(wrapper.findAll('[data-choix-onglet]')[1], 'onglet 2').trigger('click')
+    await settle()
+    expect(regleActive().text()).toContain('Règle à compléter')
+    const devenuesInactives = requis(reglesOnglets()[0], 'règles inactives après bascule')
+    expect(devenuesInactives.text()).toBe('A')
+    expect(devenuesInactives.attributes('title')).toContain('Commune')
+    expect(reglesOnglets()).toHaveLength(1)
+  })
 })
 
 describe('Choix — boîte à outils et opérations (parité validateur ⇔ schéma)', () => {
@@ -374,6 +399,42 @@ describe('Choix — boîte à outils et opérations (parité validateur ⇔ sch�
     const nom = w3.find('[data-choix-nom-branche]')
     await nom.setValue('Nouvelles')
     expect(w3.emitted('renameBranche')).toEqual([['Nouvelles']])
+  })
+
+  it('boîte à outils (revue r5) : le contexte Choix tient dans la colonne ~210 px — boutons icônes labellisés, champ fluide, libellés complets dans le titre', async () => {
+    const { ed: edReel } = await monterEditeur(docAvecChoix())
+    const w = mount(EditorToolbar, {
+      props: {
+        editor: edReel, inTable: false, canUndo: false, canRedo: false,
+        isBold: false, isItalic: false, isUnderline: false, isBullet: false, isOrdered: false,
+        choix: { indexBranche: 1, totalBranches: 3, estSinon: false, nom: 'Rurales' },
+      },
+    })
+    montages.push(w)
+    const contexte = w.find('[data-choix-contexte]')
+    // Rangée d'actions en boutons icônes (grille de l'outil), jamais de libellés texte pleine largeur.
+    const actions = contexte.find('[data-choix-actions]')
+    expect(actions.exists()).toBe(true)
+    for (const sel of ['[data-choix-ajouter-branche]', '[data-choix-monter-branche]', '[data-choix-descendre-branche]', '[data-choix-retirer-branche]']) {
+      const bouton = contexte.find(sel)
+      expect(bouton.exists(), sel).toBe(true)
+      expect(bouton.attributes('aria-label'), sel).toBeTruthy()
+      expect(bouton.attributes('title'), sel).toBeTruthy()
+      expect(bouton.text().trim(), sel).toBe('')
+      expect(actions.find(sel).exists(), sel).toBe(true)
+    }
+    // Le champ reste éditable, fluide (comme `.ed-field__input--fluide` des autres champs de la boîte).
+    const champ = contexte.find('[data-choix-nom-branche]')
+    expect(champ.classes()).toContain('ed-choix-nom--fluide')
+    expect(champ.attributes('aria-label')).toBeTruthy()
+    await champ.setValue('Nouvelles')
+    expect(w.emitted('renameBranche')).toEqual([['Nouvelles']])
+    // « Insérer un choix » / « Mettre sous condition » : boutons icônes de 32 px avec libellé complet en titre (insécable jamais).
+    for (const sel of ['[data-choix-inserer]', '[data-choix-mettre-sous-condition]']) {
+      const bouton = w.find(sel)
+      expect(bouton.classes(), sel).toContain('ed-btn')
+      expect(bouton.classes(), sel).not.toContain('ed-btn--text')
+    }
   })
 })
 

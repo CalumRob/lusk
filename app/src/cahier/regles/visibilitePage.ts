@@ -175,6 +175,19 @@ export function pagesPourFormat(
 
 /* ---------------------------------------------------------- verbalisation */
 
+/**
+ * L'expression d'une Règle en LETTRES (« A et non B »), forme courte sous un
+ * onglet inactif de Choix (#1657 revue r5) : même arbre résolu que la
+ * verbalisation complète (`verbaliserRegle`), seules les feuilles restent des
+ * lettres. Texte vide quand l'arbre n'existe pas (Règle vide ou expression
+ * illisible), comme la verbalisation.
+ */
+export function lettreExpression(expression: string | null | undefined, liste: ListeConditionsCahier): string {
+  const { arbre } = resoudreRegle(expression, liste)
+  if (!arbre) return ''
+  return verbaliserArbreLettres(arbre, (lettre) => lettre, false)
+}
+
 function verbaliserNoeudRegle(
   expr: ExpressionKleene<FeuilleExpressionRegle>,
   liste: ListeConditionsCahier,

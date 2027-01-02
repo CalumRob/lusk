@@ -4,8 +4,8 @@ import {
   ALargeSmall,
   AlignCenter, AlignJustify, AlignLeft, AlignRight,
   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
-  Baseline, Bold, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Copy, Database, GitBranch, GitBranchPlus, Highlighter, Image as ImageIcon,
-  Italic, LetterText, List, ListOrdered, Minus, PaintBucket, PanelBottom, PanelLeft, PanelRight, PanelTop,
+  Baseline, Bold, ChartScatter, ChevronDown, ChevronRight, ChevronUp, Columns3, Combine, Copy, Database, GitBranch, GitBranchPlus, Highlighter, Image as ImageIcon,
+  Italic, LetterText, List, ListOrdered, Minus, PaintBucket, PanelBottom, PanelLeft, PanelRight, PanelTop, Plus,
   Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
 import type { Editor } from '@tiptap/core'
@@ -648,44 +648,53 @@ const encodingLabel = (enc: FigureEncoding): string => {
     <!-- Le contexte Choix (#1657) : même grammaire que les contextes Figure et
          Tableau ci-dessus — apparaître au curseur dans une Branche, jamais un
          groupe ajouté à part dans la boîte. -->
-    <div v-if="choixDev && choix" class="ed-toolbar__context" role="group" :aria-label="CHOIX_GROUPE_LABEL" data-choix-contexte>
+    <div v-if="choixDev && choix" class="ed-toolbar__context ed-toolbar__context--choix" role="group" :aria-label="CHOIX_GROUPE_LABEL" data-choix-contexte>
       <span class="ed-context-label">{{ CHOIX_GROUPE_LABEL }}</span>
-      <button type="button" class="ed-btn ed-btn--text" data-choix-ajouter-branche @mousedown.prevent @click="emit('addBranche')">{{ CHOIX_AJOUTER_BRANCHE_LABEL }}</button>
-      <label class="ed-pop__row">
+      <div class="ed-group ed-choix-actions" data-choix-actions>
+        <button type="button" class="ed-btn" data-choix-ajouter-branche :title="CHOIX_AJOUTER_BRANCHE_LABEL" :aria-label="CHOIX_AJOUTER_BRANCHE_LABEL" @mousedown.prevent @click="emit('addBranche')"><Plus :size="16" /></button>
+        <button
+          type="button"
+          class="ed-btn"
+          data-choix-monter-branche
+          :title="CHOIX_MONTER_BRANCHE_LABEL"
+          :aria-label="CHOIX_MONTER_BRANCHE_LABEL"
+          :disabled="choix.estSinon || choix.indexBranche === 0"
+          @mousedown.prevent
+          @click="emit('moveBranche', -1)"
+        ><ChevronUp :size="16" /></button>
+        <button
+          type="button"
+          class="ed-btn"
+          data-choix-descendre-branche
+          :title="CHOIX_DESCENDRE_BRANCHE_LABEL"
+          :aria-label="CHOIX_DESCENDRE_BRANCHE_LABEL"
+          :disabled="choix.estSinon || choix.indexBranche >= choix.totalBranches - 2"
+          @mousedown.prevent
+          @click="emit('moveBranche', 1)"
+        ><ChevronDown :size="16" /></button>
+        <button
+          type="button"
+          class="ed-btn ed-btn--danger"
+          data-choix-retirer-branche
+          :title="CHOIX_RETIRER_BRANCHE_LABEL"
+          :aria-label="CHOIX_RETIRER_BRANCHE_LABEL"
+          :disabled="choix.estSinon || choix.totalBranches <= 2"
+          @mousedown.prevent
+          @click="emit('removeBranche')"
+        ><Trash2 :size="16" /></button>
+      </div>
+      <label class="ed-pop__row ed-choix-nom-rang">
         <span>{{ CHOIX_BRANCHE_NOM_LABEL }}</span>
         <input
           type="text"
-          class="ed-choix-nom"
+          class="ed-choix-nom ed-choix-nom--fluide"
           data-choix-nom-branche
+          :aria-label="CHOIX_BRANCHE_NOM_LABEL"
           :maxlength="BRANCHE_NOM_LONGUEUR_MAX"
           :value="choix.nom"
           @input="(event) => emit('renameBranche', valeurSaisie(event))"
         />
       </label>
-      <button
-        type="button"
-        class="ed-btn ed-btn--text"
-        data-choix-monter-branche
-        :disabled="choix.estSinon || choix.indexBranche === 0"
-        @mousedown.prevent
-        @click="emit('moveBranche', -1)"
-      >{{ CHOIX_MONTER_BRANCHE_LABEL }}</button>
-      <button
-        type="button"
-        class="ed-btn ed-btn--text"
-        data-choix-descendre-branche
-        :disabled="choix.estSinon || choix.indexBranche >= choix.totalBranches - 2"
-        @mousedown.prevent
-        @click="emit('moveBranche', 1)"
-      >{{ CHOIX_DESCENDRE_BRANCHE_LABEL }}</button>
-      <button
-        type="button"
-        class="ed-btn ed-btn--text ed-btn--danger"
-        data-choix-retirer-branche
-        :disabled="choix.estSinon || choix.totalBranches <= 2"
-        @mousedown.prevent
-        @click="emit('removeBranche')"
-      >{{ CHOIX_RETIRER_BRANCHE_LABEL }}</button>
     </div>
 
     <PanneauAncre :ouvert="ouvert === 'textColor'" :ancre="declencheur" @fermer="ouvert = ''">
@@ -852,8 +861,15 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-color-group { display: grid; gap: 4px; min-width: 120px; }
 .ed-color-group__label { font-size: 11px; color: var(--editorial-muted, var(--muted, #666)); }
 .ed-pop__row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-/* Le nom de Branche ne se tronque jamais (revue) : libellé insécable, champ àmin-width propre dans la colonne étroite comme dans la barre téléphone. */
-.ed-choix-nom { min-height: 28px; padding: 2px 6px; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; color: inherit; font: inherit; font-size: 13px; flex: 0 1 12rem; min-width: 8rem; }
+/* Le contexte Choix tient dans la colonne de la boîte (revue r5, retour propriétaire) : colonne
+   bornée comme le contexte Figure, actions en boutons icônes labellisés (grille de la boîte), et
+   champ de nom FLUIDE sous son libellé — jamais de dépassement horizontal à 210 px comme au
+   téléphone ; le nom tapé défile dans son champ, le libellé reste entier au-dessus. */
+.ed-toolbar__context--choix { flex-direction: column; align-items: stretch; max-width: 100%; }
+.ed-choix-actions { flex-wrap: wrap; }
+.ed-choix-nom-rang { flex-direction: column; align-items: stretch; min-width: 0; }
+.ed-choix-nom-rang > span { color: var(--editorial-muted, var(--muted, #666)); }
+.ed-choix-nom--fluide { width: 100%; min-width: 0; box-sizing: border-box; flex: 0 1 auto; }
 .ed-toolbar__context .ed-pop__row > span { flex: 0 0 auto; white-space: nowrap; }
 .ed-pop__row--wrap { flex-wrap: wrap; }
 .ed-pop__row input[type="number"] { width: 56px; }
@@ -867,6 +883,9 @@ const encodingLabel = (enc: FigureEncoding): string => {
 @media (max-width: 760px) {
   .ed-toolbar { border-left: 0; border-right: 0; border-bottom: 0; display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 8px; overflow-x: auto; overflow-y: auto; -webkit-overflow-scrolling: touch; max-height: 60vh; }
   .ed-toolbar__main, .ed-toolbar__context { flex-wrap: nowrap; flex: 0 0 auto; }
+  /* Le contexte Choix reste une colonne bornée dans la barre défilante (r5) : ses rangées
+     s'enroulent dans leur propre largeur au lieu d'étirer la barre. */
+  .ed-toolbar__context--choix { flex-direction: column; align-items: stretch; flex-wrap: wrap; width: 200px; }
   .ed-panel { flex: 0 0 auto; border-top: 0; border-left: 1px solid color-mix(in srgb, var(--editorial-page-border-color, #ddd) 60%, transparent); padding: 0 0 0 8px; max-width: 320px; }
   .ed-toolbar__main > .ed-panel { flex: 0 0 auto; }
   .ed-group { flex-wrap: nowrap; flex: 0 0 auto; }

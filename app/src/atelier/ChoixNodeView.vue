@@ -5,9 +5,12 @@
  * Branche qui s'applique au territoire du Cahier (marqué « S'applique à ce
  * territoire ») ; les autres portent « pas la Branche de ce territoire » —
  * changer d'onglet ne change jamais le document ni la vue du lecteur, il
- * choisit seulement la Branche éditée ici. Chaque onglet montre sa Règle en
- * mots ; un clic sur ces mots ouvre le panneau partagé « S'applique si… »
- * (#1655, portée Branche) — une seule façon d'écrire une condition.
+ * choisit seulement la Branche éditée ici. La Règle de la Branche ACTIVE se
+ * verbalise en entier sur sa ligne pleine largeur sous la rangée ; les
+ * onglets inactifs ne montrent que leurs lettres (« A et non B », r5) —
+ * une règle longue n'élargit jamais son onglet. Un clic sur la règle
+ * active ouvre le panneau partagé « S'applique si… » (#1655, portée
+ * Branche) — une seule façon d'écrire une condition.
  *
  * Une seule Branche est rendue à la fois : les DOM des autres Branches
  * restent dans le document ProseMirror (le contenu est intact) mais sont
@@ -30,7 +33,7 @@ import {
 } from '@/cahier/content'
 import { LISTE_CONDITIONS_VIDE, resoudreSpecFigure, type ListeConditionsCahier, type UtilisationCondition } from '@/cahier/conditions/listeCahier'
 import { evaluerNoeudChoix, estBrancheSinon } from '@/cahier/regles/projectionChoix'
-import { contexteEvaluationRegles, verbaliserRegle } from '@/cahier/regles/visibilitePage'
+import { contexteEvaluationRegles, lettreExpression, verbaliserRegle } from '@/cahier/regles/visibilitePage'
 import { figureReads } from '@/cahier/figure/read'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { ApplicationReglePage } from '@/cahier/regles/types'
@@ -160,6 +163,20 @@ function regleTexte(branche: BrancheVue): string {
   })
   return texte || branche.expression
 }
+
+/**
+ * La forme courte d'une Règle sous un onglet INACTIF (revue r5) : l'expression en lettres
+ * (« A et non B »), jamais la verbalisation complète — une règle longue n'élargit plus son
+ * onglet. La verbalisation entière vit dans le `title` (infobulle) et le nom accessible de
+ * l'onglet. Une expression illisible retombe sur sa verbalisation (même repli que `regleTexte`).
+ */
+function regleCourte(branche: BrancheVue): string {
+  if (!branche.expression.trim()) return CHOIX_BRANCHE_INCOMPLETE_LABEL
+  return lettreExpression(branche.expression, liste.value) || regleTexte(branche)
+}
+
+/** La Branche montrée : la seule dont la Règle se verbalise en entier (r5). */
+const brancheActive = computed(() => branches.value[ongletActif.value] ?? null)
 
 /** La marque visible : seule la Branche appliquée est marquée (revue) ; les autres restent neutres à l'écran. */
 function marque(branche: BrancheVue): string | null {
@@ -403,33 +420,45 @@ const brancheActiveVide = computed(() => {
             <span class="cadre-choix__onglet-nom">{{ etiquetteBranche(branche) }}</span>
             <span v-if="marque(branche)" class="cadre-choix__onglet-marque">{{ marque(branche) }}</span>
           </button>
-          <span v-if="!branche.sinon && composantConditionsPage" data-choix-regle class="cadre-choix__regle">
-            <component
-              :is="composantConditionsPage"
-              portee="branche"
-              :regle="branche.expression || null"
-              :etiquette-ouvrir="regleTexte(branche)"
-              :conditions-du-cahier="liste"
-              :clef-regle="clefRegleBranche(branche.index)"
-              :utilisations="utilisationsInjectees?.value ?? {}"
-              :territoire="territoire"
-              :reference="ctx?.reference.value ?? []"
-              :cohorts="ctx?.cohorts.value ?? []"
-              :discovery="ctx?.discovery.value ?? []"
-              :chargement="ctx?.loadingBrouillon?.value ?? ctx?.loading.value ?? false"
-              :erreur-lecture="ctx?.erreurBrouillon?.value ?? null"
-              :demander-lectures="ctx?.demanderLectures"
-              :assurer-metadonnees="ctx?.assurerMetadonnees"
-              :reessayer-metadonnees="ctx?.reessayer"
-              :metadonnees-en-chargement="(ctx?.referenceEnChargement?.value ?? false) || (ctx?.catalogueEnChargement?.value ?? false)"
-              :erreur-reference="ctx?.erreurReference?.value ?? null"
-              :erreur-catalogue="ctx?.erreurCatalogue?.value ?? null"
-              @appliquer="(application: ApplicationReglePage) => appliquerRegleBranche(branche.index, application)"
-            />
-          </span>
-          <span v-else-if="!branche.sinon" class="cadre-choix__regle">{{ regleTexte(branche) }}</span>
+          <!-- Règle d'un onglet INACTIF (r5) : lettres seules, une ligne tronquée si besoin ;
+               la verbalisation complète vit dans le titre et le nom accessible de l'onglet. -->
+          <span
+            v-if="!branche.sinon && branche.index !== ongletActif"
+            data-choix-regle-onglet
+            class="cadre-choix__regle cadre-choix__regle--courte"
+            :title="regleTexte(branche)"
+          >{{ regleCourte(branche) }}</span>
           <!-- « Sinon » n'a pas de ligne de règle : son nom d'onglet suffit (revue). -->
         </div>
+      </div>
+      <!-- Règle de la Branche ACTIVE (r5) : verbalisation complète sur sa ligne pleine
+           largeur sous la rangée d'onglets, cliquable pour éditer comme avant. -->
+      <div v-if="brancheActive && !brancheActive.sinon" class="cadre-choix__regle-active" data-choix-regle-active>
+        <span v-if="composantConditionsPage" data-choix-regle class="cadre-choix__regle">
+          <component
+            :is="composantConditionsPage"
+            portee="branche"
+            :regle="brancheActive.expression || null"
+            :etiquette-ouvrir="regleTexte(brancheActive)"
+            :conditions-du-cahier="liste"
+            :clef-regle="clefRegleBranche(brancheActive.index)"
+            :utilisations="utilisationsInjectees?.value ?? {}"
+            :territoire="territoire"
+            :reference="ctx?.reference.value ?? []"
+            :cohorts="ctx?.cohorts.value ?? []"
+            :discovery="ctx?.discovery.value ?? []"
+            :chargement="ctx?.loadingBrouillon?.value ?? ctx?.loading.value ?? false"
+            :erreur-lecture="ctx?.erreurBrouillon?.value ?? null"
+            :demander-lectures="ctx?.demanderLectures"
+            :assurer-metadonnees="ctx?.assurerMetadonnees"
+            :reessayer-metadonnees="ctx?.reessayer"
+            :metadonnees-en-chargement="(ctx?.referenceEnChargement?.value ?? false) || (ctx?.catalogueEnChargement?.value ?? false)"
+            :erreur-reference="ctx?.erreurReference?.value ?? null"
+            :erreur-catalogue="ctx?.erreurCatalogue?.value ?? null"
+            @appliquer="(application: ApplicationReglePage) => appliquerRegleBranche(brancheActive.index, application)"
+          />
+        </span>
+        <span v-else class="cadre-choix__regle">{{ regleTexte(brancheActive) }}</span>
       </div>
       <p
         v-if="brancheActiveVide"
@@ -477,7 +506,7 @@ const brancheActiveVide = computed(() => {
 }
 .cadre-choix__onglet-bouton {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: baseline;
   gap: 2px 8px;
   border: 0;
@@ -497,12 +526,18 @@ const brancheActiveVide = computed(() => {
 .cadre-choix__onglet-nom {
   font: var(--type-figure-label);
   font-weight: 600;
-  overflow-wrap: anywhere;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .cadre-choix__onglet-marque {
   font: var(--type-figure-legend);
   color: var(--editorial-muted, var(--muted));
-  overflow-wrap: anywhere;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .cadre-choix__onglet-bouton[data-branche-appliquee] .cadre-choix__onglet-marque {
   color: var(--red);
@@ -513,6 +548,23 @@ const brancheActiveVide = computed(() => {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* Règles des onglets (r5) : inactive = lettres, UNE ligne tronquée au-delà de la borne du
+   cadre — elle n'élargit jamais son onglet ; active = verbalisation complète qui s'enroule
+   sur sa ligne pleine largeur, sans pousser la rangée. */
+.cadre-choix__onglet { max-width: min(100%, 16rem); flex: 0 1 auto; min-width: 0; }
+.cadre-choix__onglet > .cadre-choix__onglet-bouton { min-width: 0; max-width: 100%; }
+.cadre-choix__regle--courte {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cadre-choix__regle-active {
+  padding: var(--space-1, 4px) 0 var(--space-2, 8px);
+  min-width: 0;
+}
+.cadre-choix__regle-active > .cadre-choix__regle { display: block; }
 .cadre-choix__regle :deep(.regle-panneau__ouvrir) {
   border: 0;
   background: transparent;
@@ -544,7 +596,7 @@ const brancheActiveVide = computed(() => {
     scrollbar-width: none;
   }
   .cadre-choix__onglets::-webkit-scrollbar { display: none; }
-  .cadre-choix__onglet { flex: 0 0 auto; }
+  .cadre-choix__onglet { flex: 0 0 auto; max-width: 12rem; }
   .cadre-choix__onglet-bouton { min-height: 44px; align-items: center; }
 }
 </style>
